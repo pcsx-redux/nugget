@@ -27,6 +27,8 @@ all:
 	$(MAKE) -C gpustat10 all
 	$(MAKE) -C gpu-dma-dreq all
 	$(MAKE) -C gpu-dma-loop all
+	$(MAKE) -C gpu-dma-ring all
+	$(MAKE) -C gpu-timing all
 	$(MAKE) -C gpu-irq all
 	$(MAKE) -C gpustat-480i all
 	$(MAKE) -C gpu-polyline all
@@ -85,6 +87,9 @@ all:
 	$(MAKE) -C pcdrv-net all
 	$(MAKE) -C pcdrv-net-off all
 	$(MAKE) -C psyqo all
+	$(MAKE) -C psyqo-480i-flip all
+	$(MAKE) -C psyqo-irq-cop2 all
+	$(MAKE) -C psyqo-irq-cost all
 	$(MAKE) -C psyqo-dmachain all
 	$(MAKE) -C psyqo-reinit all
 	$(MAKE) -C psyqo-spudma all
@@ -92,6 +97,7 @@ all:
 	$(MAKE) -C multitap all
 	$(MAKE) -C tapcard all
 	$(MAKE) -C rumble all
+	$(MAKE) -C shell-480i-wait all
 	$(MAKE) -C spu all
 	$(MAKE) -C spu-wide-writes all
 	$(MAKE) -C spu-endx all
@@ -147,6 +153,8 @@ clean:
 	$(MAKE) -C gpustat10 clean
 	$(MAKE) -C gpu-dma-dreq clean
 	$(MAKE) -C gpu-dma-loop clean
+	$(MAKE) -C gpu-dma-ring clean
+	$(MAKE) -C gpu-timing clean
 	$(MAKE) -C gpu-irq clean
 	$(MAKE) -C gpustat-480i clean
 	$(MAKE) -C gpu-polyline clean
@@ -205,6 +213,9 @@ clean:
 	$(MAKE) -C pcdrv-net clean
 	$(MAKE) -C pcdrv-net-off clean
 	$(MAKE) -C psyqo clean
+	$(MAKE) -C psyqo-480i-flip clean
+	$(MAKE) -C psyqo-irq-cop2 clean
+	$(MAKE) -C psyqo-irq-cost clean
 	$(MAKE) -C psyqo-dmachain clean
 	$(MAKE) -C psyqo-reinit clean
 	$(MAKE) -C psyqo-spudma clean
@@ -212,6 +223,7 @@ clean:
 	$(MAKE) -C multitap clean
 	$(MAKE) -C tapcard clean
 	$(MAKE) -C rumble clean
+	$(MAKE) -C shell-480i-wait clean
 	$(MAKE) -C spu clean
 	$(MAKE) -C spu-wide-writes clean
 	$(MAKE) -C spu-endx clean
