@@ -74,6 +74,7 @@ TESTS=(
     "memset;libc/memset/memset;interpreter dynarec;$CESTER;"
     "pcdrv;tooling/pcdrv/pcdrv;interpreter dynarec;$CESTER;-pcdrv -pcdrvbase @HOME@"
     "psyqo;psyqo/psyqo/psyqo-tests;interpreter dynarec;^All tests passed!;"
+    "cdda-waterfall-spectrum;psyqo/cdda-waterfall-spectrum/cdda-waterfall-spectrum;interpreter dynarec;^All tests passed!;"
     "psyqo-dmachain;psyqo/dmachain/dmachain;interpreter dynarec;^All 3 arms passed;"
     "psyqo-480i-clear;psyqo/480i-clear/clear480i;interpreter;^All 480i clear checks passed;"
     "psyqo-reinit;psyqo/reinit/reinit;interpreter dynarec;^All reinitialize checks passed;"
@@ -103,7 +104,6 @@ done
 
 # ps-exe|reason
 SKIPS=(
-    "psyqo/cdda-waterfall-spectrum/cdda-waterfall-spectrum|pending: the example's computeBands is still a placeholder; moves to TESTS with the FFT body"
     "mdec/bsdec/bsdec|hardware rig: needs a captured bs-in.bin staged beside it"
     "cpu/bcc-bits/bcc-bits|hardware probe: the emulator does not model bus timing, prints timings, no verdict"
     "cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints CD command timings, no verdict"

@@ -26,7 +26,28 @@ SOFTWARE.
 
 #include "spectrum.hh"
 
+#include "psyqo/trigonometry.hh"
+
 namespace {
+
+struct Complex {
+    int32_t real;
+    int32_t imag;
+};
+
+struct Twiddles {
+    Complex values[Spectrum::SAMPLES / 2];
+
+    Twiddles() {
+        psyqo::Trig<15> trig;
+        for (unsigned i = 0; i < Spectrum::SAMPLES / 2; i++) {
+            psyqo::Angle angle(i * 2048 / Spectrum::SAMPLES, psyqo::Angle::RAW);
+            values[i] = {trig.cos(angle).raw(), -trig.sin(angle).raw()};
+        }
+    }
+};
+
+static __attribute__((section(".scratchpad"))) const Twiddles twiddles;
 
 uint32_t isqrt(uint32_t v) {
     uint32_t root = 0;
@@ -47,21 +68,47 @@ uint32_t isqrt(uint32_t v) {
 }  // namespace
 
 void Spectrum::computeBands(std::span<const int16_t, SAMPLES> samples, std::span<uint16_t, BANDS> bands) {
-    // FFT goes here.
-    //
-    // This placeholder is not a spectrum: it splits the window into BANDS
-    // consecutive slices of time and returns the RMS of each, so the field
-    // moves with the music while the real transform is written. A
-    // fixed-point FFT over the same 256 samples replaces this body, under
-    // the contract written in spectrum.hh, which
-    // tests/psyqo/cdda-waterfall-spectrum checks.
-    constexpr unsigned SLICE = SAMPLES / BANDS;
-    for (unsigned band = 0; band < BANDS; band++) {
-        uint32_t sum = 0;
-        for (unsigned i = 0; i < SLICE; i++) {
-            int32_t s = samples[band * SLICE + i];
-            sum += static_cast<uint32_t>(s * s) / SLICE;
+    Complex bins[SAMPLES];
+    unsigned reversed = 0;
+    for (unsigned i = 0; i < SAMPLES; i++) {
+        bins[reversed] = {samples[i], 0};
+        unsigned bit = SAMPLES / 2;
+        while (reversed & bit) {
+            reversed ^= bit;
+            bit >>= 1;
         }
-        bands[band] = isqrt(sum);
+        reversed ^= bit;
+    }
+
+    for (unsigned length = 2; length <= SAMPLES; length *= 2) {
+        unsigned half = length / 2;
+        for (unsigned start = 0; start < SAMPLES; start += length) {
+            for (unsigned j = 0; j < half; j++) {
+                Complex w = twiddles.values[j * SAMPLES / length];
+                Complex odd = bins[start + j + half];
+                int32_t real = (int64_t(odd.real) * w.real - int64_t(odd.imag) * w.imag + (1 << 14)) >> 15;
+                int32_t imag = (int64_t(odd.real) * w.imag + int64_t(odd.imag) * w.real + (1 << 14)) >> 15;
+                Complex even = bins[start + j];
+                bins[start + j] = {even.real + real, even.imag + imag};
+                bins[start + j + half] = {even.real - real, even.imag - imag};
+            }
+        }
+    }
+
+    for (unsigned band = 0; band < BANDS; band++) {
+        uint32_t maxSquared = 0;
+        bool saturated = false;
+        for (unsigned k = BAND_EDGES[band]; k < BAND_EDGES[band + 1]; k++) {
+            int32_t real = bins[k].real / int32_t(SAMPLES / 2);
+            int32_t imag = bins[k].imag / int32_t(SAMPLES / 2);
+            if (real >= 32767 || real <= -32767 || imag >= 32767 || imag <= -32767) {
+                saturated = true;
+                break;
+            }
+            uint32_t squared = uint32_t(real * real) + uint32_t(imag * imag);
+            if (squared > maxSquared) maxSquared = squared;
+        }
+        uint32_t magnitude = saturated ? 32767 : isqrt(maxSquared);
+        bands[band] = magnitude > 32767 ? 32767 : magnitude;
     }
 }
