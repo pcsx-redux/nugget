@@ -54,6 +54,7 @@ void dmaRead(uint32_t spuAddress, void* dst, uint32_t bytes) {
     DMA_CTRL[DMA_SPU].BCR = ((bytes / 64) << 16) | 16;
     DMA_CTRL[DMA_SPU].CHCR = 0x01000200;
     while (DMA_CTRL[DMA_SPU].CHCR & 0x01000000);
+    psyqo::Kernel::dmaAcquireBarrier();
 
     SBUS_DEV4_CTRL = sbus;
     SPU_CTRL &= ~(0b11 << 4);
