@@ -21,3 +21,10 @@ line's tag read in tag test mode (BCC 0001E90Ch, IsC). Store values end in
 With IsC clear, stores reach RAM whatever TAG and DS are. With IsC set they
 never do: TAG set makes it tag test mode with DS set or clear, sub-word stores
 included, and without TAG the store does not touch the tag.
+
+The LEAK lines (SCPH-1001, SCPH-5501, SCPH-7001) and the RUNCODE line
+(SCPH-1001, SCPH-7001) put a known
+word in the target's code slot through code mode (BCC 0001E908h, IsC) and read
+it back the same way. A tag read then returns 00000010h: the code word does not
+show in its upper bits, which read 0. A sw under 0001E988h with IsC replaces
+the code word (RUNCODE code=55aa55a5h) and leaves RAM and the tag alone.

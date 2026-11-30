@@ -128,6 +128,39 @@ int main(void) {
                           0xaabbcc05u | (i << 4), s_ram[0][i], s_ram[0][i] != 0x11223344u, s_tag[0][i],
                           s_tag[0][i] & 0xf, stable ? "" : " UNSTABLE");
     }
+    /* Code-word leakage into a tag read: put a known word in the target's
+       code slot through code mode (BCC 0001E908h, IsC), read it back the
+       same way, then read the tag. */
+    static const uint32_t s_codes[2] = {0xdeadbee5u, 0x12345675u};
+    for (unsigned k = 0; k < 2; k++) {
+        struct BccOp wr = {BIU_NODS, ISC, target, s_codes[k], SW};
+        struct BccOp rd = {BIU_NODS, ISC, target, 0, LW};
+        tagWrite(target, 0);
+        *ram = 0x11223344u;
+        bcc_op(&wr);
+        uint32_t code = bcc_op(&rd);
+        uint32_t tag = tagRead(target);
+        uint32_t r = *ram;
+        tagWrite(target, 0);
+        ramsyscall_printf("LEAK wrote=%08x code=%08x tag=%08x ram=%08x\n", s_codes[k], code, tag, r);
+    }
+    /* Where an isolated store under the running configuration goes: put a
+       known code word first, store under BCC 0001E988h with IsC, read the
+       code word back in code mode. */
+    {
+        struct BccOp wr = {BIU_NODS, ISC, target, 0xdeadbee5u, SW};
+        struct BccOp st = {BIU_DEFAULT, ISC, target, 0x55aa55a5u, SW};
+        struct BccOp rd = {BIU_NODS, ISC, target, 0, LW};
+        tagWrite(target, 0);
+        *ram = 0x11223344u;
+        bcc_op(&wr);
+        bcc_op(&st);
+        uint32_t code = bcc_op(&rd);
+        uint32_t tag = tagRead(target);
+        uint32_t r = *ram;
+        tagWrite(target, 0);
+        ramsyscall_printf("RUNCODE code=%08x tag=%08x ram=%08x\n", code, tag, r);
+    }
     ramsyscall_printf("BCCSTORE-DONE\n");
     while (1) __asm__ __volatile__("");
 }
