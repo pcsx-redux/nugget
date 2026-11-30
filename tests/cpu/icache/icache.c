@@ -87,7 +87,7 @@ SOFTWARE.
 
 #define CACHE_LINE_INDEX(addr) (((uint32_t)(addr) >> 4) & 0xff)
 
-/* TAG read decoding: low 5 bits carry tag info, rest is code word leakage */
+/* TAG read decoding: valid bits and the match bit, the rest reads 0 (tests/cpu/bcc-store) */
 #define TAG_VALID(x)  ((x) & 0x0f)
 #define TAG_MATCH(x)  (((x) >> 4) & 1)
 
