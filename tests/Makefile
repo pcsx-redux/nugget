@@ -37,6 +37,7 @@ all:
 	$(MAKE) -C gpu/dma-loop all
 	$(MAKE) -C gpu/dma-node all
 	$(MAKE) -C gpu/dma-forced all
+	$(MAKE) -C gpu/gpuread-latch all
 	$(MAKE) -C gpu/dma-ring all
 	$(MAKE) -C gpu/timing all
 	$(MAKE) -C gpu/irq all
@@ -191,6 +192,7 @@ clean:
 	$(MAKE) -C gpu/dma-loop clean
 	$(MAKE) -C gpu/dma-node clean
 	$(MAKE) -C gpu/dma-forced clean
+	$(MAKE) -C gpu/gpuread-latch clean
 	$(MAKE) -C gpu/dma-ring clean
 	$(MAKE) -C gpu/timing clean
 	$(MAKE) -C gpu/irq clean
