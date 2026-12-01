@@ -165,10 +165,29 @@ DEPS += $(patsubst %.cc,  %.dep,$(filter %.cc,$(SRCS)))
 DEPS +=	$(patsubst %.c,   %.dep,$(filter %.c,$(SRCS)))
 DEPS += $(patsubst %.s,   %.dep,$(filter %.s,$(SRCS)))
 
+# Each object depends on a file next to it holding the flags it was compiled
+# with, so a build with other DEFINES, BUILD or CPPFLAGS rebuilds it instead of
+# mixing objects from both. The file is per source, not per target, because two
+# targets can compile the same source with different flags. It is rewritten
+# only when the flags change, and is named .dep so the usual ignore patterns
+# cover it. Flags added after this file is included are not tracked. Reading a
+# file needs GNU make 4.2.
+FLAGS_STAMPS := $(addsuffix .flags.dep, $(basename $(SRCS)))
+ifeq ($(filter 3.% 4.0 4.0.% 4.1 4.1.%,$(MAKE_VERSION)),)
+FLAGS_NOW := CC=$(CC);CXX=$(CXX);ARCHFLAGS=$(ARCHFLAGS);TARGET_ARCH=$(TARGET_ARCH);CPPFLAGS=$(CPPFLAGS);CFLAGS=$(CFLAGS);CXXFLAGS=$(CXXFLAGS);ASFLAGS=$(ASFLAGS)
+define FLAGS_TRACK
+ifneq ($$(FLAGS_NOW),$$(file <$(1).flags.dep))
+$$(file >$(1).flags.dep,$$(FLAGS_NOW))
+endif
+$(1).o $(1).dep: $(1).flags.dep
+endef
+$(foreach b,$(basename $(SRCS)),$(eval $(call FLAGS_TRACK,$(b))))
+endif
+
 dep: $(DEPS)
 
 clean::
-	rm -f $(OBJS) $(BINDIR)*.a $(BINDIR)Overlay.* $(BINDIR)*.elf $(BINDIR)*.ps-exe $(BINDIR)*.map $(DEPS)
+	rm -f $(OBJS) $(BINDIR)*.a $(BINDIR)Overlay.* $(BINDIR)*.elf $(BINDIR)*.ps-exe $(BINDIR)*.map $(DEPS) $(FLAGS_STAMPS)
 
 ifneq ($(MAKECMDGOALS), clean)
 ifneq ($(MAKECMDGOALS), deepclean)
