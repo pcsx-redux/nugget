@@ -117,6 +117,7 @@ const SKIPS = [
     'mdec/bsdec/bsdec|needs a captured bs-in.bin staged beside it',
     'cpu/bcc-bits/bcc-bits|probe: prints timings, no verdict',
     'cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints timings, no verdict',
+    'cdrom/edc-probe/edc-probe|probe: needs the bad-sector disc, prints what the drive does, no verdict',
     'cdrom/commands/cdrom-commands|needs the disc from cdrom/common/create-test-iso.lua',
     'cdrom/reading/cdrom-reading|needs the disc from cdrom/common/create-test-iso.lua',
     'cdrom/playback/cdrom-playback|needs the disc from cdrom/common/create-test-iso.lua',
