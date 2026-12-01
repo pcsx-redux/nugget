@@ -136,6 +136,8 @@ static void analyze(Event* e) {
     }
     int32_t diff = -1;
     int normal = 1, alt = 1, filler = 1;
+    // Arm B's third sector carries the alternate pattern.
+    const uint8_t flip = (lba == ARM_START + ARM_STRIDE + 2) ? 0xa5 : 0;
     uint32_t acc = 4 * 0x9d + lba * 0x3b;
     for (unsigned k = 4; k < 2048; k++, acc += 0x9d) {
         if ((k & 0xff) == 0) acc += 0x11;
@@ -143,7 +145,7 @@ static void analyze(Event* e) {
         normal &= x == v;
         alt &= x == (v ^ 0xa5);
         filler &= x == 0;
-        uint8_t want = arm ? v : 0;
+        uint8_t want = arm ? v ^ flip : 0;
         sum = rot(sum, x);
         exp = rot(exp, want);
         if (diff < 0 && x != want) diff = k;
@@ -190,7 +192,13 @@ static uint8_t waitEventFor(uint8_t phase, unsigned sectorSize, uint32_t wait) {
     } while ((IREG & IRQ_CDROM) == 0 && now - start <= wait);
     e->t = now;
     if ((IREG & IRQ_CDROM) == 0) {
-        if (phase == 'X' && e != &scratch) s_count--;
+        if (phase == 'X') {
+            if (e != &scratch) {
+                s_count--;
+            } else {
+                s_dropped--;
+            }
+        }
         return 0;
     }
     IREG &= ~IRQ_CDROM;
