@@ -174,9 +174,9 @@ DEPS += $(patsubst %.s,   %.dep,$(filter %.s,$(SRCS)))
 # file needs GNU make 4.2.
 FLAGS_STAMPS := $(addsuffix .flags.dep, $(basename $(SRCS)))
 ifeq ($(filter 3.% 4.0 4.0.% 4.1 4.1.%,$(MAKE_VERSION)),)
-FLAGS_NOW := $(strip CC=$(CC);CXX=$(CXX);CPPFLAGS=$(CPPFLAGS);CFLAGS=$(CFLAGS);CXXFLAGS=$(CXXFLAGS);ASFLAGS=$(ASFLAGS))
+FLAGS_NOW := CC=$(CC);CXX=$(CXX);CPPFLAGS=$(CPPFLAGS);CFLAGS=$(CFLAGS);CXXFLAGS=$(CXXFLAGS);ASFLAGS=$(ASFLAGS)
 define FLAGS_TRACK
-ifneq ($$(FLAGS_NOW),$$(strip $$(file <$(1).flags.dep)))
+ifneq ($$(FLAGS_NOW),$$(file <$(1).flags.dep))
 $$(file >$(1).flags.dep,$$(FLAGS_NOW))
 endif
 $(1).o $(1).dep: $(1).flags.dep
