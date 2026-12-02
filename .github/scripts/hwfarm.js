@@ -46,6 +46,7 @@ const TESTS = [
     'gpu-dma-ring;gpu/dma-ring/gpu-dma-ring',
     'gpu-dma-node;gpu/dma-node/gpu-dma-node',
     'gpu-dma-forced;gpu/dma-forced/gpu-dma-forced',
+    'gpuread-latch;gpu/gpuread-latch/gpuread-latch',
     'dev-wide;bus/dev-wide/dev-wide',
     'gpu-timing;gpu/timing/gpu-timing',
     'gpu-fbrect;gpu/fbrect/gpu-fbrect',
