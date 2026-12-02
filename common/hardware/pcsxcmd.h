@@ -45,9 +45,11 @@ argument list needs another hand-pinned asm block, the arity is capped by the
 argument registers, an operation cannot grow a field later without a new entry
 point, and nothing in it can carry a result back except another pinned
 register. A structured, extensible, versioned protocol wants a struct. So here
-the only channel is memory: results live in a volatile zone inside the command
-struct, ordinary C ordering rules apply, and the port itself is a plain
-volatile store with no register participation at all.
+the only channel is memory: results live in a zone inside the command struct,
+a compiler barrier on each side of the port write orders them against the
+command, and the port itself is a plain volatile store with no register
+participation at all. The port is the only volatile access: it is a hardware
+register, and the command struct is ordinary memory.
 
 WHY IT IS READABLE AT ALL. A write to an unclaimed address is
 INDISTINGUISHABLE FROM SUCCESS on the guest side: PCSX::HW::write32's default
@@ -135,15 +137,12 @@ enum pcsx_CommandStatus {
     PCSX_CMDSTATUS_SHORT_STRUCT = 6,
 };
 
-/* Everything the emulator writes back lives here, and only here. Volatile
-   because it changes outside the C abstract machine's view, at the volatile
-   store to the port. Kept as its own zone rather than qualifying the whole
-   struct so that filling in the (plain) input fields still generates ordinary
-   stores. */
+/* Everything the emulator writes back lives here, and only here. It changes
+   outside the C abstract machine's view, at the store to the port; the
+   compiler barriers in pcsx_command make the compiler reload it afterwards. */
 struct pcsx_CommandResults {
-    volatile uint32_t status;
-    /* Operation-specific outputs follow in each payload struct, and are
-       likewise volatile. */
+    uint32_t status;
+    /* Operation-specific outputs follow in each payload struct. */
 };
 
 struct pcsx_CommandHeader {
@@ -158,12 +157,12 @@ struct pcsx_CommandHeader {
 
 struct pcsx_QueryResult {
     struct pcsx_CommandHeader header;
-    volatile uint32_t protocolVersion;
+    uint32_t protocolVersion;
     /* Operations 0 .. opCount-1 exist in this build's enum; the bitmap says
        which are implemented. */
-    volatile uint32_t opCount;
+    uint32_t opCount;
     /* Bit N set means operation N is implemented. 128 operations. */
-    volatile uint32_t opBitmap[4];
+    uint32_t opBitmap[4];
 };
 
 /* Stack bounds, checked by the interpreter every time $sp changes value. An $sp
@@ -210,7 +209,7 @@ struct pcsx_ReportWrite {
     struct pcsx_CommandHeader header;
     uint32_t data; /* const void* */
     uint32_t length;
-    volatile uint32_t collecting;
+    uint32_t collecting;
 };
 
 /* Fill in a header and poison the result. Call before pcsx_command. */
@@ -222,9 +221,9 @@ PCSX_INLINE void pcsx_commandInit(struct pcsx_CommandHeader* header, uint32_t op
 }
 
 /* Issue a command. The answer is in cmd->results and in any operation-specific
-   volatile fields; nothing is returned here. The memory clobber keeps the
-   input-field stores from sinking past the port write, since the volatile
-   store alone only orders itself against other volatile accesses. */
+   output fields; nothing is returned here. The barrier before the port write
+   keeps the input-field stores from sinking past it, and the barrier after it
+   makes every read of an output field a fresh load. */
 PCSX_INLINE void pcsx_command(void* cmd) {
     PCSX_COMPILER_BARRIER();
     *((void* volatile* const)PCSX_CMD_PORT) = cmd;
