@@ -24,6 +24,7 @@ SOFTWARE.
 
 */
 
+#include "common/hardware/pcsxcmd.h"
 #include "common/hardware/pcsxhw.h"
 #include "common/syscalls/syscalls.h"
 #include "snitch_all.hpp"
@@ -34,11 +35,44 @@ static void psyqo_console_print(std::string_view message) noexcept {
     }
 }
 
+// replace with actual pcdrv later
+static void pcdrv_file_open(snitch::file_object_storage& storage, std::string_view filename) {
+    int fd = 0; // PCopen(...);
+    storage.emplace<int>(fd);
+}
+
+static void pcdrv_file_write(const snitch::file_object_storage& storage, std::string_view message) noexcept {
+    int fd = storage.get_mutable<int>();
+    // PCwrite(fd, message.data(), message.size());
+    pcsx_reportWrite(message.data(), message.size());
+}
+
+static void pcdrv_file_close(snitch::file_object_storage& storage) noexcept {
+    int fd = storage.get_mutable<int>();
+    // PCclose(fd);
+    storage.reset();
+}
+
+
 int main() {
     snitch::cli::console_print = &psyqo_console_print;
     snitch::tests.print_callback = &psyqo_console_print;
+    snitch::io::file_open = pcdrv_file_open;
+    snitch::io::file_write = pcdrv_file_write;
+    snitch::io::file_close = pcdrv_file_close;
 
-    bool success = snitch::tests.run_tests("psyqo");
+    const char* argsForReporting[] = {"psyqo", "--reporter", "xml", "--out", "results.xml"};
+    int argcForReporting = static_cast<int>(sizeof(argsForReporting) / sizeof(argsForReporting[0]));
+    const char* args[] = {"psyqo"};
+    int argc = static_cast<int>(sizeof(args) / sizeof(args[0]));
+    // replace with reading CLI args later
+    bool reporting = pcsx_present() && pcsx_reportWrite(NULL, 0);
+
+    const auto input =
+        snitch::cli::parse_arguments(reporting ? argcForReporting : argc, reporting ? argsForReporting : args);
+
+    snitch::tests.configure(*input);
+    bool success = snitch::tests.run_tests(*input);
 
     if (success) {
         ramsyscall_printf("All tests passed!\n");
