@@ -154,6 +154,7 @@ const SKIPS = [
     'tooling/pcdrv-net/pcdrv-net|needs a pcdrv host and a TCP echo peer',
     'tooling/pcdrv-net-off/pcdrv-net-off|needs a pcdrv host, checks the emulator with -pcdrvnet off',
     'psyqo/psyqo/psyqo-tests|ends on pcsx_exit only, never halts on hardware',
+    'psyqo/report-fixture/report-fixture|fails on purpose: fixture for the psyqo report, checked by the pcsx-redux gtests',
     'psyqo/cdda-waterfall-spectrum/cdda-waterfall-spectrum|ends on pcsx_exit only, never halts on hardware',
     'psyqo/dmachain/dmachain|ends on pcsx_exit only, never halts on hardware',
     'bus/delay-size-autoinc/delay-size-autoinc|probe: prints what Delay/Size bit 13 does to split accesses, no verdict',

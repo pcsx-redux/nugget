@@ -132,6 +132,7 @@ SKIPS=(
     "gpu/gpustat-480i/gpustat-480i|emulator gap: GPUSTAT bits 13 and 31 by beam position in 480i not in the dev AppImage; run by the pcsx-redux gtests"
     "gpu/gpustat-timeline/gpustat-timeline|emulator gap: GPUSTAT bits 13 and 31 outside NTSC 480i and across interlace switches not in the dev AppImage; run by the pcsx-redux gtests"
     "gpu/gpustat-cmd-ready/gpustat-cmd-ready|emulator gap: GPUSTAT bit 26 low mid-command not in the dev AppImage; run by the pcsx-redux gtests"
+    "psyqo/report-fixture/report-fixture|fails on purpose: fixture for the psyqo snitch report, run by the pcsx-redux gtests"
     "psyqo/irq-cop2/irqcop2|takeover probe: psyqo owns the kernel, results over polled SIO1, spins at the end; run by hand on hardware"
     "psyqo/irq-cost/irqcost|takeover probe: psyqo owns the kernel, prints VBlank interrupt costs over polled SIO1, no verdict"
     "psyqo/480i-flip/flip480i|emulator gap: GP0(E1h).10 row skipping in 480i not in the dev AppImage; run by the pcsx-redux gtests"
