@@ -132,7 +132,32 @@ static int skipped(unsigned i) {
     return 0;
 }
 
+#define MFC0(r)                                              \
+    ({                                                       \
+        uint32_t v_;                                         \
+        __asm__ __volatile__("mfc0 %0, $" #r "\n nop" : "=r"(v_)); \
+        v_;                                                  \
+    })
+
+/* The memory control registers (1F801000h-1F801020h, 1F801060h) and the
+   COP0 debug and status registers, printed at start. Build with
+   FORCE_MEMCTL=a,b,...,j (ten values, 1F801000h..1F801020h then 1F801060h)
+   to write them first. */
+static void dumpRegs(void) {
+#ifdef FORCE_MEMCTL
+    static const uint32_t force[10] = {FORCE_MEMCTL};
+    for (unsigned k = 0; k < 9; k++) ((volatile uint32_t *)0xbf801000u)[k] = force[k];
+    *(volatile uint32_t *)0xbf801060u = force[9];
+#endif
+    volatile uint32_t *mc = (volatile uint32_t *)0xbf801000u;
+    ramsyscall_printf("MEMCTL %08x %08x %08x %08x %08x %08x %08x %08x %08x ramsize=%08x\n", mc[0], mc[1], mc[2],
+                      mc[3], mc[4], mc[5], mc[6], mc[7], mc[8], *(volatile uint32_t *)0xbf801060u);
+    ramsyscall_printf("COP0 sr=%08x cause=%08x prid=%08x dcic=%08x bpc=%08x bda=%08x bpcm=%08x bdam=%08x\n", MFC0(12),
+                      MFC0(13), MFC0(15), MFC0(7), MFC0(3), MFC0(5), MFC0(11), MFC0(9));
+}
+
 int main(void) {
+    dumpRegs();
     uint32_t line = (uint32_t)&s_page[0];
     void (*run)(unsigned, unsigned, uint32_t) = (void (*)(unsigned, unsigned, uint32_t))K1(runArm);
     /* Isolated arms first, DS set before DS clear; the IsC clear controls

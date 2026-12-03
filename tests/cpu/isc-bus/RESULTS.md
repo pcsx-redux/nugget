@@ -3,7 +3,8 @@
 SCPH-1000, SCPH-1001, SCPH-5501, SCPH-7001 and SCPH-9002. Addresses:
 1F801404h (I/O gap), 1F800414h (past the scratchpad), 20000428h, C000043Ch,
 00800440h (past the 8MB RAM window), 1F000454h (EXP1, loads only),
-FFFE0464h (loads only), and 80014470h (RAM) for comparison.
+FFFE0464h (loads only), and RAM through KSEG0 (80014470h) and KUSEG
+(00014478h) for comparison.
 
 With IsC clear, every one of them except EXP1 raises DBE (Cause 0000001Ch),
 loads and stores alike, with EPC on the instruction after the access.
@@ -21,7 +22,9 @@ pick the i-cache word; the rest are ignored:
 | 0001E908h | code word at bits 11-2 written | code word at bits 11-2 |
 | 0001E188h | i-cache untouched | the value an earlier 0001E988h store to the same address wrote |
 
-Sub-word stores write the whole register. Under 0001E188h the two addresses
+Sub-word stores write the whole register: under 0001E988h, sh and sb to RAM
+through KSEG0 and KUSEG replace all four bytes of the code word, and no other
+word or tag changes, on all five consoles. Under 0001E188h the two addresses
 nothing stored to (1F000454h, FFFE0464h) read different values on each
 console. Under 0001E988h, SCPH-7001 and SCPH-9002 loads do not return the
 code word as is (see spad-isc/RESULTS.md); the other three consoles do.

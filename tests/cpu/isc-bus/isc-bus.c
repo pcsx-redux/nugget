@@ -83,16 +83,17 @@ struct Target {
 static const struct Target s_targets[] = {
     {"io-gap", 0x1f801404u, 0},       {"past-spad", 0x1f800414u, 0}, {"kuseg-512m", 0x20000428u, 0},
     {"kseg2", 0xc000043cu, 0},        {"past-ram", 0x00800440u, 0},  {"exp1", 0x1f000454u, 1},
-    {"kseg2-fffe", 0xfffe0464u, 1},   {"ram", 0, 0},
+    {"kseg2-fffe", 0xfffe0464u, 1},   {"ram", 0, 0},                 {"ram-kuseg", 0, 0},
 };
 #define NTARGETS (sizeof(s_targets) / sizeof(s_targets[0]))
-#define T_RAM (NTARGETS - 1)
+#define T_RAM (NTARGETS - 2)
+#define T_RAM_KUSEG (NTARGETS - 1)
 
 struct Arm {
     uint32_t biu, sr, kind, target;
 };
 
-#define MAXARMS 200
+#define MAXARMS 220
 static struct Arm s_arms[MAXARMS];
 static unsigned s_narms;
 
@@ -118,7 +119,9 @@ static uint32_t s_stub[4];
 static uint32_t codeSeed(unsigned arm, unsigned w) { return 0xcd000000u | (arm << 12) | w; }
 
 static uint32_t targetAddr(uint32_t t, uint32_t line) {
-    return t == T_RAM ? line + 0x470u : s_targets[t].addr;
+    if (t == T_RAM) return line + 0x470u;
+    if (t == T_RAM_KUSEG) return (line & 0x1fffffffu) + 0x478u;
+    return s_targets[t].addr;
 }
 
 /* Seeds the cache, runs one arm with the vector pointed at bus_handler,

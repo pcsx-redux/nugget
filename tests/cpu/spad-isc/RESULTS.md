@@ -29,6 +29,12 @@ Under 0001E988h with IsC set, SCPH-1000, SCPH-1001 and SCPH-5501 load the
 code word. SCPH-7001 and SCPH-9002 load a value whose upper half is the code
 word's and whose lower half is the code word ANDed with the scratchpad word
 of the same index, on all 27 such loads in these runs, the RAM ones included.
+The memory control registers (1F801000h-1F801020h) and RAM_SIZE (1F801060h)
+are printed at start: the SCPH-7001 reads the same values as the SCPH-5501,
+which loads the code word. Built with FORCE_MEMCTL set to the SCPH-1001's
+values for 1F801000h-1F801020h (RAM_SIZE left at 00000B88h, since writing the
+SCPH-1001's 00000B80h stopped the program on both), SCPH-7001 and SCPH-9002
+still return the ANDed value.
 
 The two DS-clear loads (arms 66 and 67) are skipped by default; build with
 `SKIP_ARMS=` to run them. Arm 66 hung all five consoles, arm 67 the two it
