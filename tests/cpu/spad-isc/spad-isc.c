@@ -119,11 +119,12 @@ static __attribute__((noinline)) void runArm(unsigned pass, unsigned i, uint32_t
 /* Arms listed here are not run: an arm that hangs the console stops the
    program, so a run skips it to reach the arms after it. The default skips
    66 and 67, the scratchpad loads with DS clear, which hang every console
-   tried; build with SKIP_ARMS= to run them. */
+   tried; build with DEFINES=SKIP_ARMS= to run them, or for instance
+   DEFINES=SKIP_ARMS=4,7 to skip others. */
 #ifndef SKIP_ARMS
 #define SKIP_ARMS 66, 67,
 #endif
-static const int s_skip[] = {SKIP_ARMS -1};
+static const int s_skip[] = {-1, SKIP_ARMS};
 
 static int skipped(unsigned i) {
     for (unsigned k = 0; k < sizeof(s_skip) / sizeof(s_skip[0]); k++) {
@@ -141,7 +142,7 @@ static int skipped(unsigned i) {
 
 /* The memory control registers (1F801000h-1F801020h, 1F801060h) and the
    COP0 debug and status registers, printed at start. Build with
-   FORCE_MEMCTL=a,b,...,j (ten values, 1F801000h..1F801020h then 1F801060h)
+   DEFINES=FORCE_MEMCTL=a,b,...,j (ten values, 1F801000h..1F801020h then 1F801060h)
    to write them first. */
 static void dumpRegs(void) {
 #ifdef FORCE_MEMCTL

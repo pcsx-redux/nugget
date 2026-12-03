@@ -37,5 +37,5 @@ SCPH-1001's 00000B80h stopped the program on both), SCPH-7001 and SCPH-9002
 still return the ANDed value.
 
 The two DS-clear loads (arms 66 and 67) are skipped by default; build with
-`SKIP_ARMS=` to run them. Arm 66 hung all five consoles, arm 67 the two it
+`make DEFINES=SKIP_ARMS=` to run them. Arm 66 hung all five consoles, arm 67 the two it
 was run on (SCPH-1001, SCPH-7001).

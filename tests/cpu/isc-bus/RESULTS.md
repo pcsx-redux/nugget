@@ -6,8 +6,9 @@ SCPH-1000, SCPH-1001, SCPH-5501, SCPH-7001 and SCPH-9002. Addresses:
 FFFE0464h (loads only), and RAM through KSEG0 (80014470h) and KUSEG
 (00014478h) for comparison.
 
-With IsC clear, every one of them except EXP1 raises DBE (Cause 0000001Ch),
-loads and stores alike, with EPC on the instruction after the access.
+With IsC clear, every non-RAM address except EXP1 raises DBE (Cause
+0000001Ch), loads and stores alike (FFFE0464h was only loaded), with EPC on
+the instruction after the access. The RAM addresses are not run with IsC clear.
 BadVaddr is not written. EXP1 reads 0 on four consoles and FFFFFFFFh on the
 SCPH-9002, with no exception.
 

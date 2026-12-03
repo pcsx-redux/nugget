@@ -45,7 +45,7 @@ SOFTWARE.
  * names the word it read, which shows how the address was decoded.
  *
  * Each arm prints a line before it runs, so a hang shows which arm caused
- * it. Build with SKIP_ARMS="n,m" to skip arms.
+ * it. Build with DEFINES=SKIP_ARMS=n,m to skip arms.
  */
 
 #include <stdint.h>
@@ -177,7 +177,7 @@ static __attribute__((noinline)) void runArm(unsigned i, uint32_t line) {
 #ifndef SKIP_ARMS
 #define SKIP_ARMS
 #endif
-static const int s_skip[] = {SKIP_ARMS -1};
+static const int s_skip[] = {-1, SKIP_ARMS};
 
 static int skipped(unsigned i) {
     for (unsigned k = 0; k < sizeof(s_skip) / sizeof(s_skip[0]); k++) {
