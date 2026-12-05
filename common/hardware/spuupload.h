@@ -39,9 +39,10 @@ static inline void spuTransferStop(void) {
     while ((SPU_STATUS & 0x0030) != 0);
 }
 
-// Uploads exactly `size` bytes to SPU RAM at `spuAddr`. `data` must be 4-byte aligned. Whole
-// 64-byte blocks go by DMA; a shorter tail goes through the manual-write FIFO, so nothing past
-// the end of `data` is written to SPU RAM.
+// Uploads exactly `size` bytes to SPU RAM at `spuAddr`. `data` must be 4-byte aligned and `size`
+// even: SPU RAM is written in halfwords, so an odd size also writes a zero byte after the last
+// one. Sample data is ADPCM, whole 16-byte blocks. Whole 64-byte blocks go by DMA; a shorter tail
+// goes through the manual-write FIFO, so nothing past the end of `data` is written to SPU RAM.
 static inline void spuUploadRAM(uint32_t spuAddr, const uint8_t* data, uint32_t size) {
     uint32_t blocks = size >> 6;
     uint32_t tail = size & 0x3f;

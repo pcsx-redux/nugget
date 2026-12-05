@@ -154,9 +154,28 @@ class TestScene final : public psyqo::Scene {
 SpuUploadExact app;
 TestScene scene;
 
+// app.run() clears the BIOS exception handler queues, which removes a resident debugger's
+// handler; restoring them before the exit break lets it read the verdict on hardware.
+struct HandlerQueues {
+    HandlerQueues() {
+        m_table = *reinterpret_cast<volatile uint32_t *volatile *>(0x80000100);
+        m_size = *reinterpret_cast<volatile uint32_t *>(0x80000104) / sizeof(uint32_t);
+        if (m_size > 8) m_size = 8;
+        for (unsigned i = 0; i < m_size; i++) m_saved[i] = m_table[i];
+    }
+    void restore() {
+        for (unsigned i = 0; i < m_size; i++) m_table[i] = m_saved[i];
+    }
+    volatile uint32_t *m_table;
+    unsigned m_size;
+    uint32_t m_saved[8];
+};
+HandlerQueues s_handlerQueues;
+
 [[noreturn]] void finish(int code) {
     pcsx_exit(code);
     psyqo::Kernel::fastEnterCriticalSection();
+    s_handlerQueues.restore();
     register int a0 asm("$4") = code;
     asm volatile("break 4, 0\n" : : "r"(a0) : "memory");
     while (1);
