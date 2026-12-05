@@ -69,26 +69,7 @@ static void make_oneshot(uint8_t endFlags) {
     }
 }
 
-static void spu_dma_write(uint32_t spuByteAddr, const void *src, uint32_t bytes) {
-    const uint16_t tsa = (uint16_t)(spuByteAddr >> 3);
-    SPU_RAM_DTA = tsa;
-    for (int i = 0; i < 0xF01 && (SPU_RAM_DTA & 0xffff) != tsa; i++);
-    SPU_CTRL = (SPU_CTRL & ~0x0030) | 0x0020;
-    for (volatile int i = 0; i < 60; i++);
-    for (int i = 0; i < 0xF01 && (SPU_STATUS & 0x30) != 0x0020; i++);
-    SPU_DELAY = (SPU_DELAY & 0xf0ffffff) | 0x20000000;
-    uint32_t blocks = (bytes >> 6) + ((bytes & 0x3f) ? 1 : 0);
-    DMA_CTRL[DMA_SPU].MADR = (uint32_t)src & 0x1fffffff;
-    DMA_CTRL[DMA_SPU].BCR = (blocks << 16) | 0x10;
-    DMA_CTRL[DMA_SPU].CHCR = 0x01000201;
-    for (int i = 0; i < 0x100000 && (DMA_CTRL[DMA_SPU].CHCR & 0x01000000) != 0; i++);
-    /* The SPU is still writing the last ~60 bytes when CHCR clears, and SPUSTAT
-       bit 10 never reads busy by then: wait a fixed time before leaving transfer
-       mode, or both samples lose their end blocks on hardware. */
-    for (volatile int i = 0; i < 20000; i++);
-    SPU_CTRL = (SPU_CTRL & ~0x0030);
-    for (volatile int i = 0; i < 60; i++);
-}
+#include "../spu-dma-write.h"
 
 static int upload(uint32_t addr, const void *src, uint32_t bytes) {
     spu_dma_write(addr, src, bytes);
