@@ -148,6 +148,7 @@ all:
 	$(MAKE) -C gpu/scanline-timing all
 	$(MAKE) -C spu/capring all
 	$(MAKE) -C spu/upload-tail all
+	$(MAKE) -C spu/upload-exact all
 	$(MAKE) -C spu/modplayer-upload-tail all
 	$(MAKE) -C spu/envx all
 	$(MAKE) -C spu/volsweep all
@@ -306,6 +307,7 @@ clean:
 	$(MAKE) -C gpu/scanline-timing clean
 	$(MAKE) -C spu/capring clean
 	$(MAKE) -C spu/upload-tail clean
+	$(MAKE) -C spu/upload-exact clean
 	$(MAKE) -C spu/modplayer-upload-tail clean
 	$(MAKE) -C spu/envx clean
 	$(MAKE) -C spu/volsweep clean

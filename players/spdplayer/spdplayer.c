@@ -31,6 +31,7 @@ SOFTWARE.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/spu.h"
+#include "common/hardware/spuupload.h"
 
 // SPUDUMP magic: "PSXSPUDUMP v1r1\0\0"
 static const uint8_t s_magic[16] = {
@@ -162,35 +163,7 @@ static void SPUResetVoice(int voiceID) {
     SPU_VOICES[voiceID].adsrHi = 0x0000;
 }
 
-static void SPUUpload(uint32_t spuAddr, const uint8_t* data, uint32_t size) {
-    uint32_t bcr = size >> 6;
-    if (size & 0x3f) bcr++;
-    bcr <<= 16;
-    bcr |= 0x10;
-
-    // Return the transfer mode to stop before reprogramming the address. Without it, on
-    // hardware only the first of several back-to-back uploads reaches SPU RAM intact.
-    SPU_CTRL &= ~0x0030;
-    while ((SPU_STATUS & 0x0030) != 0)
-        ;
-    SPU_RAM_DTA = spuAddr >> 3;
-    SPU_CTRL = (SPU_CTRL & ~0x0030) | 0x0020;
-    while ((SPU_STATUS & 0x0030) != 0x0020)
-        ;
-    SBUS_DEV4_CTRL &= ~0x0f000000;
-    DMA_CTRL[DMA_SPU].MADR = (uint32_t)data;
-    DMA_CTRL[DMA_SPU].BCR = bcr;
-    DMA_CTRL[DMA_SPU].CHCR = 0x01000201;
-
-    while ((DMA_CTRL[DMA_SPU].CHCR & 0x01000000) != 0)
-        ;
-    // The DMA finishing does not mean the SPU has written everything yet: leaving DMA mode
-    // now loses the last ~50-60 bytes on hardware. SPUSTAT bit 7 sets once the data has
-    // landed (bit 10 never reads busy here). The bound covers emulators that never set it.
-    for (unsigned i = 0; i < 65536 && (SPU_STATUS & 0x0080) == 0; i++)
-        ;
-    SPU_CTRL &= ~0x0030;
-}
+static void SPUUpload(uint32_t spuAddr, const uint8_t* data, uint32_t size) { spuUploadRAM(spuAddr, data, size); }
 
 static void SPUUnMute() { SPU_CTRL = 0xc000; }
 
