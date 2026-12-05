@@ -639,7 +639,7 @@ CESTER_TEST(cdlReadN2xwithDMAMode02, test_instances,
 
 // A DMA running 16 bytes past the end of a 924h byte sector. The bytes after the sector are
 // expected to repeat the byte at [924h-4].
-CESTER_MAYBE_TEST(cdlReadN2xDMAOverread924, test_instances,
+CESTER_TEST(cdlReadN2xDMAOverread924, test_instances,
     int resetDone = resetCDRom();
     if (!resetDone) {
         cester_assert_true(resetDone);
@@ -723,7 +723,7 @@ CESTER_MAYBE_TEST(cdlReadN2xDMAOverread924, test_instances,
 
 // Same, for an 800h byte sector: the bytes after it are expected to repeat the byte at [800h-8].
 // 00:02:15 carries A5h at 7F8h (create-test-iso.lua), so padding and zero fill differ.
-CESTER_MAYBE_TEST(cdlReadN2xDMAOverread800, test_instances,
+CESTER_TEST(cdlReadN2xDMAOverread800, test_instances,
     int resetDone = resetCDRom();
     if (!resetDone) {
         cester_assert_true(resetDone);
