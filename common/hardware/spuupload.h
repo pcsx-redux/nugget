@@ -60,7 +60,10 @@ static inline void spuUploadRAM(uint32_t spuAddr, const uint8_t* data, uint32_t 
         while ((DMA_CTRL[DMA_SPU].CHCR & 0x01000000) != 0);
         // The DMA finishing does not mean the SPU has written everything yet: leaving DMA mode
         // now loses the last ~50-60 bytes on hardware. SPUSTAT bit 7 sets once the data has
-        // landed (bit 10 never reads busy here). The bound covers emulators that never set it.
+        // landed (bit 10 never reads busy here). After a one-block transfer bit 7 can still be
+        // set from before it, so wait for it to clear first, then to set. The bounds cover
+        // emulators that never change it.
+        for (unsigned i = 0; i < 65536 && (SPU_STATUS & 0x0080) != 0; i++);
         for (unsigned i = 0; i < 65536 && (SPU_STATUS & 0x0080) == 0; i++);
     }
 
