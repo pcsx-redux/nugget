@@ -637,6 +637,172 @@ CESTER_TEST(cdlReadN2xwithDMAMode02, test_instances,
     ramsyscall_printf("Basic single full sector readN @2x in 2340 mode with DMA at 00:02:16, ack1 in %ius, ready in %ius, read in %ius, ack2 in %ius, complete in %ius\n", ackTime1, readyTime, readTime, ackTime2, completeTime);
 )
 
+// A DMA running 16 bytes past the end of a 924h byte sector. The bytes after the sector are
+// expected to repeat the byte at [924h-4].
+CESTER_MAYBE_TEST(cdlReadN2xDMAOverread924, test_instances,
+    int resetDone = resetCDRom();
+    if (!resetDone) {
+        cester_assert_true(resetDone);
+        return;
+    }
+
+    int setModeDone = setMode(0xa0);
+    if (!setModeDone) {
+        cester_assert_true(setModeDone);
+        return;
+    }
+
+    int setLocDone = setLoc(0, 2, 0x16);
+    if (!setLocDone) {
+        cester_assert_true(setLocDone);
+        return;
+    }
+
+    CDROM_REG0 = 0;
+    CDROM_REG1 = CDL_READN;
+    waitCDRomIRQ();
+    uint8_t cause1 = ackCDRomCause();
+    uint8_t response1[16];
+    readResponse(response1);
+    CDROM_REG0 = 1;
+
+    waitCDRomIRQ();
+    uint8_t cause2 = ackCDRomCause();
+    uint8_t response2[16];
+    readResponse(response2);
+    CDROM_REG0 = 1;
+
+    uint8_t sector[2340 + 16];
+    for (unsigned i = 0; i < sizeof(sector); i++) sector[i] = 0x5a;
+
+    CDROM_REG0 = 0;
+    CDROM_REG3 = 0x80;
+
+    uint32_t dicr = DICR;
+    dicr &= 0x00ffffff;
+    dicr |= 0x00880000;
+    DICR = dicr;
+    DPCR |= 0x8000;
+    DMA_CTRL[DMA_CDROM].MADR = (uintptr_t)sector;
+    DMA_CTRL[DMA_CDROM].BCR = (sizeof(sector) >> 2) | 0x10000;
+    DMA_CTRL[DMA_CDROM].CHCR = 0x11000000;
+
+    while ((DMA_CTRL[DMA_CDROM].CHCR & 0x01000000) != 0);
+    dicr = DICR;
+    dicr &= 0x00ffffff;
+    dicr |= 0x88000000;
+    DICR = dicr;
+    CDROM_REG3 = 0;
+
+    CDROM_REG0 = 0;
+    CDROM_REG1 = CDL_PAUSE;
+    waitCDRomIRQ();
+    ackCDRomCause();
+    uint8_t response3[16];
+    readResponse(response3);
+    CDROM_REG0 = 1;
+    waitCDRomIRQ();
+    ackCDRomCause();
+    uint8_t response4[16];
+    readResponse(response4);
+    CDROM_REG0 = 1;
+
+    cester_assert_uint_eq(3, cause1);
+    cester_assert_uint_eq(1, cause2);
+    cester_assert_uint_eq(0x16, sector[2]);
+    cester_assert_uint_eq('C', sector[13]);
+    uint8_t padding = sector[0x920];
+    unsigned mismatches = 0;
+    for (unsigned i = 2340; i < sizeof(sector); i++) {
+        if (sector[i] != padding) mismatches++;
+    }
+    cester_assert_uint_eq(0, mismatches);
+    ramsyscall_printf("924h sector over-read: [920h]=%02x, after the end %02x %02x %02x %02x ... %02x\n", padding,
+                      sector[2340], sector[2341], sector[2342], sector[2343], sector[sizeof(sector) - 1]);
+)
+
+// Same, for an 800h byte sector: the bytes after it are expected to repeat the byte at [800h-8].
+CESTER_MAYBE_TEST(cdlReadN2xDMAOverread800, test_instances,
+    int resetDone = resetCDRom();
+    if (!resetDone) {
+        cester_assert_true(resetDone);
+        return;
+    }
+
+    int setModeDone = setMode(0x80);
+    if (!setModeDone) {
+        cester_assert_true(setModeDone);
+        return;
+    }
+
+    int setLocDone = setLoc(0, 2, 0x16);
+    if (!setLocDone) {
+        cester_assert_true(setLocDone);
+        return;
+    }
+
+    CDROM_REG0 = 0;
+    CDROM_REG1 = CDL_READN;
+    waitCDRomIRQ();
+    uint8_t cause1 = ackCDRomCause();
+    uint8_t response1[16];
+    readResponse(response1);
+    CDROM_REG0 = 1;
+
+    waitCDRomIRQ();
+    uint8_t cause2 = ackCDRomCause();
+    uint8_t response2[16];
+    readResponse(response2);
+    CDROM_REG0 = 1;
+
+    uint8_t sector[2048 + 16];
+    for (unsigned i = 0; i < sizeof(sector); i++) sector[i] = 0x5a;
+
+    CDROM_REG0 = 0;
+    CDROM_REG3 = 0x80;
+
+    uint32_t dicr = DICR;
+    dicr &= 0x00ffffff;
+    dicr |= 0x00880000;
+    DICR = dicr;
+    DPCR |= 0x8000;
+    DMA_CTRL[DMA_CDROM].MADR = (uintptr_t)sector;
+    DMA_CTRL[DMA_CDROM].BCR = (sizeof(sector) >> 2) | 0x10000;
+    DMA_CTRL[DMA_CDROM].CHCR = 0x11000000;
+
+    while ((DMA_CTRL[DMA_CDROM].CHCR & 0x01000000) != 0);
+    dicr = DICR;
+    dicr &= 0x00ffffff;
+    dicr |= 0x88000000;
+    DICR = dicr;
+    CDROM_REG3 = 0;
+
+    CDROM_REG0 = 0;
+    CDROM_REG1 = CDL_PAUSE;
+    waitCDRomIRQ();
+    ackCDRomCause();
+    uint8_t response3[16];
+    readResponse(response3);
+    CDROM_REG0 = 1;
+    waitCDRomIRQ();
+    ackCDRomCause();
+    uint8_t response4[16];
+    readResponse(response4);
+    CDROM_REG0 = 1;
+
+    cester_assert_uint_eq(3, cause1);
+    cester_assert_uint_eq(1, cause2);
+    cester_assert_uint_eq('C', sector[1]);
+    uint8_t padding = sector[0x7f8];
+    unsigned mismatches = 0;
+    for (unsigned i = 2048; i < sizeof(sector); i++) {
+        if (sector[i] != padding) mismatches++;
+    }
+    cester_assert_uint_eq(0, mismatches);
+    ramsyscall_printf("800h sector over-read: [7f8h]=%02x, after the end %02x %02x %02x %02x ... %02x\n", padding,
+                      sector[2048], sector[2049], sector[2050], sector[2051], sector[sizeof(sector) - 1]);
+)
+
 CESTER_TEST(cdlReadN2xRunaway, test_instances,
     int resetDone = resetCDRom();
     if (!resetDone) {
