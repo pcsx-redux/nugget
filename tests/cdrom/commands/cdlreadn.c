@@ -722,6 +722,7 @@ CESTER_MAYBE_TEST(cdlReadN2xDMAOverread924, test_instances,
 )
 
 // Same, for an 800h byte sector: the bytes after it are expected to repeat the byte at [800h-8].
+// 00:02:15 carries A5h at 7F8h (create-test-iso.lua), so padding and zero fill differ.
 CESTER_MAYBE_TEST(cdlReadN2xDMAOverread800, test_instances,
     int resetDone = resetCDRom();
     if (!resetDone) {
@@ -735,7 +736,7 @@ CESTER_MAYBE_TEST(cdlReadN2xDMAOverread800, test_instances,
         return;
     }
 
-    int setLocDone = setLoc(0, 2, 0x16);
+    int setLocDone = setLoc(0, 2, 0x15);
     if (!setLocDone) {
         cester_assert_true(setLocDone);
         return;
@@ -792,7 +793,7 @@ CESTER_MAYBE_TEST(cdlReadN2xDMAOverread800, test_instances,
 
     cester_assert_uint_eq(3, cause1);
     cester_assert_uint_eq(1, cause2);
-    cester_assert_uint_eq('C', sector[1]);
+    cester_assert_uint_eq(0xa5, sector[0x7f8]);
     uint8_t padding = sector[0x7f8];
     unsigned mismatches = 0;
     for (unsigned i = 2048; i < sizeof(sector); i++) {
