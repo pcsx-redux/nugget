@@ -1,0 +1,72 @@
+<map id="tests/spu" name="tests/spu">
+<area shape="rect" id="node2" href="dir_4cfa58e2d7d3ea9b2b8023627df3f9b7.html" title="capring" alt="" coords="381,65,451,93"/>
+<area shape="rect" id="node21" href="dir_bdd9a5d540de89e9fe90efdfc6973a4f.html" title="common" alt="" coords="913,141,991,168"/>
+<area shape="poly" id="edge1" href="dir_000019_000034.html" alt="" coords="430,90,446,102,464,112,500,121,548,129,668,141,900,152,894,153,668,146,548,135,499,126,462,116,443,107,429,96"/>
+<area shape="rect" id="edge1-headlabel" href="dir_000019_000034.html" title="25" alt="" coords="886,135,902,152"/>
+<area shape="rect" id="node3" href="dir_43eae6a26f7c922b62de010171c9e638.html" title="endmute" alt="" coords="475,65,554,93"/>
+<area shape="poly" id="edge2" href="dir_000074_000034.html" alt="" coords="531,91,568,112,631,125,721,136,900,151,895,151,720,141,630,131,566,116,530,96"/>
+<area shape="rect" id="edge2-headlabel" href="dir_000074_000034.html" title="5" alt="" coords="891,134,899,151"/>
+<area shape="rect" id="node4" href="dir_fcd7fa5725322f76ee30450967455c6d.html" title="endredirect" alt="" coords="951,65,1046,93"/>
+<area shape="poly" id="edge3" href="dir_000075_000034.html" alt="" coords="993,92,970,130,967,125,988,95"/>
+<area shape="rect" id="edge3-headlabel" href="dir_000075_000034.html" title="5" alt="" coords="973,121,981,138"/>
+<area shape="rect" id="node5" href="dir_5921edbdf41b9bf84895aa2fce229527.html" title="endx" alt="" coords="1071,65,1124,93"/>
+<area shape="poly" id="edge4" href="dir_000076_000034.html" alt="" coords="1088,92,1060,116,1006,140,1005,135,1057,112,1083,94"/>
+<area shape="rect" id="edge4-headlabel" href="dir_000076_000034.html" title="5" alt="" coords="1007,136,1015,153"/>
+<area shape="rect" id="node6" href="dir_0fafc02e893c37e67ba1fe7bc6bea413.html" title="envx" alt="" coords="107,65,160,93"/>
+<area shape="poly" id="edge5" href="dir_000077_000034.html" alt="" coords="145,91,158,103,173,112,216,121,290,128,498,140,900,152,895,153,497,145,290,134,215,126,171,116,155,107,144,96"/>
+<area shape="rect" id="edge5-headlabel" href="dir_000077_000034.html" title="10" alt="" coords="887,136,903,153"/>
+<area shape="rect" id="node7" href="dir_ba7f79c6a6ccb1429431ca4fcbea3468.html" title="irqrefire" alt="" coords="184,65,256,93"/>
+<area shape="poly" id="edge6" href="dir_000123_000034.html" alt="" coords="234,91,251,102,269,111,323,125,396,135,573,147,756,151,900,154,895,154,756,157,573,152,395,140,322,130,267,117,248,107,233,96"/>
+<area shape="rect" id="edge6-headlabel" href="dir_000123_000034.html" title="5" alt="" coords="890,137,898,154"/>
+<area shape="rect" id="node8" href="dir_a5a4106f08d98724a0ad6e34cceb003b.html" title="konlatch" alt="" coords="280,65,357,93"/>
+<area shape="poly" id="edge7" href="dir_000129_000034.html" alt="" coords="334,91,351,102,370,111,415,122,475,131,623,143,776,149,900,153,895,153,775,154,622,148,475,137,414,128,368,117,349,107,333,96"/>
+<area shape="rect" id="edge7-headlabel" href="dir_000129_000034.html" title="5" alt="" coords="890,136,898,153"/>
+<area shape="rect" id="node9" href="dir_cc0b9dfab8db8499c216cbf295fbb4ac.html" title="modplayer&#45;state" alt="" coords="1377,65,1506,93"/>
+<area shape="rect" id="node20" href="dir_bd2dae6019be796461d6a87034608248.html" title="modplayer" alt="" coords="1396,141,1487,168"/>
+<area shape="poly" id="edge8" href="dir_000173_000172.html" alt="" coords="1443,91,1443,127,1439,123,1439,95"/>
+<area shape="rect" id="edge8-headlabel" href="dir_000173_000172.html" title="1" alt="" coords="1446,114,1454,131"/>
+<area shape="poly" id="edge9" href="dir_000173_000034.html" alt="" coords="1420,93,1366,117,1268,137,1169,149,1007,156,1006,151,1169,143,1267,131,1365,111,1415,94"/>
+<area shape="rect" id="edge9-headlabel" href="dir_000173_000034.html" title="1" alt="" coords="1006,154,1014,171"/>
+<area shape="rect" id="node10" href="dir_b2877b0b6e1cfff86e431393a14d69e1.html" title="modplayer&#45;upload&#45;tail" alt="" coords="1530,65,1696,93"/>
+<area shape="poly" id="edge10" href="dir_000174_000034.html" alt="" coords="1586,93,1519,117,1375,139,1232,152,1104,157,1007,157,1007,152,1104,151,1232,146,1375,134,1518,111,1581,94"/>
+<area shape="rect" id="edge10-headlabel" href="dir_000174_000034.html" title="9" alt="" coords="1006,154,1014,171"/>
+<area shape="rect" id="node22" href="dir_c5acc4f14cb6d9ad7e0432f56b2cdf02.html" title="psyqo" alt="" coords="1743,141,1804,168"/>
+<area shape="poly" id="edge11" href="dir_000174_000199.html" alt="" coords="1643,91,1734,134,1728,133,1641,96"/>
+<area shape="rect" id="edge11-headlabel" href="dir_000174_000199.html" title="5" alt="" coords="1728,117,1736,134"/>
+<area shape="rect" id="node11" href="dir_5024a7a705bc0e618285da66e92f63da.html" title="offvoice" alt="" coords="578,65,651,93"/>
+<area shape="poly" id="edge12" href="dir_000181_000034.html" alt="" coords="630,91,664,112,724,130,787,142,900,153,895,153,787,147,723,135,662,116,628,96"/>
+<area shape="rect" id="edge12-headlabel" href="dir_000181_000034.html" title="5" alt="" coords="891,136,899,153"/>
+<area shape="rect" id="node12" href="dir_f839bf7c347c42896a17857452251398.html" title="revread" alt="" coords="675,65,746,93"/>
+<area shape="poly" id="edge13" href="dir_000212_000034.html" alt="" coords="726,91,760,112,830,134,900,148,895,148,829,139,758,116,725,96"/>
+<area shape="rect" id="edge13-headlabel" href="dir_000212_000034.html" title="5" alt="" coords="891,131,899,148"/>
+<area shape="rect" id="node13" href="dir_a9f5b7680f772842d1a2cb7e93d01173.html" title="revstream" alt="" coords="770,65,859,93"/>
+<area shape="poly" id="edge14" href="dir_000213_000034.html" alt="" coords="836,91,872,112,912,134,907,133,869,116,834,96"/>
+<area shape="rect" id="edge14-headlabel" href="dir_000213_000034.html" title="4" alt="" coords="906,116,914,133"/>
+<area shape="rect" id="node14" href="dir_a1eea8dc1421bae4794b4417efbb3eeb.html" title="spu" alt="" coords="883,65,928,93"/>
+<area shape="poly" id="edge15" href="dir_000236_000034.html" alt="" coords="915,91,938,129,933,127,912,96"/>
+<area shape="rect" id="edge15-headlabel" href="dir_000236_000034.html" title="6" alt="" coords="937,112,945,129"/>
+<area shape="rect" id="node15" href="dir_d055997b867f6f68a7408aa391ca30f7.html" title="upload&#45;exact" alt="" coords="1720,65,1826,93"/>
+<area shape="poly" id="edge16" href="dir_000271_000034.html" alt="" coords="1756,92,1733,107,1709,117,1593,130,1393,141,1007,154,1007,149,1393,135,1593,124,1707,111,1731,102,1751,94"/>
+<area shape="rect" id="edge16-headlabel" href="dir_000271_000034.html" title="7" alt="" coords="1006,152,1014,169"/>
+<area shape="poly" id="edge17" href="dir_000271_000199.html" alt="" coords="1775,91,1775,127,1771,123,1771,95"/>
+<area shape="rect" id="edge17-headlabel" href="dir_000271_000199.html" title="4" alt="" coords="1778,114,1786,131"/>
+<area shape="rect" id="node16" href="dir_05c4926ea160f588cce49970e590b43e.html" title="upload&#45;tail" alt="" coords="1850,65,1942,93"/>
+<area shape="poly" id="edge18" href="dir_000272_000034.html" alt="" coords="1882,92,1861,107,1839,117,1718,127,1478,138,1007,154,1007,149,1478,132,1718,121,1838,111,1859,102,1876,94"/>
+<area shape="rect" id="edge18-headlabel" href="dir_000272_000034.html" title="6" alt="" coords="1006,151,1014,168"/>
+<area shape="poly" id="edge19" href="dir_000272_000199.html" alt="" coords="1877,93,1809,135,1807,130,1871,94"/>
+<area shape="rect" id="edge19-headlabel" href="dir_000272_000199.html" title="5" alt="" coords="1811,130,1819,147"/>
+<area shape="rect" id="node17" href="dir_1332fcf7ab875db6cb002f47c99a2077.html" title="volsweep" alt="" coords="1148,65,1231,93"/>
+<area shape="poly" id="edge20" href="dir_000276_000034.html" alt="" coords="1175,92,1137,116,1070,137,1007,149,1006,144,1069,132,1135,112,1170,94"/>
+<area shape="rect" id="edge20-headlabel" href="dir_000276_000034.html" title="5" alt="" coords="1007,146,1015,163"/>
+<area shape="rect" id="node18" href="dir_3dc7e61ba96010e9cb84454fae5a3e3c.html" title="wide&#45;writes" alt="" coords="1255,65,1353,93"/>
+<area shape="poly" id="edge21" href="dir_000280_000034.html" alt="" coords="1288,92,1244,116,1181,133,1117,144,1007,154,1006,149,1117,139,1180,128,1242,112,1282,94"/>
+<area shape="rect" id="edge21-headlabel" href="dir_000280_000034.html" title="3" alt="" coords="1006,152,1014,169"/>
+<area shape="rect" id="node19" href="dir_e6ae95e10437aabcbbbd431c27888248.html" title="xmplayer&#45;state" alt="" coords="1966,65,2087,93"/>
+<area shape="poly" id="edge22" href="dir_000283_000034.html" alt="" coords="2007,93,1981,107,1954,117,1814,126,1538,137,1006,154,1006,149,1538,132,1814,121,1953,111,1979,102,2002,94"/>
+<area shape="rect" id="edge22-headlabel" href="dir_000283_000034.html" title="1" alt="" coords="1006,151,1014,168"/>
+<area shape="rect" id="node23" href="dir_d71bbed5e735b49ef2faaddb2a4abfcf.html" title="players" alt="" coords="1992,141,2061,168"/>
+<area shape="poly" id="edge23" href="dir_000283_000190.html" alt="" coords="2029,91,2029,127,2025,123,2025,95"/>
+<area shape="rect" id="edge23-headlabel" href="dir_000283_000190.html" title="1" alt="" coords="2031,114,2039,131"/>
+<area shape="rect" id="clust2" href="dir_1f1ebe2dcf2075dfdc2560591471a7a7.html" alt="" coords="27,54,2099,103"/>
+<area shape="rect" id="clust1" href="dir_59425e443f801f1f2fd8bbe4959a3ccf.html" title="tests" alt="" coords="16,16,2109,114"/>
+</map>

@@ -1,0 +1,27 @@
+<map id="players/xmplayer/xmplayer.c" name="players/xmplayer/xmplayer.c">
+<area shape="rect" id="Node000001" title=" " alt="" coords="184,5,395,33"/>
+<area shape="rect" id="Node000002" href="$dc/de9/xmplayer_8h.html" title=" " alt="" coords="43,232,256,260"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="268,36,213,84,182,119,158,158,151,188,149,218,144,216,145,187,154,156,178,115,209,80,271,32"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="284,384,354,411"/>
+<area shape="poly" id="edge4_Node000001_Node000003" title=" " alt="" coords="181,35,122,52,65,78,42,96,24,116,12,141,8,169,8,247,10,268,15,285,36,316,67,341,105,359,147,373,190,383,271,394,266,395,189,388,146,378,103,364,64,345,32,320,11,288,5,269,3,248,3,169,7,139,20,114,39,92,63,74,120,47,185,31"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="607,81,681,109"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="362,31,594,79,590,82,362,36"/>
+<area shape="rect" id="Node000005" href="$d9/d95/dma_8h.html" title=" " alt="" coords="168,157,357,184"/>
+<area shape="poly" id="edge5_Node000001_Node000005" title=" " alt="" coords="289,31,270,142,265,140,286,35"/>
+<area shape="rect" id="Node000006" href="$d0/dea/common_2hardware_2spu_8h.html" title=" " alt="" coords="381,157,563,184"/>
+<area shape="poly" id="edge7_Node000001_Node000006" title=" " alt="" coords="295,31,316,69,330,89,347,107,381,130,419,150,413,151,378,135,344,111,326,92,312,71,294,36"/>
+<area shape="rect" id="Node000009" href="$da/d36/spuupload_8h.html" title=" " alt="" coords="358,81,584,109"/>
+<area shape="poly" id="edge12_Node000001_Node000009" title=" " alt="" coords="322,31,427,74,422,76,322,36"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="165,258,295,372,290,374,163,263"/>
+<area shape="poly" id="edge6_Node000005_Node000003" title=" " alt="" coords="268,183,314,369,309,368,264,186"/>
+<area shape="rect" id="Node000007" href="$de/d57/hwregs_8h.html" title=" " alt="" coords="440,232,520,260"/>
+<area shape="poly" id="edge8_Node000006_Node000007" title=" " alt="" coords="475,183,479,218,475,215,472,187"/>
+<area shape="poly" id="edge9_Node000007_Node000003" title=" " alt="" coords="448,260,408,282,371,310,348,340,331,372,328,368,344,337,367,306,405,278,443,262"/>
+<area shape="rect" id="Node000008" href="$d0/dfb/counters_8h.html" title=" " alt="" coords="382,308,597,336"/>
+<area shape="poly" id="edge10_Node000007_Node000008" title=" " alt="" coords="483,258,488,294,483,291,480,263"/>
+<area shape="poly" id="edge11_Node000008_Node000003" title=" " alt="" coords="461,336,364,380,362,375,456,337"/>
+<area shape="poly" id="edge13_Node000009_Node000003" title=" " alt="" coords="526,107,566,125,584,139,598,155,627,203,641,247,642,269,637,292,627,314,611,337,595,351,571,362,507,379,435,389,370,396,369,390,434,384,506,373,569,357,592,346,607,334,623,312,632,290,637,269,636,248,622,205,594,158,580,143,563,130,526,112"/>
+<area shape="poly" id="edge14_Node000009_Node000005" title=" " alt="" coords="431,111,315,154,313,149,436,108"/>
+<area shape="poly" id="edge16_Node000009_Node000006" title=" " alt="" coords="472,107,474,142,469,140,470,112"/>
+<area shape="poly" id="edge15_Node000009_Node000007" title=" " alt="" coords="513,107,549,126,565,139,577,155,581,167,581,178,571,197,552,214,529,228,526,223,549,210,567,194,576,176,576,168,572,158,561,143,546,130,513,112"/>
+</map>
