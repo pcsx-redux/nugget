@@ -133,11 +133,11 @@ static int skipped(unsigned i) {
     return 0;
 }
 
-#define MFC0(r)                                              \
-    ({                                                       \
-        uint32_t v_;                                         \
+#define MFC0(r)                                                    \
+    ({                                                             \
+        uint32_t v_;                                               \
         __asm__ __volatile__("mfc0 %0, $" #r "\n nop" : "=r"(v_)); \
-        v_;                                                  \
+        v_;                                                        \
     })
 
 /* The memory control registers (1F801000h-1F801020h, 1F801060h) and the
@@ -151,8 +151,8 @@ static void dumpRegs(void) {
     *(volatile uint32_t *)0xbf801060u = force[9];
 #endif
     volatile uint32_t *mc = (volatile uint32_t *)0xbf801000u;
-    ramsyscall_printf("MEMCTL %08x %08x %08x %08x %08x %08x %08x %08x %08x ramsize=%08x\n", mc[0], mc[1], mc[2],
-                      mc[3], mc[4], mc[5], mc[6], mc[7], mc[8], *(volatile uint32_t *)0xbf801060u);
+    ramsyscall_printf("MEMCTL %08x %08x %08x %08x %08x %08x %08x %08x %08x ramsize=%08x\n", mc[0], mc[1], mc[2], mc[3],
+                      mc[4], mc[5], mc[6], mc[7], mc[8], *(volatile uint32_t *)0xbf801060u);
     ramsyscall_printf("COP0 sr=%08x cause=%08x prid=%08x dcic=%08x bpc=%08x bda=%08x bpcm=%08x bdam=%08x\n", MFC0(12),
                       MFC0(13), MFC0(15), MFC0(7), MFC0(3), MFC0(5), MFC0(11), MFC0(9));
 }
@@ -171,8 +171,7 @@ int main(void) {
     }
     for (unsigned b = 0; b < NBIUS; b++) addArm(s_bius[b], 0, SW, AT_SPAD);
     for (unsigned b = 0; b < NBIUS; b++) addArm(s_bius[b], 0, LW, AT_SPAD);
-    ramsyscall_printf("SPADISC-START bcc=%08x line=%08x arms=%d\n", *(volatile uint32_t *)0xfffe0130, line,
-                      s_narms);
+    ramsyscall_printf("SPADISC-START bcc=%08x line=%08x arms=%d\n", *(volatile uint32_t *)0xfffe0130, line, s_narms);
     for (unsigned pass = 0; pass < PASSES; pass++) {
         for (unsigned i = 0; i < s_narms; i++) {
             const struct Arm *a = &s_arms[i];
