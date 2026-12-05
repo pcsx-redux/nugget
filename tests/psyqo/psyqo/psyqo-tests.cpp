@@ -37,7 +37,7 @@ static void psyqo_console_print(std::string_view message) noexcept {
 
 // replace with actual pcdrv later
 static void pcdrv_file_open(snitch::file_object_storage& storage, std::string_view filename) {
-    int fd = 0; // PCopen(...);
+    int fd = 0;  // PCopen(...);
     storage.emplace<int>(fd);
 }
 
@@ -52,7 +52,6 @@ static void pcdrv_file_close(snitch::file_object_storage& storage) noexcept {
     // PCclose(fd);
     storage.reset();
 }
-
 
 int main() {
     snitch::cli::console_print = &psyqo_console_print;
