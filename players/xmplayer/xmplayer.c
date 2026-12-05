@@ -31,6 +31,7 @@ SOFTWARE.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/spu.h"
+#include "common/hardware/spuupload.h"
 
 // Written from the XM format document and checked against reference renders of the same songs.
 
@@ -158,26 +159,7 @@ static void SPUResetVoice(unsigned v) {
     SPU_VOICES[v].adsrHi = 0x0000;
 }
 
-static void SPUUpload(uint32_t spuAddr, const uint8_t* data, uint32_t size) {
-    uint32_t bcr = size >> 6;
-    if (size & 0x3f) bcr++;
-    bcr <<= 16;
-    bcr |= 0x10;
-    SPU_CTRL &= ~0x0030;
-    while ((SPU_STATUS & 0x0030) != 0);
-    SPU_RAM_DTA = spuAddr >> 3;
-    SPU_CTRL = (SPU_CTRL & ~0x0030) | 0x0020;
-    while ((SPU_STATUS & 0x0030) != 0x0020);
-    SBUS_DEV4_CTRL &= ~0x0f000000;
-    DMA_CTRL[DMA_SPU].MADR = (uint32_t)data;
-    DMA_CTRL[DMA_SPU].BCR = bcr;
-    DMA_CTRL[DMA_SPU].CHCR = 0x01000201;
-    while ((DMA_CTRL[DMA_SPU].CHCR & 0x01000000) != 0);
-    // DMA done is not SPU write done: SPUSTAT bit 7 sets once the data has landed. The bound
-    // covers emulators that never set it.
-    for (unsigned i = 0; i < 65536 && (SPU_STATUS & 0x0080) == 0; i++);
-    SPU_CTRL &= ~0x0030;
-}
+static void SPUUpload(uint32_t spuAddr, const uint8_t* data, uint32_t size) { spuUploadRAM(spuAddr, data, size); }
 
 static uint32_t s_hblankStep, s_hblankFraction;
 

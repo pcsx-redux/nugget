@@ -31,6 +31,7 @@ SOFTWARE.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/spu.h"
+#include "common/hardware/spuupload.h"
 
 /* This code is a reverse engineering of the file MODPLAY.BIN, located in the zip file
    "Asm-Mod" from http://hitmen.c02.at/html/psx_tools.html, that has the CRC32 bb91769f. */
@@ -149,23 +150,7 @@ static void SPUResetVoice(int voiceID) {
     SPU_VOICES[voiceID].adsrHi = 0x0000;
 }
 
-static void SPUUploadInstruments(uint32_t SpuAddr, const uint8_t* data, uint32_t size) {
-    uint32_t bcr = size >> 6;
-    if (size & 0x3f) bcr++;
-    bcr <<= 16;
-    bcr |= 0x10;
-
-    SPU_RAM_DTA = SpuAddr >> 3;
-    SPU_CTRL = (SPU_CTRL & ~0x0030) | 0x0020;
-    while ((SPU_CTRL & 0x0030) != 0x0020);
-    // original code erroneously was doing SBUS_DEV4_CTRL = SBUS_DEV4_CTRL;
-    SBUS_DEV4_CTRL &= ~0x0f000000;
-    DMA_CTRL[DMA_SPU].MADR = (uint32_t)data;
-    DMA_CTRL[DMA_SPU].BCR = bcr;
-    DMA_CTRL[DMA_SPU].CHCR = 0x01000201;
-
-    while ((DMA_CTRL[DMA_SPU].CHCR & 0x01000000) != 0);
-}
+static void SPUUploadInstruments(uint32_t SpuAddr, const uint8_t* data, uint32_t size) { spuUploadRAM(SpuAddr, data, size); }
 
 static void SPUUnMute() { SPU_CTRL = 0xc000; }
 
