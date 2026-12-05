@@ -712,6 +712,8 @@ CESTER_TEST(cdlReadN2xDMAOverread924, test_instances,
     cester_assert_uint_eq(0x16, sector[2]);
     cester_assert_uint_eq('C', sector[13]);
     uint8_t padding = sector[0x920];
+    // The canary must differ from the padding byte, or a DMA that stops at the end passes.
+    cester_assert_uint_ne(0x5a, padding);
     unsigned mismatches = 0;
     for (unsigned i = 2340; i < sizeof(sector); i++) {
         if (sector[i] != padding) mismatches++;
@@ -795,6 +797,8 @@ CESTER_TEST(cdlReadN2xDMAOverread800, test_instances,
     cester_assert_uint_eq(1, cause2);
     cester_assert_uint_eq(0xa5, sector[0x7f8]);
     uint8_t padding = sector[0x7f8];
+    // The canary must differ from the padding byte, or a DMA that stops at the end passes.
+    cester_assert_uint_ne(0x5a, padding);
     unsigned mismatches = 0;
     for (unsigned i = 2048; i < sizeof(sector); i++) {
         if (sector[i] != padding) mismatches++;
