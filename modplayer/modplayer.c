@@ -150,7 +150,9 @@ static void SPUResetVoice(int voiceID) {
     SPU_VOICES[voiceID].adsrHi = 0x0000;
 }
 
-static void SPUUploadInstruments(uint32_t SpuAddr, const uint8_t* data, uint32_t size) { spuUploadRAM(SpuAddr, data, size); }
+static void SPUUploadInstruments(uint32_t SpuAddr, const uint8_t* data, uint32_t size) {
+    spuUploadRAM(SpuAddr, data, size);
+}
 
 static void SPUUnMute() { SPU_CTRL = 0xc000; }
 

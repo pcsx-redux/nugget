@@ -81,9 +81,15 @@ struct Target {
 /* Word-aligned, and each on its own i-cache line, none of them line 0 or
    line 8. */
 static const struct Target s_targets[] = {
-    {"io-gap", 0x1f801404u, 0},       {"past-spad", 0x1f800414u, 0}, {"kuseg-512m", 0x20000428u, 0},
-    {"kseg2", 0xc000043cu, 0},        {"past-ram", 0x00800440u, 0},  {"exp1", 0x1f000454u, 1},
-    {"kseg2-fffe", 0xfffe0464u, 1},   {"ram", 0, 0},                 {"ram-kuseg", 0, 0},
+    {"io-gap", 0x1f801404u, 0},
+    {"past-spad", 0x1f800414u, 0},
+    {"kuseg-512m", 0x20000428u, 0},
+    {"kseg2", 0xc000043cu, 0},
+    {"past-ram", 0x00800440u, 0},
+    {"exp1", 0x1f000454u, 1},
+    {"kseg2-fffe", 0xfffe0464u, 1},
+    {"ram", 0, 0},
+    {"ram-kuseg", 0, 0},
 };
 #define NTARGETS (sizeof(s_targets) / sizeof(s_targets[0]))
 #define T_RAM (NTARGETS - 2)
@@ -208,8 +214,8 @@ int main(void) {
             }
         }
     }
-    ramsyscall_printf("ISCBUS-START bcc=%08x line=%08x handler=%08x arms=%d\n", *(volatile uint32_t *)0xfffe0130,
-                      line, h, s_narms);
+    ramsyscall_printf("ISCBUS-START bcc=%08x line=%08x handler=%08x arms=%d\n", *(volatile uint32_t *)0xfffe0130, line,
+                      h, s_narms);
     for (unsigned i = 0; i < s_narms; i++) {
         const struct Arm *a = &s_arms[i];
         if (skipped(i)) {
