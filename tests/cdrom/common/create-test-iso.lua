@@ -31,6 +31,16 @@ if bootFile:failed() then error('cannot open boot executable ' .. bootPath) end
 local licenseFile
 local disc = PCSX.getCurrentIso()
 if disc and not disc:failed() then licenseFile = disc:open(0, 2352 * 16, 'RAW') end
+-- Without a mounted iso the license sectors are blank Form 1 sectors, except for
+-- byte 7F8h of 00:02:15, which is A5h: cdlReadN2xDMAOverread800 needs a nonzero
+-- byte there to tell an over-read's padding from zero fill.
+if not licenseFile then
+    local blank = Support.NewLuaBuffer(2336 * 16)
+    ffi.fill(blank.data, 2336 * 16)
+    blank.data[2336 * 15 + 8 + 0x7f8] = 0xa5
+    licenseFile = Support.File.buffer()
+    licenseFile:writeAt(blank, 0)
+end
 local iso = PCSX.isoBuilder(Support.File.open('test.bin', 'TRUNCATE'))
 iso:writeLicense(licenseFile)
 
