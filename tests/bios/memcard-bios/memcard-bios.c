@@ -307,6 +307,21 @@ static void testDevice() {
 
     check(erase(BU_PATH("BIMEMTEST-BIOS2")) == 1, "erase the second file");
     check(firstFile(BU_PATH("*"), &entry) == NULL, "card is empty");
+
+    // A name of the full 20 characters, as games save them (Micro Machines V3:
+    // "BESLES-00016" and eight hex digits), listed with an empty pattern, which
+    // stands for every file, and with "*".
+    fd = syscall_open(BU_PATH("BIMEMTEST-BIOS-20CHR"), PSXF_CREAT | (1 << 16));
+    check(fd >= 0, "open O_CREAT, a 20 character name");
+    if (fd >= 0) syscall_close(fd);
+    p = firstFile(BU_PATH(""), &entry);
+    check(p && streq(entry.name, "BIMEMTEST-BIOS-20CHR") && nextFile(&entry) == NULL,
+          "firstfile with an empty pattern lists the 20 character name");
+    p = firstFile(BU_PATH("*"), &entry);
+    check(p && streq(entry.name, "BIMEMTEST-BIOS-20CHR") && nextFile(&entry) == NULL,
+          "firstfile with \"*\" lists the 20 character name");
+    check(erase(BU_PATH("BIMEMTEST-BIOS-20CHR")) == 1, "erase the 20 character name");
+
     check(buFormat(BU_PATH("")) == 1, "cleanup: format");
 }
 
