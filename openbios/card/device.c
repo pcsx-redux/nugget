@@ -35,7 +35,8 @@ SOFTWARE.
 #include "openbios/kernel/libcmisc.h"
 #include "openbios/sio0/card.h"
 
-static char s_findFilePattern[20];
+// A card file name is up to 20 characters, plus the terminator.
+static char s_findFilePattern[21];
 static int s_buNextFileIndex;
 
 static int patternMatch(const char *filename, const char *pattern) {
@@ -514,9 +515,9 @@ struct DirEntry *dev_bu_firstFile(struct File *file, const char *filename, struc
 
     mcResetStatus();
     if (!buDevInit(deviceId)) return NULL;
-    for (unsigned i = 0; i < 19; i++) s_findFilePattern[i] = '?';
+    for (unsigned i = 0; i < 20; i++) s_findFilePattern[i] = '?';
     if (strlen(filename) == 0) {
-        s_findFilePattern[19] = 0;
+        s_findFilePattern[20] = 0;
     } else {
         char *out = s_findFilePattern;
         char c;
