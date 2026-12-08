@@ -424,6 +424,7 @@ CESTER_TEST(dma_keeps_stale_cache, icache_tests,
 
     cester_assert_uint_eq(2, r1);
     cester_assert_uint_eq(1, TAG_MATCH(tagBefore));
+    cester_assert_uint_eq(tagBefore, tagAfter);
     cester_assert_uint_eq(0x00ffffff, w16);
     cester_assert_uint_eq(phys_x1, w17);
     cester_assert_uint_eq(2, r2);
@@ -496,6 +497,7 @@ CESTER_MAYBE_TEST(gpu_dma_keeps_stale_cache, icache_tests,
 
     cester_assert_uint_eq(2, r1);
     cester_assert_uint_eq(1, TAG_MATCH(tagBefore));
+    cester_assert_uint_eq(tagBefore, tagAfter);
     cester_assert_uint_eq(0x24020001, w4);
     cester_assert_uint_eq(2, r2);
     cester_assert_uint_eq(1, r3);
