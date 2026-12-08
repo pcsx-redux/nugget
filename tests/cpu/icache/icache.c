@@ -28,7 +28,8 @@ SOFTWARE.
  *
  * These tests probe the PS1's 4KB direct-mapped i-cache from real hardware.
  * All cache manipulation runs from KSEG1 (uncached) to avoid Heisenberg
- * effects. All twelve pass on SCPH-5501 and SCPH-1001.
+ * effects. The first twelve pass on SCPH-5501 and SCPH-1001; all fifteen
+ * pass on SCPH-7001.
  *
  * The i-cache has 256 lines of 4 words (16 bytes) each. Each line stores:
  *   - 4 code words (32 bits each)
@@ -87,6 +88,10 @@ SOFTWARE.
 
 #define CACHE_LINE_INDEX(addr) (((uint32_t)(addr) >> 4) & 0xff)
 
+/* Word indexes of the DMA test routines in s_dmaArea, lines 60h and 70h */
+#define DMA_OTC 384
+#define DMA_GPU 448
+
 /* TAG read decoding: valid bits and the match bit, the rest reads 0 (tests/cpu/bcc-store) */
 #define TAG_VALID(x)  ((x) & 0x0f)
 #define TAG_MATCH(x)  (((x) >> 4) & 1)
@@ -112,6 +117,86 @@ CESTER_BODY(
     static int s_interruptsWereEnabled;
     static uint32_t s_tagbuf[4];
     static uint32_t s_codebuf[4];
+
+    /* Code area for the DMA tests, 64KiB aligned. The routines sit on
+       i-cache lines 60h (DMA_OTC) and 70h (DMA_GPU), which the test
+       bodies do not cover, so the code run between two calls cannot evict
+       them. DMA_OTC's offset keeps bits 15..11 and 5..0 of the word's
+       physical address clear: written by the OTC DMA, that address
+       decodes as sll $zero, which does nothing. */
+    static uint32_t s_dmaArea[512] __attribute__((aligned(65536)));
+
+    /* Results of the *_seq helpers, read back by the tests. */
+    static uint32_t s_results[6];
+
+    /* Call a function through its KSEG1 alias. */
+#define UNCACHED(f) ((__typeof__(&(f)))((uint32_t)&(f) | 0x20000000))
+
+    /* Run through UNCACHED(): see the comment above kseg1_runs_patched_code. */
+    static __attribute__((noinline)) void kseg1_seq(uint32_t *out) {
+        volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
+        int (*cached)(void) = (int (*)(void))TEST_BASE;
+        int (*uncached)(void) = (int (*)(void))TEST_BASE_UNC;
+        out[0] = cached();
+        unc[0] = 0x24020002;  /* addiu $v0, $zero, 2 */
+        out[1] = uncached();  /* RAM: 2 */
+        out[2] = cached();    /* the cached line: still 1 */
+    }
+
+    static __attribute__((noinline)) void otc_seq(uint32_t *out) {
+        volatile uint32_t *unc = (volatile uint32_t *)((uint32_t)s_dmaArea | 0x20000000);
+        uint32_t x2 = (uint32_t)&s_dmaArea[DMA_OTC + 1];
+        int (*fn)(void) = (int (*)(void))&s_dmaArea[DMA_OTC - 2];
+        out[0] = fn();
+        icache_read_tag_line(x2, s_tagbuf);
+        out[1] = s_tagbuf[0];
+        uint32_t dpcr = DPCR;
+        DPCR = dpcr | 0x08000000;
+        HW_U32(0x1f8010e0) = x2 & 0xffffff;
+        HW_U32(0x1f8010e4) = 2;
+        HW_U32(0x1f8010e8) = 0x11000002;
+        while (HW_U32(0x1f8010e8) & 0x01000000);
+        DPCR = dpcr;
+        out[2] = unc[DMA_OTC];
+        out[3] = unc[DMA_OTC + 1];
+        icache_read_tag_line(x2, s_tagbuf);
+        out[4] = s_tagbuf[0];
+        out[5] = fn();  /* cached line: 2; fresh RAM: 1 */
+    }
+
+    static __attribute__((noinline)) void gpu_seq(uint32_t *out) {
+        volatile uint32_t *unc = (volatile uint32_t *)((uint32_t)s_dmaArea | 0x20000000);
+        uint32_t addr = (uint32_t)&s_dmaArea[DMA_GPU];
+        int (*fn)(void) = (int (*)(void))addr;
+        out[0] = fn();
+        icache_read_tag_line(addr, s_tagbuf);
+        out[1] = s_tagbuf[0];
+        uint32_t dir = (GPU_STATUS >> 29) & 3;
+        GPU_STATUS = 0x04000000;
+        while (!(GPU_STATUS & 0x04000000));
+        GPU_DATA = 0xa0000000;
+        GPU_DATA = (500 << 16) | 1000;
+        GPU_DATA = (1 << 16) | 2;
+        GPU_DATA = 0x24020001;  /* addiu $v0, $zero, 1 */
+        while (!(GPU_STATUS & 0x04000000));
+        GPU_DATA = 0xc0000000;
+        GPU_DATA = (500 << 16) | 1000;
+        GPU_DATA = (1 << 16) | 2;
+        GPU_STATUS = 0x04000003;
+        while (!(GPU_STATUS & 0x08000000));
+        uint32_t dpcr = DPCR;
+        DPCR = dpcr | 0x00000800;
+        HW_U32(0x1f8010a0) = addr & 0x1fffffff;
+        HW_U32(0x1f8010a4) = 0x00010001;
+        HW_U32(0x1f8010a8) = 0x01000200;
+        while (HW_U32(0x1f8010a8) & 0x01000000);
+        DPCR = dpcr;
+        GPU_STATUS = 0x04000000 | dir;
+        out[2] = unc[DMA_GPU];
+        icache_read_tag_line(addr, s_tagbuf);
+        out[4] = s_tagbuf[0];
+        out[5] = fn();  /* cached line: 2; fresh RAM: 1 */
+    }
 )
 
 CESTER_BEFORE_ALL(icache_tests,
@@ -495,4 +580,134 @@ CESTER_TEST(biu_default, icache_tests,
     uint32_t biu = icache_read_biu();
     ramsyscall_printf("=== BIU_CONFIG: 0x%08lx ===\n", biu);
     cester_assert_uint_eq(BIU_NORMAL, biu);
+)
+
+/* =========================================================================
+ * The three tests below run everything between their routine calls from
+ * KSEG1, through the *_seq helpers, so that no cached code can refill
+ * the routine's line in between. A jal from KSEG1 stays in KSEG1, so the
+ * probes they call run uncached too.
+ * ========================================================================= */
+
+/* =========================================================================
+ * Patched code called through KSEG1.
+ *
+ * Run code A through KSEG0 so it is cached, store code B over it, then
+ * call the same routine through its KSEG1 alias: the fetch bypasses the
+ * i-cache and runs B. The cached line is left alone, so a KSEG0 call
+ * afterwards still runs A. Some games patch a library routine this way
+ * and call it through its uncached alias instead of calling FlushCache.
+ * ========================================================================= */
+CESTER_TEST(kseg1_runs_patched_code, icache_tests,
+    volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
+
+    ramsyscall_printf("=== KSEG1 call after patch ===\n");
+
+    unc[0] = 0x24020001;  /* addiu $v0, $zero, 1 */
+    unc[1] = MIPS_JR_RA;
+    unc[2] = MIPS_NOP;
+    unc[3] = MIPS_NOP;
+
+    icache_flush_all_tags();
+    UNCACHED(kseg1_seq)(s_results);
+    icache_flush_all_tags();
+
+    ramsyscall_printf("KSEG0 before patch: %ld (expect 1)\n", s_results[0]);
+    ramsyscall_printf("KSEG1 after patch:  %ld (expect 2)\n", s_results[1]);
+    ramsyscall_printf("KSEG0 after patch:  %ld (expect 1)\n", s_results[2]);
+
+    cester_assert_uint_eq(1, s_results[0]);
+    cester_assert_uint_eq(2, s_results[1]);
+    cester_assert_uint_eq(1, s_results[2]);
+)
+
+/* =========================================================================
+ * DMA writes do not invalidate the i-cache.
+ *
+ * Cache a routine, then overwrite one of its words with DMA channel 6
+ * (OTC) and call it again through KSEG0 with no flush. The OTC writes
+ * each word with the address of the word below it, and the lowest word
+ * with 00ffffffh. The routine branches over that lowest word, and the
+ * overwritten word's new value decodes as sll $zero, so running fresh
+ * code returns 1 and running the cached line returns 2.
+ *
+ *   x1-8: beq $zero, $zero, x2
+ *   x1-4: addiu $v0, $zero, 1     (delay slot)
+ *   x1:   OTC end marker, never run
+ *   x2:   addiu $v0, $zero, 2     (DMA: sll $zero)
+ *   x3:   jr $ra
+ *   x4:   nop
+ * ========================================================================= */
+CESTER_TEST(dma_keeps_stale_cache, icache_tests,
+    volatile uint32_t *unc = (volatile uint32_t *)((uint32_t)s_dmaArea | 0x20000000);
+    uint32_t phys_x1 = (uint32_t)&s_dmaArea[DMA_OTC] & 0x1fffffff;
+
+    ramsyscall_printf("=== DMA overwrite, no flush ===\n");
+
+    unc[DMA_OTC - 2] = 0x10000002;  /* beq $zero, $zero, +2 -> x2 */
+    unc[DMA_OTC - 1] = 0x24020001;  /* addiu $v0, $zero, 1 */
+    unc[DMA_OTC] = MIPS_NOP;
+    unc[DMA_OTC + 1] = 0x24020002;  /* addiu $v0, $zero, 2 */
+    unc[DMA_OTC + 2] = MIPS_JR_RA;
+    unc[DMA_OTC + 3] = MIPS_NOP;
+
+    icache_flush_all_tags();
+    UNCACHED(otc_seq)(s_results);
+    icache_flush_all_tags();
+    int (*fn)(void) = (int (*)(void))&s_dmaArea[DMA_OTC - 2];
+    int r3 = fn();  /* after flush: 1 */
+
+    ramsyscall_printf("Before DMA:        %ld (expect 2)\n", s_results[0]);
+    ramsyscall_printf("RAM after DMA:     %08lx %08lx (expect 00ffffff %08lx)\n", s_results[2], s_results[3], phys_x1);
+    ramsyscall_printf("Tag before/after:  %08lx %08lx (match 1 before)\n", s_results[1], s_results[4]);
+    ramsyscall_printf("After DMA:         %ld (expect 2)\n", s_results[5]);
+    ramsyscall_printf("After flush:       %ld (expect 1)\n", (uint32_t)r3);
+
+    cester_assert_uint_eq(2, s_results[0]);
+    cester_assert_uint_eq(1, TAG_MATCH(s_results[1]));
+    cester_assert_uint_eq(s_results[1], s_results[4]);
+    cester_assert_uint_eq(0x00ffffff, s_results[2]);
+    cester_assert_uint_eq(phys_x1, s_results[3]);
+    cester_assert_uint_eq(2, s_results[5]);
+    cester_assert_uint_eq(1, r3);
+)
+
+/* =========================================================================
+ * GPU DMA writes do not invalidate the i-cache either.
+ *
+ * Same check as dma_keeps_stale_cache with DMA channel 2 reading VRAM
+ * back to RAM, which can write any value: a word holding
+ * addiu $v0, $zero, 1 is uploaded to VRAM, then read back by DMA over
+ * the routine's first word.
+ *
+ * Skipped in emulator runs: PCSX-Redux flushes the line on this DMA.
+ * ========================================================================= */
+CESTER_MAYBE_TEST(gpu_dma_keeps_stale_cache, icache_tests,
+    volatile uint32_t *unc = (volatile uint32_t *)((uint32_t)s_dmaArea | 0x20000000);
+
+    ramsyscall_printf("=== GPU DMA overwrite, no flush ===\n");
+
+    unc[DMA_GPU] = 0x24020002;  /* addiu $v0, $zero, 2 */
+    unc[DMA_GPU + 1] = MIPS_JR_RA;
+    unc[DMA_GPU + 2] = MIPS_NOP;
+    unc[DMA_GPU + 3] = MIPS_NOP;
+
+    icache_flush_all_tags();
+    UNCACHED(gpu_seq)(s_results);
+    icache_flush_all_tags();
+    int (*fn)(void) = (int (*)(void))&s_dmaArea[DMA_GPU];
+    int r3 = fn();  /* after flush: 1 */
+
+    ramsyscall_printf("Before DMA:        %ld (expect 2)\n", s_results[0]);
+    ramsyscall_printf("RAM after DMA:     %08lx (expect 24020001)\n", s_results[2]);
+    ramsyscall_printf("Tag before/after:  %08lx %08lx (match 1 before)\n", s_results[1], s_results[4]);
+    ramsyscall_printf("After DMA:         %ld (expect 2)\n", s_results[5]);
+    ramsyscall_printf("After flush:       %ld (expect 1)\n", (uint32_t)r3);
+
+    cester_assert_uint_eq(2, s_results[0]);
+    cester_assert_uint_eq(1, TAG_MATCH(s_results[1]));
+    cester_assert_uint_eq(s_results[1], s_results[4]);
+    cester_assert_uint_eq(0x24020001, s_results[2]);
+    cester_assert_uint_eq(2, s_results[5]);
+    cester_assert_uint_eq(1, r3);
 )
