@@ -28,8 +28,8 @@ SOFTWARE.
  *
  * These tests probe the PS1's 4KB direct-mapped i-cache from real hardware.
  * All cache manipulation runs from KSEG1 (uncached) to avoid Heisenberg
- * effects. The first twelve pass on SCPH-5501 and SCPH-1001; all fifteen
- * pass on SCPH-7001.
+ * effects. All fifteen pass on SCPH-7001 and SCPH-1001; the first twelve
+ * also pass on SCPH-5501.
  *
  * The i-cache has 256 lines of 4 words (16 bytes) each. Each line stores:
  *   - 4 code words (32 bits each)
