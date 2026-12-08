@@ -28,8 +28,8 @@ SOFTWARE.
  *
  * These tests probe the PS1's 4KB direct-mapped i-cache from real hardware.
  * All cache manipulation runs from KSEG1 (uncached) to avoid Heisenberg
- * effects. The first twelve pass on SCPH-5501 and SCPH-1001; all fifteen
- * pass on SCPH-7001.
+ * effects. All fifteen pass on SCPH-7001 and SCPH-1001; the first twelve
+ * also pass on SCPH-5501.
  *
  * The i-cache has 256 lines of 4 words (16 bytes) each. Each line stores:
  *   - 4 code words (32 bits each)
@@ -127,12 +127,146 @@ CESTER_BODY(
     static uint32_t s_dmaArea[512] __attribute__((aligned(65536)));
 
     /* Results of the *_seq helpers, read back by the tests. */
-    static uint32_t s_results[6];
+    static uint32_t s_results[10];
 
     /* Call a function through its KSEG1 alias. */
 #define UNCACHED(f) ((__typeof__(&(f)))((uint32_t)&(f) | 0x20000000))
 
-    /* Run through UNCACHED(): see the comment above kseg1_runs_patched_code. */
+    /* The tests run everything from their first cache-affecting call to
+       their last probe read from KSEG1, through these *_seq helpers, so
+       that the cached test body, wherever the link puts it, cannot refill
+       the line under test in between. A jal from KSEG1 stays in KSEG1, so
+       the probes they call run uncached too. They only store results to
+       out; the tests print and check them once the helper returns. */
+    /* A KSEG0 routine to call from a helper. Hiding the address from the
+       compiler keeps it from calling a constant address with a jal, which
+       would stay in KSEG1 and run the routine uncached, without a fill. */
+#define KSEG0_FN(addr) ({ uint32_t a_ = (uint32_t)(addr); __asm__("" : "+r"(a_)); (int (*)(void))a_; })
+
+    static __attribute__((noinline)) void fill_pattern_seq(uint32_t *out) {
+        volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
+        static const uint32_t biu_vals[] = { BIU_IBLKSZ_2WORD, BIU_NORMAL };
+        for (int b = 0; b < 2; b++) {
+            for (int word = 0; word < 4; word++) {
+                unc[0] = MIPS_NOP;
+                unc[1] = MIPS_NOP;
+                unc[2] = MIPS_NOP;
+                unc[3] = MIPS_NOP;
+                unc[word] = MIPS_JR_RA;
+
+                icache_flush_all_tags();
+                icache_fill_with_biu((uint32_t)(TEST_BASE + word * 4), biu_vals[b]);
+                icache_read_tag_line(TEST_BASE, s_tagbuf);
+                out[b * 4 + word] = s_tagbuf[0];
+            }
+        }
+    }
+
+    static __attribute__((noinline)) void tag_is_physical_seq(uint32_t *out) {
+        KSEG0_FN(TEST_BASE)();
+        icache_read_tag_line(TEST_BASE, s_tagbuf);
+        out[0] = s_tagbuf[0];
+        icache_flush_all_tags();
+        KSEG0_FN(TEST_ALT)();
+        icache_read_tag_line(TEST_BASE, s_tagbuf);
+        out[1] = s_tagbuf[0];
+    }
+
+    static __attribute__((noinline)) void valid_bits_seq(uint32_t *out) {
+        static const uint32_t patterns[] = { 0x0, 0x1, 0x2, 0x4, 0x8, 0x5, 0xA, 0xF };
+        for (int i = 0; i < 8; i++) {
+            icache_write_tag(TEST_BASE, patterns[i]);
+            icache_read_tag_line(TEST_BASE, s_tagbuf);
+            out[i] = s_tagbuf[0];
+        }
+    }
+
+    static __attribute__((noinline)) void code_survives_seq(uint32_t *out) {
+        icache_write_code_word(TEST_LINE * 4 + 0, 0xAAAA0000);
+        icache_write_code_word(TEST_LINE * 4 + 1, 0xBBBB1111);
+        icache_write_code_word(TEST_LINE * 4 + 2, 0xCCCC2222);
+        icache_write_code_word(TEST_LINE * 4 + 3, 0xDDDD3333);
+        icache_write_tag(TEST_BASE, 0xF);
+        icache_read_code_line(TEST_LINE, &out[0]);
+        icache_write_tag(TEST_BASE, 0x0);
+        icache_read_code_line(TEST_LINE, &out[4]);
+    }
+
+    static __attribute__((noinline)) void stale_cache_seq(uint32_t *out) {
+        volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
+        int (*fn)(void) = KSEG0_FN(TEST_BASE);
+        out[0] = fn();
+        unc[0] = 0x24020002;  /* code B: addiu $v0, $zero, 2 (only in RAM) */
+        out[1] = fn();  /* should still get 1 (stale) */
+        icache_write_tag(TEST_BASE, 0xE);  /* invalidate word 0 only */
+        out[2] = fn();  /* should get 2 (fresh from RAM) */
+    }
+
+    static __attribute__((noinline)) void ram_writes_seq(uint32_t *out) {
+        volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
+        KSEG0_FN(TEST_BASE)();
+        ((volatile uint32_t *)TEST_BASE)[2] = 0xCCCCCCCC;  /* KSEG0 (cached) store */
+        icache_read_code_line(TEST_LINE, s_codebuf);
+        out[0] = s_codebuf[2];
+        unc[2] = 0xDDDDDDDD;  /* KSEG1 (uncached) store */
+        icache_read_code_line(TEST_LINE, s_codebuf);
+        out[1] = s_codebuf[2];
+    }
+
+    static __attribute__((noinline)) void consecutive_fills_seq(uint32_t *out) {
+        KSEG0_FN(TEST_BASE + 8)();  /* fill from word 2 */
+        icache_read_tag_line(TEST_BASE, s_tagbuf);
+        out[0] = s_tagbuf[0];
+        KSEG0_FN(TEST_BASE)();  /* fill from word 0, same tag */
+        icache_read_tag_line(TEST_BASE, s_tagbuf);
+        out[1] = s_tagbuf[0];
+    }
+
+    /* out: [0] return value, [1] tag after refill, [2..5] code after
+       refill, [6..9] code after the first fill. */
+    static __attribute__((noinline)) void invalid_word_seq(uint32_t *out) {
+        volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
+        int (*fn)(void) = KSEG0_FN(TEST_BASE);
+        fn();
+        icache_read_code_line(TEST_LINE, &out[6]);
+        /* Version B to RAM */
+        unc[0] = 0x24020002; unc[1] = MIPS_JR_RA;
+        unc[2] = 0xBBBB0002; unc[3] = 0xBBBB0003;
+        /* Invalidate words 0,1 then immediately fetch */
+        icache_write_tag(TEST_BASE, 0xC);
+        out[0] = fn();
+        icache_read_tag_line(TEST_BASE, s_tagbuf);
+        out[1] = s_tagbuf[0];
+        icache_read_code_line(TEST_LINE, &out[2]);
+    }
+
+    static __attribute__((noinline)) void tag_write_seq(uint32_t *out) {
+        KSEG0_FN(TEST_ALT)();
+        icache_read_tag_line(TEST_BASE, s_tagbuf);
+        out[0] = s_tagbuf[0];
+        icache_write_tag(TEST_BASE, 0xF);
+        icache_read_tag_line(TEST_BASE, s_tagbuf);
+        out[1] = s_tagbuf[0];
+    }
+
+    static __attribute__((noinline)) void iblksz_sequential_seq(uint32_t *out) {
+        icache_fill_with_biu((uint32_t)TEST_BASE, BIU_IBLKSZ_2WORD);
+        icache_read_tag_line(TEST_BASE, s_tagbuf);
+        out[0] = s_tagbuf[0];
+        icache_fill_with_biu((uint32_t)(TEST_BASE + 8), BIU_IBLKSZ_2WORD);
+        icache_read_tag_line(TEST_BASE, s_tagbuf);
+        out[1] = s_tagbuf[0];
+    }
+
+    static __attribute__((noinline)) void iblksz_mismatch_seq(uint32_t *out) {
+        icache_fill_with_biu((uint32_t)TEST_BASE, BIU_NORMAL);
+        icache_read_tag_line(TEST_BASE, s_tagbuf);
+        out[0] = s_tagbuf[0];
+        icache_fill_with_biu((uint32_t)TEST_ALT, BIU_IBLKSZ_2WORD);
+        icache_read_tag_line(TEST_BASE, s_tagbuf);
+        out[1] = s_tagbuf[0];
+    }
+
     static __attribute__((noinline)) void kseg1_seq(uint32_t *out) {
         volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
         int (*cached)(void) = (int (*)(void))TEST_BASE;
@@ -227,11 +361,6 @@ CESTER_AFTER_EACH(icache_tests, testname, testindex,
  *   IBLKSZ=1 (4-word): 0xF  0xE  0xC  0x8
  * ========================================================================= */
 CESTER_TEST(fill_pattern, icache_tests,
-    volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
-    unc[4] = MIPS_NOP;
-    unc[5] = MIPS_NOP;
-
-    uint32_t biu_vals[] = { BIU_IBLKSZ_2WORD, BIU_NORMAL };
     const char *names[] = { "IBLKSZ=0(2w)", "IBLKSZ=1(4w)" };
     static const uint32_t expected[2][4] = {
         { 0x3, 0xE, 0xC, 0x8 },
@@ -242,23 +371,19 @@ CESTER_TEST(fill_pattern, icache_tests,
     cester_assert_uint_eq(TEST_LINE, CACHE_LINE_INDEX(TEST_BASE));
     cester_assert_uint_eq(TEST_LINE, CACHE_LINE_INDEX(TEST_ALT));
 
+    volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
+    unc[4] = MIPS_NOP;
+    unc[5] = MIPS_NOP;
+
+    UNCACHED(fill_pattern_seq)(s_results);
+
     ramsyscall_printf("=== Fill pattern (line %d) ===\n", TEST_LINE);
     ramsyscall_printf("             Word0 Word1 Word2 Word3\n");
 
     for (int b = 0; b < 2; b++) {
         ramsyscall_printf("%s: ", names[b]);
         for (int word = 0; word < 4; word++) {
-            unc[0] = MIPS_NOP;
-            unc[1] = MIPS_NOP;
-            unc[2] = MIPS_NOP;
-            unc[3] = MIPS_NOP;
-            unc[word] = MIPS_JR_RA;
-
-            icache_flush_all_tags();
-            icache_fill_with_biu((uint32_t)(TEST_BASE + word * 4), biu_vals[b]);
-            icache_read_tag_line(TEST_BASE, s_tagbuf);
-
-            valid[b][word] = TAG_VALID(s_tagbuf[0]);
+            valid[b][word] = TAG_VALID(s_results[b * 4 + word]);
             ramsyscall_printf(" 0x%lx ", valid[b][word]);
         }
         ramsyscall_printf("\n");
@@ -286,23 +411,17 @@ CESTER_TEST(tag_is_physical, icache_tests,
 
     ramsyscall_printf("=== Tag is physical address ===\n");
 
-    /* Fill from TEST_BASE */
+    /* Fill from TEST_BASE, then from TEST_ALT (same line, next physical page) */
     icache_flush_all_tags();
-    ((void (*)(void))TEST_BASE)();
-    icache_read_tag_line(TEST_BASE, s_tagbuf);
-    uint32_t base_match = TAG_MATCH(s_tagbuf[0]);
+    UNCACHED(tag_is_physical_seq)(s_results);
+    uint32_t base_match = TAG_MATCH(s_results[0]);
     ramsyscall_printf("BASE %08lx: valid=0x%lx match=%ld\n", TEST_BASE,
-                      (uint32_t)TAG_VALID(s_tagbuf[0]), base_match);
-
-    /* Fill from TEST_ALT (same line, next physical page) */
-    icache_flush_all_tags();
-    ((void (*)(void))TEST_ALT)();
-    icache_read_tag_line(TEST_BASE, s_tagbuf);
+                      (uint32_t)TAG_VALID(s_results[0]), base_match);
     ramsyscall_printf("ALT  %08lx: valid=0x%lx match=%ld\n", TEST_ALT,
-                      (uint32_t)TAG_VALID(s_tagbuf[0]), (uint32_t)TAG_MATCH(s_tagbuf[0]));
+                      (uint32_t)TAG_VALID(s_results[1]), (uint32_t)TAG_MATCH(s_results[1]));
 
     cester_assert_uint_eq(1, base_match);
-    cester_assert_uint_eq(0, TAG_MATCH(s_tagbuf[0]));
+    cester_assert_uint_eq(0, TAG_MATCH(s_results[1]));
 )
 
 /* =========================================================================
@@ -314,12 +433,12 @@ CESTER_TEST(valid_bits_controllable, icache_tests,
     uint32_t patterns[] = { 0x0, 0x1, 0x2, 0x4, 0x8, 0x5, 0xA, 0xF };
     int n = sizeof(patterns) / sizeof(patterns[0]);
 
+    UNCACHED(valid_bits_seq)(s_results);
+
     for (int i = 0; i < n; i++) {
-        icache_write_tag(TEST_BASE, patterns[i]);
-        icache_read_tag_line(TEST_BASE, s_tagbuf);
         ramsyscall_printf("Wrote 0x%lx -> read 0x%lx\n",
-                          patterns[i], (uint32_t)TAG_VALID(s_tagbuf[0]));
-        cester_assert_uint_eq(patterns[i], TAG_VALID(s_tagbuf[0]));
+                          patterns[i], (uint32_t)TAG_VALID(s_results[i]));
+        cester_assert_uint_eq(patterns[i], TAG_VALID(s_results[i]));
     }
 )
 
@@ -329,26 +448,19 @@ CESTER_TEST(valid_bits_controllable, icache_tests,
 CESTER_TEST(code_survives_invalidation, icache_tests,
     ramsyscall_printf("=== Code survives invalidation ===\n");
 
-    icache_write_code_word(TEST_LINE * 4 + 0, 0xAAAA0000);
-    icache_write_code_word(TEST_LINE * 4 + 1, 0xBBBB1111);
-    icache_write_code_word(TEST_LINE * 4 + 2, 0xCCCC2222);
-    icache_write_code_word(TEST_LINE * 4 + 3, 0xDDDD3333);
-    icache_write_tag(TEST_BASE, 0xF);
+    UNCACHED(code_survives_seq)(s_results);
+    uint32_t *before = &s_results[0];
+    uint32_t *after = &s_results[4];
 
-    icache_read_code_line(TEST_LINE, s_codebuf);
     ramsyscall_printf("Before: %08lx %08lx %08lx %08lx\n",
-                      s_codebuf[0], s_codebuf[1], s_codebuf[2], s_codebuf[3]);
-
-    icache_write_tag(TEST_BASE, 0x0);
-
-    icache_read_code_line(TEST_LINE, s_codebuf);
+                      before[0], before[1], before[2], before[3]);
     ramsyscall_printf("After:  %08lx %08lx %08lx %08lx\n",
-                      s_codebuf[0], s_codebuf[1], s_codebuf[2], s_codebuf[3]);
+                      after[0], after[1], after[2], after[3]);
 
-    cester_assert_uint_eq(0xAAAA0000, s_codebuf[0]);
-    cester_assert_uint_eq(0xBBBB1111, s_codebuf[1]);
-    cester_assert_uint_eq(0xCCCC2222, s_codebuf[2]);
-    cester_assert_uint_eq(0xDDDD3333, s_codebuf[3]);
+    cester_assert_uint_eq(0xAAAA0000, after[0]);
+    cester_assert_uint_eq(0xBBBB1111, after[1]);
+    cester_assert_uint_eq(0xCCCC2222, after[2]);
+    cester_assert_uint_eq(0xDDDD3333, after[3]);
 )
 
 /* =========================================================================
@@ -374,16 +486,10 @@ CESTER_TEST(stale_cache, icache_tests,
     unc[3] = MIPS_NOP;
 
     icache_flush_all_tags();
-    int (*fn)(void) = (int (*)(void))TEST_BASE;
-    int r1 = fn();
-
-    /* Code B: return 2 (only in RAM) */
-    unc[0] = 0x24020002;  /* addiu $v0, $zero, 2 */
-
-    int r2 = fn();  /* should still get 1 (stale) */
-
-    icache_write_tag(TEST_BASE, 0xE);  /* invalidate word 0 only */
-    int r3 = fn();  /* should get 2 (fresh from RAM) */
+    UNCACHED(stale_cache_seq)(s_results);
+    int r1 = s_results[0];
+    int r2 = s_results[1];
+    int r3 = s_results[2];
 
     ramsyscall_printf("Cache hit (stale): %ld (expect 1)\n", (uint32_t)r1);
     ramsyscall_printf("Stale after write: %ld (expect 1)\n", (uint32_t)r2);
@@ -407,24 +513,17 @@ CESTER_TEST(ram_writes_ignore_icache, icache_tests,
     unc[0] = MIPS_JR_RA; unc[1] = MIPS_NOP;
     unc[2] = 0xAAAAAAAA; unc[3] = 0xBBBBBBBB;
 
+    /* Write via KSEG0 (cached store), then via KSEG1 (uncached store) */
     icache_flush_all_tags();
-    ((void (*)(void))TEST_BASE)();
-
-    /* Write via KSEG0 (cached store) */
-    ((volatile uint32_t *)TEST_BASE)[2] = 0xCCCCCCCC;
-    icache_read_code_line(TEST_LINE, s_codebuf);
+    UNCACHED(ram_writes_seq)(s_results);
 
     ramsyscall_printf("=== RAM writes ignore i-cache ===\n");
-    uint32_t after_kseg0 = s_codebuf[2];
+    uint32_t after_kseg0 = s_results[0];
     ramsyscall_printf("After KSEG0 write: code[2]=0x%08lx (expect 0xAAAAAAAA)\n", after_kseg0);
-
-    /* Write via KSEG1 (uncached store) */
-    unc[2] = 0xDDDDDDDD;
-    icache_read_code_line(TEST_LINE, s_codebuf);
-    ramsyscall_printf("After KSEG1 write: code[2]=0x%08lx (expect 0xAAAAAAAA)\n", s_codebuf[2]);
+    ramsyscall_printf("After KSEG1 write: code[2]=0x%08lx (expect 0xAAAAAAAA)\n", s_results[1]);
 
     cester_assert_uint_eq(0xAAAAAAAA, after_kseg0);
-    cester_assert_uint_eq(0xAAAAAAAA, s_codebuf[2]);
+    cester_assert_uint_eq(0xAAAAAAAA, s_results[1]);
 )
 
 /* =========================================================================
@@ -442,15 +541,11 @@ CESTER_TEST(consecutive_fills_compose, icache_tests,
     ramsyscall_printf("=== Consecutive fills compose ===\n");
 
     icache_flush_all_tags();
-    ((void (*)(void))(TEST_BASE + 8))();  /* fill from word 2 */
-    icache_read_tag_line(TEST_BASE, s_tagbuf);
-    ramsyscall_printf("After word-2 fill: valid=0x%lx\n", (uint32_t)TAG_VALID(s_tagbuf[0]));
+    UNCACHED(consecutive_fills_seq)(s_results);
+    ramsyscall_printf("After word-2 fill: valid=0x%lx\n", (uint32_t)TAG_VALID(s_results[0]));
+    ramsyscall_printf("After word-0 fill: valid=0x%lx\n", (uint32_t)TAG_VALID(s_results[1]));
 
-    ((void (*)(void))TEST_BASE)();  /* fill from word 0, same tag */
-    icache_read_tag_line(TEST_BASE, s_tagbuf);
-    ramsyscall_printf("After word-0 fill: valid=0x%lx\n", (uint32_t)TAG_VALID(s_tagbuf[0]));
-
-    cester_assert_uint_eq(0xF, TAG_VALID(s_tagbuf[0]));
+    cester_assert_uint_eq(0xF, TAG_VALID(s_results[1]));
 )
 
 /* =========================================================================
@@ -468,26 +563,12 @@ CESTER_TEST(invalid_word_full_refill, icache_tests,
     unc[0] = 0x24020001; unc[1] = MIPS_JR_RA;
     unc[2] = 0xAAAA0002; unc[3] = 0xAAAA0003;
 
+    /* Fill, write version B to RAM, invalidate words 0,1, fetch */
     icache_flush_all_tags();
-    int (*fn)(void) = (int (*)(void))TEST_BASE;
-    fn();
-
-    uint32_t full_code[4];
-    icache_read_code_line(TEST_LINE, full_code);
-
-    /* Version B to RAM */
-    unc[0] = 0x24020002; unc[1] = MIPS_JR_RA;
-    unc[2] = 0xBBBB0002; unc[3] = 0xBBBB0003;
-
-    /* Invalidate words 0,1 then immediately fetch (no printf in between!) */
-    icache_write_tag(TEST_BASE, 0xC);
-    int r = fn();
-
-    uint32_t post_valid;
-    uint32_t post_code[4];
-    icache_read_tag_line(TEST_BASE, s_tagbuf);
-    post_valid = TAG_VALID(s_tagbuf[0]);
-    icache_read_code_line(TEST_LINE, post_code);
+    UNCACHED(invalid_word_seq)(s_results);
+    int r = s_results[0];
+    uint32_t post_valid = TAG_VALID(s_results[1]);
+    uint32_t *post_code = &s_results[2];
 
     ramsyscall_printf("=== Invalid word -> full refill ===\n");
     ramsyscall_printf("Returned: %ld (1=stale, 2=fresh)\n", (uint32_t)r);
@@ -514,18 +595,15 @@ CESTER_TEST(tag_write_sets_address, icache_tests,
 
     ramsyscall_printf("=== TAG write sets address ===\n");
 
-    /* Prime from TEST_ALT (its page won't match a read at TEST_BASE) */
+    /* Prime from TEST_ALT (its page won't match a read at TEST_BASE),
+       then a TAG write at line's offset overwrites address to match */
     icache_flush_all_tags();
-    ((void (*)(void))TEST_ALT)();
-    icache_read_tag_line(TEST_BASE, s_tagbuf);
-    ramsyscall_printf("After fill from ALT: match=%ld\n", (uint32_t)TAG_MATCH(s_tagbuf[0]));
-    cester_assert_uint_eq(0, TAG_MATCH(s_tagbuf[0]));
+    UNCACHED(tag_write_seq)(s_results);
+    ramsyscall_printf("After fill from ALT: match=%ld\n", (uint32_t)TAG_MATCH(s_results[0]));
+    cester_assert_uint_eq(0, TAG_MATCH(s_results[0]));
 
-    /* TAG write at line's offset overwrites address to match */
-    icache_write_tag(TEST_BASE, 0xF);
-    icache_read_tag_line(TEST_BASE, s_tagbuf);
-    ramsyscall_printf("After TAG write:     match=%ld\n", (uint32_t)TAG_MATCH(s_tagbuf[0]));
-    cester_assert_uint_eq(1, TAG_MATCH(s_tagbuf[0]));
+    ramsyscall_printf("After TAG write:     match=%ld\n", (uint32_t)TAG_MATCH(s_results[1]));
+    cester_assert_uint_eq(1, TAG_MATCH(s_results[1]));
 )
 
 /* =========================================================================
@@ -539,15 +617,11 @@ CESTER_TEST(iblksz_sequential, icache_tests,
     ramsyscall_printf("=== IBLKSZ=0 sequential ===\n");
 
     icache_flush_all_tags();
-    icache_fill_with_biu((uint32_t)TEST_BASE, BIU_IBLKSZ_2WORD);
-    icache_read_tag_line(TEST_BASE, s_tagbuf);
-    ramsyscall_printf("After word-0 (2w): valid=0x%lx\n", (uint32_t)TAG_VALID(s_tagbuf[0]));
+    UNCACHED(iblksz_sequential_seq)(s_results);
+    ramsyscall_printf("After word-0 (2w): valid=0x%lx\n", (uint32_t)TAG_VALID(s_results[0]));
+    ramsyscall_printf("After word-2 (2w): valid=0x%lx\n", (uint32_t)TAG_VALID(s_results[1]));
 
-    icache_fill_with_biu((uint32_t)(TEST_BASE + 8), BIU_IBLKSZ_2WORD);
-    icache_read_tag_line(TEST_BASE, s_tagbuf);
-    ramsyscall_printf("After word-2 (2w): valid=0x%lx\n", (uint32_t)TAG_VALID(s_tagbuf[0]));
-
-    cester_assert_uint_eq(0xF, TAG_VALID(s_tagbuf[0]));
+    cester_assert_uint_eq(0xF, TAG_VALID(s_results[1]));
 )
 
 /* =========================================================================
@@ -562,15 +636,11 @@ CESTER_TEST(iblksz_mismatch, icache_tests,
     ramsyscall_printf("=== IBLKSZ=0 mismatch ===\n");
 
     icache_flush_all_tags();
-    icache_fill_with_biu((uint32_t)TEST_BASE, BIU_NORMAL);
-    icache_read_tag_line(TEST_BASE, s_tagbuf);
-    ramsyscall_printf("After A fill (4w): valid=0x%lx\n", (uint32_t)TAG_VALID(s_tagbuf[0]));
+    UNCACHED(iblksz_mismatch_seq)(s_results);
+    ramsyscall_printf("After A fill (4w): valid=0x%lx\n", (uint32_t)TAG_VALID(s_results[0]));
+    ramsyscall_printf("After B fill (2w): valid=0x%lx\n", (uint32_t)TAG_VALID(s_results[1]));
 
-    icache_fill_with_biu((uint32_t)TEST_ALT, BIU_IBLKSZ_2WORD);
-    icache_read_tag_line(TEST_BASE, s_tagbuf);
-    ramsyscall_printf("After B fill (2w): valid=0x%lx\n", (uint32_t)TAG_VALID(s_tagbuf[0]));
-
-    cester_assert_uint_eq(0x3, TAG_VALID(s_tagbuf[0]));
+    cester_assert_uint_eq(0x3, TAG_VALID(s_results[1]));
 )
 
 /* =========================================================================
@@ -581,13 +651,6 @@ CESTER_TEST(biu_default, icache_tests,
     ramsyscall_printf("=== BIU_CONFIG: 0x%08lx ===\n", biu);
     cester_assert_uint_eq(BIU_NORMAL, biu);
 )
-
-/* =========================================================================
- * The three tests below run everything between their routine calls from
- * KSEG1, through the *_seq helpers, so that no cached code can refill
- * the routine's line in between. A jal from KSEG1 stays in KSEG1, so the
- * probes they call run uncached too.
- * ========================================================================= */
 
 /* =========================================================================
  * Patched code called through KSEG1.
