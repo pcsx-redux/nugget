@@ -55,3 +55,5 @@ The crt0 files (the files typically named 2MBYTE.OBJ, 8MBYTE.OBJ, NOHEAP.OBJ, an
 ## Optional: Apply fix for header include order
 
 psyq has a notorious issue with the header files that prevents you from changing the include order, among other annoyances. There are a set of updated headers available which try to address these issues: https://github.com/eliasdaler/psyq_include_what_you_use
+
+That set has no `string.h`, `strings.h` or `memory.h`. Keep those three from the converted SDK's include folder when applying it.
