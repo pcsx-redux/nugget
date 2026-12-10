@@ -28,6 +28,10 @@ SOFTWARE.
 
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
  * Compute the integer square root of a 32-bit unsigned integer. Requires
  * the GTE enabled, and it will use the LZCS/LZCR registers.
@@ -36,3 +40,8 @@ SOFTWARE.
  * @return The floor of the square root of n.
  */
 int isqrt(uint32_t n);
+
+#ifdef __cplusplus
+}
+#endif
+
