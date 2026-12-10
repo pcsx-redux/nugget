@@ -143,6 +143,8 @@ SKIPS=(
     "pocketstation/memmap/pocketstation-memmap|hardware probe: needs a PocketStation in a card slot, prints readings, no verdict"
     "spu/endx/spu-endx|needs the SPU from pcsx-redux#2077 in the dev AppImage"
     "spu/endmute/spu-endmute|needs the ENVX end-block fix in pcsx-redux"
+    "spu/flag07/spu-flag07|needs the ADPCM flag-byte repeat fix in pcsx-redux"
+    "spu/revirq/spu-revirq|needs the reverb-area IRQ in pcsx-redux"
     "spu/endredirect/spu-endredirect|needs the end-block redirect from pcsx-redux#2355 in the dev AppImage"
     "spu/konlatch/spu-konlatch|needs the key-on timeline in pcsx-redux"
     "spu/offvoice/spu-offvoice|needs the SPU from pcsx-redux#2077 in the dev AppImage"
