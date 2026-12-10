@@ -50,6 +50,7 @@ TESTS=(
     "sio1-misc;sio/sio1-misc/sio1-misc;interpreter dynarec;^SIO1MISC-PASS;"
     "alloc-tracker;tooling/alloc-tracker/alloc-tracker;interpreter;^alloc-tracker: all [0-9]+ checks passed;-debugger"
     "get-random;tooling/get-random/get-random;interpreter dynarec;^get-random: PASS$;"
+    "report-scratchpad;tooling/report-scratchpad/report-scratchpad;interpreter dynarec;$CESTER;"
     "gte;gte/gte/gte;interpreter dynarec;$CESTER;"
     "gte-latency;gte/latency/gte-latency;interpreter;$CESTER;"
     "gte-latency-color;gte/latency-color/gte-latency-color;interpreter;$CESTER;"

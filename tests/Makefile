@@ -133,6 +133,7 @@ all:
 	$(MAKE) -C tooling/stack-bounds-heap all
 	$(MAKE) -C tooling/stack-bounds-heap-quiet all
 	$(MAKE) -C tooling/get-random all
+	$(MAKE) -C tooling/report-scratchpad all
 	$(MAKE) -C bus/delay-size-autoinc all
 	$(MAKE) -C cpu/bcc-narrow all
 	$(MAKE) -C cpu/bcc-store all
@@ -292,6 +293,7 @@ clean:
 	$(MAKE) -C tooling/stack-bounds-heap clean
 	$(MAKE) -C tooling/stack-bounds-heap-quiet clean
 	$(MAKE) -C tooling/get-random clean
+	$(MAKE) -C tooling/report-scratchpad clean
 	$(MAKE) -C bus/delay-size-autoinc clean
 	$(MAKE) -C cpu/bcc-narrow clean
 	$(MAKE) -C cpu/bcc-store clean
