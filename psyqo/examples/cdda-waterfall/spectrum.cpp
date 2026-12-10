@@ -26,6 +26,7 @@ SOFTWARE.
 
 #include "spectrum.hh"
 
+#include "psyqo/soft-math.hh"
 #include "psyqo/trigonometry.hh"
 
 namespace {
@@ -48,22 +49,6 @@ struct Twiddles {
 };
 
 static __attribute__((section(".scratchpad"))) const Twiddles twiddles;
-
-uint32_t isqrt(uint32_t v) {
-    uint32_t root = 0;
-    uint32_t bit = 1u << 30;
-    while (bit > v) bit >>= 2;
-    while (bit != 0) {
-        if (v >= root + bit) {
-            v -= root + bit;
-            root = (root >> 1) + bit;
-        } else {
-            root >>= 1;
-        }
-        bit >>= 2;
-    }
-    return root;
-}
 
 }  // namespace
 
@@ -108,7 +93,7 @@ void Spectrum::computeBands(std::span<const int16_t, SAMPLES> samples, std::span
             uint32_t squared = uint32_t(real * real) + uint32_t(imag * imag);
             if (squared > maxSquared) maxSquared = squared;
         }
-        uint32_t magnitude = saturated ? 32767 : isqrt(maxSquared);
+        uint32_t magnitude = saturated ? 32767 : psyqo::SoftMath::squareRoot(maxSquared);
         bands[band] = magnitude > 32767 ? 32767 : magnitude;
     }
 }

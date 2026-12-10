@@ -12,6 +12,7 @@ $(wildcard ../third_party/EASTL/source/*.cpp) \
 ../common/hardware/flushcache.s \
 ../common/libc/alloc.c \
 ../common/libc/xprintf.c \
+../common/math/isqrt.s \
 ../common/psxlibc/ucontext.s \
 ../common/syscalls/printf.s \
 $(wildcard src/hardware/*.cpp) \

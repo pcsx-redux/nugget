@@ -359,3 +359,70 @@ TEST_CASE("squareRoot is within 33/64 of a raw unit") {
     }
     REQUIRE(failures == 0u);
 }
+
+// --- Integer square root ---
+
+namespace {
+uint32_t referenceIsqrt(uint32_t v) {
+    uint32_t root = 0;
+    uint32_t bit = 1u << 30;
+    while (bit > v) bit >>= 2;
+    while (bit != 0) {
+        if (v >= root + bit) {
+            v -= root + bit;
+            root = (root >> 1) + bit;
+        } else {
+            root >>= 1;
+        }
+        bit >>= 2;
+    }
+    return root;
+}
+}  // namespace
+
+TEST_CASE("Integer square root of small values") {
+    REQUIRE(SoftMath::squareRoot(0u) == 0u);
+    REQUIRE(SoftMath::squareRoot(1u) == 1u);
+    REQUIRE(SoftMath::squareRoot(2u) == 1u);
+    REQUIRE(SoftMath::squareRoot(3u) == 1u);
+    REQUIRE(SoftMath::squareRoot(4u) == 2u);
+    REQUIRE(SoftMath::squareRoot(5u) == 2u);
+    REQUIRE(SoftMath::squareRoot(8u) == 2u);
+    REQUIRE(SoftMath::squareRoot(9u) == 3u);
+}
+
+TEST_CASE("Integer square root of the largest input") {
+    REQUIRE(SoftMath::squareRoot(0xffffffffu) == 65535u);
+}
+
+TEST_CASE("Integer square root of perfect squares and their neighbours") {
+    unsigned failures = 0;
+    for (uint32_t r = 1; r <= 65535; r++) {
+        uint32_t sq = r * r;
+        if (SoftMath::squareRoot(sq) != r) failures++;
+        if (SoftMath::squareRoot(sq - 1) != r - 1) failures++;
+        if (sq != 0xffffffffu && SoftMath::squareRoot(sq + 1) != r) failures++;
+    }
+    REQUIRE(failures == 0u);
+}
+
+TEST_CASE("Integer square root matches a reference over a stride sweep") {
+    unsigned failures = 0;
+    for (uint32_t x = 0; x < 100000; x++) {
+        if (SoftMath::squareRoot(x) != referenceIsqrt(x)) failures++;
+    }
+    uint32_t x = 0;
+    for (unsigned i = 0; i < 70000; i++, x += 61343u) {
+        if (SoftMath::squareRoot(x) != referenceIsqrt(x)) failures++;
+    }
+    REQUIRE(failures == 0u);
+}
+
+TEST_CASE("Square root overloads resolve by argument type") {
+    uint32_t i = SoftMath::squareRoot(49);
+    REQUIRE(i == 7u);
+    FixedPoint<> f = SoftMath::squareRoot(FixedPoint<>(4.0));
+    auto diff = f.raw() - FixedPoint<>(2.0).raw();
+    REQUIRE(diff >= -5);
+    REQUIRE(diff <= 5);
+}
