@@ -154,6 +154,8 @@ const SKIPS = [
     'tooling/pcdrv/pcdrv|needs a pcdrv host directory',
     'tooling/pcdrv-net/pcdrv-net|needs a pcdrv host and a TCP echo peer',
     'tooling/pcdrv-net-off/pcdrv-net-off|needs a pcdrv host, checks the emulator with -pcdrvnet off',
+    'tooling/pcdrv-args/pcdrv-args|needs a pcdrv host serving args://',
+    'tooling/pcdrv-probe-off/pcdrv-probe-off|checks the no-host probe against the emulator with pcdrv off, run by the pcsx-redux gtests',
     'psyqo/psyqo/psyqo-tests|ends on pcsx_exit only, never halts on hardware',
     'psyqo/report-fixture/report-fixture|fails on purpose: fixture for the psyqo report, checked by the pcsx-redux gtests',
     'psyqo/cdda-waterfall-spectrum/cdda-waterfall-spectrum|ends on pcsx_exit only, never halts on hardware',
