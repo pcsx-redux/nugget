@@ -68,6 +68,8 @@ uint32_t generate_hash_patch_gte_2(uint32_t mask, unsigned len);
 uint32_t generate_mask_patch_gte_2();
 uint32_t generate_hash_patch_gte_3(uint32_t mask, unsigned len);
 uint32_t generate_mask_patch_gte_3();
+uint32_t generate_hash_sio0_hook_1(uint32_t mask, unsigned len);
+uint32_t generate_mask_sio0_hook_1();
 
 static const unsigned max_len = 16;
 
@@ -76,6 +78,7 @@ struct patch {
     uint32_t (*mask)();
     const char* name;
     const char* execute;
+    int quiet;
 };
 
 static const struct patch b0[] = {
@@ -190,6 +193,13 @@ static const struct patch c0[] = {
         .name = "_patch_gte#3",
         .execute = "patch_gte_3_execute",
     },
+    {
+        .hash = generate_hash_sio0_hook_1,
+        .mask = generate_mask_sio0_hook_1,
+        .name = "sio0_hook#1",
+        .execute = "sio0_hook_1_execute",
+        .quiet = 1,
+    },
 };
 
 static uint32_t mergemasks(uint32_t m1, uint32_t m2) {
@@ -244,6 +254,7 @@ int main() {
         printf("        .hash = 0x%08x,\n", b0[i].hash(min_mask_b0, max_len));
         printf("        .execute = %s,\n", b0[i].execute);
         printf("        .name = \"%s\",\n", b0[i].name);
+        if (b0[i].quiet) printf("        .quiet = 1,\n");
         printf("    },\n");
     }
     printf("};\n\n");
@@ -253,6 +264,7 @@ int main() {
         printf("        .hash = 0x%08x,\n", c0[i].hash(min_mask_c0, max_len));
         printf("        .execute = %s,\n", c0[i].execute);
         printf("        .name = \"%s\",\n", c0[i].name);
+        if (c0[i].quiet) printf("        .quiet = 1,\n");
         printf("    },\n");
     }
     printf("};\n\n");

@@ -38,6 +38,9 @@ struct patch {
     uint32_t hash;
     enum patch_behavior (*execute)(uint32_t* ra);
     const char* name;
+    // The patch is issued from a timing sensitive context, such as an interrupt handler,
+    // and the TTY is too slow to log it there.
+    int quiet;
 };
 
 // The following has been automatically generated, do not edit.
@@ -61,9 +64,10 @@ enum patch_behavior patch_card_2_execute(uint32_t* ra);
 enum patch_behavior patch_gte_1_execute(uint32_t* ra);
 enum patch_behavior patch_gte_2_execute(uint32_t* ra);
 enum patch_behavior patch_gte_3_execute(uint32_t* ra);
+enum patch_behavior sio0_hook_1_execute(uint32_t* ra);
 
 static const uint32_t generic_hash_mask_b0 = 0xffc9a655;
-static const uint32_t generic_hash_mask_c0 = 0x5aa45555;
+static const uint32_t generic_hash_mask_c0 = 0x5aa45955;
 static const unsigned generic_hash_len = 16;
 
 static const struct patch B0patches[] = {
@@ -121,44 +125,50 @@ static const struct patch B0patches[] = {
 
 static const struct patch C0patches[] = {
     {
-        .hash = 0x95c14c17,
+        .hash = 0x2c111a17,
         .execute = clear_card_1_execute,
         .name = "_clear_card#1",
     },
     {
-        .hash = 0xf80aeee3,
+        .hash = 0x8e5abce3,
         .execute = custom_handler_1_execute,
         .name = "custom_handler#1",
     },
     {
-        .hash = 0x5753f599,
+        .hash = 0xeda3c399,
         .execute = initgun_1_execute,
         .name = "_initgun#1",
     },
     {
-        .hash = 0x847eabf2,
+        .hash = 0xf737e813,
         .execute = patch_card_1_execute,
         .name = "_patch_card#1",
     },
     {
-        .hash = 0x2a81bbef,
+        .hash = 0x29ea5201,
         .execute = patch_card_2_execute,
         .name = "_patch_card#2",
     },
     {
-        .hash = 0x61c914a1,
+        .hash = 0xb0ad3832,
         .execute = patch_gte_1_execute,
         .name = "_patch_gte#1",
     },
     {
-        .hash = 0xc223044d,
+        .hash = 0x5872d24d,
         .execute = patch_gte_2_execute,
         .name = "_patch_gte#2",
     },
     {
-        .hash = 0xbf873c49,
+        .hash = 0xe7c35be6,
         .execute = patch_gte_3_execute,
         .name = "_patch_gte#3",
+    },
+    {
+        .hash = 0x939a62da,
+        .execute = sio0_hook_1_execute,
+        .name = "sio0_hook#1",
+        .quiet = 1,
     },
 };
 
@@ -192,10 +202,15 @@ void patch_hook(uint32_t* ra, enum patch_table table) {
 
     while (size--) {
         if (patches->hash == h) {
-            romsyscall_printf("Found %c0 patch hash %08x \"%s\", issued from %p, executing...\n", t, h, patches->name,
-                              ra);
+            if (!patches->quiet) {
+                romsyscall_printf("Found %c0 patch hash %08x \"%s\", issued from %p, executing...\n", t, h,
+                                  patches->name, ra);
+            }
             enum patch_behavior v = patches->execute(ra);
-            if (v == PATCH_NOT_MATCHING) continue;
+            if (v == PATCH_NOT_MATCHING) {
+                patches++;
+                continue;
+            }
             if (v == PATCH_PASSTHROUGH) return;
             ra[0] = 0;
             ra[1] = 0;
