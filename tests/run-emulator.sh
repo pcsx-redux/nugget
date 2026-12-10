@@ -176,6 +176,7 @@ SKIPS=(
     "sio/memcard-pad-slot2/memcard-pad-slot2|the memcard-pad test built for slot 2, for the farm console whose test card is there"
     "tooling/pcdrv-net/pcdrv-net|needs a TCP echo peer on 127.0.0.1:37373, run by the pcsx-redux gtests"
     "tooling/pcdrv-net-off/pcdrv-net-off|needs PCdrv networking from pcsx-redux#2327 in the dev AppImage"
+    "tooling/pcdrv-args/pcdrv-args|needs -guestarg arguments, run by the pcsx-redux gtests"
     "sio/multitap/multitap|needs -shmdisplay host input and multitap from pcsx-redux#2471, run by the pcsx-redux gtests"
     "sio/tapcard/tapcard|needs a setup-*.lua arm and tap memory cards in pcsx-redux, run by the pcsx-redux gtests"
 )
