@@ -57,8 +57,8 @@ static inline int PCprobe(void) {
     s_pcdrvProbeNoHost = 0;
     // v0 starts at -1, so a break resumed with the registers untouched does
     // not read as a host's 0.
-    register int r asm("v0") = -1;
-    __asm__ volatile("break 0, 0x101\n" : "+r"(r) : : "v1");
+    int r;
+    __asm__ volatile("li $v0, -1\nbreak 0, 0x101\nmove %0, $v0\n" : "=r"(r) : : "v0", "v1");
     syscall_closeEvent(event);
     return !s_pcdrvProbeNoHost && (r == 0);
 }
