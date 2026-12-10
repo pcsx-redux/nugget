@@ -93,7 +93,7 @@ TESTS=(
 for s in edges-clipping line-endpoints-mask-bit edge-walker-stress texture-basic cross-primitive-mask \
          edge-walker-precision gouraud-color quad-flat texture-window-8-15 lines dither abr-matrix tex-rect \
          cull-thresholds tex-window-exhaustive uv-boundary affine stride-sweep stride-sign-cross row-walk-drift \
-         uv-overflow slanted-gouraud; do
+         uv-overflow slanted-gouraud dither-semi; do
     TESTS+=("gpu-raster-$s;gpu/raster/$s/gpu-raster-$s;interpreter;$CESTER;")
 done
 PROBE='^SUMMARY name=[^ ]+ passed=[1-9][0-9]* failed=0'
@@ -133,7 +133,6 @@ SKIPS=(
     "gpu/gpustat-480i/gpustat-480i|emulator gap: GPUSTAT bits 13 and 31 by beam position in 480i not in the dev AppImage; run by the pcsx-redux gtests"
     "gpu/gpustat-timeline/gpustat-timeline|emulator gap: GPUSTAT bits 13 and 31 outside NTSC 480i and across interlace switches not in the dev AppImage; run by the pcsx-redux gtests"
     "gpu/gpustat-cmd-ready/gpustat-cmd-ready|emulator gap: GPUSTAT bit 26 low mid-command not in the dev AppImage; run by the pcsx-redux gtests"
-    "gpu/raster/dither-semi/gpu-raster-dither-semi|emulator gap: Redux blends a dithered semi-transparent pixel before dropping it to 5 bits, so every arm is CESTER_MAYBE_TEST until that is fixed"
     "psyqo/report-fixture/report-fixture|fails on purpose: fixture for the psyqo snitch report, run by the pcsx-redux gtests"
     "psyqo/irq-cop2/irqcop2|takeover probe: psyqo owns the kernel, results over polled SIO1, spins at the end; run by hand on hardware"
     "psyqo/irq-cost/irqcost|takeover probe: psyqo owns the kernel, prints VBlank interrupt costs over polled SIO1, no verdict"
