@@ -24,8 +24,9 @@ SOFTWARE.
 
 */
 
-
+// clang-format off
 #include "cdrom-prelude.h"
+// clang-format on
 
 #include "cdda.c"
 #include "playing.c"
