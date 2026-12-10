@@ -51,20 +51,9 @@ SOFTWARE.
 // SCPH-1000 writes every word. The t_* and h_* arms assert that the forced
 // block clears CHCR bit 28 and the transfer completes. The f* arms assert the
 // even-word pattern above. The u_none and s* arms assert only completion and
-// keep what they measure in their IDX and RESULT lines, so they run on
-// hardware only.
+// keep what they measure in their IDX and RESULT lines.
 
 #include <stdint.h>
-
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
 
 #include "common/hardware/dma.h"
 #include "common/hardware/hwregs.h"
@@ -382,7 +371,7 @@ CESTER_TEST(t_none, gpu_dma_forced, tail(1, 0, "t_none"); cester_assert_int_eq(1
 CESTER_TEST(t_flush4, gpu_dma_forced, tail(1, 1, "t_flush4"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(1, s_done);)
 CESTER_TEST(t_flush8, gpu_dma_forced, tail(1, 2, "t_flush8"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(1, s_done);)
 CESTER_TEST(t_wait, gpu_dma_forced, tail(1, 3, "t_wait"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(1, s_done);)
-CESTER_MAYBE_TEST(u_none, gpu_dma_forced, tail(0, 0, "u_none"); cester_assert_int_eq(1, s_done);)
+CESTER_TEST(u_none, gpu_dma_forced, tail(0, 0, "u_none"); cester_assert_int_eq(1, s_done);)
 CESTER_TEST(u_flush8, gpu_dma_forced, tail(0, 2, "u_flush8"); cester_assert_int_eq(1, s_done);)
 // Held tail against the forced block size: blocks of 4 and 16 words.
 CESTER_TEST(h4_none, gpu_dma_forced, tailN(1, 4, 0, "h4_none"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(1, s_done);)
@@ -390,9 +379,9 @@ CESTER_TEST(h4_flush16, gpu_dma_forced, tailN(1, 4, 4, "h4_flush16"); cester_ass
 CESTER_TEST(h16_none, gpu_dma_forced, tailN(1, 16, 0, "h16_none"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(1, s_done);)
 CESTER_TEST(h16_flush16, gpu_dma_forced, tailN(1, 16, 4, "h16_flush16"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(1, s_done);)
 // Partial last unit: row of the rect, or 8 words (16 pixels)?
-CESTER_MAYBE_TEST(s16_k12, gpu_dma_forced, shortRect(16, 4, 12, "s16_k12"); cester_assert_int_eq(1, s_done);)
-CESTER_MAYBE_TEST(s32_k12, gpu_dma_forced, shortRect(32, 2, 12, "s32_k12"); cester_assert_int_eq(1, s_done);)
-CESTER_MAYBE_TEST(s32_k28, gpu_dma_forced, shortRect(32, 2, 28, "s32_k28"); cester_assert_int_eq(1, s_done);)
-CESTER_MAYBE_TEST(s8_k6, gpu_dma_forced, shortRect(8, 8, 6, "s8_k6"); cester_assert_int_eq(1, s_done);)
-CESTER_MAYBE_TEST(s8_k10, gpu_dma_forced, shortRect(8, 8, 10, "s8_k10"); cester_assert_int_eq(1, s_done);)
+CESTER_TEST(s16_k12, gpu_dma_forced, shortRect(16, 4, 12, "s16_k12"); cester_assert_int_eq(1, s_done);)
+CESTER_TEST(s32_k12, gpu_dma_forced, shortRect(32, 2, 12, "s32_k12"); cester_assert_int_eq(1, s_done);)
+CESTER_TEST(s32_k28, gpu_dma_forced, shortRect(32, 2, 28, "s32_k28"); cester_assert_int_eq(1, s_done);)
+CESTER_TEST(s8_k6, gpu_dma_forced, shortRect(8, 8, 6, "s8_k6"); cester_assert_int_eq(1, s_done);)
+CESTER_TEST(s8_k10, gpu_dma_forced, shortRect(8, 8, 10, "s8_k10"); cester_assert_int_eq(1, s_done);)
 CESTER_TEST(s32_k32, gpu_dma_forced, shortRect(32, 2, 32, "s32_k32"); cester_assert_int_eq(1, s_done); cester_assert_int_eq(32, s_dmaN); cester_assert_int_eq(0, s_guardBad);)
