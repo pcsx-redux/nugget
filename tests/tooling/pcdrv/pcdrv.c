@@ -67,3 +67,42 @@ CESTER_TEST(pcdrv, test_instance,
         cester_assert_char_eq(data[i], buf[i]);
     }
 )
+
+// The offset is a signed int: a seek before the start fails without taking the emulator
+// down, and a negative SEEK_CUR goes backwards. Read-only and read-write opens both, as
+// only the second moves the write pointer too.
+CESTER_TEST(pcdrv_lseek, test_instance,
+    int r, fd;
+
+    r = PCinit();
+    cester_assert_int_eq(0, r);
+
+    fd = PCcreat("seekfile", 0);
+    cester_assert_cmp(fd, >=, 0);
+    static const char data[] = "0123456789";
+    r = PCwrite(fd, data, sizeof(data));
+    cester_assert_int_eq(sizeof(data), r);
+    r = PCclose(fd);
+    cester_assert_int_eq(0, r);
+
+    for (int mode = 0; mode <= 2; mode += 2) {
+        fd = PCopen("seekfile", 0, mode);
+        cester_assert_cmp(fd, >=, 0);
+
+        r = PClseek(fd, -1, PCDRV_SEEK_SET);
+        cester_assert_int_eq(-1, r);
+
+        r = PClseek(fd, 4, PCDRV_SEEK_SET);
+        cester_assert_int_eq(4, r);
+        r = PClseek(fd, -2, PCDRV_SEEK_CUR);
+        cester_assert_int_eq(2, r);
+
+        char c = 0;
+        r = PCread(fd, &c, 1);
+        cester_assert_int_eq(1, r);
+        cester_assert_char_eq('2', c);
+
+        r = PCclose(fd);
+        cester_assert_int_eq(0, r);
+    }
+)
