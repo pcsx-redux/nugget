@@ -29,7 +29,8 @@ SOFTWARE.
 #include <stdint.h>
 
 /**
- * Compute the integer square root of a 32-bit unsigned integer.
+ * Compute the integer square root of a 32-bit unsigned integer. Requires
+ * the GTE enabled, and it will use the LZCS/LZCR registers.
  *
  * @param n The input value.
  * @return The floor of the square root of n.
