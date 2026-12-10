@@ -31,7 +31,7 @@ SOFTWARE.
 # no shift is needed. Otherwise, the GTE leading-zero counter gives it. Then, one table
 # word per 2^23 of the normalized value m (a<<12 | b) gives a linear estimate E = w + d*b
 # as a 16.16 fixed point of sqrt(m). After that, E >> (16+k) is the answer unless the
-# fraction is within the estimate's error window (3*b) of an integer. Only then is it
+# fraction is within the estimate's error window (3*d) of an integer. Only then is it
 # fixed with one single square, minimizing the number of multiplications.
 
 # Layout: 256-byte sqrt table, the code, then the word table at isqrt_base + 512. The code is
