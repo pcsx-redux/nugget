@@ -26,6 +26,8 @@ SOFTWARE.
 
 #pragma once
 
+#include <stdint.h>
+
 #include "fixed-point.hh"
 #include "psyqo/matrix.hh"
 #include "psyqo/trigonometry.hh"
@@ -174,6 +176,20 @@ void crossProductVec3(const Vec3 &v1, const Vec3 &v2, Vec3 *out);
     const Matrix33 *m) {
     return matrixDeterminant3(*m);
 }
+
+/**
+ * @brief Computes the integer square root of an unsigned 32-bit integer.
+ *
+ * @details Returns floor(sqrt(x)) for every 32-bit input, with no loops and no
+ * divisions. It uses the GTE's LZCS/LZCR leading-zero counter, so the GTE must
+ * be enabled (SR bit 30) when this is called. psyqo does not enable it by
+ * itself: it relies on the BIOS leaving it on before user code runs, as it
+ * does for the rest of the GTE code.
+ *
+ * @param x The number to compute the square root of.
+ * @return uint32_t The floor of the square root of x.
+ */
+[[nodiscard]] uint32_t squareRoot(uint32_t x);
 
 /** @brief Computes the square root of a fixed point number, given an approximative hint.
  *
