@@ -165,13 +165,13 @@ CESTER_MAYBE_TEST(irq_branch_slot_epc_on_inner_branch, irq_branch_slot_tests,
     cester_assert_uint_ne(0, s_atB2BD);
 )
 
-CESTER_MAYBE_TEST(irq_branch_slot_reference_value, irq_branch_slot_tests,
+CESTER_TEST(irq_branch_slot_reference_value, irq_branch_slot_tests,
     // B2 is relative to B1's target (see cpu_BRANCH_BRANCH_slot): it lands on
     // the loop's bnez, skipping T2, so each iteration adds only T1's 1.
     cester_assert_uint_eq(ITERATIONS, s_ref);
 )
 
-CESTER_MAYBE_TEST(irq_branch_slot_rerun_inner_branch, irq_branch_slot_tests,
+CESTER_TEST(irq_branch_slot_rerun_inner_branch, irq_branch_slot_tests,
     // Returning to EPC = B2 runs B2 on its own: relative to itself, through its
     // own delay slot (+1) to T2 (+0x100). Each such IRQ adds 0x100 over the
     // uninterrupted iteration.
