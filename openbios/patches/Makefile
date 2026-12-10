@@ -17,6 +17,7 @@ remove_ChgclrPAD_1.c \
 remove_ChgclrPAD_2.c \
 send_pad_1.c \
 send_pad_2.c \
+sio0_hook_1.c \
 
 
 CC ?= cc
