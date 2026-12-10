@@ -55,7 +55,10 @@ static inline int PCprobe(void) {
     // Without the callback, a break nothing services ends in SystemError.
     if (event == 0xffffffff) return 0;
     s_pcdrvProbeNoHost = 0;
-    int r = PCinit();
+    // v0 starts at -1, so a break resumed with the registers untouched does
+    // not read as a host's 0.
+    register int r asm("v0") = -1;
+    __asm__ volatile("break 0, 0x101\n" : "+r"(r) : : "v1");
     syscall_closeEvent(event);
     return !s_pcdrvProbeNoHost && (r == 0);
 }

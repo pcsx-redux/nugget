@@ -75,6 +75,7 @@ TESTS=(
     "memcard-pad;sio/memcard-pad/memcard-pad;interpreter;^memcard-pad port 0: all [0-9]+ checks passed;;120"
     "memset;libc/memset/memset;interpreter dynarec;$CESTER;"
     "pcdrv;tooling/pcdrv/pcdrv;interpreter dynarec;$CESTER;-pcdrv -pcdrvbase @HOME@"
+    "pcdrv-probe-off;tooling/pcdrv-probe-off/pcdrv-probe-off;interpreter dynarec;$CESTER;-no-pcdrv"
     "psyqo;psyqo/psyqo/psyqo-tests;interpreter dynarec;^All tests passed!;"
     "cdda-waterfall-spectrum;psyqo/cdda-waterfall-spectrum/cdda-waterfall-spectrum;interpreter dynarec;^All tests passed!;"
     "psyqo-dmachain;psyqo/dmachain/dmachain;interpreter dynarec;^All 3 arms passed;"
