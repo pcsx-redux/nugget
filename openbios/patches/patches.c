@@ -207,7 +207,10 @@ void patch_hook(uint32_t* ra, enum patch_table table) {
                                   patches->name, ra);
             }
             enum patch_behavior v = patches->execute(ra);
-            if (v == PATCH_NOT_MATCHING) continue;
+            if (v == PATCH_NOT_MATCHING) {
+                patches++;
+                continue;
+            }
             if (v == PATCH_PASSTHROUGH) return;
             ra[0] = 0;
             ra[1] = 0;
