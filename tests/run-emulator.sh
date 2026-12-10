@@ -132,6 +132,7 @@ SKIPS=(
     "gpu/dma-ring/gpu-dma-ring|emulator gap: a GPU linked list used as a ring needs GPU timing and back-pressure; Redux ends the loop at once (every assert is hardware-only)"
     "gpu/gpustat-480i/gpustat-480i|emulator gap: GPUSTAT bits 13 and 31 by beam position in 480i not in the dev AppImage; run by the pcsx-redux gtests"
     "gpu/gpustat-timeline/gpustat-timeline|emulator gap: GPUSTAT bits 13 and 31 outside NTSC 480i and across interlace switches not in the dev AppImage; run by the pcsx-redux gtests"
+    "gpu/vblank-irq/vblank-irq|emulator gap: the vblank IRQ at GP1(07h) Y2 and the 263/262 field lengths are not in the dev AppImage; run by the pcsx-redux gtests"
     "gpu/gpustat-cmd-ready/gpustat-cmd-ready|emulator gap: GPUSTAT bit 26 low mid-command not in the dev AppImage; run by the pcsx-redux gtests"
     "psyqo/report-fixture/report-fixture|fails on purpose: fixture for the psyqo snitch report, run by the pcsx-redux gtests"
     "psyqo/irq-cop2/irqcop2|takeover probe: psyqo owns the kernel, results over polled SIO1, spins at the end; run by hand on hardware"
