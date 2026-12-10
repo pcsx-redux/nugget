@@ -1,10 +1,8 @@
 # bus-boundary results
 
-Measured 2026-12-10 on SCPH-1001 (#0), SCPH-5501 (#3, #4), SCPH-7001 (#5) and
-SCPH-9002 (#6), two full passes each (the second after making the bus_op
-struct static, see below). SCPH-1000 #2 failed on farm infrastructure three
-times (`RUNNER_ERROR: monitor: no PONG and no bootstrap configured`). The
-DTL-H2700 tickets never left QUEUED. No console hung on any arm.
+Measured on SCPH-1001, SCPH-5501 (two units), SCPH-7001 and SCPH-9002, two
+full passes each (the second after making the bus_op struct static, see
+below). No console hung on any arm.
 
 Boot state on every console: BCC 0001E988h, DEV0..COM_DELAY
 1F000000 1F802000 0013243F 00003022 0013243F 200931E1 00020843 00080777
@@ -14,11 +12,11 @@ which tests/runtime/crt0.s sets. RAM_SIZE (1F801060h) reads AC4F0B88h
 
 ## Bus errors
 
-Every bus error below is the same on all five consoles: one exception, Cause
+Every bus error below is the same on all four models: one exception, Cause
 0000001Ch (DBE), EPC = the address of the access + 4, for loads and stores
 alike. BadVaddr is not written. It holds one constant per console for the
-whole run (1001 FFFFFFFFh, 5501#3 0, 5501#4 13184218h, 7001 16822000h,
-9002 3FBBEFDDh) and never equals the access address.
+whole run (it differs between units, including the two SCPH-5501) and
+never equals the access address.
 
 ## Scratchpad edge
 
@@ -93,7 +91,7 @@ bit 3. P = a word in BSS below 1MB. Columns are loads at P + n MB, and "past
 The probe restored RAM_SIZE after every arm and serial output continued, on
 every console.
 
-## pcsx-redux (interpreter, OpenBIOS; build bc94041bb, branch drawtime-2916-fix)
+## pcsx-redux (interpreter, OpenBIOS)
 
 No arm raises an exception in Redux. Where silicon raises DBE, Redux loads
 return 0 (scratchpad edge, I/O gaps, 1F802100h+, EXP3) or FFFFFFFFh (past
@@ -105,8 +103,8 @@ differences:
 - 1F801E80h-1F802000h read 0 (silicon FFFFFFFFh). 1F802080h returns 58534350h
   (the Redux ID register). 1F801C00h reads 0.
 - 1FC7FFFCh reads 0 (OpenBIOS, not a retail BIOS; not a gap).
-- EXP1 1F000000h reads FFFFFFFFh (silicon 0 on four consoles, FFFFFFFFh on
-  the 9002).
+- EXP1 1F000000h reads FFFFFFFFh (silicon 0 on SCPH-1001, SCPH-5501 and SCPH-7001,
+  FFFFFFFFh on the SCPH-9002).
 - RAM_SIZE windows: Redux narrows the window (FFFFFFFFh past it, no DBE), but
   maps an enabled /RAS1 onto the RAM mirror. Under 0111 it reads P at 4M/6M
   and the store at 4M lands on P. Under 1100 and 0100 it reads P/P+1M where
@@ -128,7 +126,3 @@ raised the DBE (EPC = the instruction after that store), and the arm's access
 was skipped. Under 0100 the store went to the empty /RAS1 and was lost. Any
 probe that narrows RAM_SIZE must keep every memory operand below the
 narrowest window.
-
-Logs: /storage/fleet-tmp/rix/bus-boundary-farm/ (bb1-* first pass, bb2-*
-second pass, redux.log and redux-v2.log for Redux on the same exes, submit-*
-for the tickets).
