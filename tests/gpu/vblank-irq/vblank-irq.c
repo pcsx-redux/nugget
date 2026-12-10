@@ -28,8 +28,8 @@ SOFTWARE.
  * The vblank IRQ (IRQ0) comes at the GP1(07h) Y2 line, and not at all when Y2
  * lies past the last line of the field. Measured on v0 and v2 GPUs: an NTSC
  * 480i field is 262 or 263 lines, and with Y2=108h (264), past the field, the
- * IRQ never arrives (SCPH-9002, v2plan ticket_10613d47; the beam never leaves
- * vblank either). Within the field the IRQ comes once a field, 262 or 263
+ * IRQ never arrives (SCPH-1000 and SCPH-9002; the beam never leaves vblank
+ * either). Within the field the IRQ comes once a field, 262 or 263
  * hblanks apart. Y1=10h, Y2=100h is the default range.
  */
 
