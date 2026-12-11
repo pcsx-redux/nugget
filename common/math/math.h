@@ -44,4 +44,3 @@ int isqrt(uint32_t n);
 #ifdef __cplusplus
 }
 #endif
-

@@ -393,9 +393,7 @@ TEST_CASE("Integer square root of small values") {
     REQUIRE(SoftMath::squareRoot(9u) == 3u);
 }
 
-TEST_CASE("Integer square root of the largest input") {
-    REQUIRE(SoftMath::squareRoot(0xffffffffu) == 65535u);
-}
+TEST_CASE("Integer square root of the largest input") { REQUIRE(SoftMath::squareRoot(0xffffffffu) == 65535u); }
 
 TEST_CASE("Integer square root of perfect squares and their neighbours") {
     unsigned failures = 0;

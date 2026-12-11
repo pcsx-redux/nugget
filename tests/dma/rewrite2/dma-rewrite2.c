@@ -58,7 +58,6 @@ SOFTWARE.
 #include "common/hardware/dma.h"
 #include "common/hardware/hwregs.h"
 #include "common/syscalls/syscalls.h"
-
 #include "gpu-dma-harness.h"
 
 #undef unix

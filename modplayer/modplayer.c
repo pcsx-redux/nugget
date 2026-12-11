@@ -117,7 +117,9 @@ static uint32_t SPUInstrumentAddress(unsigned sampleID, uint32_t samplePos) {
     return address + offset;
 }
 
-static void SPUUploadInstruments(uint32_t SpuAddr, const uint8_t* data, uint32_t size) { spuUploadRAM(SpuAddr, data, size); }
+static void SPUUploadInstruments(uint32_t SpuAddr, const uint8_t* data, uint32_t size) {
+    spuUploadRAM(SpuAddr, data, size);
+}
 
 static void SPUUnMute() { SPU_CTRL = 0xc000; }
 

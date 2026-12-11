@@ -143,9 +143,12 @@ static __attribute__((noinline)) void runArm(unsigned i) {
        1MB bank settings unmap, and bus_op stores into this struct while the
        setting is in force. */
     static struct BusOp o;
-    o = (struct BusOp){a->addr, 0x57000000u | i, a->kind,
-                       a->rsz < 0 ? NORSZ : ((s_ramSizeBoot & ~0xf00u) | ((uint32_t)a->rsz << 8)),
-                       0, 0, 0, 0, 0, 0, 0, 0};
+    o = (struct BusOp){a->addr, 0x57000000u | i,
+                       a->kind, a->rsz < 0 ? NORSZ : ((s_ramSizeBoot & ~0xf00u) | ((uint32_t)a->rsz << 8)),
+                       0,       0,
+                       0,       0,
+                       0,       0,
+                       0,       0};
     bus_op(&o);
     for (unsigned k = 0; k < 4; k++) vec[k] = saved[k];
     s_res.op = o;
@@ -254,16 +257,15 @@ int main(void) {
             ramsyscall_printf("SKIP %3d\n", i);
             continue;
         }
-        ramsyscall_printf("RUN %3d %s %s %08x rsz=%d w=%s\n", i, a->grp, a->kind == SW ? "sw" : "lw", a->addr,
-                          a->rsz, s_wname[a->witness]);
+        ramsyscall_printf("RUN %3d %s %s %08x rsz=%d w=%s\n", i, a->grp, a->kind == SW ? "sw" : "lw", a->addr, a->rsz,
+                          s_wname[a->witness]);
         enterCriticalSection();
         run(i);
         leaveCriticalSection();
         const struct BusOp *o = &s_res.op;
-        ramsyscall_printf("ARM %3d %s %08x v=%08x exc=%d cause=%08x epc=%08x pc=%08x d=%d badv=%08x rs=%08x/%08x",
-                          i, a->kind == SW ? "sw" : "lw", a->addr, a->kind == SW ? o->value : o->v, o->count,
-                          o->cause, o->epc, o->pc, o->count ? (int)(o->epc - o->pc) : 0, o->badv, o->rsDuring,
-                          o->rsBefore);
+        ramsyscall_printf("ARM %3d %s %08x v=%08x exc=%d cause=%08x epc=%08x pc=%08x d=%d badv=%08x rs=%08x/%08x", i,
+                          a->kind == SW ? "sw" : "lw", a->addr, a->kind == SW ? o->value : o->v, o->count, o->cause,
+                          o->epc, o->pc, o->count ? (int)(o->epc - o->pc) : 0, o->badv, o->rsDuring, o->rsBefore);
         if (a->witness != W_NONE) ramsyscall_printf(" w0=%08x w1=%08x", s_res.w0, s_res.w1);
         ramsyscall_printf("\n");
     }
