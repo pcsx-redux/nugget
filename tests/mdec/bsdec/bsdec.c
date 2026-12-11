@@ -157,6 +157,7 @@ static uint32_t clzSelfTest(void) {
 
 static int done(int code) {
     pcsx_exit(code);
+    PCexitBreak(code);
     return code;
 }
 

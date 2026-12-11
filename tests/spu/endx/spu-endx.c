@@ -20,6 +20,7 @@
 #include "common/hardware/hwregs.h"
 #include "common/hardware/pcsxhw.h"
 #include "common/hardware/spu.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 
 #define SPU_DELAY (*(volatile uint32_t *)0xbf801014)
@@ -74,6 +75,7 @@ int main() {
     if (DMA_CTRL[DMA_SPU].CHCR & 0x01000000) {
         ramsyscall_printf("SPUENDX: FAIL - the sample upload never finished\n");
         pcsx_exit(1);
+        PCexitBreak(1);
         return 1;
     }
 
@@ -188,5 +190,6 @@ int main() {
     ramsyscall_printf("SPUENDX: %s (latched=%d clearedAt=%d relatched=%d)\n", failures ? "FAILURE" : "PASS", latched,
                       clearedAt, relatched);
     pcsx_exit(failures ? 1 : 0);
+    PCexitBreak(failures ? 1 : 0);
     return failures ? 1 : 0;
 }

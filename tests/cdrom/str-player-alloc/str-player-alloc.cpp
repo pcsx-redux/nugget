@@ -32,6 +32,7 @@ SOFTWARE.
 #include <stdint.h>
 
 #include "common/hardware/pcsxhw.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 #include "psyqo-paths/str-player.hh"
 #include "psyqo/alloc.h"
@@ -82,6 +83,7 @@ void failsCleanly(const char *name, const psyqo::paths::StrPlayer::Options &opti
         // Past a failed allocation: nothing below would mean anything.
         ramsyscall_printf("str-player-alloc: play() accepted options the heap cannot hold\n");
         pcsx_exit(1);
+        PCexitBreak(1);
         while (1);
     }
     const uintptr_t after = probe();
@@ -135,9 +137,11 @@ void TestScene::frame() {
     if (s_failures == 0) {
         ramsyscall_printf("str-player-alloc: all checks passed\n");
         pcsx_exit(0);
+        PCexitBreak(0);
     } else {
         ramsyscall_printf("str-player-alloc: %u checks FAILED\n", s_failures);
         pcsx_exit(1);
+        PCexitBreak(1);
     }
     while (1);
 }

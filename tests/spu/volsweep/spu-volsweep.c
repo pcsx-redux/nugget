@@ -21,6 +21,7 @@
 #include "common/hardware/hwregs.h"
 #include "common/hardware/pcsxhw.h"
 #include "common/hardware/spu.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 
 #define SPU_DELAY (*(volatile uint32_t *)0xbf801014)
@@ -205,6 +206,7 @@ int main() {
     if (!spu_tick()) {
         ramsyscall_printf("OBS volsweep FATAL spustat bit 11 never moved\n");
         pcsx_exit(1);
+        PCexitBreak(1);
         return 1;
     }
 
@@ -238,5 +240,6 @@ int main() {
     }
     ramsyscall_printf("SPUVOLSWEEP: %s (%d failures)\n", s_failures ? "FAILURE" : "PASS", s_failures);
     pcsx_exit(s_failures ? 1 : 0);
+    PCexitBreak(s_failures ? 1 : 0);
     return s_failures ? 1 : 0;
 }

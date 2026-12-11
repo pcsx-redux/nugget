@@ -127,5 +127,6 @@ int main() {
 
     ramsyscall_printf("OBS capphase done\n");
     pcsx_exit(0);
+    PCexitBreak(0);
     return 0;
 }

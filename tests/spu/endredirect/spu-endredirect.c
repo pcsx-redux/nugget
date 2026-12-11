@@ -26,6 +26,7 @@
 #include "common/hardware/hwregs.h"
 #include "common/hardware/pcsxhw.h"
 #include "common/hardware/spu.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 
 #define SPU_DELAY (*(volatile uint32_t *)0xbf801014)
@@ -194,6 +195,7 @@ int main() {
     make_loop();
     if (!upload(LOOP_ADDR, s_loop, sizeof(s_loop))) {
         pcsx_exit(1);
+        PCexitBreak(1);
         return 1;
     }
 
@@ -213,5 +215,6 @@ int main() {
     ramsyscall_printf("SPUENDREDIRECT: %s (control=%d subject=%d)\n", controlFailures + failures ? "FAILURE" : "PASS",
                       controlFailures, failures);
     pcsx_exit(controlFailures + failures ? 1 : 0);
+    PCexitBreak(controlFailures + failures ? 1 : 0);
     return controlFailures + failures ? 1 : 0;
 }

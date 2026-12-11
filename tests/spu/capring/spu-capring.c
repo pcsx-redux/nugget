@@ -192,5 +192,6 @@ int main() {
 
     ramsyscall_printf("OBS capring variants done\n");
     pcsx_exit(0);
+    PCexitBreak(0);
     return 0;
 }

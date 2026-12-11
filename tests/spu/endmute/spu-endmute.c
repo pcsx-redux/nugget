@@ -28,6 +28,7 @@
 #include "common/hardware/hwregs.h"
 #include "common/hardware/pcsxhw.h"
 #include "common/hardware/spu.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 
 #define SPU_DELAY (*(volatile uint32_t *)0xbf801014)
@@ -167,5 +168,6 @@ int main() {
 
     ramsyscall_printf("SPUENDMUTE: %s\n", failures ? "FAILURE" : "PASS");
     pcsx_exit(failures ? 1 : 0);
+    PCexitBreak(failures ? 1 : 0);
     return failures ? 1 : 0;
 }
