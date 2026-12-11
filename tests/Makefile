@@ -138,6 +138,7 @@ all:
 	$(MAKE) -C cpu/bcc-store all
 	$(MAKE) -C cpu/spad-isc all
 	$(MAKE) -C cpu/isc-bus all
+	$(MAKE) -C cpu/bus-boundary all
 	$(MAKE) -C dma/chopping all
 	$(MAKE) -C bus/exp2-width all
 	$(MAKE) -C bus/dev-wide all
@@ -297,6 +298,7 @@ clean:
 	$(MAKE) -C cpu/bcc-store clean
 	$(MAKE) -C cpu/spad-isc clean
 	$(MAKE) -C cpu/isc-bus clean
+	$(MAKE) -C cpu/bus-boundary clean
 	$(MAKE) -C dma/chopping clean
 	$(MAKE) -C bus/exp2-width clean
 	$(MAKE) -C bus/dev-wide clean
