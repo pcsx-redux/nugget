@@ -123,6 +123,8 @@ all:
 	$(MAKE) -C spu/spu all
 	$(MAKE) -C spu/wide-writes all
 	$(MAKE) -C spu/endx all
+	$(MAKE) -C spu/flag07 all
+	$(MAKE) -C spu/revirq all
 	$(MAKE) -C spu/endmute all
 	$(MAKE) -C spu/endredirect all
 	$(MAKE) -C spu/konlatch all
@@ -286,6 +288,8 @@ clean:
 	$(MAKE) -C spu/spu clean
 	$(MAKE) -C spu/wide-writes clean
 	$(MAKE) -C spu/endx clean
+	$(MAKE) -C spu/flag07 clean
+	$(MAKE) -C spu/revirq clean
 	$(MAKE) -C spu/endmute clean
 	$(MAKE) -C spu/endredirect clean
 	$(MAKE) -C spu/konlatch clean

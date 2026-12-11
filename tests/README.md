@@ -112,9 +112,11 @@ Before the move every test sat directly in `tests/`. Old name -> new path:
 | `spu-endredirect` | `spu/endredirect` |
 | `spu-endx` | `spu/endx` |
 | `spu-envx` | `spu/envx` |
+| `spu-flag07` | `spu/flag07` |
 | `spu-irqrefire` | `spu/irqrefire` |
 | `spu-konlatch` | `spu/konlatch` |
 | `spu-offvoice` | `spu/offvoice` |
+| `spu-revirq` | `spu/revirq` |
 | `spu-revread` | `spu/revread` |
 | `spu-revstream` | `spu/revstream` |
 | `spu-upload-tail` | `spu/upload-tail` |
