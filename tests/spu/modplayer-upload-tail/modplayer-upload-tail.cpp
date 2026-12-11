@@ -61,6 +61,7 @@ SOFTWARE.
 #include "common/hardware/hwregs.h"
 #include "common/hardware/pcsxhw.h"
 #include "common/hardware/spu.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 #include "psyqo/application.hh"
 #include "psyqo/gpu.hh"
@@ -222,8 +223,7 @@ HandlerQueues s_handlerQueues;
     pcsx_exit(code);
     psyqo::Kernel::fastEnterCriticalSection();
     s_handlerQueues.restore();
-    register int a0 asm("$4") = code;
-    asm volatile("break 4, 0\n" : : "r"(a0) : "memory");
+    PCexitBreak(code);
     while (1);
 }
 
