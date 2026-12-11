@@ -223,6 +223,18 @@ static int checkPerLine(const struct Field *p, uint16_t first) {
     if (p->lines == NONE) return 1;
     return p->b31Toggles < 235 || p->b31Toggles > 241 || p->b31First + 1 < first || p->b31First > first + 1;
 }
+
+// Field lengths, in hblanks between consecutive vblank IRQs: each is a or b, and
+// successive fields differ. While the interlace bit is set they alternate 263/262
+// (313/312 in PAL); a field of neither length, or two in a row of the same one, is bad.
+static int checkAlternates(const struct Field *fields, int n, uint16_t a, uint16_t b) {
+    int bad = 0;
+    for (int f = 0; f < n; f++) {
+        if (fields[f].lines != a && fields[f].lines != b) bad++;
+        if (f && fields[f].lines == fields[f - 1].lines) bad++;
+    }
+    return bad;
+}
 )
 
 CESTER_BEFORE_ALL(gpustatTimeline,
@@ -288,6 +300,18 @@ CESTER_TEST(y1MovesBit31, gpustatTimeline,
 
 CESTER_TEST(bit31PerLineIn240p, gpustatTimeline,
     for (int f = 0; f < FIELDS; f++) cester_assert_int_eq(0, checkPerLine(&s_p[f], 24));
+)
+
+CESTER_TEST(fieldLengthsAlternateNtsc, gpustatTimeline,
+    cester_assert_int_eq(0, checkAlternates(s_base, FIELDS, 263, 262));
+)
+
+CESTER_TEST(fieldLengthsAlternatePal, gpustatTimeline,
+    if (palRan()) cester_assert_int_eq(0, checkAlternates(s_pal, FIELDS, 313, 312));
+)
+
+CESTER_TEST(fieldLengthsAlternateInterlaceBit, gpustatTimeline,
+    cester_assert_int_eq(0, checkAlternates(s_i2, FIELDS, 263, 262));
 )
 
 CESTER_TEST(interlaceBitAlone, gpustatTimeline,

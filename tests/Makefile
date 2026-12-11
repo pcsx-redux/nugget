@@ -43,6 +43,7 @@ all:
 	$(MAKE) -C gpu/irq all
 	$(MAKE) -C gpu/gpustat-480i all
 	$(MAKE) -C gpu/gpustat-timeline all
+	$(MAKE) -C gpu/vblank-irq all
 	$(MAKE) -C gpu/polyline all
 	$(MAKE) -C gpu/raster/edges-clipping all
 	$(MAKE) -C gpu/raster/line-endpoints-mask-bit all
@@ -205,6 +206,7 @@ clean:
 	$(MAKE) -C gpu/irq clean
 	$(MAKE) -C gpu/gpustat-480i clean
 	$(MAKE) -C gpu/gpustat-timeline clean
+	$(MAKE) -C gpu/vblank-irq clean
 	$(MAKE) -C gpu/polyline clean
 	$(MAKE) -C gpu/raster/edges-clipping clean
 	$(MAKE) -C gpu/raster/line-endpoints-mask-bit clean
