@@ -39,6 +39,7 @@ SOFTWARE.
 #include <stdint.h>
 
 #include "common/hardware/pcsxhw.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 #include "psyqo/application.hh"
 #include "psyqo/fragments.hh"
@@ -157,6 +158,7 @@ void TestScene::frame() {
         ramsyscall_printf("%d arm(s) FAILED\n", m_failures);
     }
     pcsx_exit(m_failures == 0 ? 0 : 1);
+    PCexitBreak(m_failures == 0 ? 0 : 1);
 }
 
 int main() { return app.run(); }

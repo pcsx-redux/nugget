@@ -12,6 +12,7 @@
 #include "common/hardware/hwregs.h"
 #include "common/hardware/pcsxhw.h"
 #include "common/hardware/spu.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 
 #define SPU_DELAY (*(volatile uint32_t *)0xbf801014)

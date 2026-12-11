@@ -71,6 +71,7 @@ SOFTWARE.
 
 #include "common/hardware/counters.h"
 #include "common/hardware/pcsxhw.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 #include "psyqo/gte-kernels.hh"
 #include "psyqo/gte-registers.hh"
@@ -945,6 +946,7 @@ int main() {
     correctness();
     for (unsigned i = 0; i < N_MAX; i++) s_sink += s_vout[i].x.raw() + s_v2out[i].x.raw() + s_vnorm[i].x.raw();
     pcsx_exit(0);
+    PCexitBreak(0);
     return 0;
 #else
     int wasEnabled = enterCriticalSection();
@@ -981,6 +983,7 @@ int main() {
     // first hardware run did exactly that and re-ran the tail of main, printing
     // a second, doubled sink. Park here instead so the serial log ends once.
     pcsx_exit(0);
+    PCexitBreak(0);
     while (1) __asm__ volatile("");
 #endif
 }

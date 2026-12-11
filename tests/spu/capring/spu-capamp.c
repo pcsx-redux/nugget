@@ -114,5 +114,6 @@ int main() {
     SPU_KEY_OFF_HIGH = 0xffff;
     ramsyscall_printf("OBS capamp RUN %d done\n", s_run);
     pcsx_exit(0);
+    PCexitBreak(0);
     return 0;
 }

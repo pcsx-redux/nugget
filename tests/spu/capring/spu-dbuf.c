@@ -183,5 +183,6 @@ int main() {
 
     ramsyscall_printf("OBS dbuf done\n");
     pcsx_exit(0);
+    PCexitBreak(0);
     return 0;
 }

@@ -42,6 +42,7 @@ SOFTWARE.
 #include "common/hardware/hwregs.h"
 #include "common/hardware/irq.h"
 #include "common/hardware/pcsxhw.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 
 // Bring the GPU into a known polled-FIFO state. Modeled on the reset()
@@ -286,7 +287,9 @@ static inline void probeStatsSummary(const ProbeStats* s, const char* name) {
 // Under the emulator the exit code is the verdict. On hardware there is
 // nobody to exit to, so the probe parks once its output is out.
 static inline void probeExit(const ProbeStats* s) {
-    if (pcsx_present()) pcsx_exit(s->failed > 0 ? 1 : 0);
+    const int code = s->failed > 0 ? 1 : 0;
+    if (pcsx_present()) pcsx_exit(code);
+    PCexitBreak(code);
     while (1) {
     }
 }

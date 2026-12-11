@@ -243,6 +243,7 @@ static void mdecReset(void) {
 
 static int done(int code) {
     pcsx_exit(code);
+    PCexitBreak(code);
     return code;
 }
 

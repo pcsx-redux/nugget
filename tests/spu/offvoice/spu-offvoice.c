@@ -35,6 +35,7 @@
 #include "common/hardware/hwregs.h"
 #include "common/hardware/pcsxhw.h"
 #include "common/hardware/spu.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 
 #define SPU_DELAY (*(volatile uint32_t *)0xbf801014)
@@ -126,6 +127,7 @@ int main() {
             "SPUOFFVOICE: FAIL - the sample upload never finished; nothing below would "
             "be testing the uploaded sample\n");
         pcsx_exit(1);
+        PCexitBreak(1);
         return 1;
     }
 
@@ -248,5 +250,6 @@ int main() {
         "firedOff=%d)\n",
         failures ? "FAILURE" : "PASS", endxWhilePlaying, firedOn, ctrlAtFire, ackCleared, envxAfterOff, firedOff);
     pcsx_exit(failures ? 1 : 0);
+    PCexitBreak(failures ? 1 : 0);
     return failures ? 1 : 0;
 }

@@ -33,6 +33,7 @@
 #include "common/hardware/hwregs.h"
 #include "common/hardware/pcsxhw.h"
 #include "common/hardware/spu.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 
 #define SPU_DELAY (*(volatile uint32_t *)0xbf801014)
@@ -258,5 +259,6 @@ int main() {
 
     ramsyscall_printf("OBS envx-probe done\n");
     pcsx_exit(0);
+    PCexitBreak(0);
     return 0;
 }
