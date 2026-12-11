@@ -32,6 +32,7 @@ SOFTWARE.
 
 #include "common/hardware/pcsxcmd.h"
 #include "common/hardware/pcsxhw.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 
 // vasprintf in common/libc/xprintf.c copies with __builtin_strcpy, which
@@ -83,14 +84,9 @@ int vfprintf(FILE *stream, const char *fmt, va_list ap) { return vdprintf(stream
 // $a0, giving the host a deterministic end-of-binary signal instead of a
 // printed sentinel string. On the emulator pcsx_exit() has already exited,
 // so this is never reached there.
-static inline void exitBreak(int code) {
-    register int a0 asm("$4") = code;
-    __asm__ volatile("break 4, 0\n" : : "r"(a0) : "memory");
-}
-
 void exit(int code) {
     pcsx_exit(code);
-    exitBreak(code);
+    PCexitBreak(code);
     syscall__exit(code);
     while (1);
 }

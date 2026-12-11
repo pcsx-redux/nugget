@@ -34,6 +34,7 @@ SOFTWARE.
 #include <stdint.h>
 
 #include "common/hardware/pcsxhw.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 #include "psyqo/application.hh"
 #include "psyqo/gpu.hh"
@@ -77,14 +78,13 @@ struct HandlerQueues {
 HandlerQueues s_handlerQueues;
 
 // pcsx_exit ends the run on the emulator. On hardware it is a no-op, so
-// follow it with the exit break from tests/runtime/runtime.c, which halts
+// follow it with PCexitBreak from common/kernel/pcdrv.h, which halts
 // into the resident debugger with the code in $a0.
 [[noreturn]] void finish(int code) {
     pcsx_exit(code);
     psyqo::Kernel::fastEnterCriticalSection();
     s_handlerQueues.restore();
-    register int a0 asm("$4") = code;
-    asm volatile("break 4, 0\n" : : "r"(a0) : "memory");
+    PCexitBreak(code);
     while (1);
 }
 

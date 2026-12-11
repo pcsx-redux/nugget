@@ -44,6 +44,7 @@ SOFTWARE.
 #include <stdint.h>
 
 #include "common/hardware/pcsxhw.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 #include "psyqo/advancedpad.hh"
 #include "psyqo/application.hh"
@@ -172,9 +173,8 @@ bool cardIsOursToErase() {
     int code = s_failures == 0 ? 0 : 1;
     pcsx_exit(code);
     // On hardware: the break the farm reads back as the verdict, exit code in
-    // $a0, as tests/runtime/runtime.c does.
-    register int a0 asm("$4") = code;
-    __asm__ volatile("break 4, 0\n" : : "r"(a0) : "memory");
+    // $a0, through PCexitBreak.
+    PCexitBreak(code);
     while (1);
 }
 

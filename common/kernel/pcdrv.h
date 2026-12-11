@@ -123,3 +123,9 @@ static inline __attribute__((noreturn)) void PCexit(int code) {
     for (;;) {
     }
 }
+
+// The fall-through variant of PCexit: the same break, but it returns when nothing catches it.
+static inline void PCexitBreak(int code) {
+    register int a0 asm("a0") = code;
+    __asm__ volatile("break 4, 0\n" : : "r"(a0) : "memory");
+}
