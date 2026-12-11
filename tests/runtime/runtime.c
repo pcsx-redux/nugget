@@ -60,8 +60,12 @@ static void ttyOut(const char *str, int size, void *opaque) {
     while (size--) syscall_putchar(*str++);
 }
 
+// Hands a chunk of the report to the emulator. A test can define its own to
+// pass the chunk from somewhere else, as tooling/report-scratchpad does.
+__attribute__((weak)) void tests_reportWrite(const char *str, int size) { pcsx_reportWrite(str, size); }
+
 static void reportOut(const char *str, int size, void *opaque) {
-    pcsx_reportWrite(str, size);
+    tests_reportWrite(str, size);
     ttyOut(str, size, opaque);
 }
 
