@@ -1,9 +1,10 @@
 TARGET = spu-capmin
 TYPE = ps-exe
+DEFINES = CAPMIN
 
 SRCS = \
 ../../../common/syscalls/printf.s \
 ../../../common/crt0/crt0.s \
-spu-capmin.c \
+spu-capphase.c \
 
 include ../../../common.mk
