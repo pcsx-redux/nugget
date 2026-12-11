@@ -31,6 +31,7 @@ SOFTWARE.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/spu.h"
+#include "common/hardware/spuinit.h"
 #include "common/hardware/spuupload.h"
 
 // Written from the XM format document and checked against reference renders of the same songs.
@@ -124,40 +125,6 @@ static void initTables(void) {
 }
 
 // SPU helpers
-
-static void SPUInit(void) {
-    DPCR |= 0x000b0000;
-    SPU_VOL_MAIN_LEFT = 0x3800;
-    SPU_VOL_MAIN_RIGHT = 0x3800;
-    SPU_CTRL = 0;
-    SPU_KEY_ON_LOW = 0;
-    SPU_KEY_ON_HIGH = 0;
-    SPU_KEY_OFF_LOW = 0xffff;
-    SPU_KEY_OFF_HIGH = 0xffff;
-    SPU_RAM_DTC = 4;
-    SPU_VOL_CD_LEFT = 0;
-    SPU_VOL_CD_RIGHT = 0;
-    SPU_PITCH_MOD_LOW = 0;
-    SPU_PITCH_MOD_HIGH = 0;
-    SPU_NOISE_EN_LOW = 0;
-    SPU_NOISE_EN_HIGH = 0;
-    SPU_REVERB_EN_LOW = 0;
-    SPU_REVERB_EN_HIGH = 0;
-    SPU_VOL_EXT_LEFT = 0;
-    SPU_VOL_EXT_RIGHT = 0;
-    SPU_CTRL = 0x8000;
-}
-
-static void SPUResetVoice(unsigned v) {
-    SPU_VOICES[v].volumeLeft = 0;
-    SPU_VOICES[v].volumeRight = 0;
-    SPU_VOICES[v].sampleRate = 0;
-    SPU_VOICES[v].sampleStartAddr = 0;
-    SPU_VOICES[v].adsrLo = 0x000f;
-    SPU_VOICES[v].currentVolume = 0;
-    SPU_VOICES[v].sampleRepeatAddr = 0;
-    SPU_VOICES[v].adsrHi = 0x0000;
-}
 
 static void SPUUpload(uint32_t spuAddr, const uint8_t* data, uint32_t size) { spuUploadRAM(spuAddr, data, size); }
 
@@ -915,7 +882,7 @@ unsigned XM_Check(const void* song) {
 
 unsigned XM_Load(const void* song, const uint8_t* samples) {
     initTables();
-    SPUInit();
+    spuInit(0x3800);
     XM_Channels = XM_Check(song);
     if (!XM_Channels) return 0;
     s_song = (const uint8_t*)song;
@@ -950,7 +917,7 @@ unsigned XM_Load(const void* song, const uint8_t* samples) {
     }
     s_keyOff = s_keyOffNext = s_reverbMask = s_noiseMask = s_pmodMask = 0;
     s_writtenMasks[0] = s_writtenMasks[1] = s_writtenMasks[2] = 0;
-    for (unsigned i = 0; i < 24; i++) SPUResetVoice(i);
+    for (unsigned i = 0; i < 24; i++) spuResetVoice(i);
     __builtin_memset(s_channels, 0, sizeof(s_channels));
     for (unsigned i = 0; i < XM_Channels; i++) {
         s_channels[i].pan = 128;
@@ -1065,6 +1032,6 @@ void XM_PlaySoundEffect(unsigned voice, unsigned instrument, unsigned note, unsi
 }
 
 void XM_Silence(void) {
-    SPUInit();
-    for (unsigned i = 0; i < 24; i++) SPUResetVoice(i);
+    spuInit(0x3800);
+    for (unsigned i = 0; i < 24; i++) spuResetVoice(i);
 }
