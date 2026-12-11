@@ -109,8 +109,8 @@ local function _bin2c_generate(raise, io, os, input, output_c, output_h, symbol,
     _bin2c_write(raise, io, os, output_c, cfile)
 end
 
-local function _bin2c_collect_inputs(raise, target)
-    local entries = target:values("nugget.bin2c.files") or {}
+local function _collect_inputs(raise, target, key)
+    local entries = target:values(key .. ".files") or {}
     if type(entries) == "string" then
         entries = { entries }
     end
@@ -129,7 +129,7 @@ local function _bin2c_collect_inputs(raise, target)
         end
 
         if #matches == 0 then
-            raise("nugget.bin2c: input '%s' did not match any file", entry)
+            raise("%s: input '%s' did not match any file", key, entry)
         end
 
         for _, file in ipairs(matches) do
@@ -145,7 +145,7 @@ end
 
 rule("nugget.bin2c", function()
     before_config(function(target)
-        local inputs = _bin2c_collect_inputs(raise, target)
+        local inputs = _collect_inputs(raise, target, "nugget.bin2c")
         if #inputs == 0 then
             raise(
             "nugget.bin2c: no input files found; add values via nugget.bin2c.files (for example: add_values(\"nugget.bin2c.files\", \"assets/*.bin\"))")
@@ -501,46 +501,12 @@ local function _psxm_convert(raise, io, input, scale, smoothAngle, textureSize)
     return body, #vertices, #normalOrder, #triangles, repaired
 end
 
-local function _psxm_collect_inputs(raise, target)
-    local entries = target:values("nugget.psxm.files") or {}
-    if type(entries) == "string" then
-        entries = { entries }
-    end
-
-    local files = {}
-    local seen = {}
-    for _, entry in ipairs(entries) do
-        local pattern = entry
-        if not path.is_absolute(pattern) then
-            pattern = path.join(target:scriptdir(), pattern)
-        end
-
-        local matches = os.files(pattern)
-        if #matches == 0 and os.isfile(pattern) then
-            matches = { pattern }
-        end
-
-        if #matches == 0 then
-            raise("nugget.psxm: input '%s' did not match any file", entry)
-        end
-
-        for _, file in ipairs(matches) do
-            local abs = path.absolute(file)
-            if not seen[abs] then
-                seen[abs] = true
-                files[#files + 1] = abs
-            end
-        end
-    end
-    return files
-end
-
 rule("nugget.psxm", function()
     -- Generating in before_config rather than on_build is deliberate, and is
     -- the same reason bin2c does it: a rule that only writes its source at
     -- build time leaves a clean tree with nothing to compile.
     before_config(function(target)
-        local inputs = _psxm_collect_inputs(raise, target)
+        local inputs = _collect_inputs(raise, target, "nugget.psxm")
         if #inputs == 0 then
             raise(
             "nugget.psxm: no input files found; add values via nugget.psxm.files (for example: add_values(\"nugget.psxm.files\", \"*.obj\"))")
