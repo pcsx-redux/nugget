@@ -67,6 +67,7 @@ all:
 	$(MAKE) -C gpu/raster/uv-overflow all
 	$(MAKE) -C gpu/raster/slanted-gouraud all
 	$(MAKE) -C gpu/raster/cull-disambiguation all
+	$(MAKE) -C gpu/raster/dither-semi all
 	$(MAKE) -C gte/gte all
 	$(MAKE) -C gte/math-bench all
 	$(MAKE) -C cpu/mult-timing all
@@ -228,6 +229,7 @@ clean:
 	$(MAKE) -C gpu/raster/uv-overflow clean
 	$(MAKE) -C gpu/raster/slanted-gouraud clean
 	$(MAKE) -C gpu/raster/cull-disambiguation clean
+	$(MAKE) -C gpu/raster/dither-semi clean
 	$(MAKE) -C gte/gte clean
 	$(MAKE) -C gte/math-bench clean
 	$(MAKE) -C cpu/mult-timing clean
