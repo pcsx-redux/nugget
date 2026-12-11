@@ -337,6 +337,8 @@ CESTER_TEST(store_ahead, cpu_tests,
     // A constant store patches an instruction a few words further on, which
     // then runs. The second call reuses whatever the first one compiled.
     uint32_t storeahead();
-    cester_assert_uint_eq(1, storeahead());
-    cester_assert_uint_eq(1, storeahead());
+    uint32_t first = storeahead();
+    uint32_t second = storeahead();
+    cester_assert_uint_eq(1, first);
+    cester_assert_uint_eq(1, second);
 )
