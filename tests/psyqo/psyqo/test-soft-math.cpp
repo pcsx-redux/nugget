@@ -24,6 +24,8 @@ SOFTWARE.
 
 */
 
+#include <type_traits>
+
 #include "psyqo/soft-math.hh"
 #include "snitch_all.hpp"
 
@@ -419,8 +421,16 @@ TEST_CASE("Integer square root matches a reference over a stride sweep") {
 }
 
 TEST_CASE("Square root overloads resolve by argument type") {
-    uint32_t i = SoftMath::squareRoot(49);
+    static_assert(std::is_same_v<decltype(SoftMath::squareRoot(49)), FixedPoint<>>);
+    static_assert(std::is_same_v<decltype(SoftMath::squareRoot(49u)), unsigned>);
+    static_assert(std::is_same_v<decltype(SoftMath::squareRoot(uint32_t(49))), uint32_t>);
+    static_assert(std::is_same_v<decltype(SoftMath::squareRoot(uint16_t(49))), uint16_t>);
+    uint32_t i = SoftMath::squareRoot(49u);
     REQUIRE(i == 7u);
+    FixedPoint<> l = SoftMath::squareRoot(49);
+    auto ldiff = l.raw() - FixedPoint<>(7.0).raw();
+    REQUIRE(ldiff >= -5);
+    REQUIRE(ldiff <= 5);
     FixedPoint<> f = SoftMath::squareRoot(FixedPoint<>(4.0));
     auto diff = f.raw() - FixedPoint<>(2.0).raw();
     REQUIRE(diff >= -5);

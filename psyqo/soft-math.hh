@@ -28,6 +28,8 @@ SOFTWARE.
 
 #include <stdint.h>
 
+#include <concepts>
+
 #include "fixed-point.hh"
 #include "psyqo/matrix.hh"
 #include "psyqo/trigonometry.hh"
@@ -177,6 +179,9 @@ void crossProductVec3(const Vec3 &v1, const Vec3 &v2, Vec3 *out);
     return matrixDeterminant3(*m);
 }
 
+/** @brief floor(sqrt(x)), the implementation behind squareRoot(U). */
+[[nodiscard]] uint32_t integerSquareRoot(uint32_t x);
+
 /**
  * @brief Computes the integer square root of an unsigned 32-bit integer.
  *
@@ -187,10 +192,17 @@ void crossProductVec3(const Vec3 &v1, const Vec3 &v2, Vec3 *out);
  * fastLeaveCriticalSection) both set bit 30. Code that runs before that, such
  * as static constructors, sees whatever SR the BIOS left.
  *
+ * Only unsigned arguments pick this overload: squareRoot(49) is the fixed
+ * point root of 49.0, squareRoot(49u) is the integer 7.
+ *
  * @param x The number to compute the square root of.
- * @return uint32_t The floor of the square root of x.
+ * @return The floor of the square root of x.
  */
-[[nodiscard]] uint32_t squareRoot(uint32_t x);
+template <std::unsigned_integral U>
+    requires(sizeof(U) <= sizeof(uint32_t))
+[[nodiscard]] U squareRoot(U x) {
+    return static_cast<U>(integerSquareRoot(x));
+}
 
 /** @brief Computes the square root of a fixed point number, given an approximative hint.
  *

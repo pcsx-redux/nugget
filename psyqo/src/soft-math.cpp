@@ -337,7 +337,7 @@ uint32_t reducedInverseRoot(uint32_t xr, uint32_t yr) {
 
 }  // namespace
 
-uint32_t psyqo::SoftMath::squareRoot(uint32_t x) { return static_cast<uint32_t>(isqrt(x)); }
+uint32_t psyqo::SoftMath::integerSquareRoot(uint32_t x) { return static_cast<uint32_t>(isqrt(x)); }
 
 psyqo::FixedPoint<> psyqo::SoftMath::squareRoot(psyqo::FixedPoint<> x, psyqo::FixedPoint<> y) {
     // sqrt(x) = x * 1/sqrt(x), on the same reduced range as inverseSquareRoot
