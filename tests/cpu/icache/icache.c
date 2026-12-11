@@ -28,7 +28,7 @@ SOFTWARE.
  *
  * These tests probe the PS1's 4KB direct-mapped i-cache from real hardware.
  * All cache manipulation runs from KSEG1 (uncached) to avoid Heisenberg
- * effects. All fifteen pass on SCPH-7001 and SCPH-1001; the first twelve
+ * effects. All seventeen pass on SCPH-7001 and SCPH-1001; the first twelve
  * also pass on SCPH-5501.
  *
  * The i-cache has 256 lines of 4 words (16 bytes) each. Each line stores:
@@ -773,4 +773,113 @@ CESTER_MAYBE_TEST(gpu_dma_keeps_stale_cache, icache_tests,
     cester_assert_uint_eq(0x24020001, s_results[2]);
     cester_assert_uint_eq(2, s_results[5]);
     cester_assert_uint_eq(1, r3);
+)
+
+/* =========================================================================
+ * Code words written into the cache data array are what the CPU executes.
+ *
+ * The probes above prove the data array STORES a code word written in
+ * isolation. These call the line afterwards, so they also show whether the
+ * instruction fetch takes a hit on it.
+ *
+ * exec_poked_word: a routine returning 1 is filled into the cache, then its
+ * first word is overwritten in the data array, isolated, with
+ * addiu $v0, $zero, 2. RAM still holds the 1. The call returns 2: the write
+ * leaves the line valid and the fetch serves the poked word.
+ *
+ * exec_poked_line: RAM holds a routine returning 7. The cache is flushed and
+ * a different routine (addiu $v0, $a0, 3) is written into all four words of
+ * the line, then its tag. With the tag valid and pointing at TEST_BASE's page
+ * the call returns a0 + 3, code that is in no RAM. Two controls must fall
+ * through to RAM and return 7: the tag valid bits all clear, and the tag valid
+ * but pointing at TEST_ALT's page.
+ * ========================================================================= */
+CESTER_BODY(
+    /* out: [0] before the poke, [1] after the poke, [2] after the poke and a
+       tag rewrite, [3] RAM word 0 after all that. */
+    static __attribute__((noinline)) void exec_poked_word_seq(uint32_t *out) {
+        volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
+        int (*fn)(void) = KSEG0_FN(TEST_BASE);
+        out[0] = fn();
+        icache_write_code_word(TEST_LINE * 4 + 0, 0x24020002);
+        out[1] = fn();
+        icache_write_code_word(TEST_LINE * 4 + 0, 0x24020003);
+        icache_write_tag(TEST_BASE, 0xF);
+        out[2] = fn();
+        out[3] = unc[0];
+    }
+
+    typedef int (*arg_fn_t)(int);
+
+    /* out: [0] valid tag on TEST_BASE, [1] tag valid bits 0, [2] valid tag on
+       TEST_ALT, [3] RAM word 0. */
+    static __attribute__((noinline)) void exec_poked_line_seq(uint32_t *out) {
+        volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
+        uint32_t a = TEST_BASE;
+        __asm__("" : "+r"(a));
+        arg_fn_t fn = (arg_fn_t)a;
+        static const uint32_t body[4] = {
+            0x24820003, /* addiu $v0, $a0, 3 */
+            MIPS_JR_RA,
+            MIPS_NOP,
+            MIPS_NOP,
+        };
+        const uint32_t tags[3] = { TEST_BASE, TEST_BASE, TEST_ALT };
+        const uint32_t valid[3] = { 0xF, 0x0, 0xF };
+        for (int i = 0; i < 3; i++) {
+            icache_flush_all_tags();
+            for (int w = 0; w < 4; w++) icache_write_code_word(TEST_LINE * 4 + w, body[w]);
+            icache_write_tag(tags[i], valid[i]);
+            out[i] = fn(39);
+        }
+        out[3] = unc[0];
+    }
+)
+
+CESTER_TEST(exec_poked_word, icache_tests,
+    volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
+
+    ramsyscall_printf("=== Execute a word poked into the cache ===\n");
+
+    unc[0] = 0x24020001;  /* addiu $v0, $zero, 1 */
+    unc[1] = MIPS_JR_RA;
+    unc[2] = MIPS_NOP;
+    unc[3] = MIPS_NOP;
+
+    icache_flush_all_tags();
+    UNCACHED(exec_poked_word_seq)(s_results);
+
+    ramsyscall_printf("Filled:            %ld (expect 1)\n", s_results[0]);
+    ramsyscall_printf("Poked:             %ld (expect 2)\n", s_results[1]);
+    ramsyscall_printf("Poked + tag:       %ld (expect 3)\n", s_results[2]);
+    ramsyscall_printf("RAM word 0:        %08lx (expect 24020001)\n", s_results[3]);
+
+    cester_assert_uint_eq(1, s_results[0]);
+    cester_assert_uint_eq(2, s_results[1]);
+    cester_assert_uint_eq(3, s_results[2]);
+    cester_assert_uint_eq(0x24020001, s_results[3]);
+)
+
+CESTER_TEST(exec_poked_line, icache_tests,
+    volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
+
+    ramsyscall_printf("=== Execute a line that only exists in the cache ===\n");
+
+    unc[0] = 0x24020007;  /* addiu $v0, $zero, 7 */
+    unc[1] = MIPS_JR_RA;
+    unc[2] = MIPS_NOP;
+    unc[3] = MIPS_NOP;
+
+    UNCACHED(exec_poked_line_seq)(s_results);
+    icache_flush_all_tags();
+
+    ramsyscall_printf("Tag valid, own page:   %ld (expect 42, 7 = RAM)\n", s_results[0]);
+    ramsyscall_printf("Tag valid bits 0:      %ld (expect 7)\n", s_results[1]);
+    ramsyscall_printf("Tag on TEST_ALT page:  %ld (expect 7)\n", s_results[2]);
+    ramsyscall_printf("RAM word 0:            %08lx (expect 24020007)\n", s_results[3]);
+
+    cester_assert_uint_eq(42, s_results[0]);
+    cester_assert_uint_eq(7, s_results[1]);
+    cester_assert_uint_eq(7, s_results[2]);
+    cester_assert_uint_eq(0x24020007, s_results[3]);
 )
