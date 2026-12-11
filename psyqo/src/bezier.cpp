@@ -26,20 +26,29 @@ SOFTWARE.
 
 #include "psyqo/bezier.hh"
 
+namespace {
+
+struct Weights {
+    psyqo::FixedPoint<> f1, f2, f3, f4;
+};
+
+Weights weights(psyqo::FixedPoint<> t) {
+    using namespace psyqo::fixed_point_literals;
+    psyqo::FixedPoint<> t2 = t * t;
+    psyqo::FixedPoint<> t3 = t2 * t;
+
+    psyqo::FixedPoint<> mt = 1.0_fp - t;
+    psyqo::FixedPoint<> mt2 = mt * mt;
+    psyqo::FixedPoint<> mt3 = mt2 * mt;
+
+    return {mt3, mt2 * t * 3, mt * t2 * 3, t3};
+}
+
+}  // namespace
+
 psyqo::Vec2 psyqo::Bezier::cubic(const psyqo::Vec2& a, const psyqo::Vec2& b, const psyqo::Vec2& c, const psyqo::Vec2& d,
                                  psyqo::FixedPoint<> t) {
-    using namespace psyqo::fixed_point_literals;
-    FixedPoint<> t2 = t * t;
-    FixedPoint<> t3 = t2 * t;
-
-    FixedPoint<> mt = 1.0_fp - t;
-    FixedPoint<> mt2 = mt * mt;
-    FixedPoint<> mt3 = mt2 * mt;
-
-    FixedPoint<> f1 = mt3;
-    FixedPoint<> f2 = mt2 * t * 3;
-    FixedPoint<> f3 = mt * t2 * 3;
-    FixedPoint<> f4 = t3;
+    auto [f1, f2, f3, f4] = weights(t);
 
     FixedPoint<> x = a.x * f1 + b.x * f2 + c.x * f3 + d.x * f4;
     FixedPoint<> y = a.y * f1 + b.y * f2 + c.y * f3 + d.y * f4;
@@ -49,18 +58,7 @@ psyqo::Vec2 psyqo::Bezier::cubic(const psyqo::Vec2& a, const psyqo::Vec2& b, con
 
 psyqo::Vec3 psyqo::Bezier::cubic(const psyqo::Vec3& a, const psyqo::Vec3& b, const psyqo::Vec3& c, const psyqo::Vec3& d,
                                  psyqo::FixedPoint<> t) {
-    using namespace psyqo::fixed_point_literals;
-    FixedPoint<> t2 = t * t;
-    FixedPoint<> t3 = t2 * t;
-
-    FixedPoint<> mt = 1.0_fp - t;
-    FixedPoint<> mt2 = mt * mt;
-    FixedPoint<> mt3 = mt2 * mt;
-
-    FixedPoint<> f1 = mt3;
-    FixedPoint<> f2 = mt2 * t * 3;
-    FixedPoint<> f3 = mt * t2 * 3;
-    FixedPoint<> f4 = t3;
+    auto [f1, f2, f3, f4] = weights(t);
 
     FixedPoint<> x = a.x * f1 + b.x * f2 + c.x * f3 + d.x * f4;
     FixedPoint<> y = a.y * f1 + b.y * f2 + c.y * f3 + d.y * f4;
