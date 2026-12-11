@@ -31,6 +31,7 @@ SOFTWARE.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/spu.h"
+#include "common/hardware/spuinit.h"
 #include "common/hardware/spuupload.h"
 
 // ============================================================================
@@ -345,40 +346,6 @@ static uint32_t s_pendingKeyOff = 0;
 // SPU helpers (same as spudump player)
 // ============================================================================
 
-static void SPUInit(void) {
-    DPCR |= 0x000b0000;
-    SPU_VOL_MAIN_LEFT = 0x3800;
-    SPU_VOL_MAIN_RIGHT = 0x3800;
-    SPU_CTRL = 0;
-    SPU_KEY_ON_LOW = 0;
-    SPU_KEY_ON_HIGH = 0;
-    SPU_KEY_OFF_LOW = 0xffff;
-    SPU_KEY_OFF_HIGH = 0xffff;
-    SPU_RAM_DTC = 4;
-    SPU_VOL_CD_LEFT = 0;
-    SPU_VOL_CD_RIGHT = 0;
-    SPU_PITCH_MOD_LOW = 0;
-    SPU_PITCH_MOD_HIGH = 0;
-    SPU_NOISE_EN_LOW = 0;
-    SPU_NOISE_EN_HIGH = 0;
-    SPU_REVERB_EN_LOW = 0;
-    SPU_REVERB_EN_HIGH = 0;
-    SPU_VOL_EXT_LEFT = 0;
-    SPU_VOL_EXT_RIGHT = 0;
-    SPU_CTRL = 0x8000;
-}
-
-static void SPUResetVoice(int v) {
-    SPU_VOICES[v].volumeLeft = 0;
-    SPU_VOICES[v].volumeRight = 0;
-    SPU_VOICES[v].sampleRate = 0;
-    SPU_VOICES[v].sampleStartAddr = 0;
-    SPU_VOICES[v].adsrLo = 0x000f;
-    SPU_VOICES[v].currentVolume = 0;
-    SPU_VOICES[v].sampleRepeatAddr = 0;
-    SPU_VOICES[v].adsrHi = 0x0000;
-}
-
 static void SPUUpload(uint32_t spuAddr, const uint8_t* data, uint32_t size) { spuUploadRAM(spuAddr, data, size); }
 
 static void SPUUnMute(void) { SPU_CTRL = 0xc000; }
@@ -557,8 +524,8 @@ unsigned PSM_LoadBank(const void* vabData, uint32_t vabSize) {
     if (!vagOffsetTable) return 0;
 
     // Initialize SPU
-    SPUInit();
-    for (int i = 0; i < 24; i++) SPUResetVoice(i);
+    spuInit(0x3800);
+    for (int i = 0; i < 24; i++) spuResetVoice(i);
 
     // VAG body follows the offset table (256 entries * 2 bytes = 512 bytes)
     const uint8_t* vagBody = (const uint8_t*)(vagOffsetTable + 256);
@@ -576,8 +543,8 @@ unsigned PSM_LoadBankEx(const void* vhData, uint32_t vhSize, const void* vbData,
     if (!vagOffsetTable) return 0;
 
     // Initialize SPU
-    SPUInit();
-    for (int i = 0; i < 24; i++) SPUResetVoice(i);
+    spuInit(0x3800);
+    for (int i = 0; i < 24; i++) spuResetVoice(i);
 
     if (vbData != NULL && vbSize > 0) {
         // Upload samples from separate VB buffer (can be freed after this call)
@@ -919,8 +886,8 @@ static void pollEvents(void) {
 }
 
 void PSM_Silence(void) {
-    SPUInit();
-    for (int i = 0; i < 24; i++) SPUResetVoice(i);
+    spuInit(0x3800);
+    for (int i = 0; i < 24; i++) spuResetVoice(i);
     for (int i = 0; i < MAX_VOICES; i++) {
         s_voices[i].active = 0;
         s_voices[i].sustainHeld = 0;

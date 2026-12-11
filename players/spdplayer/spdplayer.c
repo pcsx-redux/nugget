@@ -31,6 +31,7 @@ SOFTWARE.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/spu.h"
+#include "common/hardware/spuinit.h"
 #include "common/hardware/spuupload.h"
 
 // SPUDUMP magic: "PSXSPUDUMP v1r1\0\0"
@@ -127,41 +128,9 @@ static unsigned s_macroCount = 0;
 // Tick rate in 16.16 fixed-point Hz
 static uint32_t s_tickRateFP = 50 << 16;  // default 50 Hz
 
-static void SPUInit() {
-    DPCR |= 0x000b0000;
-    // Reapply the current master volume so it survives load/silence cycles (SPUInit is called
-    // by both loadInternal() and SPD_Silence()); SPD_SetMasterVolume persists through these.
-    SPU_VOL_MAIN_LEFT = (int16_t)s_masterVolume;
-    SPU_VOL_MAIN_RIGHT = (int16_t)s_masterVolume;
-    SPU_CTRL = 0;
-    SPU_KEY_ON_LOW = 0;
-    SPU_KEY_ON_HIGH = 0;
-    SPU_KEY_OFF_LOW = 0xffff;
-    SPU_KEY_OFF_HIGH = 0xffff;
-    SPU_RAM_DTC = 4;
-    SPU_VOL_CD_LEFT = 0;
-    SPU_VOL_CD_RIGHT = 0;
-    SPU_PITCH_MOD_LOW = 0;
-    SPU_PITCH_MOD_HIGH = 0;
-    SPU_NOISE_EN_LOW = 0;
-    SPU_NOISE_EN_HIGH = 0;
-    SPU_REVERB_EN_LOW = 0;
-    SPU_REVERB_EN_HIGH = 0;
-    SPU_VOL_EXT_LEFT = 0;
-    SPU_VOL_EXT_RIGHT = 0;
-    SPU_CTRL = 0x8000;
-}
-
-static void SPUResetVoice(int voiceID) {
-    SPU_VOICES[voiceID].volumeLeft = 0;
-    SPU_VOICES[voiceID].volumeRight = 0;
-    SPU_VOICES[voiceID].sampleRate = 0;
-    SPU_VOICES[voiceID].sampleStartAddr = 0;
-    SPU_VOICES[voiceID].adsrLo = 0x000f;
-    SPU_VOICES[voiceID].currentVolume = 0;
-    SPU_VOICES[voiceID].sampleRepeatAddr = 0;
-    SPU_VOICES[voiceID].adsrHi = 0x0000;
-}
+// Reapplies the current master volume so it survives load/silence cycles (SPUInit is called
+// by both loadInternal() and SPD_Silence()); SPD_SetMasterVolume persists through these.
+static void SPUInit() { spuInit(s_masterVolume); }
 
 static void SPUUpload(uint32_t spuAddr, const uint8_t* data, uint32_t size) { spuUploadRAM(spuAddr, data, size); }
 
@@ -437,7 +406,7 @@ static unsigned loadInternal(const void* data, uint32_t size,
     }
 
     // Reset all 24 voices
-    for (unsigned i = 0; i < 24; i++) SPUResetVoice(i);
+    for (unsigned i = 0; i < 24; i++) spuResetVoice(i);
 
     SPUUnMute();
 
@@ -637,7 +606,7 @@ void SPD_PlaySoundEffect(unsigned voice, unsigned sampleID, uint16_t pitch, int1
 void SPD_Silence() {
     SPUInit();
     for (unsigned i = 0; i < 24; i++) {
-        SPUResetVoice(i);
+        spuResetVoice(i);
     }
     s_stream = NULL;
     s_waitRemaining = 0;

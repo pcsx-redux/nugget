@@ -31,6 +31,7 @@ SOFTWARE.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/spu.h"
+#include "common/hardware/spuinit.h"
 #include "common/hardware/spuupload.h"
 
 /* This code is a reverse engineering of the file MODPLAY.BIN, located in the zip file
@@ -114,40 +115,6 @@ static uint32_t SPUInstrumentAddress(unsigned sampleID, uint32_t samplePos) {
         offset = instrument->length >= 16 ? instrument->length - 16 : 0;
     }
     return address + offset;
-}
-
-static void SPUInit() {
-    DPCR |= 0x000b0000;
-    SPU_VOL_MAIN_LEFT = 0x3800;
-    SPU_VOL_MAIN_RIGHT = 0x3800;
-    SPU_CTRL = 0;
-    SPU_KEY_ON_LOW = 0;
-    SPU_KEY_ON_HIGH = 0;
-    SPU_KEY_OFF_LOW = 0xffff;
-    SPU_KEY_OFF_HIGH = 0xffff;
-    SPU_RAM_DTC = 4;
-    SPU_VOL_CD_LEFT = 0;
-    SPU_VOL_CD_RIGHT = 0;
-    SPU_PITCH_MOD_LOW = 0;
-    SPU_PITCH_MOD_HIGH = 0;
-    SPU_NOISE_EN_LOW = 0;
-    SPU_NOISE_EN_HIGH = 0;
-    SPU_REVERB_EN_LOW = 0;
-    SPU_REVERB_EN_HIGH = 0;
-    SPU_VOL_EXT_LEFT = 0;
-    SPU_VOL_EXT_RIGHT = 0;
-    SPU_CTRL = 0x8000;
-}
-
-static void SPUResetVoice(int voiceID) {
-    SPU_VOICES[voiceID].volumeLeft = 0;
-    SPU_VOICES[voiceID].volumeRight = 0;
-    SPU_VOICES[voiceID].sampleRate = 0;
-    SPU_VOICES[voiceID].sampleStartAddr = 0;
-    SPU_VOICES[voiceID].adsrLo = 0x000f;
-    SPU_VOICES[voiceID].currentVolume = 0;
-    SPU_VOICES[voiceID].sampleRepeatAddr = 0;
-    SPU_VOICES[voiceID].adsrHi = 0x0000;
 }
 
 static void SPUUploadInstruments(uint32_t SpuAddr, const uint8_t* data, uint32_t size) { spuUploadRAM(SpuAddr, data, size); }
@@ -257,7 +224,7 @@ static void MOD_SetBPM(unsigned bpm) {
 static struct SPUChannelData s_channelData[24];
 
 static uint32_t loadInternal(const struct MODFileFormat* module, const uint8_t* sampleData) {
-    SPUInit();
+    spuInit(0x3800);
     MOD_Channels = MOD_Check(module);
 
     if (MOD_Channels == 0) return 0;
@@ -304,7 +271,7 @@ static uint32_t loadInternal(const struct MODFileFormat* module, const uint8_t* 
     MOD_Tick = 6;
     MOD_RowPointer = MOD_ModuleData + 4 + 128 + MOD_CurrentPattern * MOD_Channels * 0x100;
     // original code goes only up to MOD_Channels; let's reset all 24
-    for (unsigned i = 0; i < 24; i++) SPUResetVoice(i);
+    for (unsigned i = 0; i < 24; i++) spuResetVoice(i);
     MOD_ChangeRowNextTick = 0;
     MOD_ChangeOrderNextTick = 0;
     MOD_LoopStart = 0;
@@ -335,9 +302,9 @@ unsigned MOD_LoadEx(const struct MODFileFormat* module, const uint8_t* sampleDat
 }
 
 void MOD_Silence() {
-    SPUInit();
+    spuInit(0x3800);
     for (unsigned i = 0; i < 24; i++) {
-        SPUResetVoice(i);
+        spuResetVoice(i);
     }
 }
 
