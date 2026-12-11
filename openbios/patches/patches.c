@@ -174,9 +174,16 @@ static const struct patch C0patches[] = {
 
 // end of auto generated code
 
-void patch_hook(uint32_t* ra, enum patch_table table) {
+uint32_t g_patch_decoy_offset;
+
+// Scratch for PATCH_DECOY callers, and the table pointing into it. The
+// largest decoy write range is 11 words (_patch_pad#3).
+static uint32_t s_decoyScratch[16];
+static uint32_t s_decoyTable[0x5c];
+
+void* patch_hook(uint32_t* ra, enum patch_table table, void* realTable) {
     // already patched, bail out
-    if ((ra[0] == 0) && (ra[1] == 0) && (ra[3] == 0)) return;
+    if ((ra[0] == 0) && (ra[1] == 0) && (ra[3] == 0)) return realTable;
 
     const uint32_t* hash_mask = NULL;
 
@@ -211,11 +218,17 @@ void patch_hook(uint32_t* ra, enum patch_table table) {
                 patches++;
                 continue;
             }
-            if (v == PATCH_PASSTHROUGH) return;
+            if (v == PATCH_PASSTHROUGH) return realTable;
+            if (v == PATCH_DECOY) {
+                for (unsigned i = 0; i < sizeof(s_decoyScratch) / sizeof(s_decoyScratch[0]); i++)
+                    s_decoyScratch[i] = 0;
+                s_decoyTable[0x5b] = (uint32_t)s_decoyScratch - g_patch_decoy_offset;
+                return s_decoyTable;
+            }
             ra[0] = 0;
             ra[1] = 0;
             syscall_flushCache();
-            return;
+            return realTable;
         }
         patches++;
     }
@@ -229,4 +242,5 @@ void patch_hook(uint32_t* ra, enum patch_table table) {
         pcsx_debugbreak();
         while (1);
     }
+    return realTable;
 }

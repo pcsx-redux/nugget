@@ -331,15 +331,13 @@ void *OBtable[] = {
 void *getB0table() {
     uint32_t ra;
     __asm__ volatile("move %0, $ra" : "=r"(ra));
-    patch_hook((uint32_t *)ra, PATCH_TABLE_B0);
-    return B0table;
+    return patch_hook((uint32_t *)ra, PATCH_TABLE_B0, B0table);
 }
 
 void *getC0table() {
     uint32_t ra;
     __asm__ volatile("move %0, $ra" : "=r"(ra));
-    patch_hook((uint32_t *)ra, PATCH_TABLE_C0);
-    return C0table;
+    return patch_hook((uint32_t *)ra, PATCH_TABLE_C0, C0table);
 }
 
 /* This is technically all done by our crt0, but since there's

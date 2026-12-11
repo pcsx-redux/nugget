@@ -85,10 +85,9 @@ SOFTWARE.
 #ifndef GENERATE_HASHES
 
 enum patch_behavior patch_card2_2_execute(uint32_t* ra) {
-    ra[2] = 9 | 0x10000000;
-    ra[3] = 0;
     g_mcHandlerDelayPatch = 40;
-    return PATCH_COUNTERPATCH;
+    g_patch_decoy_offset = 0x9c8;
+    return PATCH_DECOY;
 }
 
 #else

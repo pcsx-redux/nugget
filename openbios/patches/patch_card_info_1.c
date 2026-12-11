@@ -69,11 +69,9 @@ SOFTWARE.
 #ifndef GENERATE_HASHES
 
 enum patch_behavior patch_card_info_1_execute(uint32_t* ra) {
-    ra[2] = 0 | 0x10000000;
-    ra[3] = 0;
-    ra[5] = 0;
     g_mcCardInfoPatchActivated = 1;
-    return PATCH_COUNTERPATCH;
+    g_patch_decoy_offset = 0x1988;
+    return PATCH_DECOY;
 }
 
 #else
