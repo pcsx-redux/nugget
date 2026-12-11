@@ -29,5 +29,6 @@ SOFTWARE.
 // clang-format on
 
 #include "cdda.c"
+#include "forward.c"
 #include "playing.c"
 #include "xa.c"
