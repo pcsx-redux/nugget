@@ -163,36 +163,35 @@ void psyqo::FontBase::initialize(GPU& gpu, Vertex location, Vertex glyphSize) {
     });
 }
 
-void psyqo::FontBase::print(GPU& gpu, eastl::string_view text, Vertex pos, Color color) {
+namespace {
+
+// Not a plain forward to the string_view overload: the const char* path draws
+// bytes 128-255 from the glyph table, the string_view path prints them as '?'.
+template <typename Text>
+void printAndWait(psyqo::FontBase& font, psyqo::GPU& gpu, const Text& text, psyqo::Vertex pos, psyqo::Color color) {
     bool done = false;
-    print(
+    font.print(
         gpu, text, pos, color,
         [&done]() {
             done = true;
             eastl::atomic_signal_fence(eastl::memory_order_release);
         },
-        DMA::FROM_ISR);
+        psyqo::DMA::FROM_ISR);
     while (!done) {
         gpu.pumpCallbacks();
         eastl::atomic_signal_fence(eastl::memory_order_acquire);
     }
-    Kernel::dmaAcquireBarrier();
+    psyqo::Kernel::dmaAcquireBarrier();
+}
+
+}  // namespace
+
+void psyqo::FontBase::print(GPU& gpu, eastl::string_view text, Vertex pos, Color color) {
+    printAndWait(*this, gpu, text, pos, color);
 }
 
 void psyqo::FontBase::print(GPU& gpu, const char* text, Vertex pos, Color color) {
-    bool done = false;
-    print(
-        gpu, text, pos, color,
-        [&done]() {
-            done = true;
-            eastl::atomic_signal_fence(eastl::memory_order_release);
-        },
-        DMA::FROM_ISR);
-    while (!done) {
-        gpu.pumpCallbacks();
-        eastl::atomic_signal_fence(eastl::memory_order_acquire);
-    }
-    Kernel::dmaAcquireBarrier();
+    printAndWait(*this, gpu, text, pos, color);
 }
 
 void psyqo::FontBase::print(GPU& gpu, eastl::string_view text, Vertex pos, Color color,
