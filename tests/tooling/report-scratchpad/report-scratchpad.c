@@ -76,7 +76,7 @@ static uint32_t reportStatus(uint32_t data, uint32_t length, uint32_t *collectin
 
 CESTER_TEST(scratchpad_edge, test_instance,
     uint32_t collecting, status;
-    volatile char *top = (volatile char *)0x1f8003f8;
+    char *top = (char *)0x1f8003f8;
     if (!pcsx_present() || !pcsx_commandSupported(PCSX_CMD_REPORT_WRITE)) return;
 
     // Bytes that would break the report if they ever got into it.
