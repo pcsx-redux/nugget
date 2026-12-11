@@ -199,11 +199,14 @@ void WaterfallScene::project() {
             z[k] = int16_t(age * ROW_STEP);
             m_colors[v] = heightColor(h, age);
         }
-        psyqo::GTE::write<psyqo::GTE::Register::VXY0, psyqo::GTE::Unsafe>(uint16_t(xy[0][0]) | uint32_t(xy[0][1]) << 16);
+        psyqo::GTE::write<psyqo::GTE::Register::VXY0, psyqo::GTE::Unsafe>(uint16_t(xy[0][0]) | uint32_t(xy[0][1])
+                                                                                                   << 16);
         psyqo::GTE::write<psyqo::GTE::Register::VZ0, psyqo::GTE::Unsafe>(uint16_t(z[0]));
-        psyqo::GTE::write<psyqo::GTE::Register::VXY1, psyqo::GTE::Unsafe>(uint16_t(xy[1][0]) | uint32_t(xy[1][1]) << 16);
+        psyqo::GTE::write<psyqo::GTE::Register::VXY1, psyqo::GTE::Unsafe>(uint16_t(xy[1][0]) | uint32_t(xy[1][1])
+                                                                                                   << 16);
         psyqo::GTE::write<psyqo::GTE::Register::VZ1, psyqo::GTE::Unsafe>(uint16_t(z[1]));
-        psyqo::GTE::write<psyqo::GTE::Register::VXY2, psyqo::GTE::Unsafe>(uint16_t(xy[2][0]) | uint32_t(xy[2][1]) << 16);
+        psyqo::GTE::write<psyqo::GTE::Register::VXY2, psyqo::GTE::Unsafe>(uint16_t(xy[2][0]) | uint32_t(xy[2][1])
+                                                                                                   << 16);
         psyqo::GTE::write<psyqo::GTE::Register::VZ2, psyqo::GTE::Safe>(uint16_t(z[2]));
         psyqo::GTE::Kernels::rtpt();
         psyqo::GTE::read<psyqo::GTE::Register::SXY0>(&m_screen[i].packed);

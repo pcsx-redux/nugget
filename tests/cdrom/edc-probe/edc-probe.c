@@ -323,7 +323,8 @@ int main(void) {
     uint32_t oldIMASK = IMASK;
     IMASK = IRQ_CDROM;
 
-    ramsyscall_printf("EDC-PROBE START base=%u stride=%u arms=%u mask=%02x modes=%u readwait=%u\n", ARM_START, ARM_STRIDE, ARM_COUNT, ARM_MASK, MODE_COUNT, READ_WAIT_US);
+    ramsyscall_printf("EDC-PROBE START base=%u stride=%u arms=%u mask=%02x modes=%u readwait=%u\n", ARM_START,
+                      ARM_STRIDE, ARM_COUNT, ARM_MASK, MODE_COUNT, READ_WAIT_US);
     CDROM_REG0 = 1;
     CDROM_REG3 = 0x1f;
     CDROM_REG0 = 1;
