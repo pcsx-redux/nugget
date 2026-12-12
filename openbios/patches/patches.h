@@ -47,6 +47,16 @@ SOFTWARE.
 extern int g_patch_permissive;
 
 enum patch_table { PATCH_TABLE_B0, PATCH_TABLE_C0 };
-void patch_hook(uint32_t* ra, enum patch_table table);
+// Returns the table to hand back to the caller: the real one, or, for a patch
+// that returned PATCH_DECOY, a decoy table (see patches.c).
+void* patch_hook(uint32_t* ra, enum patch_table table, void* realTable);
 
-enum patch_behavior { PATCH_NOT_MATCHING, PATCH_COUNTERPATCH, PATCH_PASSTHROUGH };
+// PATCH_COUNTERPATCH rewrites the caller's code so its patching is skipped.
+// PATCH_DECOY leaves the caller's code alone: the caller gets a decoy B0 table
+// whose entry 5Bh points patch_decoy_offset bytes below a scratch buffer, so
+// the game's own fixed-offset stores land there. Use it for patches that only
+// store at fixed offsets from that entry, because games that checksum their
+// own code (Spyro: Year of the Dragon PAL) fail when that code is rewritten.
+enum patch_behavior { PATCH_NOT_MATCHING, PATCH_COUNTERPATCH, PATCH_PASSTHROUGH, PATCH_DECOY };
+
+extern uint32_t g_patch_decoy_offset;

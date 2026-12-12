@@ -86,10 +86,8 @@ SOFTWARE.
 enum patch_behavior remove_ChgclrPAD_2_execute(uint32_t* ra) {
     patch_remove_ChgclrPAD();
 
-    ra[2] = 5 | 0x10000000;
-    ra[3] = 0;
-
-    return PATCH_COUNTERPATCH;
+    g_patch_decoy_offset = 0x62c;
+    return PATCH_DECOY;
 }
 
 #else
