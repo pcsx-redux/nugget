@@ -60,3 +60,12 @@ void* patch_hook(uint32_t* ra, enum patch_table table, void* realTable);
 enum patch_behavior { PATCH_NOT_MATCHING, PATCH_COUNTERPATCH, PATCH_PASSTHROUGH, PATCH_DECOY };
 
 extern uint32_t g_patch_decoy_offset;
+// Zeroed before each execute(); a PATCH_DECOY handler may prefill it.
+extern uint32_t g_patch_decoy_scratch[16];
+
+// For the _patch_pad and _send_pad patches, which store at fixed offsets from
+// entry 5Bh and also keep pointers to functions at other fixed offsets and call
+// them later. Points the decoy at an area with a trampoline at each of those
+// offsets, into patch_startPad, patch_stopPad and patch_setPadOutputData.
+// The handler still returns PATCH_DECOY.
+void patch_decoy_pad();
