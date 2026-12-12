@@ -226,8 +226,7 @@ void* patch_hook(uint32_t* ra, enum patch_table table, void* realTable) {
             }
             if (v == PATCH_PASSTHROUGH) return realTable;
             if (v == PATCH_DECOY) {
-                for (unsigned i = 0; i < sizeof(s_decoyScratch) / sizeof(s_decoyScratch[0]); i++)
-                    s_decoyScratch[i] = 0;
+                for (unsigned i = 0; i < sizeof(s_decoyScratch) / sizeof(s_decoyScratch[0]); i++) s_decoyScratch[i] = 0;
                 s_decoyTable[0x5b] = (uint32_t)s_decoyScratch - g_patch_decoy_offset;
                 return s_decoyTable;
             }
