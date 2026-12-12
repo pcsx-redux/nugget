@@ -1,0 +1,13 @@
+<map id="tests/tooling/report&#45;scratchpad/report&#45;scratchpad.c" name="tests/tooling/report&#45;scratchpad/report&#45;scratchpad.c">
+<area shape="rect" id="Node000001" title=" " alt="" coords="137,5,364,50"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="98,174,169,201"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="135,51,61,72,32,85,14,100,9,111,9,121,14,130,24,140,51,156,86,171,81,173,49,161,20,144,10,134,4,122,4,109,10,96,29,81,59,67,138,46"/>
+<area shape="rect" id="Node000003" href="$d8/d07/pcsxcmd_8h.html" title=" " alt="" coords="25,98,242,126"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="218,52,166,91,163,87,222,49"/>
+<area shape="rect" id="Node000004" href="$d7/d18/pcsxhw_8h.html" title=" " alt="" coords="266,98,473,126"/>
+<area shape="poly" id="edge4_Node000001_Node000004" title=" " alt="" coords="282,48,341,89,335,89,281,53"/>
+<area shape="rect" id="Node000005" title=" " alt="" coords="497,98,612,126"/>
+<area shape="poly" id="edge6_Node000001_Node000005" title=" " alt="" coords="332,48,494,93,489,94,331,53"/>
+<area shape="poly" id="edge3_Node000003_Node000002" title=" " alt="" coords="135,124,136,159,131,157,132,128"/>
+<area shape="poly" id="edge5_Node000004_Node000002" title=" " alt="" coords="330,126,184,173,183,168,325,126"/>
+</map>

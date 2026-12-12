@@ -1,0 +1,41 @@
+<map id="common/hardware/pcsxcmd.h" name="common/hardware/pcsxcmd.h">
+<area shape="rect" id="Node000001" title=" " alt="" coords="570,5,788,33"/>
+<area shape="rect" id="Node000002" href="$d0/d54/allocdesc_8h.html" title=" " alt="" coords="206,90,427,117"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="604,38,375,92,374,86,608,36"/>
+<area shape="rect" id="Node000004" href="$dc/d3d/alloc-tracker_8c.html" title=" " alt="" coords="5,182,172,227"/>
+<area shape="poly" id="edge8_Node000001_Node000004" title=" " alt="" coords="553,24,399,31,231,42,91,59,43,70,18,83,12,94,10,106,19,132,38,157,63,181,58,183,34,161,14,134,4,106,7,92,15,79,41,65,90,54,231,37,399,26,558,22"/>
+<area shape="rect" id="Node000005" href="$da/dec/alloc-tracker_8cpp.html" title=" " alt="" coords="373,182,556,227"/>
+<area shape="poly" id="edge13_Node000001_Node000005" title=" " alt="" coords="562,37,523,58,492,83,477,106,469,132,465,183,461,180,464,131,472,104,488,79,520,53,557,39"/>
+<area shape="rect" id="Node000006" href="$d7/dde/psyq-alloc-tracker_8h.html" title=" " alt="" coords="29,81,182,126"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="553,33,384,55,194,84,184,86,182,81,193,78,383,49,558,31"/>
+<area shape="rect" id="Node000007" href="$da/d97/profiler_8cpp.html" title=" " alt="" coords="502,90,662,117"/>
+<area shape="poly" id="edge9_Node000001_Node000007" title=" " alt="" coords="655,42,598,92,596,87,650,44"/>
+<area shape="rect" id="Node000008" href="$d9/d69/psyqo-tests_8cpp.html" title=" " alt="" coords="685,81,868,126"/>
+<area shape="poly" id="edge10_Node000001_Node000008" title=" " alt="" coords="707,41,753,81,748,80,706,46"/>
+<area shape="rect" id="Node000010" href="$de/d2b/runtime_8c.html" title=" " alt="" coords="892,90,1066,117"/>
+<area shape="poly" id="edge12_Node000001_Node000010" title=" " alt="" coords="742,35,934,89,928,89,742,40"/>
+<area shape="rect" id="Node000011" href="$d7/d54/get-random_8c.html" title=" " alt="" coords="1091,81,1273,126"/>
+<area shape="poly" id="edge14_Node000001_Node000011" title=" " alt="" coords="790,33,1078,78,1093,83,1087,83,1077,84,789,38"/>
+<area shape="rect" id="Node000012" href="$de/dc0/report-scratchpad_8c.html" title=" " alt="" coords="1298,81,1525,126"/>
+<area shape="poly" id="edge15_Node000001_Node000012" title=" " alt="" coords="803,28,1028,49,1285,78,1300,83,1294,83,1284,84,1027,54,803,33"/>
+<area shape="rect" id="Node000013" href="$db/d48/stack-bounds_8h.html" title=" " alt="" coords="1548,81,1725,126"/>
+<area shape="poly" id="edge16_Node000001_Node000013" title=" " alt="" coords="803,21,1136,38,1336,55,1537,78,1550,83,1545,83,1536,84,1336,60,1135,44,804,27"/>
+<area shape="rect" id="Node000003" href="$df/d1b/psyq-alloc-tracker_8c.html" title=" " alt="" coords="196,182,349,227"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="307,130,284,183,280,180,302,133"/>
+<area shape="poly" id="edge3_Node000002_Node000004" title=" " alt="" coords="275,125,140,184,138,179,270,122"/>
+<area shape="poly" id="edge4_Node000002_Node000005" title=" " alt="" coords="349,123,435,182,429,182,348,129"/>
+<area shape="poly" id="edge6_Node000006_Node000003" title=" " alt="" coords="156,131,239,181,233,182,155,137"/>
+<area shape="poly" id="edge7_Node000006_Node000004" title=" " alt="" coords="101,139,95,183,90,181,98,143"/>
+<area shape="rect" id="Node000009" href="$dd/dad/report-fixture-main_8cpp.html" title=" " alt="" coords="697,174,856,235"/>
+<area shape="poly" id="edge11_Node000008_Node000009" title=" " alt="" coords="778,139,779,175,774,172,775,143"/>
+<area shape="rect" id="Node000014" href="$db/d5a/stack-bounds-churn_8c.html" title=" " alt="" coords="1748,174,1901,235"/>
+<area shape="poly" id="edge17_Node000013_Node000014" title=" " alt="" coords="1692,131,1770,174,1764,172,1691,136"/>
+<area shape="rect" id="Node000015" href="$d1/d8a/stack-bounds-heap-quiet_8c.html" title=" " alt="" coords="1926,174,2113,235"/>
+<area shape="poly" id="edge18_Node000013_Node000015" title=" " alt="" coords="1740,127,1915,171,1928,177,1922,176,1913,176,1739,132"/>
+<area shape="rect" id="Node000016" href="$d6/d2f/stack-bounds-heap_8c.html" title=" " alt="" coords="1108,174,1309,235"/>
+<area shape="poly" id="edge19_Node000013_Node000016" title=" " alt="" coords="1536,126,1321,176,1310,179,1309,174,1320,171,1530,127"/>
+<area shape="rect" id="Node000017" href="$d7/dd9/stack-bounds-trip_8c.html" title=" " alt="" coords="1333,174,1524,235"/>
+<area shape="poly" id="edge20_Node000013_Node000017" title=" " alt="" coords="1580,132,1493,176,1491,170,1574,133"/>
+<area shape="rect" id="Node000018" href="$dd/df9/stack-bounds_8c.html" title=" " alt="" coords="1549,182,1724,227"/>
+<area shape="poly" id="edge21_Node000013_Node000018" title=" " alt="" coords="1638,139,1638,184,1635,180,1635,143"/>
+</map>

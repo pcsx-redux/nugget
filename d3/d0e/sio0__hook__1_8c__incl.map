@@ -1,0 +1,8 @@
+<map id="openbios/patches/sio0_hook_1.c" name="openbios/patches/sio0_hook_1.c">
+<area shape="rect" id="Node000001" title=" " alt="" coords="5,5,172,50"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="53,174,124,201"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="68,53,50,86,45,105,47,125,56,143,68,162,63,162,51,146,42,126,40,105,45,84,70,48"/>
+<area shape="rect" id="Node000003" href="$d9/d29/patches_8h.html" title=" " alt="" coords="57,98,259,126"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="107,48,139,85,134,86,106,53"/>
+<area shape="poly" id="edge3_Node000003_Node000002" title=" " alt="" coords="148,125,113,164,110,160,143,127"/>
+</map>

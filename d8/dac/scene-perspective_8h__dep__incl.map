@@ -1,0 +1,7 @@
+<map id="tests/gte/latency/scene&#45;perspective.h" name="tests/gte/latency/scene&#45;perspective.h">
+<area shape="rect" id="Node000001" title=" " alt="" coords="133,5,305,50"/>
+<area shape="rect" id="Node000002" href="$d3/d39/gte-latency-perspective_8c.html" title=" " alt="" coords="5,98,217,143"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="184,59,138,100,135,95,180,61"/>
+<area shape="rect" id="Node000003" href="$d0/dcc/gwu-perspective_8c.html" title=" " alt="" coords="241,98,413,143"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="257,57,304,98,299,97,255,62"/>
+</map>

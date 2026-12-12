@@ -1,0 +1,32 @@
+<map id="tests/cpu/bus&#45;boundary/bus&#45;boundary.c" name="tests/cpu/bus&#45;boundary/bus&#45;boundary.c">
+<area shape="rect" id="Node000001" title=" " alt="" coords="71,5,244,50"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="481,325,551,353"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="123,53,97,75,66,103,37,137,16,175,8,205,13,231,28,254,53,275,85,290,130,303,244,321,365,330,468,337,462,337,365,335,243,326,129,308,83,295,50,279,24,257,8,233,3,205,11,173,33,134,62,99,93,70,125,48"/>
+<area shape="rect" id="Node000003" href="$dc/d9c/stdlib_8h.html" title=" " alt="" coords="123,98,192,126"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="158,48,160,83,155,82,156,53"/>
+<area shape="rect" id="Node000006" href="$d2/d6e/syscalls_8h.html" title=" " alt="" coords="415,98,617,126"/>
+<area shape="poly" id="edge7_Node000001_Node000006" title=" " alt="" coords="244,46,445,92,441,96,245,51"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="77,249,150,277"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="169,123,191,160,196,181,192,202,175,225,154,243,151,238,171,221,187,200,190,181,186,162,168,129"/>
+<area shape="rect" id="Node000005" href="$d6/d88/common_2libc_2alloc_8h.html" title=" " alt="" coords="25,174,177,201"/>
+<area shape="poly" id="edge4_Node000003_Node000005" title=" " alt="" coords="146,128,122,163,118,160,149,124"/>
+<area shape="poly" id="edge6_Node000005_Node000002" title=" " alt="" coords="87,204,76,220,65,239,60,258,66,275,85,285,122,295,232,312,467,333,463,336,232,317,121,300,83,290,62,279,54,258,60,237,72,216,90,199"/>
+<area shape="poly" id="edge5_Node000005_Node000004" title=" " alt="" coords="104,199,111,234,106,234,102,204"/>
+<area shape="poly" id="edge10_Node000006_Node000002" title=" " alt="" coords="617,120,730,137,787,150,837,167,878,187,904,213,910,227,911,243,905,261,892,279,870,296,836,309,748,327,650,336,566,340,566,334,650,331,747,322,835,304,867,291,889,275,900,258,906,243,905,229,900,216,875,192,835,172,785,155,729,142,617,125"/>
+<area shape="poly" id="edge9_Node000006_Node000004" title=" " alt="" coords="481,129,163,246,161,241,480,124"/>
+<area shape="rect" id="Node000007" title=" " alt="" coords="953,174,1028,201"/>
+<area shape="poly" id="edge8_Node000006_Node000007" title=" " alt="" coords="617,123,768,144,935,171,941,174,936,174,934,176,767,149,617,128"/>
+<area shape="rect" id="Node000008" href="$d0/d77/circularbuffer_8h.html" title=" " alt="" coords="175,249,404,277"/>
+<area shape="poly" id="edge11_Node000006_Node000008" title=" " alt="" coords="494,125,412,176,320,242,317,237,409,171,489,127"/>
+<area shape="rect" id="Node000009" href="$db/de9/device_8h.html" title=" " alt="" coords="422,174,610,201"/>
+<area shape="poly" id="edge13_Node000006_Node000009" title=" " alt="" coords="517,124,518,159,514,157,514,128"/>
+<area shape="rect" id="Node000011" href="$dc/dea/common_2psxlibc_2handlers_8h.html" title=" " alt="" coords="678,249,879,277"/>
+<area shape="poly" id="edge18_Node000006_Node000011" title=" " alt="" coords="539,124,745,241,740,242,538,129"/>
+<area shape="poly" id="edge12_Node000008_Node000002" title=" " alt="" coords="330,275,469,321,463,322,329,280"/>
+<area shape="poly" id="edge14_Node000009_Node000002" title=" " alt="" coords="556,199,591,218,606,232,618,248,622,260,622,271,611,291,591,308,566,321,564,316,588,303,607,287,617,270,617,261,614,251,602,235,588,223,555,205"/>
+<area shape="rect" id="Node000010" href="$d3/d43/common_2psxlibc_2stdio_8h.html" title=" " alt="" coords="428,249,604,277"/>
+<area shape="poly" id="edge15_Node000009_Node000010" title=" " alt="" coords="511,200,509,235,505,232,507,204"/>
+<area shape="poly" id="edge16_Node000010_Node000002" title=" " alt="" coords="518,276,518,311,514,308,514,279"/>
+<area shape="poly" id="edge17_Node000010_Node000009" title=" " alt="" coords="521,247,523,219,526,215,525,251"/>
+<area shape="poly" id="edge19_Node000011_Node000002" title=" " alt="" coords="734,277,567,326,566,321,729,278"/>
+</map>

@@ -1,0 +1,17 @@
+<map id="common/hardware/spuinit.h" name="common/hardware/spuinit.h">
+<area shape="rect" id="Node000001" title=" " alt="" coords="46,5,250,33"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="115,308,186,336"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="120,36,82,61,40,96,23,116,12,137,8,160,13,183,33,219,60,250,90,276,119,299,114,300,87,281,57,254,29,222,8,185,3,160,7,136,19,113,36,92,79,56,123,31"/>
+<area shape="rect" id="Node000003" href="$d9/d95/dma_8h.html" title=" " alt="" coords="23,157,211,184"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="147,31,126,142,120,140,144,35"/>
+<area shape="rect" id="Node000004" href="$de/d57/hwregs_8h.html" title=" " alt="" coords="235,157,442,184"/>
+<area shape="poly" id="edge4_Node000001_Node000004" title=" " alt="" coords="158,31,191,68,232,107,265,129,299,149,294,150,262,133,229,111,187,71,158,36"/>
+<area shape="rect" id="Node000006" href="$d0/dea/common_2hardware_2spu_8h.html" title=" " alt="" coords="242,81,424,109"/>
+<area shape="poly" id="edge8_Node000001_Node000006" title=" " alt="" coords="181,31,289,74,284,76,181,36"/>
+<area shape="poly" id="edge3_Node000003_Node000002" title=" " alt="" coords="122,183,147,293,142,292,118,186"/>
+<area shape="poly" id="edge5_Node000004_Node000002" title=" " alt="" coords="298,186,258,207,216,234,188,264,167,296,163,292,184,261,213,230,256,202,302,184"/>
+<area shape="rect" id="Node000005" href="$d0/dfb/counters_8h.html" title=" " alt="" coords="227,232,442,260"/>
+<area shape="poly" id="edge6_Node000004_Node000005" title=" " alt="" coords="340,183,338,218,334,215,336,187"/>
+<area shape="poly" id="edge7_Node000005_Node000002" title=" " alt="" coords="304,260,198,304,196,299,299,261"/>
+<area shape="poly" id="edge9_Node000006_Node000004" title=" " alt="" coords="335,107,339,142,334,140,333,112"/>
+</map>
