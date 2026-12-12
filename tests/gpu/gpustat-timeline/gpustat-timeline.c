@@ -81,7 +81,8 @@ struct Field {
 
 static struct Field s_base[FIELDS], s_pal[FIELDS], s_y2f0[FIELDS], s_y1x20[FIELDS], s_i2[FIELDS], s_p[FIELDS];
 static struct Field s_ipLong[FIELDS], s_ipShort[FIELDS], s_pi[FIELDS];
-static uint32_t s_resetStat;
+static uint32_t s_resetStat, s_preResetStat, s_resetStatNow;
+static struct Field s_oddY[FIELDS], s_oddYi[FIELDS];
 static uint16_t s_vbl;
 static int s_interruptsWereEnabled;
 
@@ -251,7 +252,9 @@ CESTER_BEFORE_ALL(gpustatTimeline,
     switchAt30(s_ipLong, 1, MODE_P);
     // Bit 13 is frozen at 0 here; GP1(00h) sets it. A read straight after the write still
     // returns the old status on silicon, so it waits two lines.
+    s_preResetStat = GPU_STATUS;
     GPU_STATUS = 0x00000000;
+    s_resetStatNow = GPU_STATUS;
     {
         uint16_t start = COUNTERS[1].value;
         while ((uint16_t)(COUNTERS[1].value - start) < 2);
@@ -264,6 +267,16 @@ CESTER_BEFORE_ALL(gpustatTimeline,
     waitLine(30);
     GPU_STATUS = MODE_I;
     record(s_pi, FIELDS);
+    // Display VRAM Y = 1 (GP1(05h)): outside the display range bit 31 reads Y's parity, and on
+    // displayed 240-line lines the parity of Y + line.
+    setup(DISP_H, DISP_V(0x10, 0x100), MODE_P);
+    GPU_STATUS = 0x05000400;
+    waitVBlank();
+    if (waitVBlank()) record(s_oddY, FIELDS);
+    setup(DISP_H, DISP_V(0x10, 0x100), MODE_I);
+    GPU_STATUS = 0x05000400;
+    waitVBlank();
+    if (waitVBlank()) record(s_oddYi, FIELDS);
     GPU_STATUS = 0x00000000;
     print("base", s_base);
     print("pal", s_pal);
@@ -274,7 +287,10 @@ CESTER_BEFORE_ALL(gpustatTimeline,
     print("ip-short", s_ipShort);
     print("ip-long", s_ipLong);
     print("pi", s_pi);
-    ramsyscall_printf("reset stat=%08x v2=%d pal=%d\n", s_resetStat, isV2(), palRan());
+    print("oddy", s_oddY);
+    print("oddy-i", s_oddYi);
+    ramsyscall_printf("reset stat=%08x pre=%08x now=%08x v2=%d pal=%d\n", s_resetStat, s_preResetStat,
+                      s_resetStatNow, isV2(), palRan());
 )
 
 CESTER_AFTER_ALL(gpustatTimeline,
@@ -341,6 +357,23 @@ CESTER_TEST(bit13FrozenAfterInterlaceOff, gpustatTimeline,
             cester_assert_int_eq(1, bit13(&s_ipShort[f]));
             cester_assert_int_eq(0, bit13(&s_ipLong[f]));
         }
+    }
+)
+
+// Bit 23 (display off) still reads the pre-reset 0 straight after the write on every console.
+// Bit 13 does on some reads and not others (set already on a SCPH-9002 read), so it is left out.
+CESTER_TEST(statusHeldRightAfterReset, gpustatTimeline,
+    cester_assert_uint_eq((s_preResetStat & 0x00800000), (s_resetStatNow & 0x00800000));
+    cester_assert_uint_ne(0, (s_resetStat & 0x00800000));
+)
+
+CESTER_TEST(bit31FollowsDisplayY, gpustatTimeline,
+    for (int f = 0; f < FIELDS; f++) {
+        cester_assert_uint_ne(NONE, s_oddY[f].lines);
+        cester_assert_uint_ne(0, (s_oddY[f].firstStat & 0x80000000));
+        cester_assert_int_eq(0, checkPerLine(&s_oddY[f], 24));
+        cester_assert_uint_ne(NONE, s_oddYi[f].lines);
+        cester_assert_uint_ne(0, (s_oddYi[f].firstStat & 0x80000000));
     }
 )
 

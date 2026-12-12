@@ -31,6 +31,13 @@ SOFTWARE.
  * IRQ never arrives (SCPH-1000 and SCPH-9002; the beam never leaves vblank
  * either). Within the field the IRQ comes once a field, 262 or 263
  * hblanks apart. Y1=10h, Y2=100h is the default range.
+ *
+ * GP1(00h) restarts the video timing a line before line 0, and selects NTSC
+ * timing even from PAL. From vblank the next IRQ comes 257 hblanks later, then
+ * 263; from the displayed area it comes at once, then 257 later. Measured on
+ * SCPH-1000 (v0), DTL-H2700, 1001/5501/7001/9002 (v2) in NTSC, and from PAL
+ * 240p on SCPH-1000/7001/9002, where the frames after the reset are 263 lines
+ * and GPUSTAT.20 reads 0.
  */
 
 #include <stdint.h>
@@ -58,6 +65,23 @@ CESTER_BODY(
 static int s_interruptsWereEnabled;
 static uint16_t s_period[4];
 static uint16_t s_pastField;
+static uint16_t s_rstVbl[2], s_rstDisp[2], s_rstPal[3];
+static int s_rstDispAtOnce;
+static uint32_t s_rstPalStat;
+
+static void setupMode(uint32_t mode) {
+    GPU_STATUS = 0x00000000;
+    GPU_STATUS = DISP_H;
+    GPU_STATUS = DISP_V(0x10, 0x100);
+    GPU_STATUS = 0x05000000;
+    GPU_STATUS = mode;
+    GPU_STATUS = 0x03000000;
+}
+
+static void waitLines(uint16_t n) {
+    uint16_t start = COUNTERS[1].value;
+    while ((uint16_t)(COUNTERS[1].value - start) < n);
+}
 
 static void setup(uint32_t v) {
     GPU_STATUS = 0x00000000;
@@ -97,8 +121,46 @@ CESTER_BEFORE_ALL(vblankIrq,
     waitIrq(1100);
     s_pastField = waitIrq(600);
 
+    // GP1(00h) 8 lines after the IRQ, inside vblank (Y1 is 16 lines after line 0).
+    setupMode(0x08000000);
+    waitIrq(1100);
+    waitIrq(1100);
+    waitLines(8);
+    GPU_STATUS = 0x00000000;
+    GPU_STATUS = 0x03000000;
+    s_rstVbl[0] = waitIrq(1100);
+    s_rstVbl[1] = waitIrq(1100);
+
+    // GP1(00h) 100 lines after the IRQ, in the displayed area: the IRQ comes at once.
+    setupMode(0x08000000);
+    waitIrq(1100);
+    waitIrq(1100);
+    waitLines(100);
+    IREG = ~1u;
+    GPU_STATUS = 0x00000000;
+    GPU_STATUS = 0x03000000;
+    s_rstDispAtOnce = 0;
+    for (int i = 0; i < 64; i++) {
+        if (IREG & 1) s_rstDispAtOnce = 1;
+    }
+    s_rstDisp[0] = waitIrq(1100);
+    s_rstDisp[1] = waitIrq(1100);
+
+    // From PAL 240p, 8 lines after the IRQ: NTSC timing afterwards.
+    setupMode(0x08000008);
+    waitIrq(1100);
+    waitIrq(1100);
+    waitLines(8);
+    GPU_STATUS = 0x00000000;
+    GPU_STATUS = 0x03000000;
+    for (int f = 0; f < 3; f++) s_rstPal[f] = waitIrq(1100);
+    s_rstPalStat = GPU_STATUS;
+
     GPU_STATUS = 0x00000000;
     for (int f = 0; f < 4; f++) ramsyscall_printf("period %d: %d\n", f, s_period[f]);
+    ramsyscall_printf("reset from vblank: %d %d\n", s_rstVbl[0], s_rstVbl[1]);
+    ramsyscall_printf("reset from display: at once %d, then %d %d\n", s_rstDispAtOnce, s_rstDisp[0], s_rstDisp[1]);
+    ramsyscall_printf("reset from PAL: %d %d %d stat %08x\n", s_rstPal[0], s_rstPal[1], s_rstPal[2], s_rstPalStat);
     ramsyscall_printf("pastField: %d\n", s_pastField);
 )
 
@@ -116,4 +178,23 @@ CESTER_TEST(vblankFiresWithinField, vblankIrq,
 
 CESTER_TEST(noVblankPastField, vblankIrq,
     cester_assert_uint_eq(NONE, s_pastField);
+)
+
+// The window is one hblank either way: the reset lands mid-line and the hblank count is read by polling.
+CESTER_TEST(resetFromVblankRestartsTiming, vblankIrq,
+    cester_assert_int_eq(1, (s_rstVbl[0] >= 256 && s_rstVbl[0] <= 258));
+    cester_assert_uint_eq(263, s_rstVbl[1]);
+)
+
+CESTER_TEST(resetFromDisplayRaisesIrq, vblankIrq,
+    cester_assert_int_eq(1, s_rstDispAtOnce);
+    cester_assert_int_eq(1, (s_rstDisp[0] >= 256 && s_rstDisp[0] <= 258));
+    cester_assert_uint_eq(263, s_rstDisp[1]);
+)
+
+CESTER_TEST(resetForcesNtscTiming, vblankIrq,
+    cester_assert_int_eq(1, (s_rstPal[0] >= 256 && s_rstPal[0] <= 258));
+    cester_assert_uint_eq(263, s_rstPal[1]);
+    cester_assert_uint_eq(263, s_rstPal[2]);
+    cester_assert_uint_eq(0, (s_rstPalStat & 0x00100000));
 )
