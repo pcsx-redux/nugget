@@ -86,8 +86,22 @@ SOFTWARE.
 
 enum patch_behavior patch_card2_2_execute(uint32_t* ra) {
     g_mcHandlerDelayPatch = 40;
-    g_patch_decoy_offset = 0x9c8;
-    return PATCH_DECOY;
+    // The game copies the words from t2 up to t1 to +0x9c8. The runtime hash
+    // mask drops the immediates, so check the offsets and that the range fits
+    // the scratch; otherwise rewrite the code as before.
+    if (ra[0] == 0x8c42016c && ra[2] == 0x8c4309c8 && (ra[3] >> 16) == 0x3c0a && (ra[4] >> 16) == 0x254a &&
+        (ra[5] >> 16) == 0x3c09 && (ra[6] >> 16) == 0x2529 && ra[7] == 0x8d480000 && ra[9] == 0xac4809c8 &&
+        ra[10] == 0x254a0004 && ra[11] == 0x1549fffb && ra[12] == 0x24420004) {
+        uint32_t src = (ra[3] << 16) + (uint32_t)(int32_t)(int16_t)(ra[4] & 0xffff);
+        uint32_t end = (ra[5] << 16) + (uint32_t)(int32_t)(int16_t)(ra[6] & 0xffff);
+        if (end > src && ((end - src) & 3) == 0 && (end - src) <= sizeof(g_patch_decoy_scratch)) {
+            g_patch_decoy_offset = 0x9c8;
+            return PATCH_DECOY;
+        }
+    }
+    ra[2] = 9 | 0x10000000;
+    ra[3] = 0;
+    return PATCH_COUNTERPATCH;
 }
 
 #else

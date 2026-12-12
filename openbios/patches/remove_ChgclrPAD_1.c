@@ -88,8 +88,18 @@ SOFTWARE.
 enum patch_behavior remove_ChgclrPAD_1_execute(uint32_t* ra) {
     patch_remove_ChgclrPAD();
 
-    g_patch_decoy_offset = 0x62c;
-    return PATCH_DECOY;
+    // The runtime hash mask drops the immediates, so check the offset and the
+    // 9-word loop the decoy is sized for; otherwise rewrite the code as before.
+    if (ra[0] == 0x240a0009 && ra[1] == 0x8c42016c && ra[3] == 0x2043062c && ra[4] == 0xac600000 &&
+        ra[5] == 0x24630004 && ra[6] == 0x254affff && ra[7] == 0x1540fffc) {
+        g_patch_decoy_offset = 0x62c;
+        return PATCH_DECOY;
+    }
+
+    ra[2] = 7 | 0x10000000;
+    ra[3] = 0;
+
+    return PATCH_COUNTERPATCH;
 }
 
 #else
