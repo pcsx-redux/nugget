@@ -329,12 +329,8 @@ static void xprintfcallback(const char* str, int size, void* dummy) {
     while (size--) syscall_putchar(*str++);
 }
 
-int psxprintf(const char* fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    vxprintf(xprintfcallback, NULL, fmt, ap);
-    va_end(ap);
-}
+/* psxprintf itself lives in printf.s */
+int psxvprintf(const char* fmt, va_list ap) { return vxprintf(xprintfcallback, NULL, fmt, ap); }
 
 int psxrename(const char* oldName, const char* newName) {
     struct File* oldFile = findEmptyFile();
