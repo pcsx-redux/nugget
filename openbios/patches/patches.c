@@ -31,6 +31,7 @@ SOFTWARE.
 #include "common/hardware/pcsxhw.h"
 #include "common/syscalls/syscalls.h"
 #include "openbios/patches/hash.h"
+#include "openbios/sio0/pad.h"
 
 int g_patch_permissive = 0;
 
@@ -180,6 +181,29 @@ uint32_t g_patch_decoy_offset;
 // largest decoy write range is 11 words (_patch_pad#3).
 uint32_t g_patch_decoy_scratch[16];
 static uint32_t s_decoyTable[0x5c];
+static uint32_t* s_decoyBase;
+
+// The pad patches store at 0x3d8, 0x4e0 and 0x594 past entry 5Bh, and capture
+// the functions at 0x7a0 (setPadOutputData), 0x884 (startPad) and 0x894
+// (stopPad). This area covers 0x3d8 to 0x8a4.
+#define PAD_DECOY_START 0x3d8
+static uint32_t s_padDecoy[(0x894 + 16 - PAD_DECOY_START) / 4];
+
+static void writeTrampoline(uint32_t offset, uint32_t target) {
+    uint32_t* p = s_padDecoy + (offset - PAD_DECOY_START) / 4;
+    p[0] = 0x3c080000 | (target >> 16);     // lui   $t0, %hi(target)
+    p[1] = 0x35080000 | (target & 0xffff);  // ori   $t0, $t0, %lo(target)
+    p[2] = 0x01000008;                      // jr    $t0
+    p[3] = 0;                               // nop
+}
+
+void patch_decoy_pad() {
+    writeTrampoline(0x7a0, (uint32_t)patch_setPadOutputData);
+    writeTrampoline(0x884, (uint32_t)patch_startPad);
+    writeTrampoline(0x894, (uint32_t)patch_stopPad);
+    s_decoyBase = s_padDecoy;
+    g_patch_decoy_offset = PAD_DECOY_START;
+}
 
 void* patch_hook(uint32_t* ra, enum patch_table table, void* realTable) {
     // already patched, bail out
@@ -215,6 +239,7 @@ void* patch_hook(uint32_t* ra, enum patch_table table, void* realTable) {
             }
             for (unsigned i = 0; i < sizeof(g_patch_decoy_scratch) / sizeof(g_patch_decoy_scratch[0]); i++)
                 g_patch_decoy_scratch[i] = 0;
+            s_decoyBase = g_patch_decoy_scratch;
             enum patch_behavior v = patches->execute(ra);
             if (v == PATCH_NOT_MATCHING) {
                 patches++;
@@ -222,7 +247,8 @@ void* patch_hook(uint32_t* ra, enum patch_table table, void* realTable) {
             }
             if (v == PATCH_PASSTHROUGH) return realTable;
             if (v == PATCH_DECOY) {
-                s_decoyTable[0x5b] = (uint32_t)g_patch_decoy_scratch - g_patch_decoy_offset;
+                s_decoyTable[0x5b] = (uint32_t)s_decoyBase - g_patch_decoy_offset;
+                syscall_flushCache();
                 return s_decoyTable;
             }
             ra[0] = 0;

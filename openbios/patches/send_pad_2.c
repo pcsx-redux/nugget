@@ -96,7 +96,7 @@ SOFTWARE.
     This patch changes the way we send data to the pad, and grabs a pointer to
     the function that sets the data pointers.
     We toggle a boolean for this instead if we detect this patch, and we
-    inject the current function for it in the pointers.
+    hand it a decoy table whose captured pointer leads to our function.
 
     See sio0/driver.c for more details.
 
@@ -108,19 +108,8 @@ SOFTWARE.
 
 enum patch_behavior send_pad_2_execute(uint32_t* ra) {
     patch_send_pad();
-    uint32_t ptr;
-    int16_t addend;
-
-    ptr = ra[3] & 0xffff;
-    ptr <<= 16;
-    addend = ra[7] & 0xffff;
-    ptr += addend;
-    *((uint32_t*)ptr) = (uint32_t)patch_setPadOutputData;
-
-    ra[2] = 12 | 0x10000000;
-    ra[3] = 0;
-
-    return PATCH_COUNTERPATCH;
+    patch_decoy_pad();
+    return PATCH_DECOY;
 }
 
 #else
