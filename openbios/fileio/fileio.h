@@ -26,6 +26,8 @@ SOFTWARE.
 
 #pragma once
 
+#include <stdarg.h>
+
 #include "common/psxlibc/device.h"
 #include "common/psxlibc/stdio.h"
 
@@ -45,6 +47,7 @@ int psxgetchar();
 char *psxgets(char *storage);
 void psxputs(const char *str);
 int psxprintf(const char *msg, ...);
+int psxvprintf(const char *msg, va_list ap);
 void ioabortraw(int code);
 
 void setupFileIO(int installTTY);
