@@ -90,9 +90,11 @@ enum patch_behavior patch_card2_1_execute(uint32_t* ra) {
     // The game swaps 5 of its own words with the table entry's words at +0x9c8.
     // Prefilling the decoy with the game's words makes the swap a no-op. The
     // source range comes from the lui/addiu pairs at ra[1]/ra[4] (t2) and
-    // ra[2]/ra[5] (t1); if they are not what the header shows, rewrite the
-    // code as before.
-    if ((ra[1] >> 16) == 0x3c0a && (ra[4] >> 16) == 0x254a && (ra[2] >> 16) == 0x3c09 && (ra[5] >> 16) == 0x2529) {
+    // ra[2]/ra[5] (t1). The swap's own offsets are checked too, because the
+    // runtime hash mask drops the immediates of ra[6] and ra[12]. If any of
+    // it is not what the header shows, rewrite the code as before.
+    if ((ra[1] >> 16) == 0x3c0a && (ra[4] >> 16) == 0x254a && (ra[2] >> 16) == 0x3c09 && (ra[5] >> 16) == 0x2529 &&
+        ra[3] == 0x8c4309c8 && ra[6] == 0x8c4309c8 && ra[12] == 0xac4809c4) {
         uint32_t src = (ra[1] << 16) + (uint32_t)(int32_t)(int16_t)(ra[4] & 0xffff);
         uint32_t end = (ra[2] << 16) + (uint32_t)(int32_t)(int16_t)(ra[5] & 0xffff);
         unsigned count = (end - src) / 4;
