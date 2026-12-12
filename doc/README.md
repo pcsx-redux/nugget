@@ -55,6 +55,8 @@ A toolchain will need to be installed before any of the projects can be built. T
 
 Use the `Makefile` in each project to build that project. `cube` is the exception: it links against the converted Sony libraries, which have to be produced locally first. See [psyq](../psyq/README.md).
 
+The header of the PS-X EXE files these builds produce carries an info block, described in [psexe-header.md](psexe-header.md).
+
 ## Who
 
 The PCSX-Redux project's authors are also the main authors and maintainers of this code. To discuss PlayStation 1 development, hacking, and reverse engineering in general, please join the PSX.Dev Discord server: [![Discord](https://img.shields.io/discord/642647820683444236)](https://discord.gg/QByKPpH)

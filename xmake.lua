@@ -69,6 +69,41 @@ rule("ps-exe", function()
                 raise("nugget: %s has nothing to load", input)
             end
             local size = (high - low + 0x7ff) & ~0x7ff
+            -- The info block at 0x780, the same one ps-exe.ld writes; see doc/psexe-header.md.
+            local shoff, shentsize, shnum, shstrndx = u32(0x20), u16(0x2e), u16(0x30), u16(0x32)
+            local function shdr(i)
+                local sh = shoff + i * shentsize
+                return {name = u32(sh), type = u32(sh + 4), offset = u32(sh + 16), size = u32(sh + 20), link = u32(sh + 24)}
+            end
+            local shstr = shnum > 0 and shdr(shstrndx)
+            local tag = ""
+            local symbols = {}
+            for i = 0, shnum - 1 do
+                local sh = shdr(i)
+                -- SHT_NOBITS has no bytes in the file.
+                if sh.type ~= 8 and string.unpack("z", elf, shstr.offset + sh.name + 1) == ".psexe.tag" then
+                    tag = elf:sub(sh.offset + 1, sh.offset + sh.size)
+                elseif sh.type == 2 then
+                    -- SHT_SYMTAB: 16-byte entries, names in the linked string table.
+                    local strtab = shdr(sh.link).offset
+                    for entry = sh.offset, sh.offset + sh.size - 16, 16 do
+                        local name = string.unpack("z", elf, strtab + u32(entry) + 1)
+                        if name == "__heap_start" or name == "__stack_start" or name == "__stack_reserve" then
+                            symbols[name] = u32(entry + 4)
+                        end
+                    end
+                end
+            end
+            if not symbols.__heap_start or not symbols.__stack_start then
+                raise("nugget: %s has no __heap_start or __stack_start symbol", input)
+            end
+            if #tag > 96 then
+                raise("nugget: %s has a .psexe.tag of %d bytes, more than 96", input, #tag)
+            end
+            local reserve = symbols.__stack_reserve or 0
+            local info = "NGTB" .. string.pack("<I2I2I4I4I4", 1, 128, symbols.__heap_start,
+                (symbols.__stack_start - reserve) & 0xffffffff, reserve)
+                .. string.rep("\0", 12) .. tag .. string.rep("\0", 96 - #tag)
             local image = {}
             local cursor = low
             table.sort(segments, function(a, b) return a.vaddr < b.vaddr end)
@@ -82,7 +117,7 @@ rule("ps-exe", function()
                 .. string.pack("<I4I4I4I4", entry, 0, low, size)
                 .. string.rep("\0", 16)
                 .. string.pack("<I4I4", sp, 0)
-            header = header .. string.rep("\0", 0x800 - #header)
+            header = header .. string.rep("\0", 0x780 - #header) .. info
             os.mkdir(path.directory(output))
             io.writefile(output, header .. table.concat(image), {encoding = "binary"})
             print("ps-exe %s", output)

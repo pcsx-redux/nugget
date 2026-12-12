@@ -153,4 +153,15 @@ SECTIONS {
         *(.scratchpad)
         __scratchpad_end = .;
     } > dcache
+
+    /* The program tag for the PS-X EXE header, see doc/psexe-header.md. Not
+       allocated, so it stays out of the loadable segments; the ps-exe rule
+       copies it into the header. */
+    .psexe.tag 0 (INFO) : {
+        __psexe_tag_start = .;
+        KEEP(*(.psexe.tag))
+        __psexe_tag_end = .;
+    }
+
+    ASSERT(__psexe_tag_end - __psexe_tag_start <= 96, "xmake.ld: .psexe.tag is larger than 96 bytes")
 }

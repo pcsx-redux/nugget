@@ -92,10 +92,28 @@ SECTIONS {
         /* 0x0034 - 0x0037 : Initial stack size, set it to 0. */
         LONG(0);
 
-        /* Skip the remaining fields as they're not supported by the BIOS */
-        /* e.g. 2048 header bytes minus whatever we've actually used */
-        . = . + 1992;
+        /* 0x0038 - 0x077F : zero. The BIOS ignores it; tools put the region string at 0x004C. */
+        . = 0x780;
+
+        /* 0x0780 - 0x07FF : nugget info block, see doc/psexe-header.md */
+        /* 0x0780 - 0x0783 : "NGTB" */
+        BYTE(78); BYTE(71); BYTE(84); BYTE(66);
+        /* 0x0784 - 0x0787 : version 1, block length 128 */
+        SHORT(1); SHORT(128);
+        /* 0x0788 - 0x0793 : heap start, heap end, stack reserve; the heap end is the one common/libc/alloc.c uses */
+        LONG(ABSOLUTE(__heap_start));
+        LONG(__stack_start - __stack_reserve);
+        LONG(__stack_reserve);
+        /* 0x0794 - 0x079F : reserved */
+        LONG(0); LONG(0); LONG(0);
+        /* 0x07A0 - 0x07FF : the program's .psexe.tag section, zero-filled */
+        __psexe_tag_start = .;
+        KEEP(*(.psexe.tag))
+        __psexe_tag_end = .;
+        . = MAX(., 0x800);
     } > loader
+
+    ASSERT(__psexe_tag_end - __psexe_tag_start <= 96, "ps-exe.ld: .psexe.tag is larger than 96 bytes")
 
     __ftext_start = ABSOLUTE(.);
     .text TLOAD_ADDR : {
