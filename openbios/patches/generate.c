@@ -68,6 +68,8 @@ uint32_t generate_hash_patch_gte_2(uint32_t mask, unsigned len);
 uint32_t generate_mask_patch_gte_2();
 uint32_t generate_hash_patch_gte_3(uint32_t mask, unsigned len);
 uint32_t generate_mask_patch_gte_3();
+uint32_t generate_hash_patch_gte_4(uint32_t mask, unsigned len);
+uint32_t generate_mask_patch_gte_4();
 uint32_t generate_hash_sio0_hook_1(uint32_t mask, unsigned len);
 uint32_t generate_mask_sio0_hook_1();
 
@@ -192,6 +194,12 @@ static const struct patch c0[] = {
         .mask = generate_mask_patch_gte_3,
         .name = "_patch_gte#3",
         .execute = "patch_gte_3_execute",
+    },
+    {
+        .hash = generate_hash_patch_gte_4,
+        .mask = generate_mask_patch_gte_4,
+        .name = "_patch_gte#4",
+        .execute = "patch_gte_4_execute",
     },
     {
         .hash = generate_hash_sio0_hook_1,
