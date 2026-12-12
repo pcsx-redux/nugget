@@ -104,6 +104,8 @@ all:
 	$(MAKE) -C tooling/pcdrv all
 	$(MAKE) -C tooling/pcdrv-net all
 	$(MAKE) -C tooling/pcdrv-net-off all
+	$(MAKE) -C tooling/pcdrv-args all
+	$(MAKE) -C tooling/pcdrv-probe-off all
 	$(MAKE) -C psyqo/psyqo all
 	$(MAKE) -C psyqo/report-fixture all
 	$(MAKE) -C psyqo/480i-flip all
@@ -269,6 +271,8 @@ clean:
 	$(MAKE) -C tooling/pcdrv clean
 	$(MAKE) -C tooling/pcdrv-net clean
 	$(MAKE) -C tooling/pcdrv-net-off clean
+	$(MAKE) -C tooling/pcdrv-args clean
+	$(MAKE) -C tooling/pcdrv-probe-off clean
 	$(MAKE) -C psyqo/psyqo clean
 	$(MAKE) -C psyqo/report-fixture clean
 	$(MAKE) -C psyqo/cdda-waterfall-spectrum clean

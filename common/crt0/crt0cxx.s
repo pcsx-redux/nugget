@@ -59,9 +59,28 @@ _bss_init:
 
 _bss_init_skip:
 
+    # With args.c linked, argc and argv come from the PCDRV host. The
+    # loader's return address is kept across the call, for main to return to.
+    la    $t0, __crt0_args
+    beqz  $t0, _no_args
+    nop
+    addiu $sp, $sp, -24
+    jalr  $t0
+    sw    $ra, 20($sp)
+    lw    $ra, 20($sp)
+    addiu $sp, $sp, 24
+    move  $a0, $v0
+    lw    $a1, __crt0_argv
+    j     cxxmain
+    nop
+
+_no_args:
     la    $a1, _mainargv
     j     cxxmain
     li    $a0, 1
+
+    .weak __crt0_args
+    .weak __crt0_argv
 
     .section .rodata, "a", @progbits
     .align 2
