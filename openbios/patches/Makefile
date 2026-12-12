@@ -10,6 +10,7 @@ patch_card2_2.c \
 patch_gte_1.c \
 patch_gte_2.c \
 patch_gte_3.c \
+patch_gte_4.c \
 patch_pad_1.c \
 patch_pad_2.c \
 patch_pad_3.c \

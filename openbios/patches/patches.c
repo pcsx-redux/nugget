@@ -64,6 +64,7 @@ enum patch_behavior patch_card_2_execute(uint32_t* ra);
 enum patch_behavior patch_gte_1_execute(uint32_t* ra);
 enum patch_behavior patch_gte_2_execute(uint32_t* ra);
 enum patch_behavior patch_gte_3_execute(uint32_t* ra);
+enum patch_behavior patch_gte_4_execute(uint32_t* ra);
 enum patch_behavior sio0_hook_1_execute(uint32_t* ra);
 
 static const uint32_t generic_hash_mask_b0 = 0xffc9a655;
@@ -163,6 +164,11 @@ static const struct patch C0patches[] = {
         .hash = 0xe7c35be6,
         .execute = patch_gte_3_execute,
         .name = "_patch_gte#3",
+    },
+    {
+        .hash = 0x5d8eda43,
+        .execute = patch_gte_4_execute,
+        .name = "_patch_gte#4",
     },
     {
         .hash = 0x939a62da,
