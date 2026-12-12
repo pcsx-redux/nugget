@@ -80,7 +80,7 @@ SOFTWARE.
     This patch nops out the code that automatically changes slot on pad abort,
     and grabs the pointer to the functions that enables and disables the handler.
     We toggle a boolean for this instead if we detect this patch, and we
-    inject some functions for it in the pointers.
+    hand it a decoy table whose captured pointers lead to our functions.
 
     See sio0/driver.c for more details.
 
@@ -90,8 +90,14 @@ SOFTWARE.
 
 #ifndef GENERATE_HASHES
 
-enum patch_behavior patch_pad_1_execute(uint32_t *ra) {
+enum patch_behavior patch_pad_1_execute(uint32_t* ra) {
     patch_disable_slotChangeOnAbort();
+    // The runtime hash mask drops the immediates, so check the offsets the
+    // decoy area is laid out for; otherwise rewrite the code as before.
+    if (ra[1] == 0x2409000b && ra[2] == 0x20430884 && ra[5] == 0x20430894 && ra[8] == 0xac400594) {
+        patch_decoy_pad();
+        return PATCH_DECOY;
+    }
     uint32_t ptr;
     int16_t addend;
 
@@ -99,13 +105,13 @@ enum patch_behavior patch_pad_1_execute(uint32_t *ra) {
     ptr <<= 16;
     addend = ra[4] & 0xffff;
     ptr += addend;
-    *((uint32_t *)ptr) = (uint32_t)patch_startPad;
+    *((uint32_t*)ptr) = (uint32_t)patch_startPad;
 
     ptr = ra[6] & 0xffff;
     ptr <<= 16;
     addend = ra[7] & 0xffff;
     ptr += addend;
-    *((uint32_t *)ptr) = (uint32_t)patch_stopPad;
+    *((uint32_t*)ptr) = (uint32_t)patch_stopPad;
 
     ra[2] = 11 | 0x10000000;
     ra[3] = 0;
