@@ -184,7 +184,7 @@ uint32_t g_patch_decoy_offset;
 
 // Scratch for PATCH_DECOY callers, and the table pointing into it. The
 // largest decoy write range is 11 words (_patch_pad#3).
-static uint32_t s_decoyScratch[16];
+uint32_t g_patch_decoy_scratch[16];
 static uint32_t s_decoyTable[0x5c];
 
 void* patch_hook(uint32_t* ra, enum patch_table table, void* realTable) {
@@ -219,6 +219,8 @@ void* patch_hook(uint32_t* ra, enum patch_table table, void* realTable) {
                 romsyscall_printf("Found %c0 patch hash %08x \"%s\", issued from %p, executing...\n", t, h,
                                   patches->name, ra);
             }
+            for (unsigned i = 0; i < sizeof(g_patch_decoy_scratch) / sizeof(g_patch_decoy_scratch[0]); i++)
+                g_patch_decoy_scratch[i] = 0;
             enum patch_behavior v = patches->execute(ra);
             if (v == PATCH_NOT_MATCHING) {
                 patches++;
@@ -226,9 +228,7 @@ void* patch_hook(uint32_t* ra, enum patch_table table, void* realTable) {
             }
             if (v == PATCH_PASSTHROUGH) return realTable;
             if (v == PATCH_DECOY) {
-                for (unsigned i = 0; i < sizeof(s_decoyScratch) / sizeof(s_decoyScratch[0]); i++)
-                    s_decoyScratch[i] = 0;
-                s_decoyTable[0x5b] = (uint32_t)s_decoyScratch - g_patch_decoy_offset;
+                s_decoyTable[0x5b] = (uint32_t)g_patch_decoy_scratch - g_patch_decoy_offset;
                 return s_decoyTable;
             }
             ra[0] = 0;
