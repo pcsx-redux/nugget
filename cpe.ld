@@ -165,6 +165,9 @@ SECTIONS {
     /* Discard things that the standard link script drops, too. */
     /DISCARD/ : { *(.note.GNU-stack) *(.gnu_debuglink) *(.gnu.lto_*) }
 
+    /* A CPE has no PS-X EXE header to carry the program tag. */
+    /DISCARD/ : { *(.psexe.tag) }
+
     .scratchpad (NOLOAD) : {
         *(.scratchpad)
         __scratchpad_end = .;
