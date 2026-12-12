@@ -96,6 +96,12 @@ SOFTWARE.
 #define LG_MID      0x3c0fu  /* B=15 - one LSB short of half-blend */
 #define LG_END      0x7c00u  /* pure B at end vertex */
 
+// Gouraud line drawn backwards (vertex 0 at the right or bottom end):
+// each vertex keeps its own colour whatever the drawing direction.
+#define LGR_VERTEX0     0x001fu  /* red, as sent with vertex 0 */
+#define LGR_VERTEX1     0x7c00u  /* blue, as sent with vertex 1 */
+#define LGR_HORIZ_MID   0x3c0fu  /* same midpoint as the forward LG_MID */
+
 // Polyline endpoint (last segment's terminal vertex).
 #define LP_END      RASTER_VRAM_GREEN  /* HW_TODO */
 
