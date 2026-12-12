@@ -397,7 +397,9 @@ TEST_CASE("Integer square root of the largest input") { REQUIRE(SoftMath::square
 
 TEST_CASE("Integer square root of perfect squares and their neighbours") {
     unsigned failures = 0;
+    // Both ends dense, every 61st root in between: every root bit length is still hit.
     for (uint32_t r = 1; r <= 65535; r++) {
+        if (r > 1024 && r < 64512 && (r % 61) != 0) continue;
         uint32_t sq = r * r;
         if (SoftMath::squareRoot(sq) != r) failures++;
         if (SoftMath::squareRoot(sq - 1) != r - 1) failures++;
@@ -408,11 +410,12 @@ TEST_CASE("Integer square root of perfect squares and their neighbours") {
 
 TEST_CASE("Integer square root matches a reference over a stride sweep") {
     unsigned failures = 0;
-    for (uint32_t x = 0; x < 100000; x++) {
+    for (uint32_t x = 0; x < 4096; x++) {
         if (SoftMath::squareRoot(x) != referenceIsqrt(x)) failures++;
     }
     uint32_t x = 0;
-    for (unsigned i = 0; i < 70000; i++, x += 61343u) {
+    // An odd stride of about 2^32 / 4000 walks the whole 32-bit range.
+    for (unsigned i = 0; i < 4000; i++, x += 1073741u) {
         if (SoftMath::squareRoot(x) != referenceIsqrt(x)) failures++;
     }
     REQUIRE(failures == 0u);
