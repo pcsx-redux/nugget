@@ -66,30 +66,30 @@ static uint16_t s_counts[MAX_EVENTS];
 /* Register values, units of 8 bytes, all distinct and at least 0x10 units
    apart once the APF read taps (mXAPFn - dAPFn) are included. */
 static const uint16_t kReverb[32] = {
-    0x0020, /* dAPF1 */
-    0x0010, /* dAPF2 */
-    0, 0, 0, 0, 0, 0, 0, 0, /* volumes */
-    0x0100, /* mLSAME */
-    0x0180, /* mRSAME */
-    0x0700, /* mLCOMB1 */
-    0x0780, /* mRCOMB1 */
-    0x0800, /* mLCOMB2 */
-    0x0880, /* mRCOMB2 */
-    0x0500, /* dLSAME */
-    0x0580, /* dRSAME */
-    0x0200, /* mLDIFF */
-    0x0280, /* mRDIFF */
-    0x0900, /* mLCOMB3 */
-    0x0980, /* mRCOMB3 */
-    0x0a00, /* mLCOMB4 */
-    0x0a80, /* mRCOMB4 */
-    0x0600, /* dLDIFF */
-    0x0680, /* dRDIFF */
-    0x0300, /* mLAPF1 */
-    0x0380, /* mRAPF1 */
-    0x0400, /* mLAPF2 */
-    0x0480, /* mRAPF2 */
-    0, 0, /* vLIN, vRIN */
+    0x0020,                      /* dAPF1 */
+    0x0010,                      /* dAPF2 */
+    0,      0, 0, 0, 0, 0, 0, 0, /* volumes */
+    0x0100,                      /* mLSAME */
+    0x0180,                      /* mRSAME */
+    0x0700,                      /* mLCOMB1 */
+    0x0780,                      /* mRCOMB1 */
+    0x0800,                      /* mLCOMB2 */
+    0x0880,                      /* mRCOMB2 */
+    0x0500,                      /* dLSAME */
+    0x0580,                      /* dRSAME */
+    0x0200,                      /* mLDIFF */
+    0x0280,                      /* mRDIFF */
+    0x0900,                      /* mLCOMB3 */
+    0x0980,                      /* mRCOMB3 */
+    0x0a00,                      /* mLCOMB4 */
+    0x0a80,                      /* mRCOMB4 */
+    0x0600,                      /* dLDIFF */
+    0x0680,                      /* dRDIFF */
+    0x0300,                      /* mLAPF1 */
+    0x0380,                      /* mRAPF1 */
+    0x0400,                      /* mLAPF2 */
+    0x0480,                      /* mRAPF2 */
+    0,      0,                   /* vLIN, vRIN */
 };
 
 static uint32_t s_hi;
