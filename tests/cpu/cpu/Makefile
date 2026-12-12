@@ -10,5 +10,6 @@ delayslot-load.s \
 links.s \
 loads.s \
 lwlr.s \
+storeahead.s \
 
 include ../../../common.mk

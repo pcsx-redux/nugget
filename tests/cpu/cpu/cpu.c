@@ -332,3 +332,13 @@ CESTER_TEST(nolink, cpu_tests,
     uint32_t r = nolink();
     cester_assert_uint_ne(0, r);
 )
+
+CESTER_TEST(store_ahead, cpu_tests,
+    // A constant store patches an instruction a few words further on, which
+    // then runs. The second call reuses whatever the first one compiled.
+    uint32_t storeahead();
+    uint32_t first = storeahead();
+    uint32_t second = storeahead();
+    cester_assert_uint_eq(1, first);
+    cester_assert_uint_eq(1, second);
+)
