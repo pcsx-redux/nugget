@@ -70,8 +70,16 @@ SOFTWARE.
 
 enum patch_behavior patch_card_info_1_execute(uint32_t* ra) {
     g_mcCardInfoPatchActivated = 1;
-    g_patch_decoy_offset = 0x1988;
-    return PATCH_DECOY;
+    // The runtime hash mask drops the immediates, so check the offset the
+    // store goes through; otherwise rewrite the code as before.
+    if (ra[1] == 0x8c42016c && ra[3] == 0x20431988 && ra[5] == 0xac600000) {
+        g_patch_decoy_offset = 0x1988;
+        return PATCH_DECOY;
+    }
+    ra[2] = 0 | 0x10000000;
+    ra[3] = 0;
+    ra[5] = 0;
+    return PATCH_COUNTERPATCH;
 }
 
 #else

@@ -84,8 +84,18 @@ SOFTWARE.
 enum patch_behavior patch_pad_3_execute(uint32_t* ra) {
     patch_disable_slotChangeOnAbort();
 
-    g_patch_decoy_offset = 0x594;
-    return PATCH_DECOY;
+    // The runtime hash mask drops the immediates, so check the offset and the
+    // 11-word loop the decoy is sized for; otherwise rewrite the code as before.
+    if (ra[0] == 0x8c42016c && ra[1] == 0x2409000b && ra[2] == 0x2529ffff && ra[3] == 0xac400594 &&
+        ra[4] == 0x1520fffd && ra[5] == 0x24420004) {
+        g_patch_decoy_offset = 0x594;
+        return PATCH_DECOY;
+    }
+
+    ra[2] = 2 | 0x10000000;
+    ra[3] = 0;
+
+    return PATCH_COUNTERPATCH;
 }
 
 #else
