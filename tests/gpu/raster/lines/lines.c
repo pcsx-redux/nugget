@@ -461,3 +461,176 @@ CESTER_TEST(lst_neighbor_unblended, gpu_raster_phase10,
     /* Outside the line - background red preserved. */
     ASSERT_PIXEL_EQ(RASTER_VRAM_RED, 5, 5);
 )
+
+// ==========================================================================
+// Draw-area end boundary for diagonal and zero-length lines. GP0(E4h)
+// holds the bottom-right corner INCLUSIVELY; setDrawingArea(0, 0, 12, 12)
+// sends E4h(11, 11), so column 11 and row 11 are the last ones inside.
+// The axis-line LC_* cases above cover horizontal/vertical lines; these
+// cover the Bresenham walk and the single-pixel case.
+// ==========================================================================
+
+CESTER_BODY(
+static void drawLCE_setup(int16_t w, int16_t h) {
+    rasterReset();
+    rasterClearTestRegion(0, 0, w, h);
+    setDrawingArea(0, 0, 12, 12);
+}
+
+static void drawLCE_restore(void) {
+    rasterFlushPrimitive();
+    setDrawingArea(RASTER_DRAW_AREA_X1, RASTER_DRAW_AREA_Y1,
+                   RASTER_DRAW_AREA_X2, RASTER_DRAW_AREA_Y2);
+}
+
+// Count pixels in column x, rows [0, h), that are not the sentinel.
+static int lceCountColumn(int16_t x, int16_t h) {
+    int n = 0;
+    for (int16_t y = 0; y < h; y++) {
+        uint16_t v = rasterReadPixel(x, y);
+        if (v != RASTER_SENTINEL) {
+            ramsyscall_printf("OBS col x=%d y=%d val=0x%04x\n", (int)x, (int)y, (unsigned)v);
+            n++;
+        }
+    }
+    return n;
+}
+
+// Count pixels in row y, columns [0, w), that are not the sentinel.
+static int lceCountRow(int16_t y, int16_t w) {
+    int n = 0;
+    for (int16_t x = 0; x < w; x++) {
+        uint16_t v = rasterReadPixel(x, y);
+        if (v != RASTER_SENTINEL) {
+            ramsyscall_printf("OBS row x=%d y=%d val=0x%04x\n", (int)x, (int)y, (unsigned)v);
+            n++;
+        }
+    }
+    return n;
+}
+
+// Shallow (x-major) line crossing the right edge: (0, 4) -> (20, 8).
+static void drawLCE_shallow(void) {
+    drawLCE_setup(24, 16);
+    rasterFlatLine(RASTER_CMD_WHITE, 0, 4, 20, 8);
+    drawLCE_restore();
+}
+
+// Steep (y-major) line crossing the bottom edge: (4, 0) -> (8, 20).
+static void drawLCE_steep(void) {
+    drawLCE_setup(16, 24);
+    rasterFlatLine(RASTER_CMD_WHITE, 4, 0, 8, 20);
+    drawLCE_restore();
+}
+
+static void drawLCE_point(int16_t x, int16_t y) {
+    drawLCE_setup(16, 16);
+    rasterFlatLine(RASTER_CMD_RED, x, y, x, y);
+    drawLCE_restore();
+}
+)  // CESTER_BODY
+
+CESTER_TEST(lce_shallow_last_column_11, gpu_raster_phase10,
+    drawLCE_shallow();
+    int n = lceCountColumn(11, 16);
+    ramsyscall_printf("OBS lce_shallow col11 count=%d\n", n);
+    cester_assert_int_eq(1, n);
+)
+CESTER_TEST(lce_shallow_column_12_clipped, gpu_raster_phase10,
+    drawLCE_shallow();
+    int n = lceCountColumn(12, 16);
+    ramsyscall_printf("OBS lce_shallow col12 count=%d\n", n);
+    cester_assert_int_eq(0, n);
+)
+CESTER_TEST(lce_steep_last_row_11, gpu_raster_phase10,
+    drawLCE_steep();
+    int n = lceCountRow(11, 16);
+    ramsyscall_printf("OBS lce_steep row11 count=%d\n", n);
+    cester_assert_int_eq(1, n);
+)
+CESTER_TEST(lce_steep_row_12_clipped, gpu_raster_phase10,
+    drawLCE_steep();
+    int n = lceCountRow(12, 16);
+    ramsyscall_printf("OBS lce_steep row12 count=%d\n", n);
+    cester_assert_int_eq(0, n);
+)
+CESTER_TEST(lce_point_at_corner_11_11, gpu_raster_phase10,
+    drawLCE_point(11, 11);
+    ASSERT_PIXEL_EQ(RASTER_VRAM_RED, 11, 11);
+)
+CESTER_TEST(lce_point_at_12_11_clipped, gpu_raster_phase10,
+    drawLCE_point(12, 11);
+    ASSERT_PIXEL_UNTOUCHED(12, 11);
+)
+CESTER_TEST(lce_point_at_11_12_clipped, gpu_raster_phase10,
+    drawLCE_point(11, 12);
+    ASSERT_PIXEL_UNTOUCHED(11, 12);
+)
+
+// ==========================================================================
+// Gouraud line drawn backwards: the first vertex is the right or bottom
+// end. Red goes on vertex 0, blue on vertex 1.
+// ==========================================================================
+
+CESTER_BODY(
+static void drawLGR(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
+    rasterReset();
+    rasterClearTestRegion(0, 0, 16, 16);
+    rasterGouraudLine(RASTER_CMD_RED, x0, y0, RASTER_CMD_BLUE, x1, y1);
+    rasterFlushPrimitive();
+}
+)  // CESTER_BODY
+
+// Horizontal, right to left: (10, 5) -> (0, 5).
+CESTER_TEST(lgr_horiz_vertex0_10_5, gpu_raster_phase10,
+    drawLGR(10, 5, 0, 5);
+    ASSERT_PIXEL_EQ(LGR_VERTEX0, 10, 5);
+)
+CESTER_TEST(lgr_horiz_vertex1_0_5, gpu_raster_phase10,
+    drawLGR(10, 5, 0, 5);
+    ASSERT_PIXEL_EQ(LGR_VERTEX1, 0, 5);
+)
+CESTER_TEST(lgr_horiz_mid_5_5, gpu_raster_phase10,
+    drawLGR(10, 5, 0, 5);
+    ASSERT_PIXEL_EQ(LGR_HORIZ_MID, 5, 5);
+)
+
+// Vertical, bottom to top: (5, 10) -> (5, 0).
+CESTER_TEST(lgr_vert_vertex0_5_10, gpu_raster_phase10,
+    drawLGR(5, 10, 5, 0);
+    ASSERT_PIXEL_EQ(LGR_VERTEX0, 5, 10);
+)
+CESTER_TEST(lgr_vert_vertex1_5_0, gpu_raster_phase10,
+    drawLGR(5, 10, 5, 0);
+    ASSERT_PIXEL_EQ(LGR_VERTEX1, 5, 0);
+)
+
+// Shallow, right to left and upwards: (10, 5) -> (0, 0).
+CESTER_TEST(lgr_shallow_vertex0_10_5, gpu_raster_phase10,
+    drawLGR(10, 5, 0, 0);
+    ASSERT_PIXEL_EQ(LGR_VERTEX0, 10, 5);
+)
+CESTER_TEST(lgr_shallow_vertex1_0_0, gpu_raster_phase10,
+    drawLGR(10, 5, 0, 0);
+    ASSERT_PIXEL_EQ(LGR_VERTEX1, 0, 0);
+)
+
+// Steep, right to left and upwards: (5, 10) -> (0, 0).
+CESTER_TEST(lgr_steep_vertex0_5_10, gpu_raster_phase10,
+    drawLGR(5, 10, 0, 0);
+    ASSERT_PIXEL_EQ(LGR_VERTEX0, 5, 10);
+)
+CESTER_TEST(lgr_steep_vertex1_0_0, gpu_raster_phase10,
+    drawLGR(5, 10, 0, 0);
+    ASSERT_PIXEL_EQ(LGR_VERTEX1, 0, 0);
+)
+
+// Steep, right to left and downwards: (5, 0) -> (0, 10).
+CESTER_TEST(lgr_steep_down_vertex0_5_0, gpu_raster_phase10,
+    drawLGR(5, 0, 0, 10);
+    ASSERT_PIXEL_EQ(LGR_VERTEX0, 5, 0);
+)
+CESTER_TEST(lgr_steep_down_vertex1_0_10, gpu_raster_phase10,
+    drawLGR(5, 0, 0, 10);
+    ASSERT_PIXEL_EQ(LGR_VERTEX1, 0, 10);
+)
