@@ -9,11 +9,16 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
 
 jobs:
   doxygen:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
 
     steps:
       - uses: actions/checkout@v4
@@ -26,15 +31,9 @@ jobs:
       - name: Generate
         run: doxygen Doxyfile
 
-      - name: Publish to gh_pages
-        run: |
-          touch html/.nojekyll
-          cd html
-          git init -q -b gh_pages
-          git config user.name "${{ github.actor }}"
-          git config user.email "${{ github.actor }}@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Documentation for ${{ github.sha }}."
-          git push -q --force \
-            "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" \
-            gh_pages
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: html
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
