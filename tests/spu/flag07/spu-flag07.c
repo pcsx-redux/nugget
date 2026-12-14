@@ -37,8 +37,7 @@ static uint8_t s_upload[128] __attribute__((aligned(4)));
    later capture of voice 1 can tell which block is playing. Filter 0, shift 4. */
 static const uint8_t kPositive[14] = {0x77, 0x77, 0x77, 0x77, 0x77, 0x77, 0x77,
                                       0x77, 0x77, 0x77, 0x77, 0x77, 0x77, 0x77};
-static const uint8_t kRamp[14] = {0x10, 0x32, 0x54, 0x76, 0x56, 0x34, 0x12,
-                                  0xe0, 0xcd, 0xab, 0x89, 0xa9, 0xcb, 0xed};
+static const uint8_t kRamp[14] = {0x10, 0x32, 0x54, 0x76, 0x56, 0x34, 0x12, 0xe0, 0xcd, 0xab, 0x89, 0xa9, 0xcb, 0xed};
 
 struct Case {
     const char *name;
@@ -51,12 +50,9 @@ struct Case {
    byte choose repeat or mute, bit 2 latches the loop start on its own, and
    bits 3-7 are ignored. */
 static const struct Case kCases[] = {
-    {"A_0x07_alone", {0x07, 0x00, 0x00, 0x01}, 1, 0},
-    {"B_0x07_after_0x04", {0x04, 0x07, 0x00, 0x01}, 1, 1},
-    {"C_ctrl_loop_0x03", {0x04, 0x00, 0x00, 0x03}, 1, 0},
-    {"D_ctrl_mute_0x01", {0x04, 0x00, 0x00, 0x01}, 0, 0},
-    {"E_0x0b_bit3", {0x04, 0x0b, 0x00, 0x01}, 1, 0},
-    {"F_0x05_start_mute", {0x04, 0x05, 0x00, 0x03}, 0, 1},
+    {"A_0x07_alone", {0x07, 0x00, 0x00, 0x01}, 1, 0},     {"B_0x07_after_0x04", {0x04, 0x07, 0x00, 0x01}, 1, 1},
+    {"C_ctrl_loop_0x03", {0x04, 0x00, 0x00, 0x03}, 1, 0}, {"D_ctrl_mute_0x01", {0x04, 0x00, 0x00, 0x01}, 0, 0},
+    {"E_0x0b_bit3", {0x04, 0x0b, 0x00, 0x01}, 1, 0},      {"F_0x05_start_mute", {0x04, 0x05, 0x00, 0x03}, 0, 1},
     {"G_0x83_bit7", {0x04, 0x83, 0x00, 0x01}, 1, 0},
 };
 
@@ -133,8 +129,8 @@ static void run_case(const struct Case *c) {
     ramsyscall_printf(
         "FLAG07 %s flags=%02x,%02x,%02x,%02x endx_latched=%d spins=%d envx=%04x,%04x,%04x,%04x "
         "repeat=%04x,%04x,%04x,%04x (block0=%04x block1=%04x) -> %s %s\n",
-        c->name, c->flags[0], c->flags[1], c->flags[2], c->flags[3], latched, spins, envx[0], envx[1], envx[2],
-        envx[3], rep[0], rep[1], rep[2], rep[3], BASE_UNITS, BASE_UNITS + 2, verdict, ok ? "ok" : "FAIL");
+        c->name, c->flags[0], c->flags[1], c->flags[2], c->flags[3], latched, spins, envx[0], envx[1], envx[2], envx[3],
+        rep[0], rep[1], rep[2], rep[3], BASE_UNITS, BASE_UNITS + 2, verdict, ok ? "ok" : "FAIL");
 
     SPU_KEY_OFF_LOW = 0xffff;
     SPU_KEY_OFF_HIGH = 0xffff;
