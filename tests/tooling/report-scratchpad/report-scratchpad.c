@@ -79,8 +79,9 @@ CESTER_TEST(scratchpad_edge, test_instance,
     char *top = (char *)0x1f8003f8;
     if (!pcsx_present() || !pcsx_commandSupported(PCSX_CMD_REPORT_WRITE)) return;
 
-    // Bytes that would break the report if they ever got into it.
-    for (int i = 0; i < 9; i++) top[i] = '<';
+    // Bytes that would break the report if they ever got into it. Only the
+    // first 8 are in the scratchpad: a store to 1F800400h is a bus error.
+    for (int i = 0; i < 8; i++) top[i] = '<';
     status = reportStatus(0x1f8003f8, 0, &collecting);
     cester_assert_uint_eq(PCSX_CMDSTATUS_OK, status);
     if (!collecting) return;
