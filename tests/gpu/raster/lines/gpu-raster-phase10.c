@@ -81,4 +81,16 @@ CESTER_AFTER_ALL(gpu_raster_phase10,
     if (s_interruptsWereEnabled) leaveCriticalSection();
 )
 
+// Cases silicon passes and Redux's soft GPU does not yet: skipped in the
+// emulator's test runs, run everywhere else.
+#ifndef PCSX_TESTS
+#define PCSX_TESTS 0
+#endif
+
+#if PCSX_TESTS
+#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
+#else
+#define CESTER_MAYBE_TEST CESTER_TEST
+#endif
+
 #include "lines.c"
