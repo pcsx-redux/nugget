@@ -1,0 +1,9 @@
+-march=mips1
+-mabi=32
+-ffreestanding
+-fno-builtin
+-I.
+-Ithird_party/EASTL/include
+-Ithird_party/EABase/include/Common
+-Ithird_party/snitch
+-Ithird_party/psxlua/src
