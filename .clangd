@@ -1,0 +1,15 @@
+# compile_flags.txt at the root carries the target and include paths for every
+# file in the tree. This picks the language standard the makefiles use and the
+# cross compiler whose system headers clangd should read; clangd only asks that
+# compiler for them when started with --query-driver (see .vscode/settings.json).
+If:
+  PathMatch: .*\.(cc|cpp|hh|hpp)
+CompileFlags:
+  Add: [-std=c++20]
+  Compiler: mipsel-none-elf-g++
+---
+If:
+  PathMatch: .*\.c
+CompileFlags:
+  Add: [-std=gnu17]
+  Compiler: mipsel-none-elf-gcc
