@@ -141,6 +141,7 @@ all:
 	$(MAKE) -C bus/delay-size-autoinc all
 	$(MAKE) -C cpu/bcc-narrow all
 	$(MAKE) -C cpu/bcc-store all
+	$(MAKE) -C cpu/lwl-cases all
 	$(MAKE) -C cpu/spad-isc all
 	$(MAKE) -C cpu/isc-bus all
 	$(MAKE) -C cpu/bus-boundary all
@@ -306,6 +307,7 @@ clean:
 	$(MAKE) -C bus/delay-size-autoinc clean
 	$(MAKE) -C cpu/bcc-narrow clean
 	$(MAKE) -C cpu/bcc-store clean
+	$(MAKE) -C cpu/lwl-cases clean
 	$(MAKE) -C cpu/spad-isc clean
 	$(MAKE) -C cpu/isc-bus clean
 	$(MAKE) -C cpu/bus-boundary clean
