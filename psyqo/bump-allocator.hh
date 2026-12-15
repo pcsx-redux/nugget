@@ -80,6 +80,7 @@ class BaseBumpAllocator {
     void reset() { this->m_current = m_policy.memory(); }
     size_t remaining() const { return m_policy.capacity() - (this->m_current - m_policy.memory()); }
     size_t used() const { return this->m_current - m_policy.memory(); }
+    size_t capacity() const { return m_policy.capacity(); }
 
   private:
     Policy m_policy;
