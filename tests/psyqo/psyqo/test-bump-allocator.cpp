@@ -37,6 +37,8 @@ using namespace psyqo;
 
 static_assert(std::is_nothrow_default_constructible_v<BumpAllocator<64>>);
 static_assert(std::is_nothrow_default_constructible_v<BumpAllocator<64, Safe::No>>);
+static_assert(!std::is_constructible_v<BumpAllocator<64>, int>);
+static_assert(!std::is_constructible_v<DynamicBumpAllocator<>, void*>);
 
 static bool aligned4(const void* p) { return (reinterpret_cast<uintptr_t>(p) & 3) == 0; }
 
