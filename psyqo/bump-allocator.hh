@@ -46,8 +46,13 @@ class BaseBumpAllocator {
     BaseBumpAllocator(BaseBumpAllocator&&) = delete;
     BaseBumpAllocator& operator=(BaseBumpAllocator&&) = delete;
     template <typename... Args>
-        requires requires(Args&&... args) { Policy(eastl::forward<Args>(args)...); }
-    BaseBumpAllocator(Args&&... args) : m_policy(eastl::forward<Args>(args)...), m_current(m_policy.memory()) {}
+        // This crashes on gcc-16.2, so we disable the requires clause for now.
+        // It's intended to have a clearer compile-time error in case the Policy
+        // cannot be constructed with the given arguments, but I guess we can't
+        // have nice things.
+        // requires requires(Args&&... args) { Policy(eastl::forward<Args>(args)...); }
+    BaseBumpAllocator(Args&&... args) noexcept
+        : m_policy(eastl::forward<Args>(args)...), m_current(m_policy.memory()) {}
 
     template <Primitive P, typename... Args>
     Fragments::SimpleFragment<P>& allocateFragment(Args&&... args) {
@@ -90,6 +95,7 @@ class BaseBumpAllocator {
 template <size_t N, Safe safety = Safe::Yes>
 class BumpAllocator {
   public:
+    BumpAllocator() noexcept {}
     uint8_t* memory() { return m_memory; }
     const uint8_t* memory() const { return m_memory; }
     size_t capacity() const { return N; }
@@ -101,7 +107,8 @@ class BumpAllocator {
 template <Safe safety = Safe::Yes>
 class DynamicBumpAllocator {
   public:
-    DynamicBumpAllocator(void* storage, size_t size) : m_memory(reinterpret_cast<uint8_t*>(storage)), m_size(size) {
+    DynamicBumpAllocator(void* storage, size_t size) noexcept
+        : m_memory(reinterpret_cast<uint8_t*>(storage)), m_size(size) {
         if constexpr (safety == Safe::Yes) {
             psyqo::Kernel::assert(storage && (reinterpret_cast<uintptr_t>(storage) & 3) == 0,
                                   "DynamicBumpAllocator: storage must be non-null and 4-byte aligned");
