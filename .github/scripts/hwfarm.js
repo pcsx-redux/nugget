@@ -168,6 +168,7 @@ const SKIPS = [
     'cpu/spad-isc/spad-isc|probe: prints what scratchpad accesses do under each BCC/IsC, no verdict',
     'cpu/isc-bus/isc-bus|probe: prints bus errors and i-cache hits for unmapped addresses under IsC, no verdict',
     'cpu/bus-boundary/bus-boundary|probe: prints bus errors and values at memory-map edges and RAM_SIZE windows, no verdict',
+    'cpu/lwl-cases/lwl-cases|probe: prints every lwl/lwr/swl/swr alignment case, loops forever, no verdict',
     'dma/chopping/dma-chopping|probe: prints CPU progress during a chopped DMA2 transfer, no verdict',
     'bus/exp2-width/exp2-width|probe: prints every access width to the EXP2 region, no verdict',
     'gpu/info8/gpu-info8|probe: prints GP1(10h) index 08h readings, no verdict',
