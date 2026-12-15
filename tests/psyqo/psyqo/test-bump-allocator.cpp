@@ -26,12 +26,23 @@ SOFTWARE.
 
 #include <stdint.h>
 
+#include <type_traits>
+
 #include "psyqo/bump-allocator.hh"
 #include "psyqo/ordering-table.hh"
 #include "psyqo/primitives/triangles.hh"
 #include "snitch_all.hpp"
 
+// User code may forward-declare the allocator as a class template.
+namespace psyqo {
+template <size_t N, Safe safety>
+class BumpAllocator;
+}
+
 using namespace psyqo;
+
+static_assert(std::is_nothrow_default_constructible_v<BumpAllocator<64>>);
+static_assert(std::is_nothrow_default_constructible_v<BumpAllocator<64, Safe::No>>);
 
 static bool aligned4(const void* p) { return (reinterpret_cast<uintptr_t>(p) & 3) == 0; }
 
@@ -73,4 +84,12 @@ TEST_CASE("DynamicOrderingTable chains an inserted fragment into its bucket") {
     auto& frag = balloc.allocateFragment<Prim::Triangle>();
     ot.insert(frag, 3);
     REQUIRE((storage[4].head & 0xffffff) == (reinterpret_cast<uint32_t>(&frag) & 0xffffff));
+}
+
+TEST_CASE("DynamicBumpAllocator deduces its template argument from the constructor") {
+    static uint32_t storage[16];
+    DynamicBumpAllocator balloc(storage, sizeof(storage));
+    auto& f = balloc.allocateFragment<Prim::Triangle>();
+    REQUIRE(aligned4(&f));
+    REQUIRE(balloc.used() == sizeof(Fragments::SimpleFragment<Prim::Triangle>));
 }
