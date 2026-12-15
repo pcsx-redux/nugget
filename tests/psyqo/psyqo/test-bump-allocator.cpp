@@ -33,12 +33,6 @@ SOFTWARE.
 #include "psyqo/primitives/triangles.hh"
 #include "snitch_all.hpp"
 
-// User code may forward-declare the allocator as a class template.
-namespace psyqo {
-template <size_t N, Safe safety>
-class BumpAllocator;
-}
-
 using namespace psyqo;
 
 static_assert(std::is_nothrow_default_constructible_v<BumpAllocator<64>>);
