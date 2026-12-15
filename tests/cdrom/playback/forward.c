@@ -327,6 +327,7 @@ CESTER_BODY(
     static unsigned s_burstSamples;
     static uint8_t s_burstAckCause[16];
     static uint8_t s_burstAckStat[16];
+    static uint8_t s_burstAckSize[16];
     static int32_t s_burstAckTime[16];
     static uint32_t s_burstT0;
 
@@ -357,7 +358,8 @@ CESTER_BODY(
             uint8_t size;
             s_burstAckTime[r] = (int32_t)(updateTime() - s_burstT0);
             s_burstAckCause[r] = fwdCommand(command, response, &size);
-            s_burstAckStat[r] = response[0];
+            s_burstAckSize[r] = size;
+            s_burstAckStat[r] = size ? response[0] : 0;
             uint32_t acked = updateTime();
             if (sampleBetween) burstSample();
             if (r + 1 < count) fwdWaitUntil(acked + gap);
@@ -398,9 +400,11 @@ CESTER_BODY(
     static void burstCheckAcks(unsigned count) {
         cester_assert_uint_eq(3, s_burstAckCause[0]);
         cester_assert_uint_eq(0x82, s_burstAckStat[0]);
+        cester_assert_uint_eq(1, s_burstAckSize[0]);
         for (unsigned r = 1; r < count; r++) {
             cester_assert_uint_eq(3, s_burstAckCause[r]);
             cester_assert_uint_eq(0x02, s_burstAckStat[r]);
+            cester_assert_uint_eq(1, s_burstAckSize[r]);
         }
         cester_assert_uint_eq(0, s_fwdCount);
     }
