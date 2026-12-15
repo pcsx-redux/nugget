@@ -312,6 +312,188 @@ CESTER_TEST(cdlBackwardRepeatedIsFaster, test_instance,
     cester_assert_int_ge(often * 10, once * 13);
 )
 
+// Forward or Backward sent again before the skip has jumped. On a SCPH-9002 the drive adds the
+// commands up: a second Forward 7 ms after the first makes one jump twice as long, at the time a
+// single one would have jumped (+392 to +436 sectors 31 to 42 ms after the first command,
+// against +197 for a single Forward; Backward -432 to -497 at 41 to 51 ms, against -193 at
+// 32 ms). Sent back to back, about 1.5 ms after the first acknowledge, the second one is lost
+// (+197 to +219 at 31 ms). Ten of them about 7.5 ms apart hold the head where it is, GetlocP
+// reading the same sector throughout, until one long jump 25 to 40 ms after the last one:
+// +1697 to +1935 sectors forward, -2034 to -2316 backward. Then the skip goes on as after a
+// single command. Four runs, GetlocP every 10 ms throughout.
+CESTER_BODY(
+    static int32_t s_burstPos[64];
+    static int32_t s_burstTime[64];
+    static unsigned s_burstSamples;
+    static uint8_t s_burstAckCause[16];
+    static uint8_t s_burstAckStat[16];
+    static uint8_t s_burstAckSize[16];
+    static int32_t s_burstAckTime[16];
+    static uint32_t s_burstT0;
+
+    static void burstSample() {
+        if (s_burstSamples >= 64) return;
+        uint8_t track;
+        s_burstPos[s_burstSamples] = (int32_t)fwdGetLocP(&track);
+        s_burstTime[s_burstSamples] = (int32_t)(updateTime() - s_burstT0);
+        s_burstSamples++;
+    }
+
+    // Plays from m:s for a second, then sends `command` `count` times, each one `gap` us after
+    // the previous acknowledge, with a GetlocP after each acknowledge if `sampleBetween` is set.
+    // Then GetlocP every 10 ms up to 400 ms after the first command. Times are in us from the
+    // first command, positions are LBAs.
+    static int burstRun(uint8_t command, uint8_t m, uint8_t s, unsigned count, uint32_t gap, int sampleBetween) {
+        s_fwdCount = 0;
+        s_burstSamples = 0;
+        if (!fwdStartPlaying(0, m, s)) return 0;
+        initializeTime();
+        fwdWaitUntil(1000000);
+        s_burstT0 = updateTime();
+        burstSample();
+        s_burstT0 = updateTime();
+        s_burstTime[0] = 0;
+        for (unsigned r = 0; r < count; r++) {
+            uint8_t response[16];
+            uint8_t size;
+            s_burstAckTime[r] = (int32_t)(updateTime() - s_burstT0);
+            s_burstAckCause[r] = fwdCommand(command, response, &size);
+            s_burstAckSize[r] = size;
+            s_burstAckStat[r] = size ? response[0] : 0;
+            uint32_t acked = updateTime();
+            if (sampleBetween) burstSample();
+            if (r + 1 < count) fwdWaitUntil(acked + gap);
+        }
+        uint32_t next = 10000;
+        while (next <= 400000) {
+            uint32_t now = updateTime() - s_burstT0;
+            if (now < next) fwdWaitUntil(s_burstT0 + next);
+            if (now <= next) burstSample();
+            next += 10000;
+        }
+        fwdPause();
+        return 1;
+    }
+
+    // Prints the run, and returns the index of the first sample more than 50 sectors away from
+    // the one before, or 0 when there is none.
+    static unsigned burstPrint(const char* what, unsigned count) {
+        ramsyscall_printf("OBS %s: %i stray interrupts, acks:", what, s_fwdCount);
+        for (unsigned r = 0; r < count; r++) {
+            ramsyscall_printf(" INT%i %02x @%i", s_burstAckCause[r], s_burstAckStat[r], s_burstAckTime[r]);
+        }
+        ramsyscall_printf("\n");
+        unsigned first = 0;
+        for (unsigned i = 0; i < s_burstSamples; i++) {
+            int32_t step = i ? s_burstPos[i] - s_burstPos[i - 1] : 0;
+            if (!first && ((step > 50) || (step < -50))) first = i;
+            ramsyscall_printf("OBS %s t=%i lba %i d=%i step=%i\n", what, s_burstTime[i], s_burstPos[i],
+                s_burstPos[i] - s_burstPos[0], step);
+        }
+        if (first) {
+            ramsyscall_printf("OBS %s: first jump %i sectors, seen at %ius\n", what,
+                s_burstPos[first] - s_burstPos[first - 1], s_burstTime[first]);
+        }
+        return first;
+    }
+
+    static void burstCheckAcks(unsigned count) {
+        cester_assert_uint_eq(3, s_burstAckCause[0]);
+        cester_assert_uint_eq(0x82, s_burstAckStat[0]);
+        cester_assert_uint_eq(1, s_burstAckSize[0]);
+        for (unsigned r = 1; r < count; r++) {
+            cester_assert_uint_eq(3, s_burstAckCause[r]);
+            cester_assert_uint_eq(0x02, s_burstAckStat[r]);
+            cester_assert_uint_eq(1, s_burstAckSize[r]);
+        }
+        cester_assert_uint_eq(0, s_fwdCount);
+    }
+)
+
+// The ranges below are about a quarter of a jump either side of what was measured.
+CESTER_MAYBE_TEST(cdlForwardTwiceBeforeTheJump, test_instance,
+    int done = burstRun(CDL_FORWARD, 0x70, 0x10, 2, 6000, 0);
+    cester_assert_true(done);
+    if (!done) return;
+    unsigned first = burstPrint("Forward twice 6 ms apart", 2);
+    burstCheckAcks(2);
+    cester_assert_uint_ne(0, first);
+    if (!first) return;
+    int32_t jump = s_burstPos[first] - s_burstPos[first - 1];
+    cester_assert_int_ge(jump, 330);
+    cester_assert_int_le(jump, 490);
+    cester_assert_int_le(s_burstTime[first], 60000);
+)
+
+CESTER_TEST(cdlForwardTwiceBackToBack, test_instance,
+    int done = burstRun(CDL_FORWARD, 0x70, 0x10, 2, 0, 0);
+    cester_assert_true(done);
+    if (!done) return;
+    unsigned first = burstPrint("Forward twice back to back", 2);
+    burstCheckAcks(2);
+    cester_assert_uint_ne(0, first);
+    if (!first) return;
+    int32_t jump = s_burstPos[first] - s_burstPos[first - 1];
+    cester_assert_int_ge(jump, 150);
+    cester_assert_int_le(jump, 270);
+    cester_assert_int_le(s_burstTime[first], 60000);
+)
+
+CESTER_MAYBE_TEST(cdlForwardBurstHoldsTheHead, test_instance,
+    int done = burstRun(CDL_FORWARD, 0x70, 0x10, 10, 6000, 1);
+    cester_assert_true(done);
+    if (!done) return;
+    unsigned first = burstPrint("Forward ten times 6 ms apart", 10);
+    burstCheckAcks(10);
+    int32_t last = s_burstAckTime[9];
+    // Every GetlocP up to the last command reads where the head was before the first one.
+    for (unsigned i = 1; (i < s_burstSamples) && (s_burstTime[i] <= last); i++) {
+        cester_assert_int_le(s_burstPos[i] - s_burstPos[0], 2);
+        cester_assert_int_ge(s_burstPos[i] - s_burstPos[0], 0);
+    }
+    cester_assert_uint_ne(0, first);
+    if (!first) return;
+    int32_t jump = s_burstPos[first] - s_burstPos[first - 1];
+    cester_assert_int_ge(jump, 1450);
+    cester_assert_int_le(jump, 2200);
+    cester_assert_int_ge(s_burstTime[first], last + 10000);
+    cester_assert_int_le(s_burstTime[first], last + 80000);
+)
+
+CESTER_MAYBE_TEST(cdlBackwardTwiceBeforeTheJump, test_instance,
+    int done = burstRun(CDL_BACKWARD, 0x71, 0x10, 2, 6000, 0);
+    cester_assert_true(done);
+    if (!done) return;
+    unsigned first = burstPrint("Backward twice 6 ms apart", 2);
+    burstCheckAcks(2);
+    cester_assert_uint_ne(0, first);
+    if (!first) return;
+    int32_t jump = s_burstPos[first] - s_burstPos[first - 1];
+    cester_assert_int_le(jump, -380);
+    cester_assert_int_ge(jump, -560);
+    cester_assert_int_le(s_burstTime[first], 70000);
+)
+
+CESTER_MAYBE_TEST(cdlBackwardBurstHoldsTheHead, test_instance,
+    int done = burstRun(CDL_BACKWARD, 0x71, 0x10, 10, 6000, 1);
+    cester_assert_true(done);
+    if (!done) return;
+    unsigned first = burstPrint("Backward ten times 6 ms apart", 10);
+    burstCheckAcks(10);
+    int32_t last = s_burstAckTime[9];
+    for (unsigned i = 1; (i < s_burstSamples) && (s_burstTime[i] <= last); i++) {
+        cester_assert_int_le(s_burstPos[i] - s_burstPos[0], 2);
+        cester_assert_int_ge(s_burstPos[i] - s_burstPos[0], 0);
+    }
+    cester_assert_uint_ne(0, first);
+    if (!first) return;
+    int32_t jump = s_burstPos[first] - s_burstPos[first - 1];
+    cester_assert_int_le(jump, -1700);
+    cester_assert_int_ge(jump, -2500);
+    cester_assert_int_ge(s_burstTime[first], last + 10000);
+    cester_assert_int_le(s_burstTime[first], last + 80000);
+)
+
 // Right after Play's acknowledge, before audio has started, the drive refuses.
 CESTER_TEST(cdlForwardRightAfterPlay, test_instance,
     s_fwdCount = 0;
