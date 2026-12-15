@@ -29,6 +29,8 @@ SOFTWARE.
 #include <EASTL/utility.h>
 #include <stdint.h>
 
+#include <type_traits>
+
 #include "psyqo/fragments.hh"
 #include "psyqo/kernel.hh"
 #include "psyqo/primitive-concept.hh"
@@ -46,11 +48,7 @@ class BaseBumpAllocator {
     BaseBumpAllocator(BaseBumpAllocator&&) = delete;
     BaseBumpAllocator& operator=(BaseBumpAllocator&&) = delete;
     template <typename... Args>
-        // This crashes on gcc-16.2, so we disable the requires clause for now.
-        // It's intended to have a clearer compile-time error in case the Policy
-        // cannot be constructed with the given arguments, but I guess we can't
-        // have nice things.
-        // requires requires(Args&&... args) { Policy(eastl::forward<Args>(args)...); }
+        requires std::is_constructible_v<Policy, Args&&...>
     BaseBumpAllocator(Args&&... args) noexcept
         : m_policy(eastl::forward<Args>(args)...), m_current(m_policy.memory()) {}
 
