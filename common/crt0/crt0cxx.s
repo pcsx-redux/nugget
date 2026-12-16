@@ -65,8 +65,10 @@ _bss_init_skip:
     beqz  $t0, _no_args
     nop
     addiu $sp, $sp, -24
-    jalr  $t0
+    # Not in the delay slot: jalr has already written the new $ra by then.
     sw    $ra, 20($sp)
+    jalr  $t0
+    nop
     lw    $ra, 20($sp)
     addiu $sp, $sp, 24
     move  $a0, $v0
