@@ -102,6 +102,8 @@ extern fptr __init_array_start[] __attribute__((weak));
 extern fptr __init_array_end[] __attribute__((weak));
 
 int main(int argc, char **argv);
+int __crt0_args(void) __attribute__((weak));
+extern char **__crt0_argv __attribute__((weak));
 
 // Entry point from crt0.s, once the bss is cleared.
 void tests_start() {
@@ -110,6 +112,10 @@ void tests_start() {
     }
     for (fptr *f = __init_array_start; f < __init_array_end; f++) {
         if (*f) (*f)();
+    }
+    if (__crt0_args) {
+        int argc = __crt0_args();
+        exit(main(argc, __crt0_argv));
     }
     exit(main(0, NULL));
 }
