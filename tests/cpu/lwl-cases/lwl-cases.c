@@ -44,11 +44,12 @@ typedef void (*st_fn)(volatile uint32_t *, uint32_t);
 #define DECL_LD(n) uint32_t n(volatile uint32_t *, uint32_t);
 #define DECL_ST(n) void n(volatile uint32_t *, uint32_t);
 DECL_LD(ld_lwl0)
-DECL_LD(ld_lwl1) DECL_LD(ld_lwl2) DECL_LD(ld_lwl3) DECL_LD(ld_lwr0) DECL_LD(ld_lwr1) DECL_LD(ld_lwr2) DECL_LD(ld_lwr3)
-    DECL_ST(st_swl0) DECL_ST(st_swl1) DECL_ST(st_swl2) DECL_ST(st_swl3) DECL_ST(st_swr0) DECL_ST(st_swr1)
-        DECL_ST(st_swr2) DECL_ST(st_swr3) DECL_LD(pair_lr0) DECL_LD(pair_lr1) DECL_LD(pair_lr2) DECL_LD(pair_lr3)
-            DECL_LD(pair_rl0) DECL_LD(pair_rl1) DECL_LD(pair_rl2) DECL_LD(pair_rl3) DECL_LD(pair_nd0) DECL_LD(pair_nd1)
-                DECL_LD(pair_nd2) DECL_LD(pair_nd3) DECL_LD(lw_lwl1) DECL_LD(lw_lwr1) DECL_LD(lw_lwl2) DECL_LD(lw_lwr2)
+DECL_LD(ld_lwl1)
+DECL_LD(ld_lwl2) DECL_LD(ld_lwl3) DECL_LD(ld_lwr0) DECL_LD(ld_lwr1) DECL_LD(ld_lwr2) DECL_LD(ld_lwr3) DECL_ST(st_swl0)
+    DECL_ST(st_swl1) DECL_ST(st_swl2) DECL_ST(st_swl3) DECL_ST(st_swr0) DECL_ST(st_swr1) DECL_ST(st_swr2)
+        DECL_ST(st_swr3) DECL_LD(pair_lr0) DECL_LD(pair_lr1) DECL_LD(pair_lr2) DECL_LD(pair_lr3) DECL_LD(pair_rl0)
+            DECL_LD(pair_rl1) DECL_LD(pair_rl2) DECL_LD(pair_rl3) DECL_LD(pair_nd0) DECL_LD(pair_nd1) DECL_LD(pair_nd2)
+                DECL_LD(pair_nd3) DECL_LD(lw_lwl1) DECL_LD(lw_lwr1) DECL_LD(lw_lwl2) DECL_LD(lw_lwr2)
 
                     static const ld_fn s_lwl[4] = {ld_lwl0, ld_lwl1, ld_lwl2, ld_lwl3};
 static const ld_fn s_lwr[4] = {ld_lwr0, ld_lwr1, ld_lwr2, ld_lwr3};
