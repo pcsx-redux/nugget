@@ -88,7 +88,7 @@ class StrPlayer {
     struct Options {
         bool rgb24 = true;
         bool audio = true;
-        // Off for a movie encoded for single speed (psxavenc -x 1).
+        // Off for a movie encoded for single speed.
         bool doubleSpeed = true;
         // Setfilter: only play the XA channel matching file/channel. When false,
         // the drive plays every audio sector it meets.

@@ -281,8 +281,8 @@ struct BsdecResult bsdecFrame(const void *in, uint32_t inBytes, uint16_t *out, u
             }
             pred = luma ? 2u : blockInMb;
             /* The predictor is NOT clamped to ten bits between blocks - some Sony
-             * decoders let it run and wrap only at use, and psxavenc's encoder
-             * exploits exactly that to turn a large jump into a small delta. */
+             * decoders let it run and wrap only at use, and an encoder can exploit
+             * exactly that to turn a large jump into a small delta. */
             lastDc[pred] += delta * 4;
             dc = (uint32_t)lastDc[pred] & 0x3ff;
             if (++blockInMb == 6) blockInMb = 0;
@@ -458,9 +458,9 @@ struct BsdecResult bsdecFrame(const void *in, uint32_t inBytes, uint16_t *out, u
      * Running out of bits is the NORMAL end of a frame, not a fault: the header's
      * length counts a DMA pad the bitstream does not carry, so the last block is
      * always followed by a reach into nothing. What separates that from real
-     * damage is how big the shortfall is. The length is ceil(real/64)*64 by
-     * construction - psxavenc rounds the halfword count up to a 32-word boundary
-     * and only then halves it - so a sound frame lands within 63 halfwords of it,
+     * damage is how big the shortfall is. On retail discs the length is
+     * ceil(real/64)*64 - the halfword count rounded up to a 32-word boundary and
+     * only then halved - so a sound frame lands within 63 halfwords of it,
      * and anything further short means the bitstream ended early.
      *
      * That is the strongest completeness test the header alone supports: a frame
