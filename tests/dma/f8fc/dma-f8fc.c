@@ -47,13 +47,20 @@ static void waitCycles(uint32_t c) {
 
 static void idle(void) {
     uint32_t a[16], b[16];
-    for (int i = 0; i < 16; i++) { a[i] = F8; b[i] = FC; }
+    for (int i = 0; i < 16; i++) {
+        a[i] = F8;
+        b[i] = FC;
+    }
     ramsyscall_printf("IDLE b2b F8:");
     for (int i = 0; i < 16; i++) ramsyscall_printf(" %08x", a[i]);
     ramsyscall_printf("\nIDLE b2b FC:");
     for (int i = 0; i < 16; i++) ramsyscall_printf(" %08x", b[i]);
     ramsyscall_printf("\n");
-    for (int i = 0; i < 8; i++) { a[i] = F8; b[i] = FC; waitCycles(20000); }
+    for (int i = 0; i < 8; i++) {
+        a[i] = F8;
+        b[i] = FC;
+        waitCycles(20000);
+    }
     ramsyscall_printf("IDLE spaced:");
     for (int i = 0; i < 8; i++) ramsyscall_printf(" %08x/%08x", a[i], b[i]);
     ramsyscall_printf("\n");
@@ -69,8 +76,10 @@ static void otc(uint32_t off, uint32_t n) {
     uint32_t c = CHCR6, m = MADR6, bc = BCR6;
     delay(200);
     uint32_t f8c = F8, fcc = FC;
-    ramsyscall_printf("OTC madr=%06x n=%u before=%08x/%08x after=%08x/%08x later=%08x/%08x chcr=%08x madr=%08x bcr=%08x ot[0]=%08x ot[1]=%08x\n",
-                      end, n, f8a, fca, f8b, fcb, f8c, fcc, c, m, bc, s_ot[off], n > 1 ? s_ot[off + 1] : 0);
+    ramsyscall_printf(
+        "OTC madr=%06x n=%u before=%08x/%08x after=%08x/%08x later=%08x/%08x chcr=%08x madr=%08x bcr=%08x ot[0]=%08x "
+        "ot[1]=%08x\n",
+        end, n, f8a, fca, f8b, fcb, f8c, fcc, c, m, bc, s_ot[off], n > 1 ? s_ot[off + 1] : 0);
 }
 
 static void summarize(uint32_t t0, int n, int nb);
@@ -105,7 +114,12 @@ static void sampled(const char *name, uint32_t madr, uint32_t bcr, uint32_t chcr
     uint32_t t0 = T2V;
     CHCR2 = chcr;
     while (n < NS) {
-        p[0] = T2V; p[1] = F8; p[2] = FC; p[3] = MADR2; p[4] = BCR2; p[5] = CHCR2;
+        p[0] = T2V;
+        p[1] = F8;
+        p[2] = FC;
+        p[3] = MADR2;
+        p[4] = BCR2;
+        p[5] = CHCR2;
         n++;
         if (!(p[5] & BUSY)) break;
         p += NF;
@@ -113,15 +127,22 @@ static void sampled(const char *name, uint32_t madr, uint32_t bcr, uint32_t chcr
     int nb = n;
     for (int k = 0; k < 4 && n < NS; k++) {
         p += NF;
-        p[0] = T2V; p[1] = F8; p[2] = FC; p[3] = MADR2; p[4] = BCR2; p[5] = CHCR2;
+        p[0] = T2V;
+        p[1] = F8;
+        p[2] = FC;
+        p[3] = MADR2;
+        p[4] = BCR2;
+        p[5] = CHCR2;
         n++;
     }
-    ramsyscall_printf("RUN %s madr=%06x bcr=%08x chcr=%08x before=%08x/%08x samples=%d busy_until=%d\n", name, madr, bcr,
-                      chcr, f8a, fca, n, nb);
+    ramsyscall_printf("RUN %s madr=%06x bcr=%08x chcr=%08x before=%08x/%08x samples=%d busy_until=%d\n", name, madr,
+                      bcr, chcr, f8a, fca, n, nb);
     summarize(t0, n, nb);
-    if (CHCR2 & BUSY) { CHCR2 = 0; ramsyscall_printf(" TIMEOUT\n"); }
+    if (CHCR2 & BUSY) {
+        CHCR2 = 0;
+        ramsyscall_printf(" TIMEOUT\n");
+    }
 }
-
 
 /* Distinct (F8,FC) values with counts, first 12 transitions, and timing of the run. */
 static void summarize(uint32_t t0, int n, int nb) {
@@ -134,14 +155,20 @@ static void summarize(uint32_t t0, int n, int nb) {
         prevT = s[0];
         if (i == nb - 1) tbusy = acc;
         int k;
-        for (k = 0; k < nv; k++) if (v8[k] == s[1] && vc[k] == s[2]) break;
-        if (k == nv && nv < 8) { v8[nv] = s[1]; vc[nv] = s[2]; cnt[nv] = 0; nv++; }
+        for (k = 0; k < nv; k++)
+            if (v8[k] == s[1] && vc[k] == s[2]) break;
+        if (k == nv && nv < 8) {
+            v8[nv] = s[1];
+            vc[nv] = s[2];
+            cnt[nv] = 0;
+            nv++;
+        }
         if (k < 8) cnt[k]++;
         if (i > 0 && tr < 12) {
             uint32_t *q = &s_smp[(i - 1) * NF];
             if (s[1] != q[1] || s[2] != q[2]) {
-                ramsyscall_printf("  T i=%d t=%u %08x/%08x->%08x/%08x madr=%08x bcr=%08x chcr=%08x\n", i, acc, q[1], q[2], s[1],
-                                  s[2], s[3], s[4], s[5]);
+                ramsyscall_printf("  T i=%d t=%u %08x/%08x->%08x/%08x madr=%08x bcr=%08x chcr=%08x\n", i, acc, q[1],
+                                  q[2], s[1], s[2], s[3], s[4], s[5]);
                 tr++;
             }
         }
@@ -181,7 +208,8 @@ static void spuDma(void) {
     uint32_t f8b = F8;
     int i;
     for (i = 0; i < 200000 && (R32(0xbf8010c8) & BUSY); i++);
-    ramsyscall_printf("SPU before=%08x first=%08x loops=%d chcr=%08x spustat=%04x\n", f8a, f8b, i, R32(0xbf8010c8), *spustat);
+    ramsyscall_printf("SPU before=%08x first=%08x loops=%d chcr=%08x spustat=%04x\n", f8a, f8b, i, R32(0xbf8010c8),
+                      *spustat);
     *spucnt = 0xc000;
     after("dma4");
 }
@@ -199,7 +227,8 @@ static void mdecDma(void) {
     uint32_t f8b = F8;
     int i;
     for (i = 0; i < 200000 && (R32(0xbf801088) & BUSY); i++);
-    ramsyscall_printf("MDEC before=%08x first=%08x loops=%d chcr=%08x mdecstat=%08x\n", f8a, f8b, i, R32(0xbf801088), R32(0xbf801824));
+    ramsyscall_printf("MDEC before=%08x first=%08x loops=%d chcr=%08x mdecstat=%08x\n", f8a, f8b, i, R32(0xbf801088),
+                      R32(0xbf801824));
     R32(0xbf801824) = 0x80000000u;
     after("dma0");
 }
@@ -216,29 +245,45 @@ int main(void) {
         nd[0] = (1u << 24) | next;
         nd[1] = 0;
     }
-    ramsyscall_printf("F8FC2-START dpcr=%08x dicr=%08x F8=%08x FC=%08x bios=%s\n", DPCR, DICR, F8, FC, (const char *)0xbfc7ff32);
+    ramsyscall_printf("F8FC2-START dpcr=%08x dicr=%08x F8=%08x FC=%08x bios=%s\n", DPCR, DICR, F8, FC,
+                      (const char *)0xbfc7ff32);
     DPCR = dpcr0 | 0x08000800u;
     idle();
     uint32_t src = ((uint32_t)s_src) & 0xffffff;
     for (int r = 0; r < 2; r++) {
         ramsyscall_printf("ROUND %d\n", r);
-        otc(0, 16); after("dma6 16");
-        otc(5, 1000); after("dma6 1000");
-        sampled("2:sync0-burst n=1024", src, 1024, 0x01000001u, 0, 0, 0); after("dma2 sync0 burst");
-        otc(0, 16); after("dma6");
-        sampled("2:sync0-chop2/6 n=1024", src, 1024, CHOP(2, 6), 0, 0, 0); after("dma2 chop");
-        sampled("2:sync0-chop0/7 n=64", src + 0x40, 64, CHOP(0, 7), 0, 0, 0); after("dma2 chop");
-        otc(0, 16); after("dma6");
-        sampled("2:sync1-write 16x64", src, (64 << 16) | 16, 0x01000201u, 1, 32, 64); after("dma2 sync1 write");
-        otc(0, 16); after("dma6");
-        sampled("2:sync1-read 16x64", src, (64 << 16) | 16, 0x01000200u, 2, 32, 64); after("dma2 sync1 read");
-        otc(0, 16); after("dma6");
-        sampled("2:sync2-list 64", ((uint32_t)s_list) & 0xffffff, 0, 0x01000401u, 0, 0, 0); after("dma2 sync2");
-        otc(0, 16); after("dma6");
+        otc(0, 16);
+        after("dma6 16");
+        otc(5, 1000);
+        after("dma6 1000");
+        sampled("2:sync0-burst n=1024", src, 1024, 0x01000001u, 0, 0, 0);
+        after("dma2 sync0 burst");
+        otc(0, 16);
+        after("dma6");
+        sampled("2:sync0-chop2/6 n=1024", src, 1024, CHOP(2, 6), 0, 0, 0);
+        after("dma2 chop");
+        sampled("2:sync0-chop0/7 n=64", src + 0x40, 64, CHOP(0, 7), 0, 0, 0);
+        after("dma2 chop");
+        otc(0, 16);
+        after("dma6");
+        sampled("2:sync1-write 16x64", src, (64 << 16) | 16, 0x01000201u, 1, 32, 64);
+        after("dma2 sync1 write");
+        otc(0, 16);
+        after("dma6");
+        sampled("2:sync1-read 16x64", src, (64 << 16) | 16, 0x01000200u, 2, 32, 64);
+        after("dma2 sync1 read");
+        otc(0, 16);
+        after("dma6");
+        sampled("2:sync2-list 64", ((uint32_t)s_list) & 0xffffff, 0, 0x01000401u, 0, 0, 0);
+        after("dma2 sync2");
+        otc(0, 16);
+        after("dma6");
         spuDma();
-        otc(0, 16); after("dma6");
+        otc(0, 16);
+        after("dma6");
         mdecDma();
-        sampled("2:sync1-write 8x8 after mdec", src + 0x100, (8 << 16) | 8, 0x01000201u, 1, 16, 8); after("dma2 sync1");
+        sampled("2:sync1-write 8x8 after mdec", src + 0x100, (8 << 16) | 8, 0x01000201u, 1, 16, 8);
+        after("dma2 sync1");
     }
     idle();
     GPU_STATUS = 0;
