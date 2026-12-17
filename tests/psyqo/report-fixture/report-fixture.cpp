@@ -38,6 +38,14 @@ TEST_CASE("fixture passes", "[report]") {
 TEST_CASE("fixture fails <a> & <b>", "[report]") {
     int v = 3;
     CHECK((v & 1) < 0);
+
+    // Longer than snitch::max_message_length and starting with < and &, so the
+    // report's escaping has to survive a truncating & replacement.
+    static char longMessage[snitch::max_message_length * 2 + 1];
+    longMessage[0] = '<';
+    longMessage[1] = '&';
+    for (unsigned i = 2; i < sizeof(longMessage) - 1; i++) longMessage[i] = 'x';
+    FAIL_CHECK(std::string_view(longMessage, sizeof(longMessage) - 1));
 }
 
 TEST_CASE("fixture fails twice", "[report]") {
