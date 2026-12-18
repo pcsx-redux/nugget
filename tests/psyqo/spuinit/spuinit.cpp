@@ -167,6 +167,9 @@ void TestScene::frame() {
     psyqo::SPU::initialize();
     startClock();
     uint32_t firstIdle = 0xffffffff, lastBusy = 0, peak = 0, samples = 0;
+    // Voices read 0 until the key on is serviced, so an idle stretch only
+    // counts once some voice has been seen busy.
+    bool seenBusy = false, rose = false;
     uint32_t t;
     uint16_t envx0[8];
     unsigned envx0Count = 0;
@@ -174,6 +177,8 @@ void TestScene::frame() {
         busy = busyVoices(maxEnvx);
         if (maxEnvx > peak) peak = maxEnvx;
         if (busy != 0) {
+            if (seenBusy && firstIdle != 0xffffffff) rose = true;
+            seenBusy = true;
             lastBusy = t;
             firstIdle = 0xffffffff;
         } else if (firstIdle == 0xffffffff) {
@@ -182,15 +187,15 @@ void TestScene::frame() {
         if (envx0Count < 8 && (samples % 64) == 0) envx0[envx0Count++] = SPU_VOICES[0].currentVolume;
         samples++;
     }
-    ramsyscall_printf("settle: %d polls, peak envx %04x, last busy at %dus, idle since %dus\n", (int)samples, peak,
-                      (int)lastBusy, firstIdle == 0xffffffff ? -1 : (int)firstIdle);
+    ramsyscall_printf("settle: %d polls, peak envx %04x, last busy at %dus, idle since %dus, rose again %d\n",
+                      (int)samples, peak, (int)lastBusy, firstIdle == 0xffffffff ? -1 : (int)firstIdle, (int)rose);
     ramsyscall_printf("settle: voice 0 envx every 64 polls:");
     for (unsigned i = 0; i < envx0Count; i++) ramsyscall_printf(" %04x", envx0[i]);
     ramsyscall_printf("\n");
     printEnvx("settle");
     busy = busyVoices(maxEnvx);
     next = psyqo::SPU::getNextFreeChannel();
-    pass = busy == 0 && next == 0;
+    pass = busy == 0 && next == 0 && firstIdle != 0xffffffff && !rose;
     if (!pass) failures++;
     ramsyscall_printf("settle: busy %06x next free %d  %s\n", busy, (int)next, pass ? "PASS" : "FAIL");
 
