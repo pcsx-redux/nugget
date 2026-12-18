@@ -115,7 +115,7 @@ struct File *getFileFromHandle(int fd) {
 void ioabortraw(int code) { psxlongjmp(&g_ioAbortJmpBuf, code); }
 
 void ioAbortWithMsg(const char *msg1, const char *msg2) {
-    romsyscall_printf("ioabort exit: %s %s\n");
+    romsyscall_printf("ioabort exit: %s %s\n", msg1, msg2);
     syscall_ioabortraw(1);
 }
 
@@ -159,6 +159,46 @@ void cdevscan() {
     for (int i = 0; i < sizeof(s_files) / sizeof(s_files[0]); i++) {
         if (s_files[i].flags & 0x1000) psxioctl(i, PSXFIOCSCAN, 0);
     }
+}
+
+/* The console input ring. Same semantics as the retail kernel: `start` is
+   where the next byte is written and `end` where the next one is read, the
+   ring holds at most 255 bytes, and a byte arriving into a full ring is
+   dropped. */
+void circputc(int c, struct CircularBuffer *circ) {
+    uint8_t *put = circ->start;
+    uint8_t *next = put + 1;
+    if (next >= circ->buffer + sizeof(circ->buffer)) next = circ->buffer;
+    if (next == circ->end) return;
+    *put = c;
+    circ->start = next;
+}
+
+int circgetc(struct CircularBuffer *circ) {
+    if (circ->start == circ->end) ioAbortWithMsg("_circgetc", "");
+    uint8_t c = *circ->end++;
+    if (circ->end >= circ->buffer + sizeof(circ->buffer)) circ->end = circ->buffer;
+    return c;
+}
+
+/* Out of raw mode, ^S stops the ring and ^Q restarts it (bit 7 ignored),
+   neither being queued, and ^C aborts when break is enabled. Input arriving
+   while the ring is stopped is dropped. */
+void cdevinput(struct CircularBuffer *circ, int c) {
+    int8_t ch = c;
+    if (ch && !(circ->flags & PSXCIRC_RAW)) {
+        if ((ch == 3) && (circ->flags & PSXCIRC_BREAK)) ioabortraw(1);
+        switch (ch & 0x7f) {
+            case 0x13:
+                circ->flags |= PSXCIRC_STOPPED;
+                return;
+            case 0x11:
+                circ->flags &= ~PSXCIRC_STOPPED;
+                return;
+        }
+    }
+    if (circ->flags & PSXCIRC_STOPPED) return;
+    circputc(ch, circ);
 }
 
 void psxexit(int code) {

@@ -28,6 +28,7 @@ SOFTWARE.
 
 #include <stdarg.h>
 
+#include "common/psxlibc/circularbuffer.h"
 #include "common/psxlibc/device.h"
 #include "common/psxlibc/stdio.h"
 
@@ -66,6 +67,9 @@ const char *splitFilepathAndFindDevice(const char *name, struct Device **device,
 extern uint32_t psxerrno;
 
 void cdevscan();
+void cdevinput(struct CircularBuffer *circ, int c);
+int circgetc(struct CircularBuffer *circ);
+void circputc(int c, struct CircularBuffer *circ);
 
 struct DirEntry *firstFile(const char *filepath, struct DirEntry *entry);
 struct DirEntry *nextFile(struct DirEntry *entry);
