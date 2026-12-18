@@ -40,23 +40,22 @@ SOFTWARE.
 // C0:18 circputc, driven directly on a ring the test owns.
 
 CESTER_BODY(
-static struct CircularBuffer s_circ;
+    static struct CircularBuffer s_circ;
 
-static void resetCirc(uint32_t flags) {
-    s_circ.flags = flags;
-    s_circ.start = s_circ.end = s_circ.buffer;
-}
+    static void resetCirc(uint32_t flags) {
+        s_circ.flags = flags;
+        s_circ.start = s_circ.end = s_circ.buffer;
+    }
 
-// cester evaluates the received argument twice, so every read off the ring
-// goes through a local first.
-static int s_got;
+    // cester evaluates the received argument twice, so every read off the ring
+    // goes through a local first.
+    static int s_got;
 
-static int circCount() {
-    int n = s_circ.start - s_circ.end;
-    if (n < 0) n += sizeof(s_circ.buffer);
-    return n;
-}
-)
+    static int circCount() {
+        int n = s_circ.start - s_circ.end;
+        if (n < 0) n += sizeof(s_circ.buffer);
+        return n;
+    })
 
 // clang-format off
 
