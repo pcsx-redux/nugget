@@ -590,10 +590,16 @@ static __attribute__((always_inline)) int syscall_circgetc(struct CircularBuffer
     return __nugget_bios_syscall_circgetc(circ);
 }
 
+NUGGET_BIOS_THUNK(syscall_circputc, 0xc0, 0x18)
+NUGGET_BIOS_EXTERN void __nugget_bios_syscall_circputc(int c, struct CircularBuffer *circ);
+static __attribute__((always_inline)) void syscall_circputc(int c, struct CircularBuffer *circ) {
+    __nugget_bios_syscall_circputc(c, circ);
+}
+
 NUGGET_BIOS_THUNK(syscall_ioabort, 0xc0, 0x19)
-NUGGET_BIOS_EXTERN int __nugget_bios_syscall_ioabort(const char *msg);
+NUGGET_BIOS_EXTERN int __nugget_bios_syscall_ioabort(const char *msg1, const char *msg2);
 static __attribute__((always_inline)) int syscall_ioabort(const char *msg) {
-    return __nugget_bios_syscall_ioabort(msg);
+    return __nugget_bios_syscall_ioabort(msg, "");
 }
 
 NUGGET_BIOS_THUNK(syscall_setDeviceStatus, 0xc0, 0x1a)

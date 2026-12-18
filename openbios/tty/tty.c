@@ -178,7 +178,7 @@ int dev_tty_action(struct File *file, enum FileAction action) {
 }
 
 int dev_tty_ioctl(struct File *file, int req, int arg) {
-    char c;
+    int c;
     switch (req) {
         case PSXFIOCSCAN:
             while ((c = ttyGetChar())) syscall_cdevinput(&s_circ, c);

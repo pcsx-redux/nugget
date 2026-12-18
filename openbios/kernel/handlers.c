@@ -245,8 +245,8 @@ void *C0table[0x20] = {
     kern_initheap, unimplementedThunk, setTimerAutoAck, unimplementedThunk, // 08
     enqueueIrqHandler, setIrqAutoAck, unimplementedThunk, unimplementedThunk, // 0c
     unimplementedThunk, unimplementedThunk, setupFileIO, reopenStdio, // 10
-    unimplementedThunk, unimplementedThunk, cdevscan, unimplementedThunk, // 14
-    unimplementedThunk, ioAbortWithMsg, setDeviceStatus, installStdIo, // 18
+    unimplementedThunk, cdevinput, cdevscan, circgetc, // 14
+    circputc, ioAbortWithMsg, setDeviceStatus, installStdIo, // 18
     patchA0table, getDeviceStatus, unimplementedThunk, unimplementedThunk, // 1c
 };
 

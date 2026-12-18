@@ -2,6 +2,7 @@ all:
 	$(MAKE) -C gpu/2mb-vram all
 	$(MAKE) -C tooling/alloc-tracker all
 	$(MAKE) -C bios/kernel-printf-strcmp all
+	$(MAKE) -C bios/tty-circ all
 	$(MAKE) -C cpu/bcc-bits all
 	$(MAKE) -C cdrom/cd-cmd-latency all
 	$(MAKE) -C mdec/bsdec all
@@ -172,6 +173,7 @@ clean:
 	$(MAKE) -C gpu/2mb-vram clean
 	$(MAKE) -C tooling/alloc-tracker clean
 	$(MAKE) -C bios/kernel-printf-strcmp clean
+	$(MAKE) -C bios/tty-circ clean
 	$(MAKE) -C cpu/bcc-bits clean
 	$(MAKE) -C cdrom/cd-cmd-latency clean
 	$(MAKE) -C mdec/bsdec clean
