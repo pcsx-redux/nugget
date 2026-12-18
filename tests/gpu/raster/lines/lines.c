@@ -530,7 +530,7 @@ static void drawLCE_point(int16_t x, int16_t y) {
 }
 )  // CESTER_BODY
 
-CESTER_MAYBE_TEST(lce_shallow_last_column_11, gpu_raster_phase10,
+CESTER_TEST(lce_shallow_last_column_11, gpu_raster_phase10,
     drawLCE_shallow();
     int n = lceCountColumn(11, 16);
     ramsyscall_printf("OBS lce_shallow col11 count=%d\n", n);
@@ -542,7 +542,7 @@ CESTER_TEST(lce_shallow_column_12_clipped, gpu_raster_phase10,
     ramsyscall_printf("OBS lce_shallow col12 count=%d\n", n);
     cester_assert_int_eq(0, n);
 )
-CESTER_MAYBE_TEST(lce_steep_last_row_11, gpu_raster_phase10,
+CESTER_TEST(lce_steep_last_row_11, gpu_raster_phase10,
     drawLCE_steep();
     int n = lceCountRow(11, 16);
     ramsyscall_printf("OBS lce_steep row11 count=%d\n", n);
@@ -554,7 +554,7 @@ CESTER_TEST(lce_steep_row_12_clipped, gpu_raster_phase10,
     ramsyscall_printf("OBS lce_steep row12 count=%d\n", n);
     cester_assert_int_eq(0, n);
 )
-CESTER_MAYBE_TEST(lce_point_at_corner_11_11, gpu_raster_phase10,
+CESTER_TEST(lce_point_at_corner_11_11, gpu_raster_phase10,
     drawLCE_point(11, 11);
     ASSERT_PIXEL_EQ(RASTER_VRAM_RED, 11, 11);
 )
@@ -582,11 +582,11 @@ static void drawLGR(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
 )  // CESTER_BODY
 
 // Horizontal, right to left: (10, 5) -> (0, 5).
-CESTER_MAYBE_TEST(lgr_horiz_vertex0_10_5, gpu_raster_phase10,
+CESTER_TEST(lgr_horiz_vertex0_10_5, gpu_raster_phase10,
     drawLGR(10, 5, 0, 5);
     ASSERT_PIXEL_EQ(LGR_VERTEX0, 10, 5);
 )
-CESTER_MAYBE_TEST(lgr_horiz_vertex1_0_5, gpu_raster_phase10,
+CESTER_TEST(lgr_horiz_vertex1_0_5, gpu_raster_phase10,
     drawLGR(10, 5, 0, 5);
     ASSERT_PIXEL_EQ(LGR_VERTEX1, 0, 5);
 )
@@ -596,41 +596,41 @@ CESTER_TEST(lgr_horiz_mid_5_5, gpu_raster_phase10,
 )
 
 // Vertical, bottom to top: (5, 10) -> (5, 0).
-CESTER_MAYBE_TEST(lgr_vert_vertex0_5_10, gpu_raster_phase10,
+CESTER_TEST(lgr_vert_vertex0_5_10, gpu_raster_phase10,
     drawLGR(5, 10, 5, 0);
     ASSERT_PIXEL_EQ(LGR_VERTEX0, 5, 10);
 )
-CESTER_MAYBE_TEST(lgr_vert_vertex1_5_0, gpu_raster_phase10,
+CESTER_TEST(lgr_vert_vertex1_5_0, gpu_raster_phase10,
     drawLGR(5, 10, 5, 0);
     ASSERT_PIXEL_EQ(LGR_VERTEX1, 5, 0);
 )
 
 // Shallow, right to left and upwards: (10, 5) -> (0, 0).
-CESTER_MAYBE_TEST(lgr_shallow_vertex0_10_5, gpu_raster_phase10,
+CESTER_TEST(lgr_shallow_vertex0_10_5, gpu_raster_phase10,
     drawLGR(10, 5, 0, 0);
     ASSERT_PIXEL_EQ(LGR_VERTEX0, 10, 5);
 )
-CESTER_MAYBE_TEST(lgr_shallow_vertex1_0_0, gpu_raster_phase10,
+CESTER_TEST(lgr_shallow_vertex1_0_0, gpu_raster_phase10,
     drawLGR(10, 5, 0, 0);
     ASSERT_PIXEL_EQ(LGR_VERTEX1, 0, 0);
 )
 
 // Steep, right to left and upwards: (5, 10) -> (0, 0).
-CESTER_MAYBE_TEST(lgr_steep_vertex0_5_10, gpu_raster_phase10,
+CESTER_TEST(lgr_steep_vertex0_5_10, gpu_raster_phase10,
     drawLGR(5, 10, 0, 0);
     ASSERT_PIXEL_EQ(LGR_VERTEX0, 5, 10);
 )
-CESTER_MAYBE_TEST(lgr_steep_vertex1_0_0, gpu_raster_phase10,
+CESTER_TEST(lgr_steep_vertex1_0_0, gpu_raster_phase10,
     drawLGR(5, 10, 0, 0);
     ASSERT_PIXEL_EQ(LGR_VERTEX1, 0, 0);
 )
 
 // Steep, right to left and downwards: (5, 0) -> (0, 10).
-CESTER_MAYBE_TEST(lgr_steep_down_vertex0_5_0, gpu_raster_phase10,
+CESTER_TEST(lgr_steep_down_vertex0_5_0, gpu_raster_phase10,
     drawLGR(5, 0, 0, 10);
     ASSERT_PIXEL_EQ(LGR_VERTEX0, 5, 0);
 )
-CESTER_MAYBE_TEST(lgr_steep_down_vertex1_0_10, gpu_raster_phase10,
+CESTER_TEST(lgr_steep_down_vertex1_0_10, gpu_raster_phase10,
     drawLGR(5, 0, 0, 10);
     ASSERT_PIXEL_EQ(LGR_VERTEX1, 0, 10);
 )
