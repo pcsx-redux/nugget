@@ -84,6 +84,7 @@ const TESTS = [
     'psyqo-480i-flip;psyqo/480i-flip/flip480i',
     'psyqo-reinit;psyqo/reinit/reinit',
     'psyqo-spudma;psyqo/spudma/spudma',
+    'psyqo-spuinit;psyqo/spuinit/spuinit',
     'spu;spu/spu/spu',
     'spu-endmute;spu/endmute/spu-endmute',
     'spu-endredirect;spu/endredirect/spu-endredirect',
