@@ -597,9 +597,9 @@ static __attribute__((always_inline)) void syscall_circputc(int c, struct Circul
 }
 
 NUGGET_BIOS_THUNK(syscall_ioabort, 0xc0, 0x19)
-NUGGET_BIOS_EXTERN int __nugget_bios_syscall_ioabort(const char *msg);
+NUGGET_BIOS_EXTERN int __nugget_bios_syscall_ioabort(const char *msg1, const char *msg2);
 static __attribute__((always_inline)) int syscall_ioabort(const char *msg) {
-    return __nugget_bios_syscall_ioabort(msg);
+    return __nugget_bios_syscall_ioabort(msg, "");
 }
 
 NUGGET_BIOS_THUNK(syscall_setDeviceStatus, 0xc0, 0x1a)

@@ -182,8 +182,9 @@ int circgetc(struct CircularBuffer *circ) {
 }
 
 /* Out of raw mode, ^S stops the ring and ^Q restarts it (bit 7 ignored),
-   neither being queued, and ^C aborts when break is enabled. Input arriving
-   while the ring is stopped is dropped. */
+   neither being queued, and ^C aborts when break is enabled. A NUL byte is
+   queued like any other. Input arriving while the ring is stopped is
+   dropped. */
 void cdevinput(struct CircularBuffer *circ, int c) {
     int8_t ch = c;
     if (ch && !(circ->flags & PSXCIRC_RAW)) {
