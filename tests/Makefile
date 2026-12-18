@@ -116,6 +116,7 @@ all:
 	$(MAKE) -C psyqo/reinit all
 	$(MAKE) -C cdrom/str-player-alloc all
 	$(MAKE) -C psyqo/spudma all
+	$(MAKE) -C psyqo/spuinit all
 	$(MAKE) -C psyqo/cdda-waterfall-spectrum all
 	$(MAKE) -C bus/mmio-partial-writes all
 	$(MAKE) -C sio/multitap all
@@ -286,6 +287,7 @@ clean:
 	$(MAKE) -C psyqo/reinit clean
 	$(MAKE) -C cdrom/str-player-alloc clean
 	$(MAKE) -C psyqo/spudma clean
+	$(MAKE) -C psyqo/spuinit clean
 	$(MAKE) -C bus/mmio-partial-writes clean
 	$(MAKE) -C sio/multitap clean
 	$(MAKE) -C sio/tapcard clean
