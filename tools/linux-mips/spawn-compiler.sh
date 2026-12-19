@@ -14,9 +14,22 @@ set -ex
 PREFIX=${PREFIX:-"/usr/local"}
 JOBS=${JOBS:-$(nproc 2> /dev/null || echo 1)}
 
-for url in https://ftpmirror.gnu.org/gnu/binutils/binutils-2.47.tar.gz https://mirrors.kernel.org/gnu/binutils/binutils-2.47.tar.gz ; do
-    wget --max-redirect=2 --timeout=60 --continue --trust-server-names $url && break
-done
+# ftpmirror.gnu.org redirects to a random mirror, which can be down or carry a bad certificate,
+# so go around the list a few times before giving up.
+fetch() {
+    file=$1
+    shift
+    for attempt in 1 2 3 ; do
+        for url in "$@" ; do
+            wget --max-redirect=2 --timeout=60 --continue --trust-server-names "$url" && return 0
+        done
+        [ "$attempt" -lt 3 ] && sleep 10
+    done
+    echo "could not download $file" >&2
+    exit 1
+}
+
+fetch binutils-2.47.tar.gz https://ftpmirror.gnu.org/gnu/binutils/binutils-2.47.tar.gz https://mirrors.kernel.org/gnu/binutils/binutils-2.47.tar.gz
 tar xvfz binutils-2.47.tar.gz
 cd binutils-2.47
 ./configure --target=mipsel-none-elf --disable-multilib --disable-nls --disable-werror --prefix=$PREFIX
@@ -24,9 +37,7 @@ make -j$JOBS
 make install-strip
 cd ..
 
-for url in https://ftpmirror.gnu.org/gnu/gcc/gcc-16.2.0/gcc-16.2.0.tar.gz https://mirrors.kernel.org/gnu/gcc/gcc-16.2.0/gcc-16.2.0.tar.gz ; do
-    wget --max-redirect=2 --timeout=60 --continue --trust-server-names $url && break
-done
+fetch gcc-16.2.0.tar.gz https://ftpmirror.gnu.org/gnu/gcc/gcc-16.2.0/gcc-16.2.0.tar.gz https://mirrors.kernel.org/gnu/gcc/gcc-16.2.0/gcc-16.2.0.tar.gz
 tar xvfz gcc-16.2.0.tar.gz
 cd gcc-16.2.0
 ./contrib/download_prerequisites
