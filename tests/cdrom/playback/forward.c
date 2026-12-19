@@ -411,7 +411,7 @@ CESTER_BODY(
 )
 
 // The ranges below are about a quarter of a jump either side of what was measured.
-CESTER_MAYBE_TEST(cdlForwardTwiceBeforeTheJump, test_instance,
+CESTER_TEST(cdlForwardTwiceBeforeTheJump, test_instance,
     int done = burstRun(CDL_FORWARD, 0x70, 0x10, 2, 6000, 0);
     cester_assert_true(done);
     if (!done) return;
@@ -439,7 +439,7 @@ CESTER_TEST(cdlForwardTwiceBackToBack, test_instance,
     cester_assert_int_le(s_burstTime[first], 60000);
 )
 
-CESTER_MAYBE_TEST(cdlForwardBurstHoldsTheHead, test_instance,
+CESTER_TEST(cdlForwardBurstHoldsTheHead, test_instance,
     int done = burstRun(CDL_FORWARD, 0x70, 0x10, 10, 6000, 1);
     cester_assert_true(done);
     if (!done) return;
@@ -460,7 +460,7 @@ CESTER_MAYBE_TEST(cdlForwardBurstHoldsTheHead, test_instance,
     cester_assert_int_le(s_burstTime[first], last + 80000);
 )
 
-CESTER_MAYBE_TEST(cdlBackwardTwiceBeforeTheJump, test_instance,
+CESTER_TEST(cdlBackwardTwiceBeforeTheJump, test_instance,
     int done = burstRun(CDL_BACKWARD, 0x71, 0x10, 2, 6000, 0);
     cester_assert_true(done);
     if (!done) return;
@@ -474,7 +474,7 @@ CESTER_MAYBE_TEST(cdlBackwardTwiceBeforeTheJump, test_instance,
     cester_assert_int_le(s_burstTime[first], 70000);
 )
 
-CESTER_MAYBE_TEST(cdlBackwardBurstHoldsTheHead, test_instance,
+CESTER_TEST(cdlBackwardBurstHoldsTheHead, test_instance,
     int done = burstRun(CDL_BACKWARD, 0x71, 0x10, 10, 6000, 1);
     cester_assert_true(done);
     if (!done) return;
