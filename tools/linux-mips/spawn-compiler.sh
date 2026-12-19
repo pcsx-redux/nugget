@@ -23,7 +23,7 @@ fetch() {
         for url in "$@" ; do
             wget --max-redirect=2 --timeout=60 --continue --trust-server-names "$url" && return 0
         done
-        sleep 10
+        [ "$attempt" -lt 3 ] && sleep 10
     done
     echo "could not download $file" >&2
     exit 1
