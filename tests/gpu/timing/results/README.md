@@ -14,3 +14,5 @@ r6 was built from eadfa11e7 and adds the L3 (clipped lines and poly-lines) and
 A2 (drawing-area window swept over fixed primitives) lines, fitted by linefit.py.
 r7 was built from a8d929b0f and adds the L4 lines (line tails by exit edge),
 also fitted by linefit.py.
+r8 (SCPH-1000 and SCPH-1001 only) was built from 13d0d1357, which fills the 480i
+control background with GP0(E1h) bit 10 set; its logs carry the REV, SUMMARY and I lines.
