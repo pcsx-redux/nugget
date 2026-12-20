@@ -5,3 +5,6 @@ b290f7816, which refills the drawing area before every GP0(E6h) mask-check
 sample; its mask-check figures match r1 and r2 to within 0.01 cycles per pixel. SCPH-1000 has the
 v0 GPU (160-pin), SCPH-1001, SCPH-5501 and SCPH-7001 the v2 GPU (208-pin).
 Regenerate a fit with `python3 fit.py results/scph1001-r2.log`.
+r4 was built from a262ec2f5 and adds the N (textured quads not mapped 1:1,
+missfit.py), Z2 (partly clipped primitives), I (480i field skip, interlace.py)
+lines and the copy heights (copyheights.py).
