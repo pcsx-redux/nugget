@@ -65,6 +65,7 @@ SOFTWARE.
  *   L2 side kind n min med max base bad               clip sweep off the left/right, see leftClipArm()
  *   L3 orient end order g n min med max base          clipped lines, see lineClipArm()
  *   A2 kind cx min med max base                       drawing-area window moved, see areaSweepArm()
+ *   L4 slope dir exit order n min med max base        line tails by exit edge, see lineTailArm()
  * Arm T repeats the textured classes inside a 16x16 texture window.
  * Arm Z draws primitives that cover no pixel (clipped or degenerate), see
  * zeroArm().
@@ -1484,6 +1485,60 @@ static void areaSweepArm(void) {
     setE1(0, 0, 0);
 }
 
+// Line tails: 64 steps visible along the major axis from A, then n more steps
+// past the edge the tail leaves through. Prints
+//   L4 slope dir exit order n min med max base
+// slope 0 45 degrees, 1 2:1 (x-major), 2 1:2 (y-major). dir 0 down-right,
+// 1 up-right. exit 0: the tail leaves through the right edge, 1: through the
+// bottom (dir 0) or top (dir 1) edge. order 0 draws A first, 1 lists the far
+// end first.
+static unsigned buildTail(unsigned slope, unsigned dir, unsigned exit, unsigned order, unsigned n, unsigned *area) {
+    int ax = 64, ay = dir ? 479 : 32, sy = dir ? -1 : 1;
+    int steps = 63 + (int)n;
+    // per major step: x-major lines move x by 1, y by 1 (45) or 1/2 (2:1);
+    // the 1:2 line moves y by 1 and x by 1/2.
+    int ex = slope == 2 ? steps / 2 : steps, ey = slope == 1 ? steps / 2 : steps;
+    int vx = slope == 2 ? 63 / 2 : 63, vy = slope == 1 ? 63 / 2 : 63;
+    int bx = ax + ex, by = ay + sy * ey;
+    area[0] = 0, area[1] = 0, area[2] = 1023, area[3] = 511;
+    if (exit == 0) {
+        area[2] = ax + vx;
+    } else if (dir == 0) {
+        area[3] = ay + vy;
+    } else {
+        area[1] = ay - vy;
+    }
+    unsigned c = 0;
+    s_cmd[c++] = 0x40000000 | s_colors[0];
+    if (order) {
+        s_cmd[c++] = vtx(bx, by);
+        s_cmd[c++] = vtx(ax, ay);
+    } else {
+        s_cmd[c++] = vtx(ax, ay);
+        s_cmd[c++] = vtx(bx, by);
+    }
+    return c;
+}
+
+static void lineTailArm(void) {
+    static const uint16_t ns[] = {0, 1, 2, 4, 8, 16, 64, 128, 256};
+    setE1(0, 0, 0);
+    for (unsigned slope = 0; slope < 3; slope++)
+        for (unsigned dir = 0; dir < 2; dir++)
+            for (unsigned exit = 0; exit < 2; exit++)
+                for (unsigned order = 0; order < 2; order++)
+                    for (unsigned i = 0; i < sizeof(ns) / sizeof(ns[0]); i++) {
+                        unsigned area[4];
+                        unsigned c = buildTail(slope, dir, exit, order, ns[i], area);
+                        setArea(area);
+                        struct Sample s = shapePoint(c, 0, 0);
+                        ramsyscall_printf("L4 %d %d %d %d %d %d %d %d %d\n", slope, dir, exit, order, ns[i], s.min,
+                                          s.med, s.max, s.base);
+                    }
+    unsigned full[4] = {0, 0, 1023, 511};
+    setArea(full);
+}
+
 static void round2Arms(void) {
     mappedArm();
     copyHeightArm();
@@ -1492,6 +1547,7 @@ static void round2Arms(void) {
     leftClipArm();
     areaSweepArm();
     lineClipArm();
+    lineTailArm();
 }
 
 static void probeRevision(void) {
