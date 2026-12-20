@@ -90,8 +90,11 @@ def main():
         print('Y %3d %3d %3d %3d %3d %3d %7d  spread %d' % (sx, sy, dx, dy, w, h, med - base, mx - mn))
     # copy fit on the eight-shape set (dst 0,256, src 0,0)
     shp = {(240, 16), (120, 32), (64, 60), (32, 120), (16, 240), (240, 64), (120, 128), (64, 240)}
-    pts = [(h, w * h, med - base) for sx, sy, dx, dy, w, h, mn, med, mx, base in y
-           if (sx, sy, dx, dy) == (0, 0, 0, 256) and (w, h) in shp]
+    first = {}
+    for sx, sy, dx, dy, w, h, mn, med, mx, base in y:
+        if (sx, sy, dx, dy) == (0, 0, 0, 256) and (w, h) in shp:
+            first.setdefault((w, h), (h, w * h, med - base))
+    pts = list(first.values())
     if len(pts) > 3:
         c, res = fit(pts)
         print('Y fit eight shapes: %6.0f %6.2f %6.3f | %s' % (c[0], c[1], c[2], res))

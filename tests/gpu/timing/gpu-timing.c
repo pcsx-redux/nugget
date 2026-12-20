@@ -787,12 +787,21 @@ static unsigned buildShape(unsigned kind, unsigned g, unsigned tex, unsigned sem
     return buildPoly(s_cmd, kind, g, tex, semi, 0, w, h);
 }
 
-static struct Sample shapePoint(unsigned n, unsigned cold) {
+// clear: refill the drawing area before every sample, so a GP0(E6h) mask
+// check never meets mask bits left by the previous draw (textured draws copy
+// the texel's bit 15 into VRAM).
+static void clearArea(unsigned clear) {
+    if (clear) gp0Fill(0, 0, 256, 256, SENTINEL_FILL);
+}
+
+static struct Sample shapePoint(unsigned n, unsigned cold, unsigned clear) {
+    clearArea(clear);
     timeWords(s_cmd, n, 0);
     uint32_t c[REPS], b[REPS];
     for (int k = 0; k < REPS; k++) {
         uint32_t t[REPS];
         for (int r = 0; r < REPS; r++) {
+            clearArea(clear);
             if (cold) {
                 waitIdle();
                 GPU_DATA = 0x01000000;
@@ -820,7 +829,7 @@ static void shapeClass(unsigned kind, unsigned g, unsigned tex, unsigned semi, u
     for (unsigned i = 0; i < N_SHAPES; i++) {
         unsigned w = s_shapes[i].w, h = s_shapes[i].h;
         unsigned n = buildShape(kind, g, tex, semi, raw, w, h);
-        struct Sample s = shapePoint(n, cold);
+        struct Sample s = shapePoint(n, cold, mask & 2);
         ramsyscall_printf("Q %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", kind, g, tex, semi, win, cold, raw, mask, w,
                           h, s.min, s.med, s.max, s.base);
         if (i == 0) first = s;
@@ -848,7 +857,7 @@ static void maskedShapes(void) {
     for (unsigned i = 0; i < N_SHAPES; i++) {
         unsigned w = s_shapes[i].w, h = s_shapes[i].h;
         n = buildRect(s_cmd, 0, 0, 0, 0, w, h);
-        struct Sample s = shapePoint(n, 0);
+        struct Sample s = shapePoint(n, 0, 0);
         ramsyscall_printf("Q 2 0 0 0 0 0 0 6 %d %d %d %d %d %d\n", w, h, s.min, s.med, s.max, s.base);
     }
     uint16_t before = readPixel(10, 10);
@@ -913,7 +922,7 @@ static void repeatArm(void) {
 static void widthPoint(unsigned tex, unsigned semi, unsigned win, unsigned cold, unsigned fixed, unsigned w,
                        unsigned h) {
     unsigned n = buildRect(s_cmd, fixed ? 16 : 0, tex, semi, tex ? 1 : 0, w, h);
-    struct Sample s = shapePoint(n, cold);
+    struct Sample s = shapePoint(n, cold, 0);
     ramsyscall_printf("V %d %d %d %d %d %d %d %d %d %d %d\n", tex, semi, win, cold, fixed, w, h, s.min, s.med, s.max,
                       s.base);
 }
@@ -981,7 +990,7 @@ static unsigned s_badOverlapControl;
 
 static uint16_t genPos(unsigned x, unsigned y) { return (uint16_t)(0x8000 | ((y & 31) << 10) | (x & 1023)); }
 
-static void readRect(unsigned x, unsigned y, unsigned w, unsigned h, uint32_t *out) {
+static int readRect(unsigned x, unsigned y, unsigned w, unsigned h, uint32_t *out) {
     waitIdle();
     GPU_DATA = 0xc0000000;
     GPU_DATA = vtx(x, y);
@@ -993,11 +1002,12 @@ static void readRect(unsigned x, unsigned y, unsigned w, unsigned h, uint32_t *o
         if (polls == 400000) {
             s_readTimeouts++;
             GPU_STATUS = 0x01000000;
-            return;
+            return 0;
         }
         out[i] = GPU_READ;
     }
     waitIdle();
+    return 1;
 }
 
 static unsigned overlapCase(unsigned W, unsigned H, int ox, int oy) {
@@ -1009,7 +1019,10 @@ static unsigned overlapCase(unsigned W, unsigned H, int ox, int oy) {
     s_cmd[2] = vtx(dx, dy);
     s_cmd[3] = (H << 16) | W;
     timeWords(s_cmd, 4, 0);
-    readRect(dx, dy, W, H, s_big);
+    if (!readRect(dx, dy, W, H, s_big)) {
+        ramsyscall_printf("O %d %d %d %d unread\n", W, H, ox, oy);
+        return 0;
+    }
     unsigned goodAll = 0;
     for (unsigned row = 0; row < H; row++) {
         unsigned good = 0, runs = 0, count = 0;
