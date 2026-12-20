@@ -62,6 +62,7 @@ SOFTWARE.
  *   N tex semi mode win w h min med max base          textured quads not mapped 1:1, see mappedArm()
  *   Z2 kind area min med max base                     partly clipped primitives, see clipArm()
  *   I b10 kind h f0 f1 time base                      480i with GP0(E1h) bit 10, see interlaceArm()
+ *   L2 side kind n min med max base bad               clip sweep off the left/right, see leftClipArm()
  * Arm T repeats the textured classes inside a 16x16 texture window.
  * Arm Z draws primitives that cover no pixel (clipped or degenerate), see
  * zeroArm().
@@ -1278,11 +1279,89 @@ static void clipArm(void) {
     setE1(0, 0, 0);
 }
 
+// Left-clip sweep: a primitive 128 rows high whose visible part is always 32
+// pixels wide, extended n pixels past the left edge of the drawing area (or,
+// side 1, past the right edge). Prints
+//   L2 side kind n min med max base bad
+// kind 0 flat rect, 1 raw 15bpp uncached rect, 2 gouraud quad, 3 15bpp
+// uncached quad with u stepping 1/4 per pixel. bad: visible pixels that differ
+// from the same primitive drawn with the drawing area not cutting it, plus
+// 10000 for each pixel of that reference left at the background.
+static unsigned buildLeftClip(unsigned kind, unsigned x0, unsigned n) {
+    const unsigned y0 = 256, h = 128, w = 32 + n;
+    unsigned c = 0;
+    if (kind < 2) {
+        c = buildRect(s_cmd, 0, kind ? 15 : 0, 0, kind, w, h);
+        s_cmd[1] = vtx(x0, y0);
+        return c;
+    }
+    uint32_t tpage = tpageX(15) | (tdepth(15) << 7);
+    s_cmd[c++] = ((kind == 2 ? 0x38u : 0x2cu) << 24) | (kind == 2 ? s_colors[0] : 0x808080);
+    for (unsigned k = 0; k < 4; k++) {
+        unsigned x = x0 + ((k & 1) ? w : 0), y = y0 + ((k & 2) ? h : 0);
+        if (kind == 2 && k) s_cmd[c++] = s_colors[k];
+        s_cmd[c++] = vtx(x, y);
+        if (kind == 3) s_cmd[c++] = uvw(((k & 1) ? w : 0) / 4, (k & 2) ? h : 0) | ((k == 1 ? tpage : 0) << 16);
+    }
+    return c;
+}
+
+static unsigned visibleDiff(unsigned kind, unsigned x0, unsigned n, unsigned ax) {
+    unsigned c = buildLeftClip(kind, x0, n);
+    static uint32_t ref[32 * 128 / 2];
+    waitIdle();
+    GPU_DATA = 0xe3000000 | (256 << 10);
+    GPU_DATA = 0xe4000000 | 1023 | (511 << 10);
+    gp0Fill(ax, 256, 32, 128, SENTINEL_FILL);
+    timeWords(s_cmd, c, 0);
+    if (!readRect(ax, 256, 32, 128, ref)) return 9999;
+    waitIdle();
+    GPU_DATA = 0xe3000000 | ax | (256 << 10);
+    GPU_DATA = 0xe4000000 | (ax + 31) | (383 << 10);
+    gp0Fill(ax, 256, 32, 128, SENTINEL_FILL);
+    timeWords(s_cmd, c, 0);
+    if (!readRect(ax, 256, 32, 128, s_big)) return 9999;
+    unsigned bad = 0;
+    for (unsigned i = 0; i < 32 * 128 / 2; i++) {
+        uint32_t d = ref[i] ^ s_big[i];
+        bad += (d & 0xffff) != 0;
+        bad += (d >> 16) != 0;
+        // A reference pixel still at the background means the unclipped draw
+        // did not cover the window, so the comparison proves nothing.
+        if ((ref[i] & 0xffff) == SENTINEL_PIXEL || (ref[i] >> 16) == SENTINEL_PIXEL) bad += 10000;
+    }
+    return bad;
+}
+
+static void leftClipArm(void) {
+    static const uint16_t ns[] = {0, 1, 2, 3, 4, 5, 8, 9, 16, 17, 64, 65, 256, 512, 768};
+    for (unsigned side = 0; side < 2; side++)
+        for (unsigned kind = 0; kind < 4; kind++) {
+            unsigned tex = kind == 1 || kind == 3;
+            setE1(tex ? 15 : 0, 0, 0);
+            for (unsigned i = 0; i < sizeof(ns) / sizeof(ns[0]); i++) {
+                unsigned n = ns[i];
+                // side 0: area x 800..831, primitive from 800-n. side 1: area
+                // x 160..191, primitive from 160.
+                unsigned ax = side ? 160 : 800, x0 = side ? 160 : 800 - n;
+                unsigned bad = visibleDiff(kind, x0, n, ax);
+                unsigned c = buildLeftClip(kind, x0, n);
+                struct Sample s = shapePoint(c, tex, 0);
+                ramsyscall_printf("L2 %d %d %d %d %d %d %d %d\n", side, kind, n, s.min, s.med, s.max, s.base, bad);
+            }
+        }
+    waitIdle();
+    GPU_DATA = 0xe3000000;
+    GPU_DATA = 0xe4000000 | 1023 | (511 << 10);
+    setE1(0, 0, 0);
+}
+
 static void round2Arms(void) {
     mappedArm();
     copyHeightArm();
     clipArm();
     interlaceArm();
+    leftClipArm();
 }
 
 static void probeRevision(void) {
