@@ -132,6 +132,7 @@ SKIPS=(
     "gte/write-to-use/gte-write-to-use|emulator gap: GTE write-to-use delay per command and register not in the dev AppImage; run by the pcsx-redux gtests"
     "gpu/dfe-480i/gpu-dfe-480i|emulator gap: GP0(E1h).10 row skipping in 480i not in the dev AppImage; run by the pcsx-redux gtests"
     "gpu/gpustat-texpage-bits/gpustat-texpage-bits|emulator gap: the dev AppImage clears GPUSTAT.10 on a textured polygon; run by the pcsx-redux gtests"
+    "gpu/tpage-cull/gpu-tpage-cull|emulator gap: the dev AppImage keeps the old texpage after a culled textured polygon and culls a quad whole; run by the pcsx-redux gtests"
     "gpu/gpuread-latch/gpuread-latch|emulator gap: GP1(10h) field widths and the undrained GPUREAD latch are not in the dev AppImage; run by the pcsx-redux gtests"
     "gpu/dma-ring/gpu-dma-ring|emulator gap: a GPU linked list used as a ring needs GPU timing and back-pressure; Redux ends the loop at once (every assert is hardware-only)"
     "gpu/gpustat-480i/gpustat-480i|emulator gap: GPUSTAT bits 13 and 31 by beam position in 480i not in the dev AppImage; run by the pcsx-redux gtests"

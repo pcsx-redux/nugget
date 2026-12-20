@@ -81,6 +81,7 @@ Before the move every test sat directly in `tests/`. Old name -> new path:
 | `gpustat-480i` | `gpu/gpustat-480i` |
 | `gpustat-timeline` | `gpu/gpustat-timeline` |
 | `gpustat10` | `gpu/gpustat-texpage-bits` |
+| `gpu-tpage-cull` | `gpu/tpage-cull` |
 | `gpustat26` | `gpu/gpustat-cmd-ready` |
 | `scanline-timing` | `gpu/scanline-timing` |
 | `gpu-raster-phase1` | `gpu/raster/edges-clipping` |
