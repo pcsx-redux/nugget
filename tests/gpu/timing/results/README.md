@@ -12,3 +12,5 @@ r5 was built from 8c3a092f2 and adds the L2 lines (left and right clip sweep,
 clipfit.py); its logs carry only the REV, SUMMARY and L2 lines.
 r6 was built from eadfa11e7 and adds the L3 (clipped lines and poly-lines) and
 A2 (drawing-area window swept over fixed primitives) lines, fitted by linefit.py.
+r7 was built from a8d929b0f and adds the L4 lines (line tails by exit edge),
+also fitted by linefit.py.

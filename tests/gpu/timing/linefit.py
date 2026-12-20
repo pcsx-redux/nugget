@@ -35,3 +35,15 @@ for k, p in sorted(A.items()):
     a4, s4, se4 = fit([q for q in p if q[0] % 4 == 0])
     print('A2 %-10s slope=%.4f +- %.4f per window px (cx%%4==0 only: %.4f +- %.4f) | %s' % (
         AN[k], s, se, s4, se4, ' '.join('%d:%d' % q for q in p)))
+T = {}
+for l in open(sys.argv[1], errors='replace'):
+    f = l.split()
+    if len(f) == 10 and f[0] == 'L4':
+        sl, dr, ex, od, n, mn, med, mx, base = map(int, f[1:])
+        T.setdefault((sl, dr, ex, od), []).append((n, med - base))
+SN = ['45deg', '2:1', '1:2']
+for k, p in sorted(T.items()):
+    a, s, se = fit(p)
+    print('L4 %-5s %s exit=%-6s %s: a=%6.0f slope=%.4f +- %.4f /tail px | %s' % (
+        SN[k[0]], 'down-right' if k[1] == 0 else 'up-right  ', 'right' if k[2] == 0 else ('bottom' if k[1] == 0 else 'top'),
+        'A-first' if k[3] == 0 else 'B-first', a, s, se, ' '.join('%d:%d' % q for q in p)))
