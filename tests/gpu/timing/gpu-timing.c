@@ -63,6 +63,8 @@ SOFTWARE.
  *   Z2 kind area min med max base                     partly clipped primitives, see clipArm()
  *   I b10 kind h f0 f1 time base                      480i with GP0(E1h) bit 10, see interlaceArm()
  *   L2 side kind n min med max base bad               clip sweep off the left/right, see leftClipArm()
+ *   L3 orient end order g n min med max base          clipped lines, see lineClipArm()
+ *   A2 kind cx min med max base                       drawing-area window moved, see areaSweepArm()
  * Arm T repeats the textured classes inside a 16x16 texture window.
  * Arm Z draws primitives that cover no pixel (clipped or degenerate), see
  * zeroArm().
@@ -1356,12 +1358,140 @@ static void leftClipArm(void) {
     setE1(0, 0, 0);
 }
 
+// Lines clipped by the drawing area. 64 pixels visible along the major axis,
+// extended n pixels past the clipping edge. Prints
+//   L3 orient end order g n min med max base
+// orient 0 horizontal, 1 vertical, 2 45 degrees, 3 x-major 2:1, 4 y-major 1:2,
+// 5 horizontal poly-line of two collinear segments (GP0(48h)/58h). end 0: the
+// clipped part is at the first vertex, 1: at the second. order 1 swaps the two
+// vertices (the poly-line keeps its middle vertex). g: gouraud.
+static unsigned buildClipLine(unsigned orient, unsigned end, unsigned order, unsigned g, unsigned n, unsigned *area) {
+    int ymaj = orient == 1 || orient == 4;
+    int len = 64 + n;
+    int minor = orient == 2 ? len : orient >= 3 && orient <= 4 ? len / 2 : 0;
+    // start of the major axis and the clipping window on it
+    int a0 = end ? (ymaj ? 64 : 160) : (ymaj ? 320 : 800);
+    int major0 = end ? a0 : a0 - (int)n, major1 = major0 + len - 1;
+    int m0 = ymaj ? 16 : 16;
+    int x0, y0, x1, y1;
+    if (ymaj) {
+        y0 = major0, y1 = major1, x0 = m0, x1 = m0 + minor;
+        area[0] = 0, area[1] = a0, area[2] = 1023, area[3] = a0 + 63;
+    } else {
+        x0 = major0, x1 = major1, y0 = orient == 0 || orient == 5 ? 300 : m0, y1 = y0 + minor;
+        area[0] = a0, area[1] = 0, area[2] = a0 + 63, area[3] = 511;
+    }
+    if (order) {
+        int t = x0;
+        x0 = x1, x1 = t, t = y0, y0 = y1, y1 = t;
+    }
+    unsigned c = 0;
+    uint32_t op = 0x40 | (g ? 0x10 : 0) | (orient == 5 ? 0x08 : 0);
+    s_cmd[c++] = (op << 24) | s_colors[0];
+    s_cmd[c++] = vtx(x0, y0);
+    if (orient == 5) {
+        if (g) s_cmd[c++] = s_colors[1];
+        s_cmd[c++] = vtx((x0 + x1) / 2, y0);
+    }
+    if (g) s_cmd[c++] = s_colors[2];
+    s_cmd[c++] = vtx(x1, y1);
+    if (orient == 5) s_cmd[c++] = 0x55555555;
+    return c;
+}
+
+static void setArea(const unsigned *a) {
+    waitIdle();
+    GPU_DATA = 0xe3000000 | a[0] | (a[1] << 10);
+    GPU_DATA = 0xe4000000 | a[2] | (a[3] << 10);
+}
+
+static void lineClipArm(void) {
+    static const uint16_t ns[] = {0, 1, 2, 3, 4, 8, 16, 64, 256, 512, 768};
+    setE1(0, 0, 0);
+    for (unsigned orient = 0; orient < 6; orient++)
+        for (unsigned end = 0; end < 2; end++)
+            for (unsigned order = 0; order < 2; order++)
+                for (unsigned g = 0; g < 2; g++)
+                    for (unsigned i = 0; i < sizeof(ns) / sizeof(ns[0]); i++) {
+                        unsigned n = ns[i];
+                        int ymaj = orient == 1 || orient == 4;
+                        // keep every vertex inside 0..1023 / 0..511 and the
+                        // line inside the GPU's 1023x511 limit
+                        if (ymaj && n > 256) continue;
+                        if (orient == 2 && n > 256) continue;
+                        if (orient == 3 && n > 768) continue;
+                        unsigned area[4];
+                        unsigned c = buildClipLine(orient, end, order, g, n, area);
+                        setArea(area);
+                        struct Sample s = shapePoint(c, 0, 0);
+                        ramsyscall_printf("L3 %d %d %d %d %d %d %d %d %d\n", orient, end, order, g, n, s.min, s.med,
+                                          s.max, s.base);
+                    }
+    unsigned full[4] = {0, 0, 1023, 511};
+    setArea(full);
+}
+
+// Fixed primitives, the drawing area's 32-pixel-wide window moved along them
+// (GP0(E3h)/E4h), so the clipped count changes and the primitive does not.
+// Prints
+//   A2 kind cx min med max base
+// kind 0 flat rect (0,256) 992x128, 1 raw 15bpp uncached rect there,
+// 2 gouraud quad there, 3 15bpp uncached quad there (u = x/4), 4 flat
+// triangle (0,256) (1023,256) (512,767), 5 gouraud triangle there, 6 15bpp
+// uncached triangle there (u = x/4). Window x cx..cx+31, rows 256..383.
+static unsigned buildFixed(unsigned kind) {
+    unsigned c = 0;
+    if (kind < 2) {
+        c = buildRect(s_cmd, 0, kind ? 15 : 0, 0, kind, 992, 128);
+        s_cmd[1] = vtx(0, 256);
+        return c;
+    }
+    unsigned tri = kind >= 4, g = kind == 2 || kind == 5, tex = kind == 3 || kind == 6;
+    static const uint16_t qv[4][2] = {{0, 256}, {992, 256}, {0, 384}, {992, 384}};
+    static const uint16_t tv[3][2] = {{0, 256}, {1023, 256}, {512, 767}};
+    unsigned nv = tri ? 3 : 4;
+    uint32_t tpage = tpageX(15) | (tdepth(15) << 7);
+    s_cmd[c++] = ((0x20u | (g ? 0x10 : 0) | (tri ? 0 : 0x08) | (tex ? 0x04 : 0)) << 24) |
+                 (tex && !g ? 0x808080 : s_colors[0]);
+    for (unsigned k = 0; k < nv; k++) {
+        unsigned x = tri ? tv[k][0] : qv[k][0], y = tri ? tv[k][1] : qv[k][1];
+        if (g && k) s_cmd[c++] = s_colors[k];
+        s_cmd[c++] = vtx(x, y);
+        if (tex) s_cmd[c++] = uvw(x / 4, y - 256) | ((k == 1 ? tpage : 0) << 16);
+    }
+    return c;
+}
+
+static void areaSweepArm(void) {
+    static const uint16_t rq[] = {0, 1, 2, 3, 4, 8, 16, 64, 256, 512, 768, 960};
+    static const uint16_t rt[] = {128, 129, 130, 131, 132, 136, 144, 192, 256, 384, 512, 640, 768, 832};
+    for (unsigned kind = 0; kind < 7; kind++) {
+        unsigned tex = kind == 1 || kind == 3 || kind == 6;
+        setE1(tex ? 15 : 0, 0, 0);
+        unsigned tri = kind >= 4;
+        unsigned cnt = tri ? sizeof(rt) / sizeof(rt[0]) : sizeof(rq) / sizeof(rq[0]);
+        for (unsigned i = 0; i < cnt; i++) {
+            unsigned cx = tri ? rt[i] : rq[i];
+            unsigned area[4] = {cx, 256, cx + 31, 383};
+            setArea(area);
+            unsigned c = buildFixed(kind);
+            struct Sample s = shapePoint(c, tex, 0);
+            ramsyscall_printf("A2 %d %d %d %d %d %d\n", kind, cx, s.min, s.med, s.max, s.base);
+        }
+    }
+    unsigned full[4] = {0, 0, 1023, 511};
+    setArea(full);
+    setE1(0, 0, 0);
+}
+
 static void round2Arms(void) {
     mappedArm();
     copyHeightArm();
     clipArm();
     interlaceArm();
     leftClipArm();
+    areaSweepArm();
+    lineClipArm();
 }
 
 static void probeRevision(void) {
