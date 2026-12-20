@@ -58,7 +58,7 @@ SOFTWARE.
  *                                                     second draw after GP0(01h), see repeatPoint()
  *   V tex semi win cold fixed w h min med max base    rectangle widths, see widthPoint()
  *   Y sx sy dx dy w h min med max base                GP0(80h) by position and shape
- *   O ox oy row: runs | good runs                     overlapping GP0(80h), see overlapCase()
+ *   O w h ox oy row: runs | good runs                 overlapping GP0(80h), see overlapCase()
  * Arm T repeats the textured classes inside a 16x16 texture window.
  * Arm Z draws primitives that cover no pixel (clipped or degenerate), see
  * zeroArm().
@@ -888,13 +888,16 @@ static void repeatPoint(unsigned tex, unsigned u, unsigned v, unsigned w, unsign
 }
 
 static void repeatArm(void) {
-    static const uint8_t s4[][4] = {{0, 0, 16, 16},  {0, 0, 32, 32},  {0, 0, 64, 64},   {16, 16, 64, 64},
+    static const uint8_t s4[][4] = {{0, 0, 16, 16},  {0, 0, 32, 32},  {0, 0, 64, 64},  {16, 16, 64, 64},
                                     {0, 0, 96, 64},  {0, 0, 128, 64}, {0, 0, 64, 128}, {0, 0, 128, 128},
-                                    {0, 0, 240, 64}};
-    static const uint8_t s8[][4] = {{0, 0, 16, 16}, {0, 0, 32, 32}, {0, 0, 32, 64},  {8, 16, 32, 64},
-                                    {0, 0, 48, 64}, {0, 0, 64, 64}, {0, 0, 32, 128}, {0, 0, 64, 128}};
+                                    {0, 0, 240, 64}, {0, 0, 128, 32}, {0, 0, 64, 96},  {0, 0, 32, 128}};
+    static const uint8_t s8[][4] = {{0, 0, 16, 16},  {0, 0, 32, 32},  {0, 0, 32, 64},  {8, 16, 32, 64},
+                                    {0, 0, 48, 64},  {0, 0, 64, 64},  {0, 0, 32, 128}, {0, 0, 64, 128},
+                                    {0, 0, 64, 32},  {16, 8, 64, 32}, {0, 0, 64, 16},  {0, 0, 128, 16},
+                                    {0, 0, 96, 32},  {0, 0, 128, 32}, {0, 0, 16, 64},  {0, 0, 32, 48}};
     static const uint8_t s15[][4] = {{0, 0, 16, 16}, {0, 0, 32, 32}, {8, 8, 32, 32}, {0, 0, 48, 32},
-                                     {0, 0, 64, 32}, {0, 0, 32, 64}, {0, 0, 64, 64}};
+                                     {0, 0, 64, 32}, {0, 0, 32, 64}, {0, 0, 64, 64}, {0, 0, 32, 48},
+                                     {0, 0, 64, 16}, {0, 0, 16, 64}};
     setWindow(0);
     for (unsigned i = 0; i < sizeof(s4) / sizeof(s4[0]); i++) repeatPoint(4, s4[i][0], s4[i][1], s4[i][2], s4[i][3]);
     for (unsigned i = 0; i < sizeof(s8) / sizeof(s8[0]); i++) repeatPoint(8, s8[i][0], s8[i][1], s8[i][2], s8[i][3]);
@@ -944,7 +947,8 @@ static void copyArm(void) {
     for (unsigned i = 0; i < sizeof(same) / sizeof(same[0]); i++) copyPoint(0, 0, 0, 256, same[i].w, same[i].h);
     for (unsigned i = 0; i < N_SHAPES; i++) copyPoint(0, 0, 0, 256, s_shapes[i].w, s_shapes[i].h);
     // Widths around the 128-pixel page, at two heights.
-    static const uint16_t widths[] = {16, 32, 64, 96, 127, 128, 129, 160, 192, 255, 256, 257, 320, 384, 385, 512};
+    static const uint16_t widths[] = {16,  32,  64,  96,  120, 124, 126, 127, 128, 129, 130, 136, 160, 192,
+                                      248, 252, 254, 255, 256, 257, 258, 320, 384, 385, 512};
     for (unsigned hh = 8; hh <= 32; hh += 24)
         for (unsigned i = 0; i < sizeof(widths) / sizeof(widths[0]); i++) copyPoint(0, 0, 0, 256, widths[i], hh);
     // Destination and source alignment against a 128-column page.
@@ -968,15 +972,14 @@ static void copyArm(void) {
 }
 
 // Overlapping GP0(80h) copies: which source pixel ends up where. A pattern
-// whose value names its own position is uploaded at (0,400), copied from
-// (64,404) by (ox,oy), and the destination is read back. Prints
-//   O ox oy row: count@sx-dx,sy-dy ... | good=N runs=M
+// whose value names its own position is uploaded at (0,384), a w x h block
+// is copied from (64,392) by (ox,oy), and the destination is read back. Prints
+//   O w h ox oy row: count@sx-dx,sy-dy ... | good=N runs=M
 // (at most 40 runs printed) where good counts destination pixels holding the source pixel a copy
 // through a buffer of the whole rectangle would put there.
-static uint32_t s_rowBuf[256 * 4 / 2];
 static unsigned s_badOverlapControl;
 
-static uint16_t genPos(unsigned x, unsigned y) { return (uint16_t)(0x4000 | ((y & 15) << 10) | (x & 1023)); }
+static uint16_t genPos(unsigned x, unsigned y) { return (uint16_t)(0x8000 | ((y & 31) << 10) | (x & 1023)); }
 
 static void readRect(unsigned x, unsigned y, unsigned w, unsigned h, uint32_t *out) {
     waitIdle();
@@ -997,27 +1000,27 @@ static void readRect(unsigned x, unsigned y, unsigned w, unsigned h, uint32_t *o
     waitIdle();
 }
 
-static unsigned overlapCase(int ox, int oy) {
-    const unsigned W = 256, H = 4, SX = 64, SY = 404;
-    uploadRect(0, 400, 400, 16, genPos);
+static unsigned overlapCase(unsigned W, unsigned H, int ox, int oy) {
+    const unsigned SX = 64, SY = 392;
+    uploadRect(0, 384, 640, 32, genPos);
     unsigned dx = SX + ox, dy = SY + oy;
     s_cmd[0] = 0x80000000;
     s_cmd[1] = vtx(SX, SY);
     s_cmd[2] = vtx(dx, dy);
     s_cmd[3] = (H << 16) | W;
     timeWords(s_cmd, 4, 0);
-    readRect(dx, dy, W, H, s_rowBuf);
+    readRect(dx, dy, W, H, s_big);
     unsigned goodAll = 0;
     for (unsigned row = 0; row < H; row++) {
         unsigned good = 0, runs = 0, count = 0;
         int lastX = 0, lastY = 0;
-        ramsyscall_printf("O %d %d %d:", ox, oy, row);
+        ramsyscall_printf("O %d %d %d %d %d:", W, H, ox, oy, row);
         for (unsigned col = 0; col < W; col++) {
             unsigned i = row * W + col;
-            uint16_t v = (s_rowBuf[i / 2] >> ((i & 1) * 16)) & 0xffff;
-            int sx = (int)(v & 1023), sy = 400 + (int)((v >> 10) & 15);
+            uint16_t v = (s_big[i / 2] >> ((i & 1) * 16)) & 0xffff;
+            int sx = (int)(v & 1023), sy = 384 + (int)((v >> 10) & 31);
             int relX = sx - (int)(dx + col), relY = sy - (int)(dy + row);
-            if (relX == -ox && relY == -oy && (v & 0x4000)) good++;
+            if (relX == -ox && relY == -oy && (v & 0x8000)) good++;
             if (col && relX == lastX && relY == lastY) {
                 count++;
             } else {
@@ -1042,9 +1045,17 @@ static void overlapArm(void) {
     static const int8_t cases[][2] = {{-1, 0}, {1, 0},  {-2, 0}, {2, 0}, {-8, 0}, {8, 0},  {-16, 0},
                                       {16, 0}, {-32, 0}, {32, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1},
                                       {0, 0}};
-    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) overlapCase(cases[i][0], cases[i][1]);
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) overlapCase(256, 4, cases[i][0], cases[i][1]);
+    // Wider and taller blocks: row order when copying down or up, and the
+    // 128-pixel chunks along a row.
+    static const int16_t more[][4] = {{512, 16, 0, 1},  {512, 16, 0, -1}, {512, 16, 1, 1},  {512, 16, -1, 1},
+                                      {512, 16, 1, -1}, {512, 2, 1, 0},   {384, 2, 64, 0},  {384, 2, 127, 0},
+                                      {384, 2, 128, 0}, {384, 2, 129, 0}, {127, 2, 1, 0},   {128, 2, 1, 0},
+                                      {129, 2, 1, 0},   {64, 2, 1, 0},    {130, 2, 2, 0},   {512, 2, -64, 0}};
+    for (unsigned i = 0; i < sizeof(more) / sizeof(more[0]); i++)
+        overlapCase(more[i][0], more[i][1], more[i][2], more[i][3]);
     // Controls: copies that do not overlap their source must land exactly.
-    unsigned up = overlapCase(0, -8), down = overlapCase(0, 8);
+    unsigned up = overlapCase(256, 4, 0, -8), down = overlapCase(256, 4, 0, 8);
     ramsyscall_printf("O control up=%d down=%d of %d\n", up, down, 256 * 4);
     if (up != 256 * 4 || down != 256 * 4) s_badOverlapControl++;
 }
