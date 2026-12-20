@@ -312,12 +312,19 @@ CESTER_BODY(
         return response[0];
     }
 
-    // Samples 21h every 200ms from now (time 0) to `durationMs` inclusive.
-    static void cdlT21Poll(const char* phase, uint32_t durationMs, int* ok) {
+    // Samples 21h every 200ms from now (time 0) to `durationMs` inclusive. Bit 0 (head at
+    // POS0) must read `head` on every sample from `fromMs` on; earlier samples are only
+    // printed. A mismatch clears *headOk.
+    static void cdlT21Poll(const char* phase, uint32_t durationMs, int* ok, uint8_t head, uint32_t fromMs,
+                           int* headOk) {
         initializeTime();
         for (uint32_t ms = 0; ms <= durationMs; ms += 200) {
             while (updateTime() < ms * 1000);
-            cdlT21Sample(phase, ok);
+            uint8_t v = cdlT21Sample(phase, ok);
+            if ((v != 0xff) && (ms >= fromMs) && ((v & 1) != head)) {
+                ramsyscall_printf("T21 phase=%s t=%u head bit %u, expected %u\n", phase, ms, v & 1, head);
+                *headOk = 0;
+            }
         }
     }
 
@@ -351,25 +358,27 @@ CESTER_TEST(cdlTestSwitchesAfterStop, test_instance,
         return;
     }
 
-    // Records 21h (bit 0 head at POS0, bit 1 lid open) across Stop, Init and Pause. Silicon
-    // so far: 00 on a SCPH-9002 spinning a disc, 01 on idle drives. Whether bit 0 comes back
-    // once the drive stops, and how soon, is what this prints; only the reply shape and the
-    // unused bits are checked. Lines are tagged "T21 phase=<p> t=<ms since phase start>".
+    // Records 21h (bit 0 head at POS0, bit 1 lid open) across Stop, Init and Pause. Silicon:
+    // bit 0 is clear while the disc spins and when Stop completes, set within about 200ms
+    // after that and while stopped, clear again once Init spins the drive up, and clear in
+    // Pause. The first 400ms after Stop and Init are printed, not checked. Lines are tagged
+    // "T21 phase=<p> t=<ms since phase start>".
     int ok = 1;
+    int headOk = 1;
     uint32_t completeTime = 0;
 
-    cdlT21Poll("spin", 0, &ok);
+    cdlT21Poll("spin", 0, &ok, 0, 0, &headOk);
 
     uint8_t stopStat = cdlT21Complete(CDL_STOP, 5000000, &completeTime);
     ramsyscall_printf("T21 Stop complete stat %02x in %ius\n", stopStat, completeTime);
     cester_assert_uint_ne(0xff, stopStat);
-    cdlT21Poll("stop", 2000, &ok);
+    cdlT21Poll("stop", 2000, &ok, 1, 400, &headOk);
 
     uint8_t initStat = cdlT21Complete(CDL_INIT, 6000000, &completeTime);
     ramsyscall_printf("T21 Init complete stat %02x in %ius\n", initStat, completeTime);
     cester_assert_uint_ne(0xff, initStat);
     cester_assert_true(setMode(0));
-    cdlT21Poll("init", 2000, &ok);
+    cdlT21Poll("init", 2000, &ok, 0, 400, &headOk);
 
     // A short ReadN so the head has moved off wherever Init left it, then Pause with the
     // motor still on.
@@ -391,9 +400,10 @@ CESTER_TEST(cdlTestSwitchesAfterStop, test_instance,
     uint8_t pauseStat = cdlT21Complete(CDL_PAUSE, 3000000, &completeTime);
     ramsyscall_printf("T21 Pause complete stat %02x in %ius\n", pauseStat, completeTime);
     cester_assert_uint_ne(0xff, pauseStat);
-    cdlT21Poll("pause", 1000, &ok);
+    cdlT21Poll("pause", 1000, &ok, 0, 0, &headOk);
 
     cester_assert_true(ok);
+    cester_assert_true(headOk);
 
     // Leave the drive spinning in mode 0 for whatever runs next, as resetCDRom does.
     cester_assert_true(resetCDRom());
