@@ -44,7 +44,14 @@ SOFTWARE.
 // documentation uses for instruction naming. Hardware ignores these
 // bits for dispatch - only the 6-bit function code matters.
 
+// The constants and encoders below are usable from a preprocessed assembly
+// file (.S) as well: `cop2 COP2_RTPT(1, 0)`. The register accessors are C
+// only; cop2.inc has the assembly side (register moves by name, commands as
+// macros).
+
+#ifndef __ASSEMBLER__
 #include <stdint.h>
+#endif
 
 // ==========================================================================
 // Bitfield encoding
@@ -168,6 +175,8 @@ SOFTWARE.
 #define COP2_GPF(sf, lm)    COP2_OP(25, sf, 0, 0, 0, lm, COP2_FN_GPF)
 #define COP2_GPL(sf, lm)    COP2_OP(26, sf, 0, 0, 0, lm, COP2_FN_GPL)
 
+#ifndef __ASSEMBLER__
+
 // ==========================================================================
 // Execution macro
 // ==========================================================================
@@ -214,6 +223,8 @@ SOFTWARE.
                      "\n\tnop\n\tnop"        \
                      : "=r"(dest));          \
 } while (0)
+
+#endif  // __ASSEMBLER__
 
 // ==========================================================================
 // Data register indices
@@ -293,26 +304,32 @@ SOFTWARE.
 // FLAG register bit definitions
 // ==========================================================================
 
-#define COP2_FLAG_MAC1_OVER_POS  (1u << 30)  // MAC1 result > +0x7FFFFFFFFFF
-#define COP2_FLAG_MAC2_OVER_POS  (1u << 29)
-#define COP2_FLAG_MAC3_OVER_POS  (1u << 28)
-#define COP2_FLAG_MAC1_OVER_NEG  (1u << 27)  // MAC1 result < -0x80000000000
-#define COP2_FLAG_MAC2_OVER_NEG  (1u << 26)
-#define COP2_FLAG_MAC3_OVER_NEG  (1u << 25)
-#define COP2_FLAG_IR1_SAT        (1u << 24)  // IR1 saturated (sets summary)
-#define COP2_FLAG_IR2_SAT        (1u << 23)  // IR2 saturated (sets summary)
-#define COP2_FLAG_IR3_SAT        (1u << 22)  // IR3 saturated (NO summary)
-#define COP2_FLAG_COLOR_R_SAT    (1u << 21)  // Color R saturated to [0,255] (NO summary)
-#define COP2_FLAG_COLOR_G_SAT    (1u << 20)  // Color G saturated (NO summary)
-#define COP2_FLAG_COLOR_B_SAT    (1u << 19)  // Color B saturated (NO summary)
-#define COP2_FLAG_SZ3_OTZ_SAT   (1u << 18)  // SZ3/OTZ saturated to [0,0xFFFF] (sets summary)
-#define COP2_FLAG_DIV_OVERFLOW   (1u << 17)  // Division overflow H >= 2*SZ3 (sets summary)
-#define COP2_FLAG_MAC0_OVER_POS  (1u << 16)  // MAC0 > 0x7FFFFFFF (sets summary)
-#define COP2_FLAG_MAC0_OVER_NEG  (1u << 15)  // MAC0 < -0x80000000 (sets summary)
-#define COP2_FLAG_SX2_SAT        (1u << 14)  // SX2 saturated to [-0x400,0x3FF] (sets summary)
-#define COP2_FLAG_SY2_SAT        (1u << 13)  // SY2 saturated (sets summary)
-#define COP2_FLAG_IR0_SAT        (1u << 12)  // IR0 saturated to [0,0x1000] (NO summary)
-#define COP2_FLAG_ERROR          (1u << 31)  // Error summary (OR of bits that set summary)
+#ifdef __ASSEMBLER__
+#define COP2_BIT(n) (1 << (n))
+#else
+#define COP2_BIT(n) (1u << (n))
+#endif
+
+#define COP2_FLAG_MAC1_OVER_POS  COP2_BIT(30)  // MAC1 result > +0x7FFFFFFFFFF
+#define COP2_FLAG_MAC2_OVER_POS  COP2_BIT(29)
+#define COP2_FLAG_MAC3_OVER_POS  COP2_BIT(28)
+#define COP2_FLAG_MAC1_OVER_NEG  COP2_BIT(27)  // MAC1 result < -0x80000000000
+#define COP2_FLAG_MAC2_OVER_NEG  COP2_BIT(26)
+#define COP2_FLAG_MAC3_OVER_NEG  COP2_BIT(25)
+#define COP2_FLAG_IR1_SAT        COP2_BIT(24)  // IR1 saturated (sets summary)
+#define COP2_FLAG_IR2_SAT        COP2_BIT(23)  // IR2 saturated (sets summary)
+#define COP2_FLAG_IR3_SAT        COP2_BIT(22)  // IR3 saturated (NO summary)
+#define COP2_FLAG_COLOR_R_SAT    COP2_BIT(21)  // Color R saturated to [0,255] (NO summary)
+#define COP2_FLAG_COLOR_G_SAT    COP2_BIT(20)  // Color G saturated (NO summary)
+#define COP2_FLAG_COLOR_B_SAT    COP2_BIT(19)  // Color B saturated (NO summary)
+#define COP2_FLAG_SZ3_OTZ_SAT   COP2_BIT(18)  // SZ3/OTZ saturated to [0,0xFFFF] (sets summary)
+#define COP2_FLAG_DIV_OVERFLOW   COP2_BIT(17)  // Division overflow H >= 2*SZ3 (sets summary)
+#define COP2_FLAG_MAC0_OVER_POS  COP2_BIT(16)  // MAC0 > 0x7FFFFFFF (sets summary)
+#define COP2_FLAG_MAC0_OVER_NEG  COP2_BIT(15)  // MAC0 < -0x80000000 (sets summary)
+#define COP2_FLAG_SX2_SAT        COP2_BIT(14)  // SX2 saturated to [-0x400,0x3FF] (sets summary)
+#define COP2_FLAG_SY2_SAT        COP2_BIT(13)  // SY2 saturated (sets summary)
+#define COP2_FLAG_IR0_SAT        COP2_BIT(12)  // IR0 saturated to [0,0x1000] (NO summary)
+#define COP2_FLAG_ERROR          COP2_BIT(31)  // Error summary (OR of bits that set summary)
 
 // Bits that set the error summary (bit 31):
 // 30-23 (MAC overflow, IR1/IR2 sat) and 18-13 (SZ3, div, MAC0, SX2, SY2)

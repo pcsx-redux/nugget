@@ -136,3 +136,4 @@ CESTER_BEFORE_ALL(gte_tests,
 #include "gte-edgecase.c"
 #include "gte-precision.c"
 #include "gte-encoding.c"
+#include "gte-asm.c"
