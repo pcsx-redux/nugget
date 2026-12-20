@@ -59,6 +59,13 @@ SOFTWARE.
  *   V tex semi win cold fixed w h min med max base    rectangle widths, see widthPoint()
  *   Y sx sy dx dy w h min med max base                GP0(80h) by position and shape
  *   O w h ox oy row: runs | good runs                 overlapping GP0(80h), see overlapCase()
+ *   N tex semi mode win w h min med max base          textured quads not mapped 1:1, see mappedArm()
+ *   Z2 kind area min med max base                     partly clipped primitives, see clipArm()
+ *   I b10 kind h f0 f1 time base                      480i with GP0(E1h) bit 10, see interlaceArm()
+ *   L2 side kind n min med max base bad               clip sweep off the left/right, see leftClipArm()
+ *   L3 orient end order g n min med max base          clipped lines, see lineClipArm()
+ *   A2 kind cx min med max base                       drawing-area window moved, see areaSweepArm()
+ *   L4 slope dir exit order n min med max base        line tails by exit edge, see lineTailArm()
  * Arm T repeats the textured classes inside a 16x16 texture window.
  * Arm Z draws primitives that cover no pixel (clipped or degenerate), see
  * zeroArm().
@@ -1117,6 +1124,436 @@ static void gapArms(void) {
     overlapArm();
 }
 
+// Textured quads mapped other than 1:1. mode 0 1:1, 1 shrunk 2:1 (two texels
+// per pixel each way), 2 enlarged 1:2, 3 rotated 45 degrees at scale 1. Each
+// size is timed cold (GP0(01h) before every sample) and inside a 16x16 texture
+// window (every texel cached, same pixels). Prints
+//   N tex semi mode win w h min med max base
+static unsigned buildMapped(unsigned tex, unsigned semi, unsigned mode, unsigned w, unsigned h) {
+    unsigned n = 0;
+    uint32_t tpage = tpageX(tex) | (abr(semi) << 5) | (tdepth(tex) << 7);
+    s_cmd[n++] = ((0x2cu | (semi ? 2u : 0u)) << 24) | 0x808080;
+    for (unsigned k = 0; k < 4; k++) {
+        int x = (k & 1) ? (int)w : 0, y = (k & 2) ? (int)h : 0, u, v;
+        if (mode == 1) {
+            u = 2 * x, v = 2 * y;
+        } else if (mode == 2) {
+            u = x / 2, v = y / 2;
+        } else if (mode == 3) {
+            int dx = x - (int)w / 2, dy = y - (int)h / 2;
+            u = 128 + (dx - dy) * 181 / 256, v = 128 + (dx + dy) * 181 / 256;
+        } else {
+            u = x, v = y;
+        }
+        uint32_t hi = k == 0 ? clutWord(tex) : k == 1 ? tpage : 0;
+        s_cmd[n++] = vtx(x, y);
+        s_cmd[n++] = uvw(u, v) | (hi << 16);
+    }
+    return n;
+}
+
+static void mappedArm(void) {
+    static const uint8_t sizes[4][4] = {{32, 64, 96, 128}, {32, 64, 96, 112}, {32, 64, 96, 128}, {32, 64, 96, 128}};
+    for (unsigned ti = 0; ti < 3; ti++) {
+        unsigned tex = ti == 0 ? 4 : ti == 1 ? 8 : 15;
+        for (unsigned semi = 0; semi < 2; semi++) {
+            setE1(tex, semi, 0);
+            for (unsigned mode = 0; mode < 4; mode++)
+                for (unsigned win = 0; win < 2; win++) {
+                    setWindow(win);
+                    for (unsigned i = 0; i < 4; i++) {
+                        unsigned w = sizes[mode][i];
+                        unsigned n = buildMapped(tex, semi, mode, w, w);
+                        struct Sample s = shapePoint(n, !win, 0);
+                        ramsyscall_printf("N %d %d %d %d %d %d %d %d %d %d\n", tex, semi, mode, win, w, w, s.min, s.med,
+                                          s.max, s.base);
+                    }
+                }
+            setWindow(0);
+        }
+    }
+}
+
+// GP0(80h) heights at widths 128..512, to separate setup from the per-row page
+// cost. Same Y lines as copyArm.
+static void copyHeightArm(void) {
+    static const uint8_t hs[] = {1, 2, 4, 8, 16, 32, 64, 128};
+    for (unsigned w = 128; w <= 512; w += 128)
+        for (unsigned i = 0; i < sizeof(hs); i++) copyPoint(0, 0, 0, 256, w, hs[i]);
+}
+
+// 640x480 interlaced, drawing with GP0(E1h) bit 10 set and clear. Every
+// sample is printed with GPUSTAT bit 31 read before and after it:
+//   I b10 kind h f0 f1 time base
+// kind 0 flat rectangle, 1 flat semi, 2 raw 15bpp uncached. 240 wide, at (0,0).
+static void interlaceArm(void) {
+    GPU_STATUS = 0x08000027;
+    GPU_STATUS = 0x07000000 | 0x010 | (0x100 << 10);
+    static const uint8_t hs[] = {16, 64, 128, 240};
+    for (unsigned b10 = 0; b10 < 2; b10++)
+        for (unsigned kind = 0; kind < 3; kind++)
+            for (unsigned i = 0; i < sizeof(hs); i++) {
+                unsigned tex = kind == 2 ? 15 : 0, semi = kind == 1;
+                uint32_t e1 = (abr(semi) << 5) | (b10 << 10);
+                if (tex) e1 |= tpageX(tex) | (tdepth(tex) << 7);
+                waitIdle();
+                GPU_DATA = 0xe1000000 | e1;
+                unsigned n = buildRect(s_cmd, 0, tex, semi, tex ? 1 : 0, 240, hs[i]);
+                for (int r = 0; r < 10; r++) {
+                    if (tex) {
+                        waitIdle();
+                        GPU_DATA = 0x01000000;
+                        waitIdle();
+                    }
+                    waitIdle();
+                    uint32_t f0 = GPU_STATUS >> 31;
+                    uint32_t t = timeWords(s_cmd, n, 0);
+                    uint32_t f1 = GPU_STATUS >> 31;
+                    uint32_t b = timeWords(s_zero, n, 0);
+                    ramsyscall_printf("I %d %d %d %d %d %d %d\n", b10, kind, hs[i], f0, f1, t, b);
+                }
+            }
+    // Which lines a bit-10-clear draw skips: 4 rows read back, with the field.
+    // The background is filled with bit 10 set, because GP0(02h) skips the
+    // same rows as a draw when it is clear (see tests/gpu/dfe-480i).
+    waitIdle();
+    GPU_DATA = 0xe1000400;
+    gp0Fill(0, 0, 256, 256, SENTINEL_FILL);
+    waitIdle();
+    GPU_DATA = 0xe1000000;
+    unsigned n = buildRect(s_cmd, 0, 0, 0, 0, 16, 4);
+    waitIdle();
+    uint32_t f = GPU_STATUS >> 31;
+    timeWords(s_cmd, n, 0);
+    ramsyscall_printf("I control field=%d rows=%04x %04x %04x %04x\n", f, readPixel(8, 0), readPixel(8, 1),
+                      readPixel(8, 2), readPixel(8, 3));
+    GPU_STATUS = 0x08000001;
+    setE1(0, 0, 0);
+}
+
+// Partly clipped primitives: the drawing area is cut so half of the
+// primitive is outside it, on each side. Prints
+//   Z2 kind area min med max base
+// kind 0 flat rect 128x128 at (64,64), 1 raw 15bpp uncached rect there, 2 flat
+// triangle (64,64) (192,64) (64,192), 3 the same with its vertices in reverse
+// order, 4 15bpp uncached semi triangle there, 5 flat triangle (192,64)
+// (192,192) (64,192). area 0 whole VRAM, 1 x>=128, 2 x<=127, 3 y>=128,
+// 4 y<=127, 5 none of it (1000,500)-(1010,510).
+static unsigned buildClipped(unsigned kind) {
+    unsigned n = 0;
+    if (kind < 2) {
+        n = buildRect(s_cmd, 0, kind ? 15 : 0, 0, kind, 128, 128);
+        s_cmd[1] = vtx(64, 64);
+        return n;
+    }
+    static const uint16_t tv[4][3][2] = {{{64, 64}, {192, 64}, {64, 192}},
+                                         {{64, 192}, {192, 64}, {64, 64}},
+                                         {{64, 64}, {192, 64}, {64, 192}},
+                                         {{192, 64}, {192, 192}, {64, 192}}};
+    unsigned t = kind == 2 ? 0 : kind == 3 ? 1 : kind == 4 ? 2 : 3;
+    unsigned tex = kind == 4;
+    uint32_t tpage = tpageX(15) | (tdepth(15) << 7);
+    s_cmd[n++] = ((tex ? 0x26u : 0x20u) << 24) | (tex ? 0x808080 : s_colors[0]);
+    for (unsigned k = 0; k < 3; k++) {
+        s_cmd[n++] = vtx(tv[t][k][0], tv[t][k][1]);
+        if (tex) s_cmd[n++] = uvw(tv[t][k][0] - 64, tv[t][k][1] - 64) | ((k == 1 ? tpage : 0) << 16);
+    }
+    return n;
+}
+
+static void clipArm(void) {
+    static const uint16_t areas[6][4] = {{0, 0, 1023, 511},   {128, 0, 1023, 511}, {0, 0, 127, 511},
+                                         {0, 128, 1023, 511}, {0, 0, 1023, 127},   {1000, 500, 1010, 510}};
+    for (unsigned kind = 0; kind < 6; kind++) {
+        setE1(kind == 1 || kind == 4 ? 15 : 0, kind == 4, 0);
+        for (unsigned a = 0; a < 6; a++) {
+            waitIdle();
+            GPU_DATA = 0xe3000000 | areas[a][0] | (areas[a][1] << 10);
+            GPU_DATA = 0xe4000000 | areas[a][2] | (areas[a][3] << 10);
+            unsigned n = buildClipped(kind);
+            struct Sample s = shapePoint(n, kind == 1 || kind == 4, 0);
+            ramsyscall_printf("Z2 %d %d %d %d %d %d\n", kind, a, s.min, s.med, s.max, s.base);
+            if (kind == 0 && a == 1) {
+                gp0Fill(0, 0, 256, 256, SENTINEL_FILL);
+                timeWords(s_cmd, n, 0);
+                ramsyscall_printf("Z2 control left=%04x right=%04x\n", readPixel(100, 100), readPixel(150, 100));
+            }
+        }
+    }
+    waitIdle();
+    GPU_DATA = 0xe3000000;
+    GPU_DATA = 0xe4000000 | 1023 | (511 << 10);
+    setE1(0, 0, 0);
+}
+
+// Left-clip sweep: a primitive 128 rows high whose visible part is always 32
+// pixels wide, extended n pixels past the left edge of the drawing area (or,
+// side 1, past the right edge). Prints
+//   L2 side kind n min med max base bad
+// kind 0 flat rect, 1 raw 15bpp uncached rect, 2 gouraud quad, 3 15bpp
+// uncached quad with u stepping 1/4 per pixel. bad: visible pixels that differ
+// from the same primitive drawn with the drawing area not cutting it, plus
+// 10000 for each pixel of that reference left at the background.
+static unsigned buildLeftClip(unsigned kind, unsigned x0, unsigned n) {
+    const unsigned y0 = 256, h = 128, w = 32 + n;
+    unsigned c = 0;
+    if (kind < 2) {
+        c = buildRect(s_cmd, 0, kind ? 15 : 0, 0, kind, w, h);
+        s_cmd[1] = vtx(x0, y0);
+        return c;
+    }
+    uint32_t tpage = tpageX(15) | (tdepth(15) << 7);
+    s_cmd[c++] = ((kind == 2 ? 0x38u : 0x2cu) << 24) | (kind == 2 ? s_colors[0] : 0x808080);
+    for (unsigned k = 0; k < 4; k++) {
+        unsigned x = x0 + ((k & 1) ? w : 0), y = y0 + ((k & 2) ? h : 0);
+        if (kind == 2 && k) s_cmd[c++] = s_colors[k];
+        s_cmd[c++] = vtx(x, y);
+        if (kind == 3) s_cmd[c++] = uvw(((k & 1) ? w : 0) / 4, (k & 2) ? h : 0) | ((k == 1 ? tpage : 0) << 16);
+    }
+    return c;
+}
+
+static unsigned visibleDiff(unsigned kind, unsigned x0, unsigned n, unsigned ax) {
+    unsigned c = buildLeftClip(kind, x0, n);
+    static uint32_t ref[32 * 128 / 2];
+    waitIdle();
+    GPU_DATA = 0xe3000000 | (256 << 10);
+    GPU_DATA = 0xe4000000 | 1023 | (511 << 10);
+    gp0Fill(ax, 256, 32, 128, SENTINEL_FILL);
+    timeWords(s_cmd, c, 0);
+    if (!readRect(ax, 256, 32, 128, ref)) return 9999;
+    waitIdle();
+    GPU_DATA = 0xe3000000 | ax | (256 << 10);
+    GPU_DATA = 0xe4000000 | (ax + 31) | (383 << 10);
+    gp0Fill(ax, 256, 32, 128, SENTINEL_FILL);
+    timeWords(s_cmd, c, 0);
+    if (!readRect(ax, 256, 32, 128, s_big)) return 9999;
+    unsigned bad = 0;
+    for (unsigned i = 0; i < 32 * 128 / 2; i++) {
+        uint32_t d = ref[i] ^ s_big[i];
+        bad += (d & 0xffff) != 0;
+        bad += (d >> 16) != 0;
+        // A reference pixel still at the background means the unclipped draw
+        // did not cover the window, so the comparison proves nothing.
+        if ((ref[i] & 0xffff) == SENTINEL_PIXEL || (ref[i] >> 16) == SENTINEL_PIXEL) bad += 10000;
+    }
+    return bad;
+}
+
+static void leftClipArm(void) {
+    static const uint16_t ns[] = {0, 1, 2, 3, 4, 5, 8, 9, 16, 17, 64, 65, 256, 512, 768};
+    for (unsigned side = 0; side < 2; side++)
+        for (unsigned kind = 0; kind < 4; kind++) {
+            unsigned tex = kind == 1 || kind == 3;
+            setE1(tex ? 15 : 0, 0, 0);
+            for (unsigned i = 0; i < sizeof(ns) / sizeof(ns[0]); i++) {
+                unsigned n = ns[i];
+                // side 0: area x 800..831, primitive from 800-n. side 1: area
+                // x 160..191, primitive from 160.
+                unsigned ax = side ? 160 : 800, x0 = side ? 160 : 800 - n;
+                unsigned bad = visibleDiff(kind, x0, n, ax);
+                unsigned c = buildLeftClip(kind, x0, n);
+                struct Sample s = shapePoint(c, tex, 0);
+                ramsyscall_printf("L2 %d %d %d %d %d %d %d %d\n", side, kind, n, s.min, s.med, s.max, s.base, bad);
+            }
+        }
+    waitIdle();
+    GPU_DATA = 0xe3000000;
+    GPU_DATA = 0xe4000000 | 1023 | (511 << 10);
+    setE1(0, 0, 0);
+}
+
+// Lines clipped by the drawing area. 64 pixels visible along the major axis,
+// extended n pixels past the clipping edge. Prints
+//   L3 orient end order g n min med max base
+// orient 0 horizontal, 1 vertical, 2 45 degrees, 3 x-major 2:1, 4 y-major 1:2,
+// 5 horizontal poly-line of two collinear segments (GP0(48h)/58h). end 0: the
+// clipped part is at the first vertex, 1: at the second. order 1 swaps the two
+// vertices (the poly-line keeps its middle vertex). g: gouraud.
+static unsigned buildClipLine(unsigned orient, unsigned end, unsigned order, unsigned g, unsigned n, unsigned *area) {
+    int ymaj = orient == 1 || orient == 4;
+    int len = 64 + n;
+    int minor = orient == 2 ? len : orient >= 3 && orient <= 4 ? len / 2 : 0;
+    // start of the major axis and the clipping window on it
+    int a0 = end ? (ymaj ? 64 : 160) : (ymaj ? 320 : 800);
+    int major0 = end ? a0 : a0 - (int)n, major1 = major0 + len - 1;
+    int m0 = ymaj ? 16 : 16;
+    int x0, y0, x1, y1;
+    if (ymaj) {
+        y0 = major0, y1 = major1, x0 = m0, x1 = m0 + minor;
+        area[0] = 0, area[1] = a0, area[2] = 1023, area[3] = a0 + 63;
+    } else {
+        x0 = major0, x1 = major1, y0 = orient == 0 || orient == 5 ? 300 : m0, y1 = y0 + minor;
+        area[0] = a0, area[1] = 0, area[2] = a0 + 63, area[3] = 511;
+    }
+    if (order) {
+        int t = x0;
+        x0 = x1, x1 = t, t = y0, y0 = y1, y1 = t;
+    }
+    unsigned c = 0;
+    uint32_t op = 0x40 | (g ? 0x10 : 0) | (orient == 5 ? 0x08 : 0);
+    s_cmd[c++] = (op << 24) | s_colors[0];
+    s_cmd[c++] = vtx(x0, y0);
+    if (orient == 5) {
+        if (g) s_cmd[c++] = s_colors[1];
+        s_cmd[c++] = vtx((x0 + x1) / 2, y0);
+    }
+    if (g) s_cmd[c++] = s_colors[2];
+    s_cmd[c++] = vtx(x1, y1);
+    if (orient == 5) s_cmd[c++] = 0x55555555;
+    return c;
+}
+
+static void setArea(const unsigned *a) {
+    waitIdle();
+    GPU_DATA = 0xe3000000 | a[0] | (a[1] << 10);
+    GPU_DATA = 0xe4000000 | a[2] | (a[3] << 10);
+}
+
+static void lineClipArm(void) {
+    static const uint16_t ns[] = {0, 1, 2, 3, 4, 8, 16, 64, 256, 512, 768};
+    setE1(0, 0, 0);
+    for (unsigned orient = 0; orient < 6; orient++)
+        for (unsigned end = 0; end < 2; end++)
+            for (unsigned order = 0; order < 2; order++)
+                for (unsigned g = 0; g < 2; g++)
+                    for (unsigned i = 0; i < sizeof(ns) / sizeof(ns[0]); i++) {
+                        unsigned n = ns[i];
+                        int ymaj = orient == 1 || orient == 4;
+                        // keep every vertex inside 0..1023 / 0..511 and the
+                        // line inside the GPU's 1023x511 limit
+                        if (ymaj && n > 256) continue;
+                        if (orient == 2 && n > 256) continue;
+                        if (orient == 3 && n > 768) continue;
+                        unsigned area[4];
+                        unsigned c = buildClipLine(orient, end, order, g, n, area);
+                        setArea(area);
+                        struct Sample s = shapePoint(c, 0, 0);
+                        ramsyscall_printf("L3 %d %d %d %d %d %d %d %d %d\n", orient, end, order, g, n, s.min, s.med,
+                                          s.max, s.base);
+                    }
+    unsigned full[4] = {0, 0, 1023, 511};
+    setArea(full);
+}
+
+// Fixed primitives, the drawing area's 32-pixel-wide window moved along them
+// (GP0(E3h)/E4h), so the clipped count changes and the primitive does not.
+// Prints
+//   A2 kind cx min med max base
+// kind 0 flat rect (0,256) 992x128, 1 raw 15bpp uncached rect there,
+// 2 gouraud quad there, 3 15bpp uncached quad there (u = x/4), 4 flat
+// triangle (0,256) (1023,256) (512,767), 5 gouraud triangle there, 6 15bpp
+// uncached triangle there (u = x/4). Window x cx..cx+31, rows 256..383.
+static unsigned buildFixed(unsigned kind) {
+    unsigned c = 0;
+    if (kind < 2) {
+        c = buildRect(s_cmd, 0, kind ? 15 : 0, 0, kind, 992, 128);
+        s_cmd[1] = vtx(0, 256);
+        return c;
+    }
+    unsigned tri = kind >= 4, g = kind == 2 || kind == 5, tex = kind == 3 || kind == 6;
+    static const uint16_t qv[4][2] = {{0, 256}, {992, 256}, {0, 384}, {992, 384}};
+    static const uint16_t tv[3][2] = {{0, 256}, {1023, 256}, {512, 767}};
+    unsigned nv = tri ? 3 : 4;
+    uint32_t tpage = tpageX(15) | (tdepth(15) << 7);
+    s_cmd[c++] = ((0x20u | (g ? 0x10 : 0) | (tri ? 0 : 0x08) | (tex ? 0x04 : 0)) << 24) |
+                 (tex && !g ? 0x808080 : s_colors[0]);
+    for (unsigned k = 0; k < nv; k++) {
+        unsigned x = tri ? tv[k][0] : qv[k][0], y = tri ? tv[k][1] : qv[k][1];
+        if (g && k) s_cmd[c++] = s_colors[k];
+        s_cmd[c++] = vtx(x, y);
+        if (tex) s_cmd[c++] = uvw(x / 4, y - 256) | ((k == 1 ? tpage : 0) << 16);
+    }
+    return c;
+}
+
+static void areaSweepArm(void) {
+    static const uint16_t rq[] = {0, 1, 2, 3, 4, 8, 16, 64, 256, 512, 768, 960};
+    static const uint16_t rt[] = {128, 129, 130, 131, 132, 136, 144, 192, 256, 384, 512, 640, 768, 832};
+    for (unsigned kind = 0; kind < 7; kind++) {
+        unsigned tex = kind == 1 || kind == 3 || kind == 6;
+        setE1(tex ? 15 : 0, 0, 0);
+        unsigned tri = kind >= 4;
+        unsigned cnt = tri ? sizeof(rt) / sizeof(rt[0]) : sizeof(rq) / sizeof(rq[0]);
+        for (unsigned i = 0; i < cnt; i++) {
+            unsigned cx = tri ? rt[i] : rq[i];
+            unsigned area[4] = {cx, 256, cx + 31, 383};
+            setArea(area);
+            unsigned c = buildFixed(kind);
+            struct Sample s = shapePoint(c, tex, 0);
+            ramsyscall_printf("A2 %d %d %d %d %d %d\n", kind, cx, s.min, s.med, s.max, s.base);
+        }
+    }
+    unsigned full[4] = {0, 0, 1023, 511};
+    setArea(full);
+    setE1(0, 0, 0);
+}
+
+// Line tails: 64 steps visible along the major axis from A, then n more steps
+// past the edge the tail leaves through. Prints
+//   L4 slope dir exit order n min med max base
+// slope 0 45 degrees, 1 2:1 (x-major), 2 1:2 (y-major). dir 0 down-right,
+// 1 up-right. exit 0: the tail leaves through the right edge, 1: through the
+// bottom (dir 0) or top (dir 1) edge. order 0 draws A first, 1 lists the far
+// end first.
+static unsigned buildTail(unsigned slope, unsigned dir, unsigned exit, unsigned order, unsigned n, unsigned *area) {
+    int ax = 64, ay = dir ? 479 : 32, sy = dir ? -1 : 1;
+    int steps = 63 + (int)n;
+    // per major step: x-major lines move x by 1, y by 1 (45) or 1/2 (2:1);
+    // the 1:2 line moves y by 1 and x by 1/2.
+    int ex = slope == 2 ? steps / 2 : steps, ey = slope == 1 ? steps / 2 : steps;
+    int vx = slope == 2 ? 63 / 2 : 63, vy = slope == 1 ? 63 / 2 : 63;
+    int bx = ax + ex, by = ay + sy * ey;
+    area[0] = 0, area[1] = 0, area[2] = 1023, area[3] = 511;
+    if (exit == 0) {
+        area[2] = ax + vx;
+    } else if (dir == 0) {
+        area[3] = ay + vy;
+    } else {
+        area[1] = ay - vy;
+    }
+    unsigned c = 0;
+    s_cmd[c++] = 0x40000000 | s_colors[0];
+    if (order) {
+        s_cmd[c++] = vtx(bx, by);
+        s_cmd[c++] = vtx(ax, ay);
+    } else {
+        s_cmd[c++] = vtx(ax, ay);
+        s_cmd[c++] = vtx(bx, by);
+    }
+    return c;
+}
+
+static void lineTailArm(void) {
+    static const uint16_t ns[] = {0, 1, 2, 4, 8, 16, 64, 128, 256};
+    setE1(0, 0, 0);
+    for (unsigned slope = 0; slope < 3; slope++)
+        for (unsigned dir = 0; dir < 2; dir++)
+            for (unsigned exit = 0; exit < 2; exit++)
+                for (unsigned order = 0; order < 2; order++)
+                    for (unsigned i = 0; i < sizeof(ns) / sizeof(ns[0]); i++) {
+                        unsigned area[4];
+                        unsigned c = buildTail(slope, dir, exit, order, ns[i], area);
+                        setArea(area);
+                        struct Sample s = shapePoint(c, 0, 0);
+                        ramsyscall_printf("L4 %d %d %d %d %d %d %d %d %d\n", slope, dir, exit, order, ns[i], s.min,
+                                          s.med, s.max, s.base);
+                    }
+    unsigned full[4] = {0, 0, 1023, 511};
+    setArea(full);
+}
+
+static void round2Arms(void) {
+    mappedArm();
+    copyHeightArm();
+    clipArm();
+    interlaceArm();
+    leftClipArm();
+    areaSweepArm();
+    lineClipArm();
+    lineTailArm();
+}
+
 static void probeRevision(void) {
     gp0Fill(0, 0, 16, 16, 0x00f8f8);
     s_idx7Primed = readWord(0, 0);
@@ -1172,6 +1609,7 @@ static void runAll(void) {
     rectClass('D', 15, 0, 1);
     GPU_STATUS = 0x03000000;
     gapArms();
+    round2Arms();
     ramsyscall_printf(
         "SUMMARY classes=%d baddraw=%d badgrow=%d lines=%d linebaddraw=%d linebadgrow=%d lineunbuilt=%d readtimeouts=%d "
         "badoverlap=%d\n",
