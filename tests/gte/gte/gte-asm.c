@@ -50,9 +50,7 @@ static const uint32_t gte_asm_expected_ops[] = {
 
 // Three vertices, front-facing after the transform below.
 static const int16_t gte_asm_verts[12] __attribute__((aligned(4))) = {
-    -100, -50, 300, 0x1111,
-    120, -80, 400, 0x2222,
-    10, 90, 500, 0x3333,
+    -100, -50, 300, 0x1111, 120, -80, 400, 0x2222, 10, 90, 500, 0x3333,
 };
 
 static void gte_asm_scene(void) {
