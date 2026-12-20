@@ -57,6 +57,7 @@ const TESTS = [
     'gpustat-timeline;gpu/gpustat-timeline/gpustat-timeline',
     'vblank-irq;gpu/vblank-irq/vblank-irq',
     'gpustat-texpage-bits;gpu/gpustat-texpage-bits/gpustat-texpage-bits',
+    'gpu-tpage-cull;gpu/tpage-cull/gpu-tpage-cull',
     'gpustat-cmd-ready;gpu/gpustat-cmd-ready/gpustat-cmd-ready',
     'gpu-vram-move;gpu/vram-move/gpu-vram-move',
     'gte;gte/gte/gte',

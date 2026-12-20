@@ -33,6 +33,7 @@ all:
 	$(MAKE) -C gpu/command all
 	$(MAKE) -C gpu/dfe-480i all
 	$(MAKE) -C gpu/gpustat-texpage-bits all
+	$(MAKE) -C gpu/tpage-cull all
 	$(MAKE) -C gpu/gpustat-cmd-ready all
 	$(MAKE) -C gpu/dma-dreq all
 	$(MAKE) -C gpu/dma-loop all
@@ -204,6 +205,7 @@ clean:
 	$(MAKE) -C gpu/command clean
 	$(MAKE) -C gpu/dfe-480i clean
 	$(MAKE) -C gpu/gpustat-texpage-bits clean
+	$(MAKE) -C gpu/tpage-cull clean
 	$(MAKE) -C gpu/gpustat-cmd-ready clean
 	$(MAKE) -C gpu/dma-dreq clean
 	$(MAKE) -C gpu/dma-loop clean
