@@ -35,8 +35,10 @@ SOFTWARE.
  * Page A sits at VRAM x=512 and holds red texels, page B at x=768 holds
  * green; both are 15bpp. GP0(E1h) selects page A, a textured polygon carries
  * page B, then a sprite at (100,100) samples texel (0,0) of whichever page
- * the GPU holds. (302,302) lies in triangle (0,1,2) of the test quads and
- * (313,313) in triangle (1,2,3). Grep '^RESULT' for the raw observations.
+ * the GPU holds. Readbacks: poly (302,302) lies in triangle (0,1,2) of every
+ * quad and also in triangle (1,2,3) when v3 is far left, poly2 (313,313) in
+ * triangle (1,2,3) when v3 is (316,316), poly3 (298,302) in triangle (1,2,3)
+ * only when v3 is far left. Grep '^RESULT' for the raw observations.
  */
 
 #include <stdint.h>
@@ -119,18 +121,21 @@ static void texTri(int16_t x0, int16_t y0, int16_t x1, int16_t y1, int16_t x2, i
 }
 
 static uint32_t s_after;
-static uint16_t s_sprite, s_poly, s_poly2;
+static uint16_t s_sprite, s_poly, s_poly2, s_poly3;
 
 static void report(const char *arm, uint32_t before, uint32_t after) {
     uint16_t spr = rasterReadPixel(100, 100);
     uint16_t poly = rasterReadPixel(302, 302);
     uint16_t poly2 = rasterReadPixel(313, 313);
+    uint16_t poly3 = rasterReadPixel(298, 302);
     s_after = after;
     s_sprite = spr;
     s_poly = poly;
     s_poly2 = poly2;
-    ramsyscall_printf("RESULT tpage-cull arm=%s stat_before=0x%03x stat_after=0x%03x sprite=0x%04x poly=0x%04x poly2=0x%04x\n",
-                      arm, (unsigned)before, (unsigned)after, (unsigned)spr, (unsigned)poly, (unsigned)poly2);
+    s_poly3 = poly3;
+    ramsyscall_printf("RESULT tpage-cull arm=%s stat_before=0x%03x stat_after=0x%03x sprite=0x%04x poly=0x%04x poly2=0x%04x poly3=0x%04x\n",
+                      arm, (unsigned)before, (unsigned)after, (unsigned)spr, (unsigned)poly, (unsigned)poly2,
+                      (unsigned)poly3);
 }
 )
 
@@ -157,6 +162,7 @@ CESTER_TEST(e1Only, tpage_cull,
     cester_assert_uint_eq(RED, s_sprite);
     cester_assert_uint_eq(NONE, s_poly);
     cester_assert_uint_eq(NONE, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
 )
 
 CESTER_TEST(drawnQuad, tpage_cull,
@@ -170,6 +176,7 @@ CESTER_TEST(drawnQuad, tpage_cull,
     cester_assert_uint_eq(GREEN, s_sprite);
     cester_assert_uint_eq(GREEN, s_poly);
     cester_assert_uint_eq(GREEN, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
 )
 
 CESTER_TEST(drawnTri, tpage_cull,
@@ -183,6 +190,7 @@ CESTER_TEST(drawnTri, tpage_cull,
     cester_assert_uint_eq(GREEN, s_sprite);
     cester_assert_uint_eq(GREEN, s_poly);
     cester_assert_uint_eq(NONE, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
 )
 
 CESTER_TEST(culledQuadDx, tpage_cull,
@@ -196,6 +204,7 @@ CESTER_TEST(culledQuadDx, tpage_cull,
     cester_assert_uint_eq(GREEN, s_sprite);
     cester_assert_uint_eq(NONE, s_poly);
     cester_assert_uint_eq(NONE, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
 )
 
 CESTER_TEST(culledTriDx, tpage_cull,
@@ -209,12 +218,13 @@ CESTER_TEST(culledTriDx, tpage_cull,
     cester_assert_uint_eq(GREEN, s_sprite);
     cester_assert_uint_eq(NONE, s_poly);
     cester_assert_uint_eq(NONE, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
 )
 
 CESTER_TEST(culledTriDy, tpage_cull,
     prepare();
     uint32_t s0 = stat();
-    texTri(300, -300, 316, -300, 300, 300);
+    texTri(300, -300, 316, 316, 300, 316);
     uint32_t s1 = stat();
     sprite();
     report("culled-tri-dy", s0, s1);
@@ -222,6 +232,7 @@ CESTER_TEST(culledTriDy, tpage_cull,
     cester_assert_uint_eq(GREEN, s_sprite);
     cester_assert_uint_eq(NONE, s_poly);
     cester_assert_uint_eq(NONE, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
 )
 
 CESTER_TEST(halfCulledQuad, tpage_cull,
@@ -235,6 +246,7 @@ CESTER_TEST(halfCulledQuad, tpage_cull,
     cester_assert_uint_eq(GREEN, s_sprite);
     cester_assert_uint_eq(GREEN, s_poly);
     cester_assert_uint_eq(NONE, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
 )
 
 CESTER_TEST(culledThenFlat, tpage_cull,
@@ -250,6 +262,7 @@ CESTER_TEST(culledThenFlat, tpage_cull,
     cester_assert_uint_eq(GREEN, s_sprite);
     cester_assert_uint_eq(RASTER_VRAM_WHITE, s_poly);
     cester_assert_uint_eq(NONE, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
 )
 
 CESTER_TEST(halfCulledQuadFirst, tpage_cull,
@@ -263,4 +276,5 @@ CESTER_TEST(halfCulledQuadFirst, tpage_cull,
     cester_assert_uint_eq(GREEN, s_sprite);
     cester_assert_uint_eq(NONE, s_poly);
     cester_assert_uint_eq(GREEN, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
 )
