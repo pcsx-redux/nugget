@@ -10,3 +10,5 @@ missfit.py), Z2 (partly clipped primitives), I (480i field skip, interlace.py)
 lines and the copy heights (copyheights.py).
 r5 was built from 8c3a092f2 and adds the L2 lines (left and right clip sweep,
 clipfit.py); its logs carry only the REV, SUMMARY and L2 lines.
+r6 was built from eadfa11e7 and adds the L3 (clipped lines and poly-lines) and
+A2 (drawing-area window swept over fixed primitives) lines, fitted by linefit.py.
