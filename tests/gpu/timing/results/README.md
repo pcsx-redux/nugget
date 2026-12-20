@@ -8,3 +8,5 @@ Regenerate a fit with `python3 fit.py results/scph1001-r2.log`.
 r4 was built from a262ec2f5 and adds the N (textured quads not mapped 1:1,
 missfit.py), Z2 (partly clipped primitives), I (480i field skip, interlace.py)
 lines and the copy heights (copyheights.py).
+r5 was built from 8c3a092f2 and adds the L2 lines (left and right clip sweep,
+clipfit.py); its logs carry only the REV, SUMMARY and L2 lines.
