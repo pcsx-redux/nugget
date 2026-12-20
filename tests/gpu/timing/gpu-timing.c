@@ -1214,9 +1214,13 @@ static void interlaceArm(void) {
                 }
             }
     // Which lines a bit-10-clear draw skips: 4 rows read back, with the field.
+    // The background is filled with bit 10 set, because GP0(02h) skips the
+    // same rows as a draw when it is clear (see tests/gpu/dfe-480i).
+    waitIdle();
+    GPU_DATA = 0xe1000400;
+    gp0Fill(0, 0, 256, 256, SENTINEL_FILL);
     waitIdle();
     GPU_DATA = 0xe1000000;
-    gp0Fill(0, 0, 256, 256, SENTINEL_FILL);
     unsigned n = buildRect(s_cmd, 0, 0, 0, 0, 16, 4);
     waitIdle();
     uint32_t f = GPU_STATUS >> 31;

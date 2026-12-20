@@ -4,7 +4,9 @@ usage: python3 missfit.py results/<log>
 misses come from a cache model: blocks 4bpp 64x64 (entry 16 texels), 8bpp 64x32
 (entry 8), 15bpp 32x32 (entry 4), 256 entries, one tag each; the quad is drawn
 as triangle (v0,v1,v2) then (v1,v2,v3), rows top-down, pixels left to right,
-texel = floor of the affine UV at the pixel's top-left corner."""
+texel = the affine UV at the pixel rounded half up (the sampler's +0x8000 bias,
+see tests/gpu/raster/affine/raster-expected-phase17.h)."""
+import math
 import sys
 
 GEOM = {4: (64, 64, 16), 8: (64, 32, 8), 15: (32, 32, 4)}
@@ -38,8 +40,8 @@ def misses(tex, mode, w, h):
             for x in range(w):
                 if (x / w + y / h < 1) != (tri == 0):
                     continue
-                u = int(U[0][0] + dux * x + duy * y) & 255
-                v = int(U[0][1] + dvx * x + dvy * y) & 255
+                u = math.floor(U[0][0] + dux * x + duy * y + 0.5) & 255
+                v = math.floor(U[0][1] + dvx * x + dvy * y + 0.5) & 255
                 idx = (v % bh) * per + (u % bw) // ew
                 tag = (u // bw, v // bh)
                 if cache.get(idx) != tag:
