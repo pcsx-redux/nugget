@@ -52,6 +52,13 @@ SOFTWARE.
  *   U mode w h min med max base                       GP0(A0h), mode 0 CPU, 1 DMA2
  *   D mode w h min med max base                       GP0(C0h), mode 0 CPU, 1 DMA2
  *   B bs w h min med max ok                           GP0(A0h) by DMA2, block size bs
+ *   Q kind gouraud tex semi win cold raw mask w h min med max base
+ *                                                     eight-shape arm, see shapeClass()
+ *   S tex u v w h first second_min second_med second_max third base
+ *                                                     second draw after GP0(01h), see repeatPoint()
+ *   V tex semi win cold fixed w h min med max base    rectangle widths, see widthPoint()
+ *   Y sx sy dx dy w h min med max base                GP0(80h) by position and shape
+ *   O w h ox oy row: runs | good runs                 overlapping GP0(80h), see overlapCase()
  * Arm T repeats the textured classes inside a 16x16 texture window.
  * Arm Z draws primitives that cover no pixel (clipped or degenerate), see
  * zeroArm().
@@ -750,6 +757,366 @@ static void zeroArm(void) {
                       rectW0, rectH0, clipped);
 }
 
+// Shape arm: one class drawn in eight shapes, five at 3840 pixels and three at
+// about 15k, so the fit separates the per-row cost from the per-pixel cost.
+// Prints
+//   Q kind gouraud tex semi win cold raw mask w h min med max base
+// kind 0 triangle, 1 quad, 2 rectangle. win: inside a 16x16 texture window.
+// cold: GP0(01h) before every sample. raw: rectangle with raw texture (0 =
+// modulated). mask: GP0(E6h) value. min/med/max are over five medians of five
+// samples, base is the median GP0(00h) baseline.
+static const struct Shape s_shapes[] = {{240, 16}, {120, 32}, {64, 60}, {32, 120},
+                                        {16, 240}, {240, 64}, {120, 128}, {64, 240}};
+#define N_SHAPES (sizeof(s_shapes) / sizeof(s_shapes[0]))
+
+static void setWindow(unsigned win) {
+    waitIdle();
+    GPU_DATA = win ? (0xe2000000 | 0x1e | (0x1e << 5)) : 0xe2000000;
+    waitIdle();
+}
+
+static void setMask(unsigned mask) {
+    waitIdle();
+    GPU_DATA = 0xe6000000 | mask;
+    waitIdle();
+}
+
+static unsigned buildShape(unsigned kind, unsigned g, unsigned tex, unsigned semi, unsigned raw, unsigned w,
+                           unsigned h) {
+    if (kind == 2) return buildRect(s_cmd, 0, tex, semi, raw, w, h);
+    return buildPoly(s_cmd, kind, g, tex, semi, 0, w, h);
+}
+
+// clear: refill the drawing area before every sample, so a GP0(E6h) mask
+// check never meets mask bits left by the previous draw (textured draws copy
+// the texel's bit 15 into VRAM).
+static void clearArea(unsigned clear) {
+    if (clear) gp0Fill(0, 0, 256, 256, SENTINEL_FILL);
+}
+
+static struct Sample shapePoint(unsigned n, unsigned cold, unsigned clear) {
+    clearArea(clear);
+    timeWords(s_cmd, n, 0);
+    uint32_t c[REPS], b[REPS];
+    for (int k = 0; k < REPS; k++) {
+        uint32_t t[REPS];
+        for (int r = 0; r < REPS; r++) {
+            clearArea(clear);
+            if (cold) {
+                waitIdle();
+                GPU_DATA = 0x01000000;
+                waitIdle();
+            }
+            t[r] = timeWords(s_cmd, n, 0);
+        }
+        sort5(t);
+        c[k] = t[REPS / 2];
+        b[k] = timeWords(s_zero, n, 0);
+    }
+    sort5(c);
+    sort5(b);
+    struct Sample s = {c[0], c[REPS / 2], c[REPS - 1], b[REPS / 2]};
+    return s;
+}
+
+static void shapeClass(unsigned kind, unsigned g, unsigned tex, unsigned semi, unsigned win, unsigned cold,
+                       unsigned raw, unsigned mask) {
+    gp0Fill(0, 0, 256, 256, SENTINEL_FILL);
+    setE1(tex, semi, 0);
+    setWindow(win);
+    setMask(mask);
+    struct Sample first = {0}, big = {0};
+    for (unsigned i = 0; i < N_SHAPES; i++) {
+        unsigned w = s_shapes[i].w, h = s_shapes[i].h;
+        unsigned n = buildShape(kind, g, tex, semi, raw, w, h);
+        struct Sample s = shapePoint(n, cold, mask & 2);
+        ramsyscall_printf("Q %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", kind, g, tex, semi, win, cold, raw, mask, w,
+                          h, s.min, s.med, s.max, s.base);
+        if (i == 0) first = s;
+        if (i == 5) big = s;
+    }
+    gp0Fill(0, 0, 256, 256, SENTINEL_FILL);
+    unsigned n = buildShape(kind, g, tex, semi, raw, 64, 240);
+    timeWords(s_cmd, n, 0);
+    int drawn = readPixel(10, 10) != SENTINEL_PIXEL;
+    setMask(0);
+    setWindow(0);
+    unsigned tag = 0x600000 | (kind << 16) | (g << 15) | (tex << 8) | (semi << 5) | (win << 4) | (cold << 3) |
+                   (raw << 2) | mask;
+    classDone('Q', tag, drawn, net(&big) > net(&first) + 1000, 0);
+}
+
+// The same flat rectangle with GP0(E6h)=2 over pixels that all have the mask
+// bit set, so nothing is drawn. Same Q format, mask printed as 6.
+static void maskedShapes(void) {
+    setE1(0, 0, 0);
+    setMask(1);
+    unsigned n = buildRect(s_cmd, 0, 0, 0, 0, 256, 256);
+    timeWords(s_cmd, n, 0);
+    setMask(2);
+    for (unsigned i = 0; i < N_SHAPES; i++) {
+        unsigned w = s_shapes[i].w, h = s_shapes[i].h;
+        n = buildRect(s_cmd, 0, 0, 0, 0, w, h);
+        struct Sample s = shapePoint(n, 0, 0);
+        ramsyscall_printf("Q 2 0 0 0 0 0 0 6 %d %d %d %d %d %d\n", w, h, s.min, s.med, s.max, s.base);
+    }
+    uint16_t before = readPixel(10, 10);
+    s_cmd[0] = 0x60000000 | 0x2050a0;
+    timeWords(s_cmd, n, 0);
+    uint16_t after = readPixel(10, 10);
+    setMask(0);
+    gp0Fill(0, 0, 256, 256, SENTINEL_FILL);
+    ramsyscall_printf("Q masked control before=%04x after=%04x\n", before, after);
+    if (before != after || !(before & 0x8000)) s_badZero++;
+}
+
+// Second draw of the same opaque raw-textured rectangle after GP0(01h), no
+// texture window. Prints
+//   S tex u v w h first second_min second_med second_max third base
+// first, third and base are medians, second is min/median/max over five.
+static void repeatPoint(unsigned tex, unsigned u, unsigned v, unsigned w, unsigned h) {
+    setE1(tex, 0, 0);
+    unsigned n = buildRect(s_cmd, 0, tex, 0, 1, w, h);
+    s_cmd[2] = (s_cmd[2] & 0xffff0000) | uvw(u, v);
+    uint32_t a[REPS], b[REPS], c[REPS], z[REPS];
+    for (int r = 0; r < REPS; r++) {
+        waitIdle();
+        GPU_DATA = 0x01000000;
+        waitIdle();
+        a[r] = timeWords(s_cmd, n, 0);
+        b[r] = timeWords(s_cmd, n, 0);
+        c[r] = timeWords(s_cmd, n, 0);
+        z[r] = timeWords(s_zero, n, 0);
+    }
+    sort5(a);
+    sort5(b);
+    sort5(c);
+    sort5(z);
+    ramsyscall_printf("S %d %d %d %d %d %d %d %d %d %d %d\n", tex, u, v, w, h, a[REPS / 2], b[0], b[REPS / 2],
+                      b[REPS - 1], c[REPS / 2], z[REPS / 2]);
+}
+
+static void repeatArm(void) {
+    static const uint8_t s4[][4] = {{0, 0, 16, 16},  {0, 0, 32, 32},  {0, 0, 64, 64},  {16, 16, 64, 64},
+                                    {0, 0, 96, 64},  {0, 0, 128, 64}, {0, 0, 64, 128}, {0, 0, 128, 128},
+                                    {0, 0, 240, 64}, {0, 0, 128, 32}, {0, 0, 64, 96},  {0, 0, 32, 128}};
+    static const uint8_t s8[][4] = {{0, 0, 16, 16},  {0, 0, 32, 32},  {0, 0, 32, 64},  {8, 16, 32, 64},
+                                    {0, 0, 48, 64},  {0, 0, 64, 64},  {0, 0, 32, 128}, {0, 0, 64, 128},
+                                    {0, 0, 64, 32},  {16, 8, 64, 32}, {0, 0, 64, 16},  {0, 0, 128, 16},
+                                    {0, 0, 96, 32},  {0, 0, 128, 32}, {0, 0, 16, 64},  {0, 0, 32, 48}};
+    static const uint8_t s15[][4] = {{0, 0, 16, 16}, {0, 0, 32, 32}, {8, 8, 32, 32}, {0, 0, 48, 32},
+                                     {0, 0, 64, 32}, {0, 0, 32, 64}, {0, 0, 64, 64}, {0, 0, 32, 48},
+                                     {0, 0, 64, 16}, {0, 0, 16, 64}};
+    setWindow(0);
+    for (unsigned i = 0; i < sizeof(s4) / sizeof(s4[0]); i++) repeatPoint(4, s4[i][0], s4[i][1], s4[i][2], s4[i][3]);
+    for (unsigned i = 0; i < sizeof(s8) / sizeof(s8[0]); i++) repeatPoint(8, s8[i][0], s8[i][1], s8[i][2], s8[i][3]);
+    for (unsigned i = 0; i < sizeof(s15) / sizeof(s15[0]); i++)
+        repeatPoint(15, s15[i][0], s15[i][1], s15[i][2], s15[i][3]);
+}
+
+// Rectangles 16 rows high in narrow widths, to see the per-row cost by width.
+// Prints
+//   V tex semi win cold fixed w h min med max base
+// fixed: drawn with the fixed-size 16x16 command (GP0(7Ch-7Fh) or 78h-7Bh)
+// instead of the variable-size one.
+static void widthPoint(unsigned tex, unsigned semi, unsigned win, unsigned cold, unsigned fixed, unsigned w,
+                       unsigned h) {
+    unsigned n = buildRect(s_cmd, fixed ? 16 : 0, tex, semi, tex ? 1 : 0, w, h);
+    struct Sample s = shapePoint(n, cold, 0);
+    ramsyscall_printf("V %d %d %d %d %d %d %d %d %d %d %d\n", tex, semi, win, cold, fixed, w, h, s.min, s.med, s.max,
+                      s.base);
+}
+
+static void widthClass(unsigned tex, unsigned semi, unsigned win, unsigned cold) {
+    static const uint8_t widths[] = {8, 14, 15, 16, 17, 24, 30, 31, 32, 33, 48, 63, 64, 65};
+    setE1(tex, semi, 0);
+    setWindow(win);
+    for (unsigned i = 0; i < sizeof(widths); i++) widthPoint(tex, semi, win, cold, 0, widths[i], 16);
+    widthPoint(tex, semi, win, cold, 0, 16, 64);
+    widthPoint(tex, semi, win, cold, 1, 16, 16);
+    setWindow(0);
+}
+
+// GP0(80h) copies. Prints
+//   Y sx sy dx dy w h min med max base
+static struct Sample copyPoint(unsigned sx, unsigned sy, unsigned dx, unsigned dy, unsigned w, unsigned h) {
+    s_cmd[0] = 0x80000000;
+    s_cmd[1] = vtx(sx, sy);
+    s_cmd[2] = vtx(dx, dy);
+    s_cmd[3] = (h << 16) | w;
+    struct Sample s = measure(s_cmd, 4, 0);
+    ramsyscall_printf("Y %d %d %d %d %d %d %d %d %d %d\n", sx, sy, dx, dy, w, h, s.min, s.med, s.max, s.base);
+    return s;
+}
+
+static void copyArm(void) {
+    setMask(0);
+    // Shapes at 4096 pixels, and the eight-shape set, to another part of VRAM.
+    static const struct Shape same[] = {{256, 16}, {128, 32}, {64, 64}, {32, 128}, {16, 256}};
+    for (unsigned i = 0; i < sizeof(same) / sizeof(same[0]); i++) copyPoint(0, 0, 0, 256, same[i].w, same[i].h);
+    for (unsigned i = 0; i < N_SHAPES; i++) copyPoint(0, 0, 0, 256, s_shapes[i].w, s_shapes[i].h);
+    // Widths around the 128-pixel page, at two heights.
+    static const uint16_t widths[] = {16,  32,  64,  96,  120, 124, 126, 127, 128, 129, 130, 136, 160, 192,
+                                      248, 252, 254, 255, 256, 257, 258, 320, 384, 385, 512};
+    for (unsigned hh = 8; hh <= 32; hh += 24)
+        for (unsigned i = 0; i < sizeof(widths) / sizeof(widths[0]); i++) copyPoint(0, 0, 0, 256, widths[i], hh);
+    // Destination and source alignment against a 128-column page.
+    static const uint8_t dxs[] = {0, 1, 32, 64, 96, 127, 128};
+    for (unsigned i = 0; i < sizeof(dxs); i++) copyPoint(0, 0, dxs[i], 256, 128, 16);
+    for (unsigned i = 0; i < sizeof(dxs); i++) copyPoint(0, 0, dxs[i], 256, 64, 16);
+    for (unsigned i = 0; i < sizeof(dxs); i++) copyPoint(dxs[i], 0, 0, 256, 128, 16);
+    // Same rows against other rows: x=1 onto x=0, x=0 onto x=1, onto
+    // itself, far along the same rows, one row down and up, other rows.
+    static const struct Shape ip[] = {{318, 1}, {318, 2}, {318, 8}, {318, 32}, {160, 8}, {64, 8}, {64, 32}};
+    for (unsigned i = 0; i < sizeof(ip) / sizeof(ip[0]); i++) {
+        unsigned w = ip[i].w, h = ip[i].h;
+        copyPoint(1, 300, 0, 300, w, h);
+        copyPoint(0, 300, 1, 300, w, h);
+        copyPoint(0, 300, 0, 300, w, h);
+        copyPoint(1, 300, 400, 300, w, h);
+        copyPoint(0, 300, 0, 301, w, h);
+        copyPoint(0, 301, 0, 300, w, h);
+        copyPoint(1, 300, 0, 364, w, h);
+    }
+}
+
+// Overlapping GP0(80h) copies: which source pixel ends up where. A pattern
+// whose value names its own position is uploaded at (0,384), a w x h block
+// is copied from (64,392) by (ox,oy), and the destination is read back. Prints
+//   O w h ox oy row: count@sx-dx,sy-dy ... | good=N runs=M
+// (at most 40 runs printed) where good counts destination pixels holding the source pixel a copy
+// through a buffer of the whole rectangle would put there.
+static unsigned s_badOverlapControl;
+
+static uint16_t genPos(unsigned x, unsigned y) { return (uint16_t)(0x8000 | ((y & 31) << 10) | (x & 1023)); }
+
+static int readRect(unsigned x, unsigned y, unsigned w, unsigned h, uint32_t *out) {
+    waitIdle();
+    GPU_DATA = 0xc0000000;
+    GPU_DATA = vtx(x, y);
+    GPU_DATA = (h << 16) | w;
+    unsigned words = (w * h + 1) / 2;
+    for (unsigned i = 0; i < words; i++) {
+        unsigned polls = 0;
+        while (!(GPU_STATUS & 0x08000000) && polls < 400000) polls++;
+        if (polls == 400000) {
+            s_readTimeouts++;
+            GPU_STATUS = 0x01000000;
+            return 0;
+        }
+        out[i] = GPU_READ;
+    }
+    waitIdle();
+    return 1;
+}
+
+static unsigned overlapCase(unsigned W, unsigned H, int ox, int oy) {
+    const unsigned SX = 64, SY = 392;
+    uploadRect(0, 384, 640, 32, genPos);
+    unsigned dx = SX + ox, dy = SY + oy;
+    s_cmd[0] = 0x80000000;
+    s_cmd[1] = vtx(SX, SY);
+    s_cmd[2] = vtx(dx, dy);
+    s_cmd[3] = (H << 16) | W;
+    timeWords(s_cmd, 4, 0);
+    if (!readRect(dx, dy, W, H, s_big)) {
+        ramsyscall_printf("O %d %d %d %d unread\n", W, H, ox, oy);
+        return 0;
+    }
+    unsigned goodAll = 0;
+    for (unsigned row = 0; row < H; row++) {
+        unsigned good = 0, runs = 0, count = 0;
+        int lastX = 0, lastY = 0;
+        ramsyscall_printf("O %d %d %d %d %d:", W, H, ox, oy, row);
+        for (unsigned col = 0; col < W; col++) {
+            unsigned i = row * W + col;
+            uint16_t v = (s_big[i / 2] >> ((i & 1) * 16)) & 0xffff;
+            int sx = (int)(v & 1023), sy = 384 + (int)((v >> 10) & 31);
+            int relX = sx - (int)(dx + col), relY = sy - (int)(dy + row);
+            if (relX == -ox && relY == -oy && (v & 0x8000)) good++;
+            if (col && relX == lastX && relY == lastY) {
+                count++;
+            } else {
+                if (col) {
+                    if (runs < 40) ramsyscall_printf(" %d@%d,%d", count, lastX, lastY);
+                    runs++;
+                }
+                lastX = relX;
+                lastY = relY;
+                count = 1;
+            }
+        }
+        if (runs < 40) ramsyscall_printf(" %d@%d,%d", count, lastX, lastY);
+        runs++;
+        ramsyscall_printf(" | good=%d runs=%d\n", good, runs);
+        goodAll += good;
+    }
+    return goodAll;
+}
+
+static void overlapArm(void) {
+    static const int8_t cases[][2] = {{-1, 0}, {1, 0},  {-2, 0}, {2, 0}, {-8, 0}, {8, 0},  {-16, 0},
+                                      {16, 0}, {-32, 0}, {32, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1},
+                                      {0, 0}};
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) overlapCase(256, 4, cases[i][0], cases[i][1]);
+    // Wider and taller blocks: row order when copying down or up, and the
+    // 128-pixel chunks along a row.
+    static const int16_t more[][4] = {{512, 16, 0, 1},  {512, 16, 0, -1}, {512, 16, 1, 1},  {512, 16, -1, 1},
+                                      {512, 16, 1, -1}, {512, 2, 1, 0},   {384, 2, 64, 0},  {384, 2, 127, 0},
+                                      {384, 2, 128, 0}, {384, 2, 129, 0}, {127, 2, 1, 0},   {128, 2, 1, 0},
+                                      {129, 2, 1, 0},   {64, 2, 1, 0},    {130, 2, 2, 0},   {512, 2, -64, 0}};
+    for (unsigned i = 0; i < sizeof(more) / sizeof(more[0]); i++)
+        overlapCase(more[i][0], more[i][1], more[i][2], more[i][3]);
+    // Controls: copies that do not overlap their source must land exactly.
+    unsigned up = overlapCase(256, 4, 0, -8), down = overlapCase(256, 4, 0, 8);
+    ramsyscall_printf("O control up=%d down=%d of %d\n", up, down, 256 * 4);
+    if (up != 256 * 4 || down != 256 * 4) s_badOverlapControl++;
+}
+
+static void gapArms(void) {
+    // Controls: rows already in the tables.
+    shapeClass(2, 0, 15, 1, 0, 1, 1, 0);
+    shapeClass(2, 0, 4, 0, 0, 1, 1, 0);
+    shapeClass(1, 0, 0, 0, 0, 0, 0, 0);
+    // Semi-transparent textured rectangles, cached and uncached.
+    shapeClass(2, 0, 4, 1, 1, 0, 1, 0);
+    shapeClass(2, 0, 4, 4, 1, 0, 1, 0);
+    shapeClass(2, 0, 15, 1, 1, 0, 1, 0);
+    shapeClass(2, 0, 4, 1, 0, 1, 1, 0);
+    shapeClass(2, 0, 4, 4, 0, 1, 1, 0);
+    shapeClass(2, 0, 8, 1, 0, 1, 1, 0);
+    // Modulated (not raw) textured rectangles.
+    shapeClass(2, 0, 15, 0, 0, 1, 0, 0);
+    shapeClass(2, 0, 15, 0, 1, 0, 0, 0);
+    shapeClass(2, 0, 15, 1, 1, 0, 0, 0);
+    // Polygons not in the tables: 4/8bpp uncached semi, textured gouraud semi
+    // and uncached.
+    for (unsigned kind = 0; kind < 2; kind++) {
+        shapeClass(kind, 0, 4, 1, 0, 1, 0, 0);
+        shapeClass(kind, 0, 8, 1, 0, 1, 0, 0);
+        shapeClass(kind, 1, 15, 1, 1, 0, 0, 0);
+        shapeClass(kind, 1, 15, 0, 0, 1, 0, 0);
+        shapeClass(kind, 1, 4, 0, 0, 1, 0, 0);
+    }
+    // GP0(E6h) on drawing.
+    shapeClass(2, 0, 0, 0, 0, 0, 0, 1);
+    shapeClass(2, 0, 0, 0, 0, 0, 0, 2);
+    shapeClass(2, 0, 0, 1, 0, 0, 0, 2);
+    shapeClass(2, 0, 15, 0, 0, 1, 1, 2);
+    shapeClass(1, 0, 0, 0, 0, 0, 0, 2);
+    shapeClass(1, 1, 15, 0, 1, 0, 0, 2);
+    maskedShapes();
+    // Rectangle widths, and the 16x16 tile.
+    widthClass(0, 0, 0, 0);
+    widthClass(0, 1, 0, 0);
+    widthClass(4, 0, 1, 0);
+    widthClass(4, 1, 1, 0);
+    widthClass(15, 1, 0, 1);
+    repeatArm();
+    copyArm();
+    overlapArm();
+}
+
 static void probeRevision(void) {
     gp0Fill(0, 0, 16, 16, 0x00f8f8);
     s_idx7Primed = readWord(0, 0);
@@ -804,9 +1171,12 @@ static void runAll(void) {
     rectClass('D', 0, 0, 0);
     rectClass('D', 15, 0, 1);
     GPU_STATUS = 0x03000000;
+    gapArms();
     ramsyscall_printf(
-        "SUMMARY classes=%d baddraw=%d badgrow=%d lines=%d linebaddraw=%d linebadgrow=%d lineunbuilt=%d readtimeouts=%d\n",
-        s_classes, s_badDraw, s_badGrow, s_lineClasses, s_lineBadDraw, s_lineBadGrow, s_lineUnbuilt, s_readTimeouts);
+        "SUMMARY classes=%d baddraw=%d badgrow=%d lines=%d linebaddraw=%d linebadgrow=%d lineunbuilt=%d readtimeouts=%d "
+        "badoverlap=%d\n",
+        s_classes, s_badDraw, s_badGrow, s_lineClasses, s_lineBadDraw, s_lineBadGrow, s_lineUnbuilt, s_readTimeouts,
+        s_badOverlapControl);
 }
 
 static int lineWordsAtLen(unsigned kind, unsigned segs, unsigned len) {
@@ -855,6 +1225,7 @@ CESTER_TEST(everyClassDraws, gputiming,
     cester_assert_uint_eq(0, s_readTimeouts);
     cester_assert_uint_eq(0, s_badDraw);
     cester_assert_uint_eq(0, s_badZero);
+    cester_assert_uint_eq(0, s_badOverlapControl);
 )
 
 CESTER_TEST(uploadBlockSizesAreExact, gputiming,
