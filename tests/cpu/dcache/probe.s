@@ -489,6 +489,63 @@ dcache_run_reads_drained:
 
 
 /* =========================================================================
+ * dcache_run_constant_reads
+ *
+ * Install custom BIU, load from constant addresses in a straight line, then
+ * restore BIU. A recompiler sees both the BIU write and every load address
+ * at compile time here. The loads land in five different scratchpad words:
+ *   lw  KSEG0 +0x10, lhu KSEG0 +0x22, lbu KSEG0 +0x33, lw KUSEG +0x40,
+ *   lw  KSEG1 +0x50.
+ *
+ * Arguments:
+ *   a0 = BIU value
+ * ========================================================================= */
+    .section .text.dcache_run_constant_reads, "ax", @progbits
+    .align 2
+    .global dcache_run_constant_reads
+    .type dcache_run_constant_reads, @function
+
+dcache_run_constant_reads:
+    move  $t8, $ra
+    li    $t0, 0xa0000000
+    bal   1f
+    nop
+1:
+    or    $t0, $ra, $t0
+    addiu $t0, 4 * 4
+    jr    $t0
+    nop
+
+    /* --- Uncached --- */
+    mfc0  $t7, $12
+    mtc0  $0, $12
+    nop
+    nop
+
+    lui   $t6, %hi(BIU_CONFIG)
+    sw    $a0, %lo(BIU_CONFIG)($t6)
+
+    lui   $t0, 0x8010
+    lw    $t1, 0x10($t0)
+    lhu   $t2, 0x22($t0)
+    lbu   $t3, 0x33($t0)
+    lui   $t0, 0x0010
+    lw    $t4, 0x40($t0)
+    lui   $t0, 0xa010
+    lw    $t5, 0x50($t0)
+    nop
+
+    /* Restore BIU and SR */
+    li    $t0, BIU_NORMAL
+    sw    $t0, %lo(BIU_CONFIG)($t6)
+    mtc0  $t7, $12
+    nop
+    nop
+    jr    $t8
+    nop
+
+
+/* =========================================================================
  * dcache_run_writes
  *
  * Install custom BIU, perform `count` consecutive 32-bit STORES at `dst`
