@@ -29,8 +29,8 @@ SOFTWARE.
  * an edge over the size limit (dx > 1023 or dy > 511) draws nothing, but its
  * texpage still loads GPUSTAT bits 0-8 and becomes the page the next sprite
  * samples. A quad is culled per triangle: when only one of its two triangles
- * is over the limit, the other one draws. Measured on SCPH-1000, SCPH-1001,
- * SCPH-5501 and SCPH-7001.
+ * is over the limit, the other one draws, whatever the shading. Measured on
+ * SCPH-1000, SCPH-1001, SCPH-5501 and SCPH-7001.
  *
  * Page A sits at VRAM x=512 and holds red texels, page B at x=768 holds
  * green; both are 15bpp. GP0(E1h) selects page A, a textured polygon carries
@@ -117,6 +117,23 @@ static void texTri(int16_t x0, int16_t y0, int16_t x1, int16_t y1, int16_t x2, i
     GPU_DATA = ((uint32_t)PAGE_B << 16) | 0x000f;
     GPU_DATA = ((uint32_t)(uint16_t)y2 << 16) | (uint16_t)x2;
     GPU_DATA = 0x00000f00;
+    waitGPU();
+}
+
+/* Any polygon quad: the command byte says which colour and texture words follow. */
+static void anyQuad(uint8_t cmd, const int16_t *xy) {
+    static const uint32_t uv[4] = {0x00000000, ((uint32_t)PAGE_B << 16) | 0x000f, 0x00000f00, 0x00000f0f};
+    uint32_t color = (cmd & 4) ? 0x808080 : RASTER_CMD_GREEN;
+    waitGPU();
+    for (unsigned i = 0; i < 4; i++) {
+        if (i == 0) {
+            GPU_DATA = ((uint32_t)cmd << 24) | color;
+        } else if (cmd & 0x10) {
+            GPU_DATA = color;
+        }
+        GPU_DATA = ((uint32_t)(uint16_t)xy[i * 2 + 1] << 16) | (uint16_t)xy[i * 2];
+        if (cmd & 4) GPU_DATA = uv[i];
+    }
     waitGPU();
 }
 
@@ -274,6 +291,82 @@ CESTER_TEST(halfCulledQuadFirst, tpage_cull,
     report("half-culled-quad-first", s0, s1);
     cester_assert_uint_eq(0x50c, s_after);
     cester_assert_uint_eq(GREEN, s_sprite);
+    cester_assert_uint_eq(NONE, s_poly);
+    cester_assert_uint_eq(GREEN, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
+)
+
+CESTER_TEST(halfCulledFlat, tpage_cull,
+    static const int16_t second[8] = {300, 300, 316, 300, 300, 316, -724, 316};
+    static const int16_t first[8] = {-724, 300, 316, 300, 300, 316, 316, 316};
+    prepare();
+    uint32_t s0 = stat();
+    anyQuad(0x28, second);
+    report("half-culled-flat", s0, stat());
+    cester_assert_uint_eq(GREEN, s_poly);
+    cester_assert_uint_eq(NONE, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
+    prepare();
+    s0 = stat();
+    anyQuad(0x28, first);
+    report("half-culled-flat-first", s0, stat());
+    cester_assert_uint_eq(NONE, s_poly);
+    cester_assert_uint_eq(GREEN, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
+)
+
+CESTER_TEST(halfCulledGouraud, tpage_cull,
+    static const int16_t second[8] = {300, 300, 316, 300, 300, 316, -724, 316};
+    static const int16_t first[8] = {-724, 300, 316, 300, 300, 316, 316, 316};
+    prepare();
+    uint32_t s0 = stat();
+    anyQuad(0x38, second);
+    report("half-culled-gouraud", s0, stat());
+    cester_assert_uint_eq(GREEN, s_poly);
+    cester_assert_uint_eq(NONE, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
+    prepare();
+    s0 = stat();
+    anyQuad(0x38, first);
+    report("half-culled-gouraud-first", s0, stat());
+    cester_assert_uint_eq(NONE, s_poly);
+    cester_assert_uint_eq(GREEN, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
+)
+
+CESTER_TEST(halfCulledModulated, tpage_cull,
+    static const int16_t second[8] = {300, 300, 316, 300, 300, 316, -724, 316};
+    static const int16_t first[8] = {-724, 300, 316, 300, 300, 316, 316, 316};
+    prepare();
+    uint32_t s0 = stat();
+    anyQuad(0x2c, second);
+    report("half-culled-modulated", s0, stat());
+    cester_assert_uint_eq(GREEN, s_poly);
+    cester_assert_uint_eq(NONE, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
+    prepare();
+    s0 = stat();
+    anyQuad(0x2c, first);
+    report("half-culled-modulated-first", s0, stat());
+    cester_assert_uint_eq(NONE, s_poly);
+    cester_assert_uint_eq(GREEN, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
+)
+
+CESTER_TEST(halfCulledGouraudTextured, tpage_cull,
+    static const int16_t second[8] = {300, 300, 316, 300, 300, 316, -724, 316};
+    static const int16_t first[8] = {-724, 300, 316, 300, 300, 316, 316, 316};
+    prepare();
+    uint32_t s0 = stat();
+    anyQuad(0x3c, second);
+    report("half-culled-gouraud-textured", s0, stat());
+    cester_assert_uint_eq(GREEN, s_poly);
+    cester_assert_uint_eq(NONE, s_poly2);
+    cester_assert_uint_eq(NONE, s_poly3);
+    prepare();
+    s0 = stat();
+    anyQuad(0x3c, first);
+    report("half-culled-gouraud-textured-first", s0, stat());
     cester_assert_uint_eq(NONE, s_poly);
     cester_assert_uint_eq(GREEN, s_poly2);
     cester_assert_uint_eq(NONE, s_poly3);
