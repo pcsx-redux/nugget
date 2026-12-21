@@ -97,6 +97,7 @@ CESTER_BODY(
     extern uint32_t dcache_run_reads_swc(uint32_t biu_value, uint32_t src, uint32_t count);
     extern void     dcache_run_writes(uint32_t biu_value, uint32_t dst, uint32_t count,
                                       uint32_t base_pattern);
+    extern void     dcache_run_constant_reads(uint32_t biu_value);
     extern uint32_t dcache_run_byte_reads(uint32_t biu_value, uint32_t src, uint32_t count);
     extern uint32_t dcache_run_half_reads(uint32_t biu_value, uint32_t src, uint32_t count);
     extern void     dcache_run_writes_at_sp_addr(uint32_t biu_value, uint32_t sp_off,
@@ -283,7 +284,8 @@ CESTER_TEST(e01_kseg1_reads_no_fill, dcache_tests,
     sp_signature("kseg1-ds", s_dump);
     if (sp_nonzero_count(s_dump) > 0) sp_dump_nonzero("kseg1-ds", s_dump, 8);
 
-    /* No assertion - characterize first, decide later. */
+    /* Uncached loads bypass the scratchpad. */
+    cester_assert_uint_eq(0, sp_nonzero_count(s_dump));
 )
 
 /* =========================================================================
@@ -349,6 +351,9 @@ CESTER_TEST(g01_stores_in_dcache_mode, dcache_tests,
 
     sp_signature("ds-only-stores", s_dump);
     sp_dump_nonzero("ds-only-stores", s_dump, 16);
+
+    /* Stores go to RAM and leave the scratchpad alone. */
+    cester_assert_uint_eq(0, sp_nonzero_count(s_dump));
 
     /* Restore pattern for downstream tests. */
     dcache_fill_pattern(TEST_DATA_KSEG0, TEST_DATA_WORDS, BASE_PATTERN);
@@ -445,6 +450,7 @@ CESTER_TEST(k01_ram_only_no_fill, dcache_tests,
     dcache_dump_scratchpad(s_dump);
     sp_signature("ram-only", s_dump);
     if (sp_nonzero_count(s_dump) > 0) sp_dump_nonzero("ram-only", s_dump, 4);
+    cester_assert_uint_eq(0, sp_nonzero_count(s_dump));
 )
 
 CESTER_TEST(k02_neither_no_fill, dcache_tests,
@@ -454,6 +460,7 @@ CESTER_TEST(k02_neither_no_fill, dcache_tests,
     dcache_dump_scratchpad(s_dump);
     sp_signature("neither", s_dump);
     if (sp_nonzero_count(s_dump) > 0) sp_dump_nonzero("neither", s_dump, 4);
+    cester_assert_uint_eq(0, sp_nonzero_count(s_dump));
 )
 
 /* =========================================================================
@@ -758,6 +765,10 @@ CESTER_TEST(r01_byte_loads_dcache_mode, dcache_tests,
 
     sp_signature("byte-reads", s_dump);
     sp_dump_nonzero("byte-reads", s_dump, 8);
+
+    /* Four words touched, four whole words filled. */
+    cester_assert_uint_eq(4, sp_nonzero_count(s_dump));
+    for (uint32_t i = 0; i < 4; i++) cester_assert_uint_eq(BASE_PATTERN ^ i, s_dump[i]);
 )
 
 CESTER_TEST(r02_half_loads_dcache_mode, dcache_tests,
@@ -770,6 +781,9 @@ CESTER_TEST(r02_half_loads_dcache_mode, dcache_tests,
 
     sp_signature("half-reads", s_dump);
     sp_dump_nonzero("half-reads", s_dump, 8);
+
+    cester_assert_uint_eq(8, sp_nonzero_count(s_dump));
+    for (uint32_t i = 0; i < 8; i++) cester_assert_uint_eq(BASE_PATTERN ^ i, s_dump[i]);
 )
 
 /* =========================================================================
@@ -827,6 +841,34 @@ CESTER_TEST(t01_within_line_reads, dcache_tests,
     ramsyscall_printf("  re-read after sentinel: sp[0..3] = %08lx %08lx %08lx %08lx\n",
                       s_dump[0], s_dump[1], s_dump[2], s_dump[3]);
     /* If reads always miss, sentinels were overwritten with pattern. */
+)
+
+/* =========================================================================
+ * SECTION U. Constant addresses, every load width, all three segments. The
+ * first pass runs with BIU at its normal value, so that a recompiler has the
+ * loads compiled before the data cache comes on.
+ * ========================================================================= */
+
+CESTER_TEST(u01_constant_address_loads, dcache_tests,
+    ramsyscall_printf("=== u01_constant_address_loads ===\n");
+
+    dcache_zero_scratchpad();
+    dcache_run_constant_reads(BIU_NORMAL);
+    dcache_dump_scratchpad(s_dump);
+    sp_signature("const-normal", s_dump);
+    cester_assert_uint_eq(0, sp_nonzero_count(s_dump));
+
+    dcache_zero_scratchpad();
+    dcache_run_constant_reads(BIU_DS_ONLY(0));
+    dcache_dump_scratchpad(s_dump);
+    sp_signature("const-ds", s_dump);
+    sp_dump_nonzero("const-ds", s_dump, 8);
+    cester_assert_uint_eq(BASE_PATTERN ^ 0x04, s_dump[0x04]); /* lw KSEG0 */
+    cester_assert_uint_eq(BASE_PATTERN ^ 0x08, s_dump[0x08]); /* lhu KSEG0 */
+    cester_assert_uint_eq(BASE_PATTERN ^ 0x0c, s_dump[0x0c]); /* lbu KSEG0 */
+    cester_assert_uint_eq(BASE_PATTERN ^ 0x10, s_dump[0x10]); /* lw KUSEG */
+    cester_assert_uint_eq(0, s_dump[0x14]);                   /* lw KSEG1 */
+    cester_assert_uint_eq(4, sp_nonzero_count(s_dump));
 )
 
 CESTER_OPTIONS(
