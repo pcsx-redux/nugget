@@ -37,6 +37,7 @@ const TESTS = [
     'tty-circ;bios/tty-circ/tty-circ',
     'cop0;cpu/cop0/cop0',
     'cpu;cpu/cpu/cpu',
+    'crt0-cop2;cpu/crt0-cop2/crt0-cop2',
     'dma;dma/dma/dma',
     'dma-rewrite2;dma/rewrite2/dma-rewrite2',
     'gpu-command;gpu/command/gpu-command',

@@ -30,7 +30,7 @@ SOFTWARE.
 
 static __inline__ uint32_t readCOP0Status() {
     uint32_t ret;
-    asm("mfc0 %0, $12\nnop\n" : "=r"(ret));
+    asm volatile("mfc0 %0, $12\nnop\n" : "=r"(ret));
     return ret;
 }
 

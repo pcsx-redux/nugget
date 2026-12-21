@@ -41,10 +41,9 @@ SOFTWARE.
 //    the read comes back with the previous write's answer roughly a third of the
 //    time, and a single isolated call passes by luck.
 //
-// REQUIRES COP2 ENABLED (SR bit 30, CU2). Both the retail BIOS, as a side effect
-// of its shell, and OpenBIOS, which sets it deliberately for that reason, leave
-// it on before any user code runs. Code that clears SR itself must re-enable it
-// or override this weak symbol.
+// REQUIRES COP2 ENABLED (SR bit 30, CU2). crt0.s and crt0cxx.s turn it on before
+// any constructor runs. Code that clears SR itself, or that starts from another
+// crt0, must enable it or override this weak symbol.
 //
 // Note this is MORE defined than the libgcc version it replaces: LZCR(0) is 32,
 // where __builtin_clz(0) is undefined. Do not rely on that in portable code.

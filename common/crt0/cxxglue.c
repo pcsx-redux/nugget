@@ -169,7 +169,7 @@ __attribute__((weak)) void* __dso_handle = NULL;
 /* Some helpers to make sure we're not going to be preempted during object creation */
 static inline uint32_t getCop0Status() {
     uint32_t r;
-    asm("mfc0 %0, $12 ; nop" : "=r"(r));
+    asm volatile("mfc0 %0, $12 ; nop" : "=r"(r));
     return r;
 }
 
