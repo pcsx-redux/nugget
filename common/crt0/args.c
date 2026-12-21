@@ -25,7 +25,7 @@ SOFTWARE.
 */
 
 // The program's argc and argv, read from the PCDRV host's args:// name (see
-// PCDRV.md in ps1dev/standards). crt0.s, crt0cxx.s and the tests runtime call
+// PCDRV.md in ps1dev/standards). crt0.s and crt0cxx.s call
 // __crt0_args when this file is linked, and fall back to argc 1 and argv
 // {"PSX.EXE"} when it is not. The same fallback applies when no host answers,
 // the host has no arguments, or they do not fit below.

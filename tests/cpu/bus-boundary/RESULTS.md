@@ -7,7 +7,7 @@ below). No console hung on any arm.
 Boot state on every console: BCC 0001E988h, DEV0..COM_DELAY
 1F000000 1F802000 0013243F 00003022 0013243F 200931E1 00020843 00080777
 00031125 (SCPH-9002: CD-ROM 00020943h, COM 0000132Ch). DEV8 (EXP2) size 8,
-which tests/runtime/crt0.s sets. RAM_SIZE (1F801060h) reads AC4F0B88h
+which common/crt0/crt0.inc sets. RAM_SIZE (1F801060h) reads AC4F0B88h
 (SCPH-1001: AC4F0B80h). The upper half is garbage, as documented.
 
 ## Bus errors

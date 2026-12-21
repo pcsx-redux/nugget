@@ -30,6 +30,7 @@ SOFTWARE.
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "common/crt0/init-array.h"
 #include "common/hardware/pcsxcmd.h"
 #include "common/hardware/pcsxhw.h"
 #include "common/kernel/pcdrv.h"
@@ -95,27 +96,11 @@ void exit(int code) {
     while (1);
 }
 
-typedef void (*fptr)();
-extern fptr __preinit_array_start[] __attribute__((weak));
-extern fptr __preinit_array_end[] __attribute__((weak));
-extern fptr __init_array_start[] __attribute__((weak));
-extern fptr __init_array_end[] __attribute__((weak));
-
 int main(int argc, char **argv);
-int __crt0_args(void) __attribute__((weak));
-extern char **__crt0_argv __attribute__((weak));
 
-// Entry point from crt0.s, once the bss is cleared.
-void tests_start() {
-    for (fptr *f = __preinit_array_start; f < __preinit_array_end; f++) {
-        if (*f) (*f)();
-    }
-    for (fptr *f = __init_array_start; f < __init_array_end; f++) {
-        if (*f) (*f)();
-    }
-    if (__crt0_args) {
-        int argc = __crt0_args();
-        exit(main(argc, __crt0_argv));
-    }
-    exit(main(0, NULL));
+// Entry point from common/crt0/crt0cxx.s. cxxglue.c's ends on pcsx_exit, which
+// does nothing on a console: a test has to reach the exit break.
+void cxxmain(int argc, char **argv) {
+    crt0_runInitArrays();
+    exit(main(argc, argv));
 }

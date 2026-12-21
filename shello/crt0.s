@@ -26,6 +26,7 @@ SOFTWARE.
 
 
 .include "common/hardware/hwregs.inc"
+.include "common/crt0/crt0.inc"
 
 /* OpenBIOS copies the shell to 0x80030000 and calls it like a function, then
    boots the disc once it returns. psyqo's crt0 hands main()'s return value to
@@ -39,32 +40,6 @@ SOFTWARE.
     .global _start
     .type _start, @function
 _start:
-    # Not every loader leaves COP2 on, and constructors may already use the GTE.
-    mfc0  $t0, $12
-    lui   $t1, 0x4000
-    or    $t0, $t1
-    mtc0  $t0, $12
-
-    lw    $t2, SBUS_DEV8_CTRL
-    lui   $t0, 8
-    lui   $t1, 1
-_check_dev8:
-    bge   $t2, $t0, _store_dev8
-    nop
-    b     _check_dev8
-    add   $t2, $t1
-_store_dev8:
-    sw    $t2, SBUS_DEV8_CTRL
-
-    la    $t0, __bss_start
-    la    $t1, __bss_end
-    beq   $t0, $t1, _bss_init_skip
-    nop
-_bss_init:
-    sw    $0, 0($t0)
-    addiu $t0, 4
-    bne   $t0, $t1, _bss_init
-    nop
-_bss_init_skip:
+    crt0_setup
     j     shelloStart
     nop

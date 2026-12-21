@@ -34,40 +34,17 @@ fill in the gaps that the freestanding libstdc++ would have. */
 #include <stdatomic.h>
 #include <stddef.h>
 
+#include "common/crt0/init-array.h"
 #include "common/hardware/pcsxhw.h"
-
-typedef void (*fptr)();
-
-extern fptr __preinit_array_start[] __attribute__((weak));
-extern fptr __preinit_array_end[] __attribute__((weak));
-extern fptr __init_array_start[] __attribute__((weak));
-extern fptr __init_array_end[] __attribute__((weak));
 
 int main(int argc, char** argv);
 
 void cxxmain(int argc, char** argv) {
-    size_t count, i;
-
 #ifdef USE_PCSXMSAN
     pcsx_initMsan();
 #endif
 
-    count = __preinit_array_end - __preinit_array_start;
-    for (i = 0; i < count; i++) {
-        fptr f = __preinit_array_start[i];
-        if (f) {
-            f();
-        }
-    }
-
-    count = __init_array_end - __init_array_start;
-    for (i = 0; i < count; i++) {
-        fptr f = __init_array_start[i];
-        if (f) {
-            f();
-        }
-    }
-
+    crt0_runInitArrays();
     pcsx_exit(main(argc, argv));
 }
 
