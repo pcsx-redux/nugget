@@ -34,14 +34,17 @@ SOFTWARE.
     .type   exec, @function
     /* is there a way to access a C-struct in assembly? */
 exec:
-    .cfi_def_cfa $a0, 0    /* This function's frame pointer is in a0 */
     sw    $s0, 0x38($a0) /* header->savedS0 */
     sw    $ra, 0x34($a0) /* header->savedRA */
     sw    $sp, 0x28($a0) /* header->savedSP */
     sw    $s8, 0x2c($a0) /* header->savedS8 */
     sw    $gp, 0x30($a0) /* header->savedGP */
+    .cfi_def_cfa $a0, 0  /* the header, where the caller's registers are now */
     .cfi_offset $ra, 0x34
     .cfi_offset $sp, 0x28
+    .cfi_offset $s8, 0x2c
+    .cfi_offset $gp, 0x30
+    .cfi_offset $s0, 0x38
 
     lw    $t0, 0x1c($a0) /* t0 = header->bss_size */
     lw    $t3, 0x20($a0) /* t3 = stack_start */
@@ -77,10 +80,13 @@ noStack:
     lw    $sp, 0x28($s0) /* header->savedSP */
     lw    $s8, 0x2c($s0) /* header->savedS8 */
     lw    $gp, 0x30($s0) /* header->savedGP */
+    lw    $s0, 0x38($s0) /* header->savedS0 */
+    .cfi_def_cfa $sp, 0  /* the stack frame pointer is sp again */
     .cfi_restore $ra
     .cfi_restore $sp
-    .cfi_def_cfa $sp, 0  /* the stack frame pointer is sp again */
-    lw    $s0, 0x38($s0) /* header->savedS0 */
+    .cfi_restore $s8
+    .cfi_restore $gp
+    .cfi_restore $s0
     jr    $ra
     li    $v0, 1
 
