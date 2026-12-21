@@ -68,6 +68,11 @@ CESTER_BODY(
     static volatile uint32_t s_irqs;
     static volatile uint32_t s_other;
     static volatile uint32_t s_atB2BD;     // EPC == B2, BD=1
+    // The timer can fire again on B2's own slot while B2 is re-run, which reads
+    // as the same EPC and BD. $a0, the loop counter, tells the two apart: the
+    // iteration still only adds 0x100 once.
+    static volatile uint32_t s_lastB2BD = 0xffffffff;
+    static volatile uint32_t s_atB2Again;
     static volatile uint32_t s_atB2NoBD;   // EPC == B2, BD=0
     static volatile uint32_t s_atT1;       // EPC == T1
     static volatile uint32_t s_atB1;       // EPC == B1
@@ -91,7 +96,14 @@ CESTER_BODY(
         int bd = (cause >> 31) & 1;
         s_bdTotal += bd;
         if (epc == (uint32_t)pairB2) {
-            if (bd) s_atB2BD++; else s_atB2NoBD++;
+            if (!bd) {
+                s_atB2NoBD++;
+            } else if (regs[4] != s_lastB2BD) {
+                s_atB2BD++;
+                s_lastB2BD = regs[4];
+            } else {
+                s_atB2Again++;
+            }
         } else if (epc == (uint32_t)pairT1) {
             s_atT1++;
         } else if (epc == (uint32_t)pairB1) {
@@ -145,8 +157,8 @@ CESTER_BEFORE_ALL(irq_branch_slot_tests,
     IMASK = oldIMASK;
     setSR(oldSR);
 
-    ramsyscall_printf("IRQBRANCHSLOT: OBS target=%d irqs=%d other=%d B2_bd=%d B2_nobd=%d T1=%d B1=%d B1_bd=%d inside=%d outside=%d bd_total=%d ref=0x%08x irq=0x%08x srAfter=0x%08x\n",
-                      TIMER_TARGET, s_irqs, s_other, s_atB2BD, s_atB2NoBD, s_atT1, s_atB1, s_atB1BD, s_inside, s_outside,
+    ramsyscall_printf("IRQBRANCHSLOT: OBS target=%d irqs=%d other=%d B2_bd=%d B2_again=%d B2_nobd=%d T1=%d B1=%d B1_bd=%d inside=%d outside=%d bd_total=%d ref=0x%08x irq=0x%08x srAfter=0x%08x\n",
+                      TIMER_TARGET, s_irqs, s_other, s_atB2BD, s_atB2Again, s_atB2NoBD, s_atT1, s_atB1, s_atB1BD, s_inside, s_outside,
                       s_bdTotal, s_ref, s_irq, s_srAfter);
 )
 
