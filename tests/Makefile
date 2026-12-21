@@ -13,6 +13,7 @@ all:
 	$(MAKE) -C cdrom/errors all
 	$(MAKE) -C cdrom/edc-probe all
 	$(MAKE) -C cpu/cpu all
+	$(MAKE) -C cpu/crt0-cop2 all
 	$(MAKE) -C cpu/cop-branch all
 	$(MAKE) -C cpu/cop0 all
 	$(MAKE) -C cpu/cop0-sr all
@@ -185,6 +186,7 @@ clean:
 	$(MAKE) -C cdrom/errors clean
 	$(MAKE) -C cdrom/edc-probe clean
 	$(MAKE) -C cpu/cpu clean
+	$(MAKE) -C cpu/crt0-cop2 clean
 	$(MAKE) -C cpu/cop-branch clean
 	$(MAKE) -C cpu/cop0 clean
 	$(MAKE) -C cpu/cop0-sr clean

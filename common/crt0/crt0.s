@@ -45,6 +45,12 @@ _start:
     lui   $t0, 0x1f5c
     sh    $0, 0($t0)
 .endif
+    # Not every loader leaves COP2 on, and constructors may already use the GTE.
+    mfc0  $t0, $12
+    lui   $t1, 0x4000
+    or    $t0, $t1
+    mtc0  $t0, $12
+
     lw    $t2, SBUS_DEV8_CTRL
     lui   $t0, 8
     lui   $t1, 1

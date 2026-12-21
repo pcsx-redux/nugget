@@ -32,6 +32,7 @@ TESTS=(
     "cop0;cpu/cop0/cop0;interpreter;$CESTER;-debugger"
     "cop-branch;cpu/cop-branch/cop-branch;interpreter dynarec;$CESTER;-debugger"
     "cpu;cpu/cpu/cpu;interpreter dynarec;$CESTER;"
+    "crt0-cop2;cpu/crt0-cop2/crt0-cop2;interpreter dynarec;$CESTER;"
     "dma;dma/dma/dma;interpreter dynarec;$CESTER;-debugger"
     "dma-rewrite2;dma/rewrite2/dma-rewrite2;interpreter dynarec;$CESTER;"
     "gpu-command;gpu/command/gpu-command;interpreter;$CESTER;"
