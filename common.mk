@@ -107,7 +107,7 @@ $(BINDIR)lib$(TARGET).a: $(OBJS) $(EXTRA_DEPS)
 	$(AR) rcs $(BINDIR)lib$(TARGET).a $(OBJS)
 
 %.o: %.s
-	$(CC) $(ARCHFLAGS) $(ASFLAGS) -I$(ROOTDIR) -g -c -o $@ $<
+	$(CC) $(ARCHFLAGS) $(ASFLAGS) -I$(ROOTDIR) -g -c -Wa,--MD,$(basename $@).dep -o $@ $<
 
 # The source named in SRCS is the one an object is built from, even when
 # another file with the same basename sits next to it. The recipes are
@@ -138,7 +138,7 @@ $(SRCS_CC:.cc=.dep): %.dep: %.cc
 endif
 ifneq ($(SRCS_S),)
 $(SRCS_S:.s=.o): %.o: %.s
-	$(CC) $(ARCHFLAGS) $(ASFLAGS) -I$(ROOTDIR) -g -c -o $@ $<
+	$(CC) $(ARCHFLAGS) $(ASFLAGS) -I$(ROOTDIR) -g -c -Wa,--MD,$(basename $@).dep -o $@ $<
 $(SRCS_S:.s=.dep): %.dep: %.s
 	touch $@
 endif
@@ -156,9 +156,12 @@ endif
 %.dep: %.cc
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -M -MP -MT $(addsuffix .o, $(basename $@)) -MT $@ -MF $@ $<
 
-# A bit broken, but that'll do in most cases.
+# Assembling the object fills this in with the files its source includes.
 %.dep: %.s
 	touch $@
+
+# An include that is gone, but still in an old .dep, only means a rebuild.
+%.inc: ;
 
 DEPS := $(patsubst %.cpp, %.dep,$(filter %.cpp,$(SRCS)))
 DEPS += $(patsubst %.cc,  %.dep,$(filter %.cc,$(SRCS)))
