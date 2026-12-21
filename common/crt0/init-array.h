@@ -2,7 +2,7 @@
 
 MIT License
 
-Copyright (c) 2020 PCSX-Redux authors
+Copyright (c) 2019 PCSX-Redux authors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -24,46 +24,38 @@ SOFTWARE.
 
 */
 
-.include "common/hardware/hwregs.inc"
+#pragma once
 
-    .section .start, "ax", @progbits
-    .set noreorder
-    .align 2
-    .global tests_start
-    .global _start
-    .type _start, @function
+#include <stddef.h>
 
-_start:
-    # Not every loader leaves COP2 on, and constructors may already use the GTE.
-    mfc0  $t0, $12
-    lui   $t1, 0x4000
-    or    $t0, $t1
-    mtc0  $t0, $12
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-    lw    $t2, SBUS_DEV8_CTRL
-    lui   $t0, 8
-    lui   $t1, 1
-_check_dev8:
-    bge   $t2, $t0, _store_dev8
-    nop
-    b     _check_dev8
-    add   $t2, $t1
-_store_dev8:
-    sw    $t2, SBUS_DEV8_CTRL
+typedef void (*crt0_initFunc)();
 
-    la    $t0, __bss_start
-    la    $t1, __bss_end
+extern crt0_initFunc __preinit_array_start[] __attribute__((weak));
+extern crt0_initFunc __preinit_array_end[] __attribute__((weak));
+extern crt0_initFunc __init_array_start[] __attribute__((weak));
+extern crt0_initFunc __init_array_end[] __attribute__((weak));
 
-    beq   $t0, $t1, _bss_init_skip
-    nop
+// Runs the static constructors. For whatever crt0 jumps to, before main.
+static __inline__ void crt0_runInitArrays() {
+    size_t count, i;
 
-_bss_init:
-    sw    $0, 0($t0)
-    addiu $t0, 4
-    bne   $t0, $t1, _bss_init
-    nop
+    count = __preinit_array_end - __preinit_array_start;
+    for (i = 0; i < count; i++) {
+        crt0_initFunc f = __preinit_array_start[i];
+        if (f) f();
+    }
 
-_bss_init_skip:
+    count = __init_array_end - __init_array_start;
+    for (i = 0; i < count; i++) {
+        crt0_initFunc f = __init_array_start[i];
+        if (f) f();
+    }
+}
 
-    j     tests_start
-    nop
+#ifdef __cplusplus
+}
+#endif

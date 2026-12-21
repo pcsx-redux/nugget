@@ -6,7 +6,7 @@ TESTS_DIR := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 
 SRCS = \
 $(TESTS_DIR)/runtime/alloc.c \
-$(TESTS_DIR)/runtime/crt0.s \
+$(TESTS_DIR)/runtime/crt0cxx.s \
 $(TESTS_DIR)/runtime/memory-c.c \
 $(TESTS_DIR)/runtime/memory-s.s \
 $(TESTS_DIR)/runtime/runtime.c \

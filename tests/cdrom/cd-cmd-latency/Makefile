@@ -4,7 +4,7 @@ USE_FUNCTION_SECTIONS = false
 
 SRCS = \
 ../../runtime/alloc.c \
-../../runtime/crt0.s \
+../../runtime/crt0cxx.s \
 ../../runtime/memory-c.c \
 ../../runtime/memory-s.s \
 ../../runtime/runtime.c \

@@ -37,6 +37,7 @@ SOFTWARE.
 
 #include <stdint.h>
 
+#include "common/crt0/init-array.h"
 #include "common/hardware/dma.h"
 #include "common/hardware/hwregs.h"
 #include "common/hardware/pcsxhw.h"
@@ -571,18 +572,7 @@ int main() {
 
 // Entered from crt0.s. Runs the static constructors psyqo's crt0 would have
 // run, then returns main()'s result to the BIOS.
-typedef void (*InitFunc)();
-extern "C" InitFunc __preinit_array_start[] __attribute__((weak));
-extern "C" InitFunc __preinit_array_end[] __attribute__((weak));
-extern "C" InitFunc __init_array_start[] __attribute__((weak));
-extern "C" InitFunc __init_array_end[] __attribute__((weak));
-
 extern "C" int shelloStart() {
-    for (InitFunc *f = __preinit_array_start; f < __preinit_array_end; f++) {
-        if (*f) (*f)();
-    }
-    for (InitFunc *f = __init_array_start; f < __init_array_end; f++) {
-        if (*f) (*f)();
-    }
+    crt0_runInitArrays();
     return main();
 }

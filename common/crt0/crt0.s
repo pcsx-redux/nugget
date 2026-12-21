@@ -25,6 +25,7 @@ SOFTWARE.
 */
 
 .include "common/hardware/hwregs.inc"
+.include "common/crt0/crt0.inc"
 
     .section .start, "ax", @progbits
     .set noreorder
@@ -45,66 +46,5 @@ _start:
     lui   $t0, 0x1f5c
     sh    $0, 0($t0)
 .endif
-    # Not every loader leaves COP2 on, and constructors may already use the GTE.
-    mfc0  $t0, $12
-    lui   $t1, 0x4000
-    or    $t0, $t1
-    mtc0  $t0, $12
-
-    lw    $t2, SBUS_DEV8_CTRL
-    lui   $t0, 8
-    lui   $t1, 1
-_check_dev8:
-    bge   $t2, $t0, _store_dev8
-    nop
-    b     _check_dev8
-    add   $t2, $t1
-_store_dev8:
-    sw    $t2, SBUS_DEV8_CTRL
-
-    la    $t0, __bss_start
-    la    $t1, __bss_end
-
-    beq   $t0, $t1, _bss_init_skip
-    nop
-
-_bss_init:
-    sw    $0, 0($t0)
-    addiu $t0, 4
-    bne   $t0, $t1, _bss_init
-    nop
-
-_bss_init_skip:
-
-    # With args.c linked, argc and argv come from the PCDRV host. The
-    # loader's return address is kept across the call, for main to return to.
-    la    $t0, __crt0_args
-    beqz  $t0, _no_args
-    nop
-    addiu $sp, $sp, -24
-    # Not in the delay slot: jalr has already written the new $ra by then.
-    sw    $ra, 20($sp)
-    jalr  $t0
-    nop
-    lw    $ra, 20($sp)
-    addiu $sp, $sp, 24
-    move  $a0, $v0
-    lw    $a1, __crt0_argv
-    j     main
-    nop
-
-_no_args:
-    la    $a1, _mainargv
-    j     main
-    li    $a0, 1
-
-    .weak __crt0_args
-    .weak __crt0_argv
-
-    .section .rodata, "a", @progbits
-    .align 2
-_mainargv:
-    .word _progname
-    .word 0
-_progname:
-    .string "PSX.EXE"
+    crt0_setup
+    crt0_enter main
