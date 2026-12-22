@@ -2,7 +2,6 @@ TARGET = psyqo-tests
 TYPE = ps-exe
 
 SRCS = \
-psyqo-tests.cpp \
 test-fixed-point.cpp \
 test-vector.cpp \
 test-trigonometry.cpp \
