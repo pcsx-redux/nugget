@@ -28,11 +28,10 @@ SOFTWARE.
 // The assert macros evaluate their arguments more than once, so nothing that
 // touches the MDEC goes inside one.
 //
-// Everything goes through the CPU ports except the arm that needs DMA1. A
-// decode that follows a table upload or a mono decode starts from a reset: see
-// odd_mono_block_count for why.
-//
-// SCPH-1000, 1001, 5501, 7001 and 9002 all pass. PCSX-Redux fails every case.
+// Everything goes through the CPU ports except the arm that needs DMA1. The
+// table helpers end with a reset, so that nothing an earlier case left in the
+// MDEC reaches the next decode. It is a precaution: a decode right after an
+// upload, without a reset, is checked in reset_keeps_tables.
 
 #include <stdint.h>
 
@@ -157,21 +156,27 @@ static uint32_t waitIdle(void) {
     return s;
 }
 
-static uint32_t uploadQuant(uint32_t cmd) {
+static uint32_t sendQuant(uint32_t cmd) {
     MDEC0 = cmd;
     feed(s_quant, (cmd & 1) ? 32 : 16);
-    uint32_t s = waitIdle();
-    reset(ENABLE);
-    return s;
+    return waitIdle();
 }
 
-static uint32_t uploadScale(uint32_t cmd, const uint16_t *table) {
-    for (int i = 0; i < 64; i++) s_scale[i] = table[i];
+static uint32_t sendScale(uint32_t cmd, const uint16_t *table, uint16_t flip) {
+    for (int i = 0; i < 64; i++) s_scale[i] = table[i] ^ flip;
     MDEC0 = cmd;
     feed(s_scale, 32);
-    uint32_t s = waitIdle();
+    return waitIdle();
+}
+
+static void uploadQuant(uint32_t cmd) {
+    sendQuant(cmd);
     reset(ENABLE);
-    return s;
+}
+
+static void uploadScale(uint32_t cmd, const uint16_t *table) {
+    sendScale(cmd, table, 0);
+    reset(ENABLE);
 }
 
 static void flatQuant(int luma, int chroma) {
@@ -219,6 +224,12 @@ static int pad(int halfwords) {
     return halfwords / 2;
 }
 
+// Nothing the MDEC sends in these cases looks like this, so a word that was not
+// written shows.
+static void fillPattern(uint32_t *out, int words) {
+    for (int i = 0; i < words; i++) out[i] = 0x5ac30000 + i;
+}
+
 static int differences(int words) {
     int d = 0;
     for (int i = 0; i < words; i++) d += s_a[i] != s_b[i];
@@ -236,6 +247,24 @@ static int flatBlocks(int first, int count) {
     return h;
 }
 
+static int noise(int amplitude) {
+    s_random = s_random * 1103515245 + 12345;
+    return (int)((s_random >> 16) % (2 * amplitude + 1)) - amplitude;
+}
+
+// Mono blocks in which every pixel row is different.
+static int rowBlocks(int seed, int count) {
+    int h = 0;
+    s_random = seed;
+    for (int i = 0; i < count; i++) {
+        s_in[h++] = COEF(8, noise(150));
+        s_in[h++] = COEF(0, 60 + noise(40));
+        s_in[h++] = COEF(0, 130 + noise(60));
+        s_in[h++] = EOB;
+    }
+    return pad(h);
+}
+
 // Some one-word blocks, then a block that starts in the first 32 parameter
 // words and ends in the next 32. With only the first 32 sent the decoder is
 // left waiting inside block number `count`.
@@ -245,11 +274,6 @@ static int splitInput(int count) {
     for (int i = 0; i < 63; i++) s_in[h++] = COEF(0, 1);
     while (h < 128) s_in[h++] = EOB;
     return h / 2;
-}
-
-static int noise(int amplitude) {
-    s_random = s_random * 1103515245 + 12345;
-    return (int)((s_random >> 16) % (2 * amplitude + 1)) - amplitude;
 }
 
 // Colour macroblocks with all 64 coefficients of every block present.
@@ -273,27 +297,36 @@ static uint32_t startAndSettle(uint32_t cmd, int words) {
     return MDEC1;
 }
 
-// Reads the output one word at a time with the decoder settled in between.
-// Returns the number of words, and how many were left when Status.bit27 fell,
-// or -1 if it was never set.
-static int drainSettled(int *leftAtFall) {
+// Reads the output one word at a time with the decoder settled in between, and
+// follows Status.bit27, including the read that finds the output empty.
+static int s_requestFirst;  // Words read before it was first set, -1 for never.
+static int s_requestSets;   // How often it went from clear to set,
+static int s_requestFalls;  // and from set to clear.
+static int s_requestLeft;   // Words left at the last fall, -1 for none.
+static int drainSettled(void) {
     int n = 0;
     int fall = -1;
-    int seen = 0;
-    while (n < 1000) {
+    uint32_t last = 0;
+    s_requestFirst = -1;
+    s_requestSets = 0;
+    s_requestFalls = 0;
+    while (n < 2000) {
         uint32_t s = MDEC1;
-        if (s & ST_EMPTY) break;
-        if (s & ST_DREQ1) {
-            seen = 1;
-            fall = -1;
-        } else if (seen && fall < 0) {
+        uint32_t request = s & ST_DREQ1;
+        if (request && !last) {
+            if (s_requestFirst < 0) s_requestFirst = n;
+            s_requestSets++;
+        } else if (!request && last) {
+            s_requestFalls++;
             fall = n;
         }
+        last = request;
+        if (s & ST_EMPTY) break;
         (void)MDEC0;
         n++;
         delay(1500);
     }
-    *leftAtFall = seen ? n - fall : -1;
+    s_requestLeft = fall < 0 ? -1 : n - fall;
     return n;
 }
 
@@ -303,8 +336,9 @@ CESTER_BEFORE_ALL(mdec_status,
     s_interruptsWereEnabled = enterCriticalSection();
     s_dpcr = DPCR;
     DPCR = s_dpcr | 0x80;
-    // Before any table is sent. The scale table is undefined at power-up, so
-    // this is printed only; quantizer scale 0 leaves the quant table out of it.
+    // Before any table is sent. The scale table may still be the one of an
+    // earlier program, so this is printed only. Quantizer scale 0 leaves the
+    // quant table out of it.
     uint32_t before = MDEC1;
     reset(ENABLE);
     int h = 0;
@@ -333,9 +367,8 @@ CESTER_MAYBE_TEST(current_block_input, mdec_status,
     tables(2, 2);
     for (int k = 1; k < 14; k++) {
         for (int mono = 0; mono < 2; mono++) {
-            int left;
             startAndSettle(mono ? CMD_8BPP : CMD_15BPP, splitInput(k));
-            int n = drainSettled(&left);
+            int n = drainSettled();
             uint32_t s = MDEC1;
             int lumas = k / 6 * 4 + (k % 6 > 2 ? k % 6 - 2 : 0);
             cester_assert_int_eq(mono ? k * 16 : lumas * 32, n);
@@ -375,57 +408,77 @@ CESTER_MAYBE_TEST(current_block_with_output, mdec_status,
     cester_assert_int_eq(15, moves[0]);
     cester_assert_int_eq(47, moves[1]);
     cester_assert_int_eq(79, moves[2]);
-    for (int i = 0; i < 128; i++) cester_assert_uint_eq(s_a[i & ~31], s_a[i]);
-    for (int b = 1; b < 4; b++) cester_assert_uint_ne(s_a[b * 32 - 32], s_a[b * 32]);
+    cester_assert_uint_eq(4, last);
+    // The words read are Y1 to Y4 in this order, greys 10, 13, 16 and 19.
+    for (int i = 0; i < 128; i++) cester_assert_uint_eq((10 + i / 32 * 3) * 0x04210421u, s_a[i]);
 )
 
-// While the decoder still waits for input, Status.bit27 sets at 32 words of
-// output and clears once 25 are left. The remaining words can still be read.
+// While the decoder still waits for input, Status.bit27 is set as long as there
+// are more than 25 words of output. The remaining words can still be read. It
+// does not change more than once on the way down, however long the output is.
 CESTER_MAYBE_TEST(output_request_level, mdec_status,
-    int left;
+    static const uint32_t cmds[14] = {CMD_4BPP, CMD_4BPP, CMD_4BPP, CMD_4BPP, CMD_8BPP, CMD_8BPP, CMD_8BPP, CMD_8BPP,
+        CMD_15BPP, CMD_15BPP, CMD_15BPP, CMD_24BPP, CMD_24BPP, CMD_24BPP};
+    static const uint8_t blocks[14] = {3, 4, 7, 12, 1, 2, 3, 12, 3, 6, 30, 3, 6, 30};
+    static const uint16_t words[14] = {24, 32, 56, 96, 16, 32, 48, 192, 32, 128, 640, 48, 192, 960};
     tables(2, 2);
-    startAndSettle(CMD_4BPP, splitInput(3));
-    s_words = drainSettled(&left);
-    cester_assert_int_eq(24, s_words);
-    cester_assert_int_eq(-1, left);
-    startAndSettle(CMD_4BPP, splitInput(4));
-    s_words = drainSettled(&left);
-    cester_assert_int_eq(32, s_words);
-    cester_assert_int_eq(25, left);
-    startAndSettle(CMD_4BPP, splitInput(7));
-    s_words = drainSettled(&left);
-    cester_assert_int_eq(56, s_words);
-    cester_assert_int_eq(25, left);
-    startAndSettle(CMD_8BPP, splitInput(1));
-    s_words = drainSettled(&left);
-    cester_assert_int_eq(16, s_words);
-    cester_assert_int_eq(-1, left);
-    startAndSettle(CMD_8BPP, splitInput(3));
-    s_words = drainSettled(&left);
-    cester_assert_int_eq(48, s_words);
-    cester_assert_int_eq(25, left);
-    startAndSettle(CMD_15BPP, splitInput(6));
-    s_words = drainSettled(&left);
-    cester_assert_int_eq(128, s_words);
-    cester_assert_int_eq(25, left);
-    startAndSettle(CMD_24BPP, splitInput(6));
-    s_words = drainSettled(&left);
-    cester_assert_int_eq(192, s_words);
-    cester_assert_int_eq(25, left);
+    for (int i = 0; i < 14; i++) {
+        startAndSettle(cmds[i], splitInput(blocks[i]));
+        s_words = drainSettled();
+        int request = words[i] > 25;
+        cester_assert_int_eq(words[i], s_words);
+        cester_assert_int_eq(request ? 0 : -1, s_requestFirst);
+        cester_assert_int_eq(request, s_requestSets);
+        cester_assert_int_eq(request, s_requestFalls);
+        cester_assert_int_eq(request ? 25 : -1, s_requestLeft);
+    }
+)
+
+// The same level on the way up: 24 words of output, some of them read, then the
+// input for one more 4bpp block of 8 words. 25 words do not set it, 26 do.
+CESTER_MAYBE_TEST(output_request_rise, mdec_status,
+    tables(2, 2);
+    for (int read = 0; read < 9; read++) {
+        // Three short blocks, then two of 64 halfwords. The first 32 words end
+        // inside block 4, the next 32 inside block 5.
+        int h = flatBlocks(0x40, 3);
+        for (int b = 0; b < 2; b++) {
+            s_in[h++] = COEF(8, 0);
+            for (int i = 0; i < 63; i++) s_in[h++] = COEF(0, 1);
+        }
+        startAndSettle(CMD_4BPP, pad(h));
+        for (int i = 0; i < read; i++) (void)MDEC0;
+        delay(1500);
+        s_status = MDEC1;
+        cester_assert_uint_eq(0x3004003f, s_status);
+        feed(s_in + 64, 32);
+        delay(40000);
+        s_status = MDEC1;
+        cester_assert_uint_eq(read < 7 ? 0x3804001f : 0x3004001f, s_status);
+        s_words = drainSettled();
+        cester_assert_int_eq(32 - read, s_words);
+        cester_assert_int_eq(read < 7 ? 25 : -1, s_requestLeft);
+    }
 )
 
 // Once all parameters are used, it is set for any amount of output, and clears
 // for the last word only.
 CESTER_MAYBE_TEST(output_request_at_the_end, mdec_status,
-    int left;
+    static const uint32_t cmds[12] = {CMD_4BPP, CMD_4BPP, CMD_4BPP, CMD_4BPP, CMD_4BPP, CMD_8BPP, CMD_8BPP, CMD_8BPP,
+        CMD_15BPP, CMD_15BPP, CMD_24BPP, CMD_24BPP};
+    static const uint8_t blocks[12] = {1, 2, 3, 4, 12, 1, 3, 12, 6, 30, 6, 30};
+    static const uint16_t words[12] = {8, 16, 24, 32, 96, 16, 48, 192, 128, 640, 192, 960};
     tables(2, 2);
-    for (int k = 1; k < 6; k++) {
-        startAndSettle(CMD_4BPP, pad(flatBlocks(0x40, k)));
-        s_words = drainSettled(&left);
-        cester_assert_int_eq(k * 8, s_words);
-        cester_assert_int_eq(1, left);
+    for (int i = 0; i < 12; i++) {
+        startAndSettle(cmds[i], pad(flatBlocks(0x40, blocks[i])));
+        s_words = drainSettled();
         s_status = MDEC1;
-        cester_assert_uint_eq(0x8004ffff, s_status);
+        cester_assert_int_eq(words[i], s_words);
+        cester_assert_int_eq(0, s_requestFirst);
+        cester_assert_int_eq(1, s_requestSets);
+        cester_assert_int_eq(1, s_requestFalls);
+        cester_assert_int_eq(1, s_requestLeft);
+        cester_assert_uint_eq(0x8004ffff | (cmds[i] & 0x18000000) >> 2, s_status);
     }
 )
 
@@ -464,11 +517,12 @@ CESTER_MAYBE_TEST(output_past_the_end, mdec_status,
             int got = decode(bpp == 4 ? CMD_4BPP : CMD_8BPP, count, s_a, 2000);
             cester_assert_int_eq(full * bpp * 2, got);
             cester_assert_uint_eq(bpp == 4 ? 0x8004ffff : 0x8204ffff, s_end);
-            if (bpp == 4) continue;
             int wrong = 0;
+            int per = bpp * 2;
             for (int i = 0; i < full; i++) {
                 int level = i < count ? 0x10 + i : count > 32 ? 0x10 + i - 32 : 0xc0 + i;
-                for (int j = 0; j < 16; j++) wrong += s_a[i * 16 + j] != level * 0x01010101u;
+                uint32_t expected = bpp == 4 ? ((level + 8) >> 4) * 0x11111111u : level * 0x01010101u;
+                for (int j = 0; j < per; j++) wrong += s_a[i * per + j] != expected;
             }
             cester_assert_int_eq(0, wrong);
         }
@@ -486,25 +540,73 @@ CESTER_MAYBE_TEST(output_past_the_end_colour, mdec_status,
     cester_assert_uint_eq(0xa600ffff, s_end);
     // FE00h up to a multiple of 32 words ends it cleanly.
     reset(ENABLE);
-    s_words = decode(CMD_15BPP, pad(flatBlocks(0x40, 6)), s_a, 2000);
+    s_words = decode(CMD_15BPP, pad(flatBlocks(0x40, 6)), s_b, 2000);
     cester_assert_int_eq(128, s_words);
     cester_assert_uint_eq(0x8604ffff, s_end);
+    cester_assert_int_eq(0, differences(128));
 )
 
-// After a mono decode with an odd number of blocks, the output of the next
-// commands comes one block late, starting with an old block. A reset ends it.
+// The output goes through two block buffers in turn. After a mono decode with an
+// odd number of blocks, the reading side is one buffer off. Read as fast as it
+// comes, each block of the next commands then starts with the first pixel row of
+// the block before, and goes on with rows 2 to 8 of the block after. The last one
+// is the last block but one. A reset ends it. An even number does no harm.
 CESTER_MAYBE_TEST(odd_mono_block_count, mdec_status,
+    static const uint32_t cmds[2] = {CMD_4BPP, CMD_8BPP};
+    uint32_t *old = s_b;
+    uint32_t *first = s_b + 200;
+    uint32_t *next = s_b + 400;
     tables(2, 2);
-    for (int count = 1; count < 8; count++) {
-        for (int withReset = 0; withReset < 2; withReset++) {
+    for (int c = 0; c < 2; c++) {
+        int per = c ? 16 : 8;
+        int row = per / 8;
+        for (int count = 1; count < 8; count++) {
+            // What each command gives after a reset.
             reset(ENABLE);
-            decode(CMD_8BPP, pad(flatBlocks(0x40, count)), s_a, 2000);
-            if (withReset) reset(ENABLE);
-            s_words = decode(CMD_8BPP, pad(flatBlocks(0xa0, 6)), s_a, 2000);
-            cester_assert_int_eq(96, s_words);
-            int late = (count & 1) && !withReset;
-            for (int i = late; i < 6; i++) cester_assert_uint_eq((0xa0 + i - late) * 0x01010101u, s_a[i * 16]);
-            if (late) cester_assert_uint_ne(0xa0a0a0a0, s_a[0]);
+            decode(cmds[c], rowBlocks(1, 4), old, 200);
+            reset(ENABLE);
+            decode(cmds[c], rowBlocks(2, count), first, 200);
+            for (int j = 0; j < 2; j++) {
+                reset(ENABLE);
+                s_words = decode(cmds[c], rowBlocks(3 + j, 6), next + j * 200, 200);
+                cester_assert_int_eq(6 * per, s_words);
+            }
+            for (int withReset = 0; withReset < 2; withReset++) {
+                reset(ENABLE);
+                decode(cmds[c], rowBlocks(1, 4), s_a, 200);
+                reset(ENABLE);
+                s_words = decode(cmds[c], rowBlocks(2, count), s_a, 200);
+                cester_assert_int_eq(count * per, s_words);
+                if (withReset) reset(ENABLE);
+                int late = (count & 1) && !withReset;
+                // In the other buffer: the last block but one, or for a single
+                // block the last one from before the reset.
+                const uint32_t *before = count > 1 ? first + (count - 2) * per : old + 3 * per;
+                for (int j = 0; j < 2; j++) {
+                    const uint32_t *ref = next + j * 200;
+                    s_words = decode(cmds[c], rowBlocks(3 + j, 6), s_a, 200);
+                    cester_assert_int_eq(6 * per, s_words);
+                    int wrong = 0;
+                    int moved = 0;
+                    for (int i = 0; i < 6 * per; i++) {
+                        uint32_t expected = ref[i];
+                        if (late) {
+                            if (i < row) {
+                                expected = before[i];
+                            } else if (i % per < row || i >= 5 * per) {
+                                expected = ref[i - per];
+                            } else {
+                                expected = ref[i + per];
+                            }
+                        }
+                        wrong += s_a[i] != expected;
+                        moved += s_a[i] != ref[i];
+                    }
+                    cester_assert_int_eq(0, wrong);
+                    cester_assert_int_eq(late, moved > 5 * per);
+                    before = ref + 5 * per;
+                }
+            }
         }
     }
 )
@@ -531,12 +633,15 @@ CESTER_MAYBE_TEST(quant_table_order, mdec_status,
             s_words = decode(CMD_8BPP, pad(h), arm ? s_b : s_a, 2000);
             cester_assert_int_eq(63 * 16, s_words);
         }
-        int wrong = differences(63 * 16);
-        if (model) {
-            cester_assert_int_ne(0, wrong);
-        } else {
-            cester_assert_int_eq(0, wrong);
+        // Raster order has to fail for each coefficient whose place differs
+        // between the two orders: all but the first and the last two.
+        int blocks = 0;
+        for (int b = 0; b < 63; b++) {
+            int wrong = 0;
+            for (int i = 0; i < 16; i++) wrong += s_a[b * 16 + i] != s_b[b * 16 + i];
+            blocks += wrong != 0;
         }
+        cester_assert_int_eq(model ? 60 : 0, blocks);
     }
 )
 
@@ -560,9 +665,18 @@ CESTER_MAYBE_TEST(quant_table_split, mdec_status,
         }
         s_words = decode(CMD_24BPP, pad(h), s_a, 2000);
         cester_assert_int_eq(576, s_words);
-        cester_assert_uint_eq(chroma[arm] == 1 ? 0x807791 : 0x805cc6, s_a[0] & 0xffffff);
-        cester_assert_uint_eq(chroma[arm] == 1 ? 0x957c80 : 0xd96f80, s_a[192] & 0xffffff);
-        cester_assert_uint_eq(luma[arm] == 1 ? 0x8c8c8c : luma[arm] == 2 ? 0x999999 : 0xb2b2b2, s_a[384] & 0xffffff);
+        // One macroblock each with only Cr, only Cb, and only Y1..Y4 set. Every
+        // pixel of all four blocks has to have the colour.
+        uint32_t colour[3];
+        colour[0] = chroma[arm] == 1 ? 0x807791 : 0x805cc6;
+        colour[1] = chroma[arm] == 1 ? 0x957c80 : 0xd96f80;
+        colour[2] = luma[arm] == 1 ? 0x8c8c8c : luma[arm] == 2 ? 0x999999 : 0xb2b2b2;
+        for (int b = 0; b < 12; b++) {
+            const uint8_t *pixel = (const uint8_t *)(s_a + b * 48);
+            int wrong = 0;
+            for (int i = 0; i < 192; i++) wrong += pixel[i] != ((colour[b / 4] >> (i % 3 * 8)) & 0xff);
+            cester_assert_int_eq(0, wrong);
+        }
     }
 )
 
@@ -629,6 +743,8 @@ CESTER_MAYBE_TEST(unused_bits_and_picture, mdec_status,
     cester_assert_int_eq(0, differences(192));
     for (int i = 0; i < 5; i++) {
         MDEC0 = ((uint32_t)cmds[i] << 29) | 0x1fff0040;
+        s_status = MDEC1;
+        cester_assert_uint_eq(0x87840040, s_status);
         s_words = decode(CMD_24BPP, n, s_b, 2000);
         cester_assert_int_eq(192, s_words);
         cester_assert_int_eq(0, differences(192));
@@ -637,8 +753,18 @@ CESTER_MAYBE_TEST(unused_bits_and_picture, mdec_status,
     s_words = decode(CMD_24BPP, n, s_b, 2000);
     cester_assert_int_eq(192, s_words);
     cester_assert_int_ne(0, differences(192));
+    // MDEC(2), then MDEC(3), with all unused bits set. Each has to undo a table
+    // that changes the picture.
     for (int i = 0; i < 128; i++) s_quant[i] = 1;
     uploadQuant(0x5fffffff);
+    s_words = decode(CMD_24BPP, n, s_b, 2000);
+    cester_assert_int_eq(192, s_words);
+    cester_assert_int_eq(0, differences(192));
+    sendScale(0x60000000, s_standardScale, 0x100);
+    reset(ENABLE);
+    s_words = decode(CMD_24BPP, n, s_b, 2000);
+    cester_assert_int_eq(192, s_words);
+    cester_assert_int_ne(0, differences(192));
     uploadScale(0x7fffffff, s_standardScale);
     s_words = decode(CMD_24BPP, n, s_b, 2000);
     cester_assert_int_eq(192, s_words);
@@ -698,6 +824,7 @@ CESTER_MAYBE_TEST(signed_and_bit15, mdec_status,
     static const uint32_t cmds[4] = {CMD_15BPP, CMD_24BPP, CMD_8BPP, CMD_4BPP};
     static const uint32_t set[4] = {0x80008000, 0, 0, 0};
     static const uint32_t invert[4] = {0x42104210, 0x80808080, 0x80808080, 0x88888888};
+    static const uint8_t sizes[4] = {128, 192, 96, 48};
     static const int16_t dc[6] = {120, -90, -300, -50, 180, 400};
     tables(2, 2);
     int h = 0;
@@ -710,7 +837,7 @@ CESTER_MAYBE_TEST(signed_and_bit15, mdec_status,
     for (int c = 0; c < 4; c++) {
         reset(ENABLE);
         int words = decode(cmds[c], n, s_a, 2000);
-        cester_assert_int_ne(0, words);
+        cester_assert_int_eq(sizes[c], words);
         for (int bits = 1; bits < 4; bits++) {
             uint32_t flip = ((bits & 1) ? set[c] : 0) ^ ((bits & 2) ? invert[c] : 0);
             s_words = decode(cmds[c] | (bits << 25), n, s_b, 2000);
@@ -780,8 +907,7 @@ CESTER_MAYBE_TEST(scale_table_low_bits, mdec_status,
 // of MDEC1 returns whatever was last on the bus (an opcode, another register),
 // or a mix with the old status, and a write to MDEC0 is nearly always lost. With
 // the code in the i-cache and the write buffer empty, 6 nops are enough and 5
-// are not; stores still in the write buffer make it longer, so those two are
-// only printed. After two reads of MDEC1 it is over.
+// are not. After two reads of MDEC1 it is over.
 CESTER_MAYBE_TEST(reset_takes_time, mdec_status,
     static const MdecCode reads[5] = {mdec_reset_read_0, mdec_reset_read_3, mdec_reset_read_5, mdec_reset_read_6, mdec_reset_read_16};
     static const MdecCode commands[7] = {mdec_reset_command_0, mdec_reset_command_1, mdec_reset_command_2, mdec_reset_command_3, mdec_reset_command_6, mdec_reset_command_16, mdec_reset_command_reads};
@@ -800,15 +926,17 @@ CESTER_MAYBE_TEST(reset_takes_time, mdec_status,
             if (out[0] != 0x80040000) example = out[0];
         }
         ramsyscall_printf("MDEC status %d nops after a reset: right %d %d %d of 64, first read e.g. %08x\n", gaps[i], right[0], right[1], right[2], example);
-        if (i < 2) cester_assert_int_eq(0, right[0]);
-        if (i == 4) cester_assert_int_eq(64, right[0]);
+        cester_assert_int_eq(i < 3 ? 0 : 64, right[0]);
+        cester_assert_int_eq(i < 1 ? 0 : 64, right[1]);
         cester_assert_int_eq(64, right[2]);
     }
     for (int i = 0; i < 7; i++) {
         int taken = 0;
         int lost = 0;
         for (int n = 0; n < 64; n++) {
+            // A lost command leaves the status of a reset, not this one.
             reset(ENABLE);
+            MDEC0 = 0x1e00ffff;
             delay(100 + n);
             mdec_run_cached(commands[i], 0x80000000, 0, 0x1e001234);
             delay(100);
@@ -818,8 +946,8 @@ CESTER_MAYBE_TEST(reset_takes_time, mdec_status,
         }
         ramsyscall_printf("MDEC0 written %s after a reset: %d taken, %d lost\n", names[i], taken, lost);
         cester_assert_int_eq(64, taken + lost);
-        if (i == 0) cester_assert_int_ne(0, lost);
-        if (i > 4) cester_assert_int_eq(64, taken);
+        if (i < 4) cester_assert_int_ge(lost, 48);
+        if (i >= 4) cester_assert_int_eq(64, taken);
     }
 )
 
@@ -852,15 +980,18 @@ CESTER_MAYBE_TEST(narrow_command_stores, mdec_status,
     reset(ENABLE);
 )
 
-// A reset keeps the quant and scale tables, also in the middle of a decode.
+// A reset keeps the quant and scale tables, also in the middle of a decode. The
+// first decode comes right after the uploads, without a reset.
 CESTER_MAYBE_TEST(reset_keeps_tables, mdec_status,
-    tables(1, 1);
+    reset(ENABLE);
     for (int i = 0; i < 64; i++) {
         s_quant[i] = 1 + (i & 7);
         s_quant[i + 64] = 2 + (i & 3);
     }
-    uploadQuant(0x40000001);
+    sendQuant(0x40000001);
+    sendScale(0x60000000, s_standardScale, 0x100);
     int n = fullBlocks(31, 1, 10, 1, -1);
+    cester_assert_int_eq(224, n);
     s_words = decode(CMD_24BPP, n, s_a, 2000);
     cester_assert_int_eq(192, s_words);
     MDEC1 = 0x80000000;
@@ -871,12 +1002,26 @@ CESTER_MAYBE_TEST(reset_keeps_tables, mdec_status,
     s_words = decode(CMD_24BPP, n, s_b, 2000);
     cester_assert_int_eq(192, s_words);
     cester_assert_int_eq(0, differences(192));
+    // Every block is 65 halfwords, so 64 words stop the decoder inside Cb, with
+    // Cr done.
     MDEC0 = CMD_24BPP | n;
-    feed(s_in, 20);
+    feed(s_in, 64);
+    delay(40000);
+    s_status = MDEC1;
+    cester_assert_uint_eq(0xb405009f, s_status);
     reset(ENABLE);
+    s_status = MDEC1;
+    cester_assert_uint_eq(0x80040000, s_status);
     s_words = decode(CMD_24BPP, n, s_b, 2000);
     cester_assert_int_eq(192, s_words);
     cester_assert_int_eq(0, differences(192));
+    // Another scale table, then another quant table, does show.
+    sendScale(0x60000000, s_standardScale, 0);
+    reset(ENABLE);
+    s_words = decode(CMD_24BPP, n, s_b, 2000);
+    cester_assert_int_eq(192, s_words);
+    cester_assert_int_ne(0, differences(192));
+    sendScale(0x60000000, s_standardScale, 0x100);
     flatQuant(1, 1);
     s_words = decode(CMD_24BPP, n, s_b, 2000);
     cester_assert_int_eq(192, s_words);
@@ -885,8 +1030,8 @@ CESTER_MAYBE_TEST(reset_keeps_tables, mdec_status,
 
 // Output taken slowly. DMA1 blocks of 32 words are right at every depth, and so
 // are single CPU reads at 15bpp. Single CPU reads at the other depths, once the
-// decoder has had to wait for room, can return wrong words; how many depends
-// on the timing, so those are printed.
+// decoder has had to wait for room, can return wrong words; how many depends on
+// the timing, so those are printed.
 CESTER_MAYBE_TEST(slow_reads, mdec_status,
     static const uint32_t cmds[4] = {CMD_4BPP, CMD_8BPP, CMD_24BPP, CMD_15BPP};
     static const uint16_t sizes[4] = {128, 256, 384, 256};
@@ -908,6 +1053,7 @@ CESTER_MAYBE_TEST(slow_reads, mdec_status,
         cester_assert_int_eq(32, n);
         s_words = decode(cmds[c], n, s_a, 2000);
         cester_assert_int_eq(sizes[c], s_words);
+        fillPattern(s_b, sizes[c]);
         startAndSettle(cmds[c], n);
         for (int i = 0; i < sizes[c]; i++) {
             for (int t = 0; t < 20000 && (MDEC1 & ST_EMPTY); t++);
@@ -915,25 +1061,46 @@ CESTER_MAYBE_TEST(slow_reads, mdec_status,
             delay(700);
         }
         int cpu = differences(sizes[c]);
-        int dma = 0;
+        // Words per 8 pixel row. s_a stays the picture read by CPU without pauses.
+        int w = cmds[c] == CMD_15BPP ? 4 : 6;
+        int dma[2] = {0, 0};
+        int moved = 0;
         for (int pause = 0; pause < 2; pause++) {
+            fillPattern(s_b, sizes[c]);
             startAndSettle(cmds[c], n);
+            // Set once: after 32 words of a colour macroblock it points inside
+            // the macroblock, to where DMA1 goes on.
+            DMA_CTRL[DMA_MDECOUT].MADR = (uintptr_t)s_b;
             for (int i = 0; i < sizes[c]; i += 32) {
                 if (pause) delay(8000);
-                DMA_CTRL[DMA_MDECOUT].MADR = (uintptr_t)(s_b + i);
                 DMA_CTRL[DMA_MDECOUT].BCR = 0x00010020;
                 DMA_CTRL[DMA_MDECOUT].CHCR = 0x01000200;
                 int t = 0;
                 while ((DMA_CTRL[DMA_MDECOUT].CHCR & 0x01000000) && t < 40000) t++;
+                if (t == 40000) DMA_CTRL[DMA_MDECOUT].CHCR &= ~0x01000000;
                 cester_assert_int_ne(40000, t);
             }
-            // DMA1 puts the blocks of a colour macroblock in place, so there the
-            // transfer without pauses is the reference.
-            if (c < 2 || pause) dma += differences(sizes[c]);
-            for (int i = 0; i < sizes[c]; i++) s_a[i] = s_b[i];
+            // Mono comes as it is. DMA1 puts the four blocks of a colour
+            // macroblock in place, two rows of two.
+            for (int i = 0; i < sizes[c]; i++) {
+                int to = i;
+                if (c >= 2) {
+                    int b = i / (w * 8) & 3;
+                    int row = i / w & 7;
+                    to = i / (w * 32) * (w * 32) + (b >> 1) * 16 * w + row * 2 * w + (b & 1) * w + i % w;
+                }
+                dma[pause] += s_b[to] != s_a[i];
+                moved += s_b[i] != s_a[i];
+            }
         }
-        ramsyscall_printf("MDEC slow reads, arm %d: %d of %d words wrong by CPU, %d by DMA1\n", c, cpu, sizes[c], dma);
+        ramsyscall_printf("MDEC slow reads, arm %d: %d of %d words wrong by CPU, %d and %d by DMA1, %d moved by it\n", c, cpu, sizes[c], dma[0], dma[1], moved);
         if (c == 3) cester_assert_int_eq(0, cpu);
-        cester_assert_int_eq(0, dma);
+        cester_assert_int_eq(0, dma[0]);
+        cester_assert_int_eq(0, dma[1]);
+        if (c < 2) {
+            cester_assert_int_eq(0, moved);
+        } else {
+            cester_assert_int_ne(0, moved);
+        }
     }
 )
