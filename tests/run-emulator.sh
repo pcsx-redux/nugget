@@ -107,6 +107,8 @@ TESTS=(
     "spu-irqrefire;spu/irqrefire/spu-irqrefire;interpreter;^SPUIRQREFIRE: PASS \(0 failures\);"
     "cop0-write-keeps-registers;cpu/cop0-write-keeps-registers/cop0-write-keeps-registers;interpreter;$CESTER;"
     "timers;timers/timers/timers;interpreter dynarec;$CESTER;"
+    "timers-irq-modes;timers/irq-modes/timers-irq-modes;interpreter dynarec;$CESTER;"
+    "sio1-ack;sio/sio1-ack/sio1-ack;interpreter dynarec;$CESTER;"
     "spu;spu/spu/spu;interpreter dynarec;$CESTER;;400"
     "gpu-raster-cull-disambiguation;gpu/raster/cull-disambiguation/gpu-raster-cull-disambiguation;interpreter;^=== phase23 complete === Checks: [0-9]+ \| Passing: [1-9][0-9]* \| Failing: 0;"
 )
@@ -137,6 +139,7 @@ SKIPS=(
     "cdrom/errors/cdrom-errors|needs the disc from cdrom/common/create-test-iso.lua and the CD-ROM code from pcsx-redux#1129"
     "cdrom/edc-probe/edc-probe|hardware probe: needs the disc from cdrom/common/create-test-iso.lua, prints what the drive does with bad EDC/ECC sectors, no verdict"
     "dma/modes/dma-modes|hardware probe: prints DMA register states per sync mode, loops forever, no verdict"
+    "timers/probe/timers-probe|hardware probe: prints raw timer/IRQ/gate/SIO1 readings, no verdict"
     "dma/priority/dma-priority|hardware probe: prints DMA arbitration timings, loops forever, no verdict"
     "spu/wide-writes/spu-wide-writes|hardware probe: prints SPU write miss counts, loops forever, no verdict"
     "cpu/dcache/dcache|emulator gap: the BIU d-cache-as-scratchpad modes are not modelled"
