@@ -192,7 +192,7 @@ SKIPS=(
     "psyqo/irq-cost/irqcost|takeover probe: psyqo owns the kernel, prints VBlank interrupt costs over polled SIO1, no verdict"
     "cpu/mult-timing/mult-timing|hardware probe: the emulator does not model multiply latency, prints timings, no verdict"
     "gte/timing/gte-timing|hardware probe: prints GTE command timings, no verdict"
-    "pocketstation/memmap/pocketstation-memmap|hardware probe: needs a PocketStation in a card slot, prints readings, no verdict"
+    "pocketstation/memmap/pocketstation-memmap|needs a PocketStation in a card slot (every assert is hardware-only)"
     "spu/endx/spu-endx|needs the SPU from pcsx-redux#2077 in the dev AppImage"
     "spu/endmute/spu-endmute|needs the ENVX end-block fix in pcsx-redux"
     "spu/flag07/spu-flag07|needs the ADPCM flag-byte repeat fix in pcsx-redux"
