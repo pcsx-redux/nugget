@@ -39,6 +39,7 @@ SOFTWARE.
 //   - DMA6 going down through 0 does the same at FFFFFCh: the links at 8, 4 and
 //     0 are written (0 holds FFFFFCh), then the channel stops with DICR bit 15,
 //     and no FFFFFFh terminator is written.
+//   - DMA0 and DMA1 follow the same two rules.
 //   - Zero is 10000h: DMA6 BC, DMA2 sync-1 block count and DMA2 sync-1 block
 //     size. With the block size at 0, RAM gets 10000h words, but only the first
 //     46 to 76 of them (it varies) were the picture in order.
@@ -424,7 +425,7 @@ CESTER_BEFORE_ALL(dma_ram_edge,
     s_dpcr = DPCR;
     s_dicrWas = DICR;
     s_spuDelay = SPU_DELAY;
-    DPCR |= 0x08080800;
+    DPCR |= 0x08080888;
     uint32_t sp;
     __asm__ volatile("move %0, $sp" : "=r"(sp));
     ramsyscall_printf("OBS setup RAM_SIZE %08x DPCR %08x DICR %08x sp %08x buffer %06x\n", REG32(0x1f801060), DPCR,
@@ -603,5 +604,193 @@ CESTER_MAYBE_TEST(gpu_from_window_mid, dma_ram_edge,
     cester_assert_uint_eq(0x40008u, s_bcr);
     cester_assert_int_eq(4, s_good);
     cester_assert_int_eq(4, s_new);
+    cester_assert_int_eq(0, s_lowChanged);
+)
+
+// MDEC. Four macroblocks of flat 8x8 blocks, each luma block its own grey, in
+// 32 words with padding. 15bpp output is 128 words per macroblock.
+CESTER_BODY(
+#define MDEC_CMD REG32(0x1f801820)
+#define MDEC_CTRL REG32(0x1f801824)
+#define MDEC_OUT 512
+#define MDEC_IN_BCR ((1 << 16) | 32)
+#define MDEC_OUT_BCR ((16 << 16) | 32)
+static const uint32_t s_scale[32] = {
+    0x5a825a82, 0x5a825a82, 0x5a825a82, 0x5a825a82, 0x6a6d7d8a, 0x18f8471c, 0xb8e3e707, 0x82759592,
+    0x30fb7641, 0x89becf04, 0xcf0489be, 0x764130fb, 0xe7076a6d, 0xb8e38275, 0x7d8a471c, 0x959218f8,
+    0xa57d5a82, 0x5a82a57d, 0xa57d5a82, 0x5a82a57d, 0x8275471c, 0x6a6d18f8, 0xe7079592, 0xb8e37d8a,
+    0x89be30fb, 0xcf047641, 0x7641cf04, 0x30fb89be, 0xb8e318f8, 0x82756a6d, 0x95927d8a, 0xe707471c,
+};
+static uint32_t s_stream[32] __attribute__((aligned(4)));
+static uint32_t s_ref[MDEC_OUT];
+static uint32_t s_quant[32];
+static uint32_t s_mdecStat;
+
+static void mdecCmd(uint32_t w) {
+    int i = 0;
+    while (i < LIMIT && (MDEC_CTRL & 0x40000000)) i++;
+    MDEC_CMD = w;
+}
+static void mdecSetup(void) {
+    MDEC_CTRL = 0x80000000;
+    // The DMA enables are lost when they come too soon after the reset.
+    for (int i = 0; i < 2000; i++) s_mdecStat = MDEC_CTRL;
+    MDEC_CTRL = 0x60000000;
+    for (int i = 0; i < 32; i++) RAM(PHYS(&s_quant[i])) = 0x08080808;
+    mdecCmd(0x40000001);
+    run(DMA_MDECIN, PHYS(s_quant), MDEC_IN_BCR, 0x01000201);
+    mdecCmd(0x60000000);
+    run(DMA_MDECIN, PHYS(s_scale), MDEC_IN_BCR, 0x01000201);
+    volatile uint16_t *h = (volatile uint16_t *)(0xa0000000u + PHYS(s_stream));
+    for (int i = 0; i < 64; i++) h[i] = 0xfe00;
+    for (int b = 0; b < 24; b++) h[2 * b] = (1 << 10) | (((b % 6 < 2) ? 0 : (b * 7 - 80)) & 0x3ff);
+}
+static uint32_t s_out1[5];
+static int s_finished1;
+// DMA0 can stay busy until DMA1 has taken the picture, so both run together.
+// The s_ registers are DMA0's, s_out1 holds MADR, BCR, CHCR, DICR and I_STAT
+// after DMA1.
+static void mdecRun(uint32_t in, uint32_t out) {
+    mdecCmd(0x38000020);
+    clearDicr();
+    DMA_CTRL[DMA_MDECIN].MADR = in;
+    DMA_CTRL[DMA_MDECIN].BCR = MDEC_IN_BCR;
+    DMA_CTRL[DMA_MDECIN].CHCR = 0x01000201;
+    int i = 0;
+    while (i < 20000 && (DMA_CTRL[DMA_MDECIN].CHCR & 0x01000000)) i++;
+    s_dicr = DICR;
+    if (s_dicr & 0x8000) clearDicr();
+    DMA_CTRL[DMA_MDECOUT].MADR = out;
+    DMA_CTRL[DMA_MDECOUT].BCR = MDEC_OUT_BCR;
+    DMA_CTRL[DMA_MDECOUT].CHCR = 0x01000200;
+    i = 0;
+    while (i < LIMIT && (DMA_CTRL[DMA_MDECOUT].CHCR & 0x01000000)) i++;
+    s_finished1 = i < LIMIT;
+    i = 0;
+    while (i < 20000 && (DMA_CTRL[DMA_MDECIN].CHCR & 0x01000000)) i++;
+    s_finished = i < 20000;
+    s_madr = DMA_CTRL[DMA_MDECIN].MADR;
+    s_bcr = DMA_CTRL[DMA_MDECIN].BCR;
+    s_chcr = DMA_CTRL[DMA_MDECIN].CHCR;
+    s_istat = IREG;
+    s_out1[0] = DMA_CTRL[DMA_MDECOUT].MADR;
+    s_out1[1] = DMA_CTRL[DMA_MDECOUT].BCR;
+    s_out1[2] = DMA_CTRL[DMA_MDECOUT].CHCR;
+    s_out1[3] = DICR;
+    s_out1[4] = IREG;
+    s_mdecStat = MDEC_CTRL;
+    if (!s_finished) DMA_CTRL[DMA_MDECIN].CHCR = 0;
+    if (!s_finished1) DMA_CTRL[DMA_MDECOUT].CHCR = 0;
+    clearDicr();
+}
+static void mdecReport(const char *name) {
+    printRegs(name);
+    ramsyscall_printf("OBS %s DMA1 %s MADR %08x BCR %08x CHCR %08x DICR %08x ISTAT %08x MDEC %08x words right %d\n", name,
+                      s_finished1 ? "done" : "stuck", s_out1[0], s_out1[1], s_out1[2], s_out1[3], s_out1[4],
+                      s_mdecStat, s_good);
+}
+static void mdecRef(void) {
+    mdecSetup();
+    bigFill();
+    mdecRun(PHYS(s_stream), PHYS(s_big));
+    for (int i = 0; i < MDEC_OUT; i++) s_ref[i] = RAM(PHYS(s_big) + 4 * i);
+}
+static void putStream(uint32_t madr) {
+    for (int k = 0; k < 32; k++) RAM((madr + 4 * k) & RAM_MASK) = RAM(PHYS(s_stream) + 4 * k);
+}
+// DMA0 reads the stream from madr. s_good = words of the picture that are right.
+static void mdecFrom(uint32_t madr, const char *name) {
+    mdecRef();
+    ramsyscall_printf("STEP %s MADR %06x\n", name, madr);
+    bigFill();
+    mdecSetup();
+    saveRam();
+    putStream(madr);
+    mdecRun(madr, PHYS(s_big));
+    restoreRam();
+    MDEC_CTRL = 0x80000000;
+    s_good = 0;
+    while (s_good < MDEC_OUT && RAM(PHYS(s_big) + 4 * s_good) == s_ref[s_good]) s_good++;
+    mdecReport(name);
+}
+// DMA1 writes the picture to madr. The words that go below 1000h are put back.
+static void mdecTo(uint32_t madr, const char *name) {
+    mdecRef();
+    ramsyscall_printf("STEP %s MADR %06x\n", name, madr);
+    mdecSetup();
+    saveRam();
+    mdecRun(PHYS(s_stream), madr);
+    s_good = 0;
+    while (s_good < MDEC_OUT && RAM((madr + 4 * s_good) & RAM_MASK) == s_ref[s_good]) s_good++;
+    observe();
+    restoreRam();
+    MDEC_CTRL = 0x80000000;
+    printRam(name);
+    mdecReport(name);
+}
+static int refIsPicture(void) {
+    int changes = 0;
+    for (int i = 1; i < MDEC_OUT; i++) changes += s_ref[i] != s_ref[i - 1];
+    return changes;
+}
+)
+CESTER_TEST(mdec_control, dma_ram_edge,
+    mdecFrom(PHYS(s_big) + 0x10000, "mdec_control");
+    int changes = refIsPicture();
+    ramsyscall_printf("OBS mdec_control changes %d first %08x %08x\n", changes, s_ref[0], s_ref[MDEC_OUT - 1]);
+    cester_assert_int_eq(1, s_finished);
+    cester_assert_uint_eq(0u, s_dicr);
+    cester_assert_int_eq(MDEC_OUT, s_good);
+    cester_assert_cmp(changes, >, 16);
+)
+CESTER_MAYBE_TEST(mdec_in_edge, dma_ram_edge,
+    mdecFrom(EDGE, "mdec_in_edge");
+    cester_assert_int_eq(1, s_finished);
+    cester_assert_int_eq(1, s_finished1);
+    cester_assert_uint_eq(0u, s_dicr);
+    cester_assert_uint_eq(0u, s_out1[3]);
+    cester_assert_uint_eq(0x200060u, s_madr);
+    cester_assert_int_eq(MDEC_OUT, s_good);
+)
+CESTER_MAYBE_TEST(mdec_out_edge, dma_ram_edge,
+    mdecTo(EDGE, "mdec_out_edge");
+    cester_assert_int_eq(1, s_finished);
+    cester_assert_int_eq(1, s_finished1);
+    cester_assert_uint_eq(0u, s_dicr);
+    cester_assert_uint_eq(0u, s_out1[3]);
+    cester_assert_uint_eq(0x2007e0u, s_out1[0]);
+    cester_assert_int_eq(MDEC_OUT, s_good);
+)
+CESTER_MAYBE_TEST(mdec_in_window, dma_ram_edge,
+    mdecFrom(0x7fffe0, "mdec_in_window");
+    cester_assert_int_eq(1, s_finished);
+    cester_assert_uint_eq(0x80008000u, s_dicr);
+    cester_assert_uint_eq(0x7fffe0u, s_madr);
+    cester_assert_uint_eq(MDEC_IN_BCR, s_bcr);
+    // The MDEC got the 8 words before the end: 24 are missing.
+    cester_assert_uint_eq(23u, s_mdecStat & 0xffff);
+    cester_assert_int_eq(0, s_finished1);
+)
+// DMA1 writes 15bpp pictures one 8x8 block at a time, 4 words a line and 8
+// words from one line to the next, so what is moved stops at a line.
+CESTER_MAYBE_TEST(mdec_out_window, dma_ram_edge,
+    mdecTo(0x7fffe0, "mdec_out_window");
+    cester_assert_int_eq(1, s_finished1);
+    cester_assert_uint_eq(0x80008000u, s_out1[3]);
+    cester_assert_uint_eq(0x7fffe0u, s_out1[0]);
+    cester_assert_uint_eq(MDEC_OUT_BCR, s_out1[1]);
+    cester_assert_int_eq(4, s_good);
+    cester_assert_int_eq(0, s_lowChanged);
+)
+CESTER_MAYBE_TEST(mdec_out_window_block, dma_ram_edge,
+    mdecTo(0x7fff80, "mdec_out_window_block");
+    cester_assert_int_eq(1, s_finished1);
+    cester_assert_uint_eq(0x80008000u, s_out1[3]);
+    cester_assert_uint_eq(0x7fff80u, s_out1[0]);
+    cester_assert_uint_eq(MDEC_OUT_BCR, s_out1[1]);
+    for (int line = 0; line < 4; line++) {
+        for (int k = 0; k < 4; k++) cester_assert_uint_eq(s_ref[8 * line + k], s_seenTop[8 * line + k]);
+        for (int k = 4; k < 8; k++) cester_assert_uint_eq(SENTINEL, s_seenTop[8 * line + k]);
+    }
     cester_assert_int_eq(0, s_lowChanged);
 )
