@@ -4,6 +4,7 @@
 // hwfarm/ps1 commit status. See .github/workflows/hwfarm.yml.
 //
 //   node .github/scripts/hwfarm.js run [--out results.json] [name...]
+//   node .github/scripts/hwfarm.js list     prints every ps-exe listed below
 //
 // Run from the repository root, after `make -C tests all` (no PCSX_TESTS: the
 // hardware runs every case, including the ones gated off for the emulator).
@@ -77,6 +78,7 @@ const TESTS = [
     'icache;cpu/icache/icache',
     'irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot',
     'libc;libc/libc/libc',
+    'lwl-cases;cpu/lwl-cases/lwl-cases',
     'load-timings;bus/load-timings/load-timings',
     'lz4;libc/lz4/lz4',
     'memcpy;libc/memcpy/memcpy',
@@ -85,8 +87,13 @@ const TESTS = [
     'modplayer-state;spu/modplayer-state/modplayer-state',
     'spu-upload-exact;spu/upload-exact/spu-upload-exact',
     'xmplayer-state;spu/xmplayer-state/xmplayer-state',
+    // A job with no assets gets no PCDRV host.
+    'pcdrv-probe-off;tooling/pcdrv-probe-off/pcdrv-probe-off',
+    'psyqo;psyqo/lib/psyqo-tests',
     'psyqo-480i-clear;psyqo/480i-clear/clear480i',
     'psyqo-480i-flip;psyqo/480i-flip/flip480i',
+    'psyqo-cdda-spectrum;psyqo/cdda-waterfall-spectrum/cdda-waterfall-spectrum',
+    'psyqo-dmachain;psyqo/dmachain/dmachain',
     'psyqo-reinit;psyqo/reinit/reinit',
     'psyqo-spudma;psyqo/spudma/spudma',
     'psyqo-spuinit;psyqo/spuinit/spuinit',
@@ -165,18 +172,16 @@ const SKIPS = [
     'tooling/pcdrv-net/pcdrv-net|needs a pcdrv host and a TCP echo peer',
     'tooling/pcdrv-net-off/pcdrv-net-off|needs a pcdrv host, checks the emulator with -pcdrvnet off',
     'tooling/pcdrv-args/pcdrv-args|needs a pcdrv host serving args://',
-    'tooling/pcdrv-probe-off/pcdrv-probe-off|checks the no-host probe against the emulator with pcdrv off, run by the pcsx-redux gtests',
-    'psyqo/psyqo/psyqo-tests|ends on pcsx_exit only, never halts on hardware',
     'psyqo/report-fixture/report-fixture|fails on purpose: fixture for the psyqo report, checked by the pcsx-redux gtests',
-    'psyqo/cdda-waterfall-spectrum/cdda-waterfall-spectrum|ends on pcsx_exit only, never halts on hardware',
-    'psyqo/dmachain/dmachain|ends on pcsx_exit only, never halts on hardware',
     'bus/delay-size-autoinc/delay-size-autoinc|probe: prints what Delay/Size bit 13 does to split accesses, no verdict',
     'cpu/bcc-narrow/bcc-narrow|probe: prints BCC narrow-read results, no verdict',
     'cpu/bcc-store/bcc-store|probe: prints where each BCC/IsC store goes, no verdict',
     'cpu/spad-isc/spad-isc|probe: prints what scratchpad accesses do under each BCC/IsC, no verdict',
     'cpu/isc-bus/isc-bus|probe: prints bus errors and i-cache hits for unmapped addresses under IsC, no verdict',
     'cpu/bus-boundary/bus-boundary|probe: prints bus errors and values at memory-map edges and RAM_SIZE windows, no verdict',
-    'cpu/lwl-cases/lwl-cases|probe: prints every lwl/lwr/swl/swr alignment case, loops forever, no verdict',
+    'bios/bootstate/bootstate|probe: prints the state a program is entered with, loops forever, no verdict',
+    'bus/dev8-readback/dev8-readback|probe: prints DEV8 Delay/Size readbacks, no verdict',
+    'gte/store-delay/gte-store-delay|probe: prints which value each GTE access sees, no verdict',
     'dma/chopping/dma-chopping|probe: prints CPU progress during a chopped DMA2 transfer, no verdict',
     'dma/f8fc/dma-f8fc|probe: prints 1F8010F8h/1F8010FCh around DMA transfers, no verdict',
     'bus/exp2-width/exp2-width|probe: prints every access width to the EXP2 region, no verdict',
@@ -441,8 +446,13 @@ if (require.main === module) {
         console.log(`hwfarm manifest OK: ${TESTS.length} run, ${SKIPS.length} skipped`);
         process.exit(0);
     }
+    if (cmd === 'list') {
+        for (const t of TESTS) console.log(t.split(';')[1]);
+        for (const s of SKIPS) console.log(s.split('|')[0]);
+        process.exit(0);
+    }
     if (cmd !== 'run') {
-        console.error('usage: hwfarm.js run [--out results.json] [name...] | hwfarm.js check');
+        console.error('usage: hwfarm.js run [--out results.json] [name...] | hwfarm.js check | hwfarm.js list');
         process.exit(2);
     }
     run(rest).catch((e) => {
