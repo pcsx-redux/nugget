@@ -349,8 +349,9 @@ void psyqo::Kernel::Internal::prepare(Application& application) {
     SPU::initialize();
     Hardware::CPU::IMask.clear();
     Hardware::CPU::IReg.clear();
+    // Stop them all first: a unit still about to begin uses the MADR and BCR it finds.
+    for (unsigned i = 0; i < 7; i++) dmaStop(i);
     for (unsigned i = 0; i < 7; i++) {
-        DMA_CTRL[i].CHCR = 0;
         DMA_CTRL[i].BCR = 0;
         DMA_CTRL[i].MADR = 0;
     }

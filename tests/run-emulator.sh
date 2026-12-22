@@ -117,7 +117,7 @@ TESTS=(
 for s in edges-clipping line-endpoints-mask-bit edge-walker-stress texture-basic cross-primitive-mask \
          edge-walker-precision gouraud-color quad-flat texture-window-8-15 lines dither abr-matrix tex-rect \
          cull-thresholds tex-window-exhaustive uv-boundary affine stride-sweep stride-sign-cross row-walk-drift \
-         uv-overflow slanted-gouraud; do
+         uv-overflow slanted-gouraud dither-semi; do
     TESTS+=("gpu-raster-$s;gpu/raster/$s/gpu-raster-$s;interpreter;$CESTER;")
 done
 PROBE='^SUMMARY name=[^ ]+ passed=[1-9][0-9]* failed=0'
@@ -152,7 +152,6 @@ SKIPS=(
     "gte/write-to-use/gte-write-to-use|exits 2 in the emulator, which models a delay per command and register but not results mixing old and new terms; run by the pcsx-redux gtests"
     "gpu/tpage-cull/gpu-tpage-cull|emulator gap: a quad is culled whole, not per triangle"
     "gpu/dma-ring/gpu-dma-ring|emulator gap: a GPU linked list used as a ring needs GPU timing and back-pressure; Redux ends the loop at once (every assert is hardware-only)"
-    "gpu/raster/dither-semi/gpu-raster-dither-semi|emulator gap: Redux blends a dithered semi-transparent pixel before dropping it to 5 bits, so every arm is CESTER_MAYBE_TEST until that is fixed"
     "psyqo/report-fixture/report-fixture|fails on purpose: fixture for the psyqo snitch report, run by the pcsx-redux gtests"
     "psyqo/irq-cop2/irqcop2|takeover probe: psyqo owns the kernel, results over polled SIO1, spins at the end; run by hand on hardware"
     "psyqo/irq-cost/irqcost|takeover probe: psyqo owns the kernel, prints VBlank interrupt costs over polled SIO1, no verdict"

@@ -216,10 +216,12 @@ CESTER_BODY(
                           name, words, first, fc / 100u, fc % 100u, best, cc / 100u, cc % 100u);
     }
 
-    static void reportRate(const char *name, uint32_t ticks) {
-        uint32_t cc = (ticks * 100u + WORDS / 2) / WORDS;
+    static void reportRateN(const char *name, uint32_t words, uint32_t ticks) {
+        uint32_t cc = (ticks * 100u + words / 2) / words;
         ramsyscall_printf("  %-14s ticks=%5u  %u.%02u cyc/word\n", name, ticks, cc / 100u, cc % 100u);
     }
+
+    static void reportRate(const char *name, uint32_t ticks) { reportRateN(name, WORDS, ticks); }
 )
 
 CESTER_BEFORE_ALL(memops,
@@ -350,25 +352,28 @@ CESTER_TEST(copySmallUnroll, memops,
    __wrap_memset uses a 16-byte block and __wrap_memcpy a 32-byte block, both
    chosen off the numbers above, so both should sit on the floor and not merely
    near it. Everything here is 4-aligned and a whole number of blocks, which is
-   the case those block loops exist for. */
+   the case those block loops exist for.
+
+   The asserts use the 16 KiB run. The cost per call moves with the link: when
+   the timing thunk and the routine share icache lines, every call refills them,
+   and that alone took 1 KiB of __wrap_memset from 4% to 14% over the kernel. */
 CESTER_TEST(shippedRoutines, memops,
-    uint32_t best_set = timeSet(time_set_u4_bare, s_dst, 0);
-    uint32_t best_copy = timeCopy(time_copy_b8_u8_bare, s_dst, s_src);
-    uint32_t wset = timeSetN(time_wrap_memset, s_dst, 0, WORDS * 4, 0);
-    uint32_t wcopy = timeCopyN(time_wrap_memcpy, s_dst, s_src, WORDS * 4, 0);
+    uint32_t best_set = timeSetN(time_set_u4_bare, s_bigDst, 0, BIGWORDS, 0);
+    uint32_t best_copy = timeCopyN(time_copy_b8_u8_bare, s_bigDst, s_bigSrc, BIGWORDS, 0);
+    uint32_t wset = timeSetN(time_wrap_memset, s_bigDst, 0, BIGWORDS * 4, 0);
+    uint32_t wcopy = timeCopyN(time_wrap_memcpy, s_bigDst, s_bigSrc, BIGWORDS * 4, 0);
 
     ramsyscall_printf("=== shipped routines vs best swept kernel ===\n");
-    reportRate("kernel set U=4", best_set);
-    reportRate("__wrap_memset", wset);
-    reportRate("kernel copy B8U8", best_copy);
-    reportRate("__wrap_memcpy", wcopy);
+    reportRateN("kernel set U=4", BIGWORDS, best_set);
+    reportRateN("__wrap_memset", BIGWORDS, wset);
+    reportRateN("kernel copy B8U8", BIGWORDS, best_copy);
+    reportRateN("__wrap_memcpy", BIGWORDS, wcopy);
 
-    /* A block loop that has fallen off its floor shows up as a double-digit
-       percentage here, so 12% is loose enough not to flake on the head/tail
-       handling the bare kernels do not have and tight enough to catch a
-       regression to the next depth down. */
-    cester_assert_true(wset <= best_set + best_set / 8u);
-    cester_assert_true(wcopy <= best_copy + best_copy / 8u);
+    /* 1/32 is above the cost per call at this size (1% for memset with the
+       lines shared) and below the step to the next depth down (5% for memcpy,
+       21% for memset). */
+    cester_assert_true(wset <= best_set + best_set / 32u);
+    cester_assert_true(wcopy <= best_copy + best_copy / 32u);
 )
 
 /* Settling: the same shipped-vs-bare pairs at both ends of the length axis, so

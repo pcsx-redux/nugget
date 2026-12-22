@@ -24,47 +24,89 @@ SOFTWARE.
 */
 
 /* SIO_CTRL bit 6 reset readback, both ports, graded against the silicon
-   results in RESULTS.md. */
+   results in RESULTS.md.
+
+   On a console, the output and the exit break go through SIO1. Its setup is
+   saved and put back, and nothing is printed while it is changed. */
 
 #include <stdint.h>
 
 #include "common/syscalls/syscalls.h"
 
-#define R16(a) (*(volatile uint16_t *)(a))
-#define R32(a) (*(volatile uint32_t *)(a))
+#define R16(a) (*(volatile uint16_t*)(a))
+#define R32(a) (*(volatile uint32_t*)(a))
 
-static void show(const char *tag, uint32_t b) {
-    ramsyscall_printf("%s stat=%03x mode=%04x ctrl=%04x baud=%04x\n", tag, R32(b + 4) & 0x7ff, R16(b + 8), R16(b + 10),
-                      R16(b + 14));
+struct Regs {
+    uint32_t stat;
+    uint16_t mode, ctrl, baud;
+};
+
+struct Result {
+    struct Regs before, after, rewrite;
+};
+
+static struct Regs grab(uint32_t b) {
+    struct Regs r;
+    r.stat = R32(b + 4);
+    r.mode = R16(b + 8);
+    r.ctrl = R16(b + 10);
+    r.baud = R16(b + 14);
+    return r;
 }
 
-static int port(int p, uint16_t mode, uint16_t ctrl, uint16_t baud) {
-    uint32_t b = p ? 0xbf801050 : 0xbf801040;
+static void setup(uint32_t b, uint16_t mode, uint16_t ctrl, uint16_t baud) {
     R16(b + 8) = mode;
     R16(b + 14) = baud;
     R16(b + 10) = ctrl;
-    ramsyscall_printf("SIORST port %d\n", p);
-    show("SIORST before", b);
+}
+
+static struct Result measure(uint32_t b, uint16_t mode, uint16_t ctrl, uint16_t baud) {
+    struct Result r;
+    setup(b, mode, ctrl, baud);
+    r.before = grab(b);
     R16(b + 10) = ctrl | 0x40;
-    show("SIORST after ", b);
-    /* DSR/CTS (bits 7-8) are live inputs, left out of the check */
-    int ok = (R32(b + 4) & 0x27f) == 0x005 && R16(b + 8) == 0 && R16(b + 10) == 0 && R16(b + 14) == 0;
+    r.after = grab(b);
     R16(b + 10) = ctrl;
-    show("SIORST rewrite", b);
-    ok = ok && R16(b + 8) == 0 && R16(b + 14) == 0;
-    return ok;
+    r.rewrite = grab(b);
+    return r;
+}
+
+static void show(const char* tag, const struct Regs* r) {
+    ramsyscall_printf("%s stat=%03x mode=%04x ctrl=%04x baud=%04x\n", tag, r->stat & 0x7ff, r->mode, r->ctrl, r->baud);
+}
+
+static int report(int p, const struct Result* r) {
+    ramsyscall_printf("SIORST port %d\n", p);
+    show("SIORST before", &r->before);
+    show("SIORST after ", &r->after);
+    show("SIORST rewrite", &r->rewrite);
+    /* DSR/CTS (bits 7-8) are live inputs, left out of the check */
+    int ok = (r->after.stat & 0x27f) == 0x005 && r->after.mode == 0 && r->after.ctrl == 0 && r->after.baud == 0;
+    return ok && r->rewrite.mode == 0 && r->rewrite.baud == 0;
 }
 
 int main(void) {
     uint32_t sr;
     __asm__ volatile("mfc0 %0, $12" : "=r"(sr));
     __asm__ volatile("mtc0 %0, $12" ::"r"(sr & ~1u));
-    int ok = port(0, 0x003d, 0x1c01, 0x0088);
-    ok = port(1, 0x007e, 0x0c27, 0x0012) && ok;
+
+    struct Result sio0 = measure(0xbf801040, 0x003d, 0x1c01, 0x0088);
     R16(0xbf80104a) = 0x40;
+
+    struct Regs saved = grab(0xbf801050);
+    /* let the last character out: with the transmitter on, bit 2 is set when idle */
+    if (saved.ctrl & 1) {
+        for (int i = 0; i < 100000 && !(R32(0xbf801054) & 4); i++);
+    }
+    struct Result sio1 = measure(0xbf801050, 0x007e, 0x0c27, 0x0012);
     R16(0xbf80105a) = 0x40;
+    setup(0xbf801050, saved.mode, saved.ctrl, saved.baud);
+
     R32(0xbf801070) = ~((1u << 7) | (1u << 8));
     __asm__ volatile("mtc0 %0, $12" ::"r"(sr));
+
+    int ok = report(0, &sio0);
+    ok = report(1, &sio1) && ok;
     ramsyscall_printf(ok ? "SIORST-PASS\n" : "SIORST-FAIL\n");
     return ok ? 0 : 1;
 }

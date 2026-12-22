@@ -35,6 +35,11 @@ struct DMARegisters {
 
 #define DMA_CTRL ((volatile struct DMARegisters *)0x1f801080)
 
+// Stops a channel. A block or list node about to begin still runs, under the
+// value written here, so the direction and sync mode have to stay: a plain 0
+// turns that unit into a device-to-RAM burst over the source buffer.
+static __inline__ void dmaStop(unsigned channel) { DMA_CTRL[channel].CHCR &= ~0x11000000; }
+
 enum {
     DMA_MDECIN = 0,
     DMA_MDECOUT = 1,
