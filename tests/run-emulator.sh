@@ -3,18 +3,20 @@
 # success line, never on the absence of a failure one.
 #
 #   tests/run-emulator.sh <path to pcsx-redux or its AppRun> [openbios.bin]
+#   tests/run-emulator.sh --list     prints every ps-exe listed below
 #
 # Run from the repository root, after `make -C tests all PCSX_TESTS=true`.
 # Every ps-exe under tests/ has to be listed below, either as a test or as
 # a skip with its reason; one that is neither fails the run, so a new test
-# cannot be left out of CI by accident.
+# cannot be left out of CI by accident. check-lists.sh checks that without
+# building anything.
 
 set -u
 
 # SDL wants a display even under -testmode. One X server for the whole run:
 # parallel `xvfb-run -a` instances race for the same display number, and the
 # loser's emulator dies with exit 1 when the winner tears its server down.
-if [ -z "${DISPLAY:-}" ]; then
+if [ "${1:-}" != --list ] && [ -z "${DISPLAY:-}" ]; then
     exec xvfb-run -a "$0" "$@"
 fi
 
@@ -76,6 +78,7 @@ TESTS=(
     "icache;cpu/icache/icache;interpreter;$CESTER;"
     "irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot;interpreter dynarec;$CESTER;"
     "libc;libc/libc/libc;interpreter dynarec;$CESTER;"
+    "lwl-cases;cpu/lwl-cases/lwl-cases;interpreter dynarec;$CESTER;"
     "load-timings;bus/load-timings/load-timings;interpreter;$CESTER;"
     "loadexe;bios/loadexe/loadexe;interpreter dynarec;$CESTER;"
     "memcpy;libc/memcpy/memcpy;interpreter dynarec;$CESTER;"
@@ -91,7 +94,7 @@ TESTS=(
     "pcdrv;tooling/pcdrv/pcdrv;interpreter dynarec;$CESTER;-pcdrv -pcdrvbase @HOME@"
     "pcdrv-net-off;tooling/pcdrv-net-off/pcdrv-net-off;interpreter dynarec;$CESTER;-pcdrv -pcdrvbase @HOME@"
     "pcdrv-probe-off;tooling/pcdrv-probe-off/pcdrv-probe-off;interpreter dynarec;$CESTER;-no-pcdrv"
-    "psyqo;psyqo/psyqo/psyqo-tests;interpreter dynarec;^All tests passed!;"
+    "psyqo;psyqo/lib/psyqo-tests;interpreter dynarec;^All tests passed!;"
     "cdda-waterfall-spectrum;psyqo/cdda-waterfall-spectrum/cdda-waterfall-spectrum;interpreter dynarec;^All tests passed!;"
     "psyqo-dmachain;psyqo/dmachain/dmachain;interpreter dynarec;^All 3 arms passed;"
     "psyqo-480i-clear;psyqo/480i-clear/clear480i;interpreter;^All 480i clear checks passed;"
@@ -168,7 +171,9 @@ SKIPS=(
     "cpu/spad-isc/spad-isc|hardware probe: prints what scratchpad accesses do under each BCC/IsC, no verdict"
     "cpu/isc-bus/isc-bus|hardware probe: prints bus errors and i-cache hits for unmapped addresses under IsC, no verdict"
     "cpu/bus-boundary/bus-boundary|hardware probe: prints bus errors and values at memory-map edges and RAM_SIZE windows, no verdict"
-    "cpu/lwl-cases/lwl-cases|hardware probe: prints every lwl/lwr/swl/swr alignment case, loops forever, no verdict"
+    "bios/bootstate/bootstate|probe: prints the state a program is entered with, loops forever, no verdict"
+    "bus/dev8-readback/dev8-readback|hardware probe: prints DEV8 Delay/Size readbacks, no verdict"
+    "gte/store-delay/gte-store-delay|hardware probe: prints which value each GTE access sees, no verdict"
     "dma/chopping/dma-chopping|hardware probe: prints CPU progress during a chopped DMA2 transfer, no verdict"
     "dma/f8fc/dma-f8fc|hardware probe: prints 1F8010F8h/1F8010FCh around DMA transfers, no verdict"
     "bus/exp2-width/exp2-width|hardware probe: prints every access width to the EXP2 region, no verdict"
@@ -195,6 +200,12 @@ SKIPS=(
 for d in display-area-y fast-fill-h-quirk fast-fill-y gp1-09-matrix; do
     SKIPS+=("gpu/2mb-vram/$d/$d|probe for 2MB-VRAM hardware: loops forever, no verdict")
 done
+
+if [ "$EMU" = --list ]; then
+    for t in "${TESTS[@]}"; do IFS=';' read -r _ exe _ <<< "$t"; echo "$exe"; done
+    for s in "${SKIPS[@]}"; do echo "${s%%|*}"; done
+    exit 0
+fi
 
 LOGS=$(mktemp -d)
 fail=0
