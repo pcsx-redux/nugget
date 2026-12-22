@@ -1,3 +1,5 @@
+// clang-format off
+
 // The far color step (FC - MAC) of the depth cue commands saturates its
 // difference to -8000h..+7FFFh whatever the lm bit says. With lm = 1 only the
 // last write to IR1-IR3 is limited to 0..+7FFFh.
