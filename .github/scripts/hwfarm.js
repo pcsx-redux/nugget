@@ -104,6 +104,8 @@ const TESTS = [
     'cop0-write-keeps-registers;cpu/cop0-write-keeps-registers/cop0-write-keeps-registers',
     'str-player-alloc;cdrom/str-player-alloc/str-player-alloc',
     'timers;timers/timers/timers',
+    'timers-irq-modes;timers/irq-modes/timers-irq-modes',
+    'sio1-ack;sio/sio1-ack/sio1-ack',
     // Each card test erases the card in one fixed slot, so it only runs on a
     // console whose card in that slot is a test card. Another console's slot 1
     // holds a PocketStation.
