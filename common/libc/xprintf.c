@@ -505,8 +505,9 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
                 if (longvalue == 0) flag_alternateform = 0;
 #else
                 /* More sensible: turn off the prefix for octal (to prevent "00"),
-                ** but leave the prefix for hex. */
-                if (longvalue == 0 && infop->base == 8) flag_alternateform = 0;
+                ** but leave the prefix for hex. A zero value with an explicit
+                ** precision of 0 emits no digits, so it carries no prefix either. */
+                if (longvalue == 0 && (infop->base == 8 || precision == 0)) flag_alternateform = 0;
 #endif
                 if (infop->flag_signed) {
                     if (*(long *)&longvalue < 0) {
@@ -522,6 +523,12 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
                     prefix = 0;
                 if (flag_zeropad && precision < width - (prefix != 0)) {
                     precision = width - (prefix != 0);
+                    /* A "0x"/"0b" prefix sits inside the field too, so the zero
+                    ** padding has to leave room for it. The octal "0" overlaps a
+                    ** leading zero digit, so it does not. */
+                    if (flag_alternateform && infop->prefix && infop->prefix[0] != '0') {
+                        precision -= strlen(infop->prefix);
+                    }
                 }
                 bufpt = &buf[BUFSIZE];
                 if (xtype == ORDINAL) {
@@ -569,10 +576,13 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
                     register int base;
                     cset = infop->charset;
                     base = infop->base;
-                    do { /* Convert to ascii */
-                        *(--bufpt) = cset[longvalue % base];
-                        longvalue = longvalue / base;
-                    } while (longvalue > 0);
+                    /* A zero value with an explicit precision of 0 emits no digits. */
+                    if (longvalue != 0 || precision != 0) {
+                        do { /* Convert to ascii */
+                            *(--bufpt) = cset[longvalue % base];
+                            longvalue = longvalue / base;
+                        } while (longvalue > 0);
+                    }
                 }
                 length = (int)(&buf[BUFSIZE] - bufpt);
                 for (idx = precision - length; idx > 0; idx--) {
