@@ -43,7 +43,7 @@ namespace Prim {
  */
 struct Line {
     Line() : command(0x40000000) {}
-    Line(Color c) : command(0x40000000 | c.packed) {}
+    Line(Color c) : command(0x40000000 | (c.packed & 0xffffff)) {}
     Line& setColor(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
         command = 0x40000000 | (c.packed & 0xffffff) | wasSemiTrans;
@@ -78,7 +78,7 @@ static_assert(sizeof(Line) == sizeof(uint32_t) * 3, "Line is not 3 words");
  */
 struct GouraudLine {
     GouraudLine() : command(0x50000000) {}
-    GouraudLine(Color c) : command(0x50000000 | c.packed) {}
+    GouraudLine(Color c) : command(0x50000000 | (c.packed & 0xffffff)) {}
     GouraudLine& setColorA(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
         command = 0x50000000 | (c.packed & 0xffffff) | wasSemiTrans;
@@ -141,7 +141,7 @@ static_assert(sizeof(GouraudLine) == sizeof(uint32_t) * 4, "Line is not 4 words"
  */
 struct PolyLineBegin {
     PolyLineBegin() : command(0x48000000) {}
-    PolyLineBegin(Color c) : command(0x48000000 | c.packed) {}
+    PolyLineBegin(Color c) : command(0x48000000 | (c.packed & 0xffffff)) {}
     PolyLineBegin& setColor(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
         command = 0x48000000 | (c.packed & 0xffffff) | wasSemiTrans;
@@ -182,7 +182,7 @@ struct PolyLineEnd {
 template <unsigned N>
 struct PolyLine {
     PolyLine() : command(0x48000000) {}
-    PolyLine(Color c) : command(0x48000000 | c.packed) {}
+    PolyLine(Color c) : command(0x48000000 | (c.packed & 0xffffff)) {}
     PolyLine& setColor(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
         command = 0x48000000 | (c.packed & 0xffffff) | wasSemiTrans;

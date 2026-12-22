@@ -49,12 +49,11 @@ namespace psyqo {
  *
  * Validation is mostly a build-time concern. A TIM you produced yourself either
  * loads or visibly does not, and paying for those checks in every shipped binary
- * buys nothing, so define `DEBUG_TIM` to get them. The one exception is always
- * compiled in: a section whose declared size disagrees with its dimensions is
- * rejected unconditionally, because that is the only failure that is not
- * visible. It catches a bad width, the width is what the transfer length comes
- * from, and the result is a write past the end of the buffer rather than a
- * wrong picture.
+ * buys nothing, so define `DEBUG_TIM` to get them. The checks on the sections
+ * are always compiled in, because what they catch is not visible: a section has
+ * to fit in the buffer and in VRAM, and its declared size has to agree with its
+ * dimensions. The transfer length comes from the dimensions, so without them a
+ * bad section is read past the end of the buffer rather than drawn wrong.
  */
 struct TIM {
     /**
@@ -81,7 +80,7 @@ struct TIM {
      * while a truncated one is a broken asset.
      *
      * The enum keeps its shape in every configuration on purpose. All but
-     * `BadSectionSize` require `DEBUG_TIM` to be produced, but a type whose
+     * `Truncated` and `BadSectionSize` require `DEBUG_TIM` to be produced, but a type whose
      * definition changes between builds is how a header and a library end up
      * disagreeing, so the values stay put and simply go unused.
      */
@@ -92,7 +91,7 @@ struct TIM {
         Compressed,     ///< The reserved field is set, which marks a compressed TIM.
         BadType,        ///< The type field is outside the range the format defines.
         Truncated,      ///< A section claims to extend past the end of the buffer.
-        BadSectionSize  ///< A section's declared size disagrees with its dimensions.
+        BadSectionSize  ///< A section's declared size disagrees with its dimensions, or exceeds VRAM.
     };
 
     /**
@@ -116,8 +115,7 @@ struct TIM {
      * should land before committing to anything.
      *
      * @param data Start of the file.
-     * @param size Bytes available. Checked against the section extents only
-     * when `DEBUG_TIM` is defined.
+     * @param size Bytes available. The sections have to fit in it.
      * @return Whether the file was accepted. On failure `error()` says why.
      */
     bool parse(const uint8_t* data, uint32_t size);

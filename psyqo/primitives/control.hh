@@ -54,7 +54,7 @@ static_assert(sizeof(TPage) == sizeof(uint32_t), "TPage is not 32 bits");
  * to set it.
  */
 struct DrawingAreaStart {
-    DrawingAreaStart(Vertex p) : command(0xe3000000 | p.x | (p.y << 10)) {}
+    DrawingAreaStart(Vertex p) : command(0xe3000000 | (p.x & 0x3ff) | ((p.y & 0x3ff) << 10)) {}
 
   private:
     uint32_t command;
@@ -72,7 +72,7 @@ static_assert(sizeof(DrawingAreaStart) == sizeof(uint32_t), "DrawingAreaStart is
  * to set it.
  */
 struct DrawingAreaEnd {
-    DrawingAreaEnd(Vertex p) : command(0xe4000000 | (p.x - 1) | ((p.y - 1) << 10)) {}
+    DrawingAreaEnd(Vertex p) : command(0xe4000000 | ((p.x - 1) & 0x3ff) | (((p.y - 1) & 0x3ff) << 10)) {}
 
   private:
     uint32_t command;
@@ -90,7 +90,7 @@ static_assert(sizeof(DrawingAreaEnd) == sizeof(uint32_t), "DrawingAreaEnd is not
  * constructor to set it.
  */
 struct DrawingOffset {
-    DrawingOffset(Vertex p) : command(0xe5000000 | p.x | (p.y << 11)) {}
+    DrawingOffset(Vertex p) : command(0xe5000000 | (p.x & 0x7ff) | ((p.y & 0x7ff) << 11)) {}
 
   private:
     uint32_t command;

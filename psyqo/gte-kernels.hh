@@ -50,14 +50,25 @@ enum SF : unsigned { Unshifted, Shifted };
 // Low limit: Unlimited (-2^15) or Limited (0)
 enum LM : unsigned { Unlimited, Limited };
 
+// Issues a GTE command, and keeps the assembler from moving it into the delay
+// slot of a jump. An interrupt landing on a command returns past it, as it has
+// already executed, but the handler cannot tell for a command in a delay slot,
+// which would then execute twice.
+template <uint32_t op>
+static inline void issueCommand() {
+#ifndef PS1_PC_PORT
+    asm inline volatile(".set push\n\t.set noreorder\n\tcop2 %0\n\t.set pop" : : "i"(op));
+#endif
+}
+
 // Coordinate and Perspective Transformation
 
 // RTPS - Perspective Transformation (single)
 //   pers(([rt]·[v0]) >> 12 + [tr]) -> sxy2
-//     14 cycles
+//     15 cycles
 static inline void rtps() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0180001");
+    issueCommand<0x0180001>();
 #endif
 }
 
@@ -65,10 +76,10 @@ static inline void rtps() {
 //   pers(([rt]·[v0]) >> 12 + [tr]) -> sxy0
 //   pers(([rt]·[v1]) >> 12 + [tr]) -> sxy1
 //   pers(([rt]·[v2]) >> 12 + [tr]) -> sxy2
-//     22 cycles
+//     23 cycles
 static inline void rtpt() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0280030");
+    issueCommand<0x0280030>();
 #endif
 }
 
@@ -79,7 +90,7 @@ static inline void rtpt() {
 //     8 cycles
 static inline void dpcl() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0680029");
+    issueCommand<0x0680029>();
 #endif
 }
 
@@ -88,7 +99,7 @@ static inline void dpcl() {
 //     8 cycles
 static inline void dpcs() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0780010");
+    issueCommand<0x0780010>();
 #endif
 }
 
@@ -99,7 +110,7 @@ static inline void dpcs() {
 //     17 cycles
 static inline void dpct() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0f8002a");
+    issueCommand<0x0f8002a>();
 #endif
 }
 
@@ -108,7 +119,7 @@ static inline void dpct() {
 //     8 cycles
 static inline void intpl() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0980011");
+    issueCommand<0x0980011>();
 #endif
 }
 
@@ -119,9 +130,9 @@ template <SF sf = Shifted>
 static inline void sqr() {
 #ifndef PS1_PC_PORT
     if constexpr (sf == Shifted) {
-        asm volatile("cop2 0x0a80428");
+        issueCommand<0x0a80428>();
     } else {
-        asm volatile("cop2 0x0a00428");
+        issueCommand<0x0a00428>();
     }
 #endif
 }
@@ -134,7 +145,7 @@ static inline void sqr() {
 //     14 cycles
 static inline void ncs() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0c8041e");
+    issueCommand<0x0c8041e>();
 #endif
 }
 
@@ -148,7 +159,7 @@ static inline void ncs() {
 //     30 cycles
 static inline void nct() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0d80420");
+    issueCommand<0x0d80420>();
 #endif
 }
 
@@ -159,7 +170,7 @@ static inline void nct() {
 //     19 cycles
 static inline void ncds() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0e80413");
+    issueCommand<0x0e80413>();
 #endif
 }
 
@@ -176,7 +187,7 @@ static inline void ncds() {
 //     44 cycles
 static inline void ncdt() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0f80416");
+    issueCommand<0x0f80416>();
 #endif
 }
 
@@ -187,7 +198,7 @@ static inline void ncdt() {
 //     17 cycles
 static inline void nccs() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0108041b");
+    issueCommand<0x0108041b>();
 #endif
 }
 
@@ -204,7 +215,7 @@ static inline void nccs() {
 //     39 cycles
 static inline void ncct() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0118043f");
+    issueCommand<0x0118043f>();
 #endif
 }
 
@@ -214,7 +225,7 @@ static inline void ncct() {
 //     13 cycles
 static inline void cdp() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x01280414");
+    issueCommand<0x01280414>();
 #endif
 }
 
@@ -224,7 +235,7 @@ static inline void cdp() {
 //     11 cycles
 static inline void cc() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0138041c");
+    issueCommand<0x0138041c>();
 #endif
 }
 
@@ -236,27 +247,27 @@ static inline void cc() {
 //     8 cycles
 static inline void nclip() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x01400006");
+    issueCommand<0x01400006>();
 #endif
 }
 
 // Z Average
 
 // AVSZ3 - Average of three Z values (for Triangles)
-//   zsf3 * (sz0 + sz1 + sz2) -> otz
+//   zsf3 * (sz1 + sz2 + sz3) -> otz
 //     5 cycles
 static inline void avsz3() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0158002d");
+    issueCommand<0x0158002d>();
 #endif
 }
 
 // AVSZ4 - Average of four Z values (for Quads)
-//   zsf4 * (sz0 + sz1 + sz2 + sz4) -> otz
+//   zsf4 * (sz0 + sz1 + sz2 + sz3) -> otz
 //     6 cycles
 static inline void avsz4() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0168002e");
+    issueCommand<0x0168002e>();
 #endif
 }
 
@@ -269,9 +280,9 @@ template <SF sf = Shifted>
 static inline void cp() {
 #ifndef PS1_PC_PORT
     if constexpr (sf == Shifted) {
-        asm volatile("cop2 0x0178000c");
+        issueCommand<0x0178000c>();
     } else {
-        asm volatile("cop2 0x0170000c");
+        issueCommand<0x0170000c>();
     }
 #endif
 }
@@ -285,9 +296,9 @@ template <SF sf = Shifted>
 static inline void gpf() {
 #ifndef PS1_PC_PORT
     if constexpr (sf == Shifted) {
-        asm volatile("cop2 0x0198003d");
+        issueCommand<0x0198003d>();
     } else {
-        asm volatile("cop2 0x0190003d");
+        issueCommand<0x0190003d>();
     }
 #endif
 }
@@ -299,9 +310,9 @@ template <SF sf = Shifted>
 static inline void gpl() {
 #ifndef PS1_PC_PORT
     if constexpr (sf == Shifted) {
-        asm volatile("cop2 0x01a8003e");
+        issueCommand<0x01a8003e>();
     } else {
-        asm volatile("cop2 0x01a0003e");
+        issueCommand<0x01a0003e>();
     }
 #endif
 }
@@ -317,7 +328,9 @@ static inline void gpl() {
 enum class MX : unsigned { RT, LL, LC };
 // Multiplication Vector
 enum class MV : unsigned { V0, V1, V2, IR };
-// Translation Vector: Translation, Back Color, Front Color, Zero
+// Translation Vector: Translation, Back Color, Far Color, Zero
+// The hardware does not add the far color properly: with FC, the result is only
+// the last two products of each row, so the same as with Zero and an x of 0.
 enum class TV : unsigned { TR, BK, FC, Zero };
 
 // Multiply vector by matrix and add vector
@@ -326,7 +339,7 @@ void mvmva() {
 #ifndef PS1_PC_PORT
     constexpr uint32_t op =
         (4 << 20) | (sf << 19) | (uint32_t(mx) << 17) | (uint32_t(v) << 15) | (uint32_t(cv) << 13) | (lm << 10) | 18;
-    asm volatile("cop2 %0" : : "i"(op));
+    issueCommand<op>();
 #endif
 }
 
@@ -365,13 +378,13 @@ static inline void rtv1bk() { mvmva<MX::RT, MV::V1, TV::BK>(); }
 static inline void rtv2bk() { mvmva<MX::RT, MV::V2, TV::BK>(); }
 //   ([rt]·[sv]) >> 12 + [bk] -> lv, sv
 static inline void rtirbk() { mvmva<MX::RT, MV::IR, TV::BK>(); }
-//   ([rt]·[v0]) >> 12 + [fc] -> lv, sv
+//   ([rt]*[0, v0.y, v0.z]) >> 12 -> lv, sv, see TV
 static inline void rtv0fc() { mvmva<MX::RT, MV::V0, TV::FC>(); }
-//   ([rt]·[v1]) >> 12 + [fc] -> lv, sv
+//   ([rt]*[0, v1.y, v1.z]) >> 12 -> lv, sv, see TV
 static inline void rtv1fc() { mvmva<MX::RT, MV::V1, TV::FC>(); }
-//   ([rt]·[v2]) >> 12 + [fc] -> lv, sv
+//   ([rt]*[0, v2.y, v2.z]) >> 12 -> lv, sv, see TV
 static inline void rtv2fc() { mvmva<MX::RT, MV::V2, TV::FC>(); }
-//   ([rt]·[sv]) >> 12 + [fc] -> lv, sv
+//   ([rt]*[0, sv.y, sv.z]) >> 12 -> lv, sv, see TV
 static inline void rtirfc() { mvmva<MX::RT, MV::IR, TV::FC>(); }
 //   ([ll]·[v0]) >> 12 -> lv, sv
 static inline void llv0() { mvmva<MX::LL, MV::V0, TV::Zero>(); }
@@ -397,13 +410,13 @@ static inline void llv1bk() { mvmva<MX::LL, MV::V1, TV::BK>(); }
 static inline void llv2bk() { mvmva<MX::LL, MV::V2, TV::BK>(); }
 //   ([ll]·[sv]) >> 12 + [bk] -> lv, sv
 static inline void llirbk() { mvmva<MX::LL, MV::IR, TV::BK>(); }
-//   ([ll]·[v0]) >> 12 + [fc] -> lv, sv
+//   ([ll]*[0, v0.y, v0.z]) >> 12 -> lv, sv, see TV
 static inline void llv0fc() { mvmva<MX::LL, MV::V0, TV::FC>(); }
-//   ([ll]·[v1]) >> 12 + [fc] -> lv, sv
+//   ([ll]*[0, v1.y, v1.z]) >> 12 -> lv, sv, see TV
 static inline void llv1fc() { mvmva<MX::LL, MV::V1, TV::FC>(); }
-//   ([ll]·[v2]) >> 12 + [fc] -> lv, sv
+//   ([ll]*[0, v2.y, v2.z]) >> 12 -> lv, sv, see TV
 static inline void llv2fc() { mvmva<MX::LL, MV::V2, TV::FC>(); }
-//   ([ll]·[sv]) >> 12 + [fc] -> lv, sv
+//   ([ll]*[0, sv.y, sv.z]) >> 12 -> lv, sv, see TV
 static inline void llirfc() { mvmva<MX::LL, MV::IR, TV::FC>(); }
 //   ([lc]·[v0]) >> 12 -> lv, sv
 static inline void lcv0() { mvmva<MX::LC, MV::V0, TV::Zero>(); }
@@ -429,13 +442,13 @@ static inline void lcv1bk() { mvmva<MX::LC, MV::V1, TV::BK>(); }
 static inline void lcv2bk() { mvmva<MX::LC, MV::V2, TV::BK>(); }
 //   ([lc]·[sv]) >> 12 + [bk] -> lv, sv
 static inline void lcirbk() { mvmva<MX::LC, MV::IR, TV::BK>(); }
-//   ([lc]·[v0]) >> 12 + [fc] -> lv, sv
+//   ([lc]*[0, v0.y, v0.z]) >> 12 -> lv, sv, see TV
 static inline void lcv0fc() { mvmva<MX::LC, MV::V0, TV::FC>(); }
-//   ([lc]·[v1]) >> 12 + [fc] -> lv, sv
+//   ([lc]*[0, v1.y, v1.z]) >> 12 -> lv, sv, see TV
 static inline void lcv1fc() { mvmva<MX::LC, MV::V1, TV::FC>(); }
-//   ([lc]·[v2]) >> 12 + [fc] -> lv, sv
+//   ([lc]*[0, v2.y, v2.z]) >> 12 -> lv, sv, see TV
 static inline void lcv2fc() { mvmva<MX::LC, MV::V2, TV::FC>(); }
-//   ([lc]·[sv]) >> 12 + [fc] -> lv, sv
+//   ([lc]*[0, sv.y, sv.z]) >> 12 -> lv, sv, see TV
 static inline void lcirfc() { mvmva<MX::LC, MV::IR, TV::FC>(); }
 
 }  // namespace Kernels

@@ -211,8 +211,9 @@ uint32_t psyqo::Kernel::openEvent(uint32_t classId, uint32_t spec, uint32_t mode
 }
 
 namespace {
-eastl::function<void()> s_dmaCallbacks[static_cast<unsigned>(psyqo::Kernel::DMA::Max)][4];
-}
+constexpr unsigned DMA_SLOTS = 4;
+eastl::function<void()> s_dmaCallbacks[static_cast<unsigned>(psyqo::Kernel::DMA::Max)][DMA_SLOTS];
+}  // namespace
 
 unsigned psyqo::Kernel::registerDmaEvent(DMA channel_, eastl::function<void()>&& lambda) {
     unsigned channel = static_cast<unsigned>(channel_);
@@ -221,7 +222,7 @@ unsigned psyqo::Kernel::registerDmaEvent(DMA channel_, eastl::function<void()>&&
         __builtin_unreachable();
     }
     auto& slots = s_dmaCallbacks[channel];
-    for (unsigned slot = 0; slot < SLOTS; slot++) {
+    for (unsigned slot = 0; slot < DMA_SLOTS; slot++) {
         if (!slots[slot]) {
             slots[slot] = eastl::move(lambda);
             return (channel << 16) | slot;
@@ -267,7 +268,7 @@ void psyqo::Kernel::unregisterDmaEvent(unsigned slot) {
     unsigned channel = slot >> 16;
     slot &= 0xffff;
 
-    if ((channel >= static_cast<unsigned>(DMA::Max)) || (slot >= SLOTS) || !s_dmaCallbacks[channel][slot]) {
+    if ((channel >= static_cast<unsigned>(DMA::Max)) || (slot >= DMA_SLOTS) || !s_dmaCallbacks[channel][slot]) {
         psyqo::Kernel::abort("unregisterDmaEvent: function wasn't previously allocated.");
         __builtin_unreachable();
     }

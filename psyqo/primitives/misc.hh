@@ -62,9 +62,9 @@ static_assert(sizeof(FlushCache) == sizeof(uint32_t), "FlushCache is not 32 bits
  */
 struct FastFill {
     FastFill() : command(0x02000000) {}
-    FastFill(Color c) : command(0x02000000 | c.packed) {}
+    FastFill(Color c) : command(0x02000000 | (c.packed & 0xffffff)) {}
     FastFill& setColor(Color c) {
-        command = 0x02000000 | c.packed;
+        command = 0x02000000 | (c.packed & 0xffffff);
         return *this;
     }
 

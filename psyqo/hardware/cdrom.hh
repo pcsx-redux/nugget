@@ -55,13 +55,13 @@ enum class CDL : uint8_t {
     GETMODE = 15,
     GETLOCL = 16,
     GETLOCP = 17,
-    READT = 18,
+    READT = 18,  // SetSession
     GETTN = 19,
     GETTD = 20,
     SEEKL = 21,
     SEEKP = 22,
-    SETCLOCK = 23,
-    GETCLOCK = 24,
+    SETCLOCK = 23,  // Not implemented by the drive, returns an error
+    GETCLOCK = 24,  // Same
     TEST = 25,
     GETID = 26,
     READS = 27,
@@ -80,6 +80,10 @@ struct Access {
     static volatile uint8_t& access(int index = 0) {
         Ctrl = m;
         return Reg::access(index);
+    }
+    static volatile uint8_t* accessPtr(int index = 0) {
+        Ctrl = m;
+        return Reg::accessPtr(index);
     }
 };
 
@@ -113,6 +117,7 @@ struct CommandFifo {
 
 extern CommandFifo Command;
 extern Register<0, uint8_t, WriteQueue::Bypass, Access<BasicAccess<0x0803, 0xbf801000, uint8_t>, 0>> DataRequest;
+// Write only: reading this address returns the data FIFO.
 extern Register<0, uint8_t, WriteQueue::Bypass, Access<BasicAccess<0x0802, 0xbf801000, uint8_t>, 1>> CauseMask;
 extern Register<0, uint8_t, WriteQueue::Bypass, Access<BasicAccess<0x0803, 0xbf801000, uint8_t>, 1>> Cause;
 extern Register<0, uint8_t, WriteQueue::Bypass, Access<BasicAccess<0x0802, 0xbf801000, uint8_t>, 2>> LeftToLeftVolume;

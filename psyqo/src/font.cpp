@@ -139,7 +139,7 @@ void psyqo::FontBase::initialize(GPU& gpu, Vertex location, Vertex glyphSize) {
     for (unsigned i = 0; i < 224; i++) {
         PrimPieces::TexInfo texInfo = {.u = 0, .v = baseV, .clut = clut};
         uint8_t l = i / glyphPerRow;
-        texInfo.u = i * glyphSize.w;
+        texInfo.u = (i % glyphPerRow) * glyphSize.w;
         texInfo.v += glyphSize.h * l;
         m_lut[i] = texInfo;
     }
@@ -164,6 +164,14 @@ void psyqo::FontBase::initialize(GPU& gpu, Vertex location, Vertex glyphSize) {
 }
 
 namespace {
+
+// The second word of the CLUT upload, holding the entry the glyphs are drawn
+// with. The GPU does not draw a texel of 0000h, so black is 8000h.
+uint32_t textPixel(psyqo::Color color) {
+    uint32_t pixel = (color.r >> 3) | ((color.g >> 3) << 5) | ((color.b >> 3) << 10);
+    if (pixel == 0) pixel = 0x8000;
+    return pixel << 16;
+}
 
 // Not a plain forward to the string_view overload: the const char* path draws
 // bytes 128-255 from the glyph table, the string_view path prints them as '?'.
@@ -241,11 +249,7 @@ void psyqo::FontBase::innerprint(GlyphsFragment* fragment, GPU& gpu, eastl::stri
         pos.x += size.w;
     }
     fragment->count = i;
-    color.r >>= 3;
-    color.g >>= 3;
-    color.b >>= 3;
-    uint32_t pixel = color.r | (color.g << 5) | (color.b << 10);
-    fragment->prologue.pixel = pixel << 16;
+    fragment->prologue.pixel = textPixel(color);
 }
 
 void psyqo::FontBase::innerprint(GlyphsFragment* fragment, GPU& gpu, const char* text, Vertex pos, Color color) {
@@ -268,11 +272,7 @@ void psyqo::FontBase::innerprint(GlyphsFragment* fragment, GPU& gpu, const char*
         f.texInfo = p;
     }
     fragment->count = i;
-    color.r >>= 3;
-    color.g >>= 3;
-    color.b >>= 3;
-    uint32_t pixel = color.r | (color.g << 5) | (color.b << 10);
-    fragment->prologue.pixel = pixel << 16;
+    fragment->prologue.pixel = textPixel(color);
 }
 
 void psyqo::FontBase::vprintf(GPU& gpu, Vertex pos, Color color, const char* format, va_list ap) {
@@ -316,11 +316,7 @@ extern "C" int vxprintf(void (*func)(const char*, int, void*), void* arg, const 
 void psyqo::FontBase::innervprintf(GlyphsFragment* fragment, GPU& gpu, Vertex pos, Color color, const char* format,
                                    va_list ap) {
     fragment->count = 0;
-    color.r >>= 3;
-    color.g >>= 3;
-    color.b >>= 3;
-    uint32_t pixel = color.r | (color.g << 5) | (color.b << 10);
-    fragment->prologue.pixel = pixel << 16;
+    fragment->prologue.pixel = textPixel(color);
     XPrintfInfo info{fragment, gpu, pos, this};
     vxprintf(
         [](const char* str, int len, void* info_) {
