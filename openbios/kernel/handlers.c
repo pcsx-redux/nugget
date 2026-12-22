@@ -175,6 +175,7 @@ char *psxstrncpy(char *dst, const char *src, int n);
 int psxstrlen(const char *s);
 char *psxstrstr(const char *haystack, const char *needle);
 void *psxmemcpy(void *dst, const void *src, int n);
+void *psxmemmove(void *dst, const void *src, int n);
 void *psxmemset(void *ptr, int c, int n);
 const void *psxmemchr(const void *s, int c, int n);
 void psxqsort(char *base, int nmemb, size_t size, int (*compar)(const char *, const char *));
@@ -195,7 +196,7 @@ static const void *romA0table[0xc0] = {
     // retail returns garbage read from around a table there, which is not a contract.
     psxstrstr, toupper, tolower, psxbcopy, // 24
     psxbzero, psxbcmp, psxmemcpy, psxmemset, // 28
-    memmove, psxbcmp, psxmemchr, psxrand, // 2c
+    psxmemmove, psxbcmp, psxmemchr, psxrand, // 2c
     psxsrand, psxqsort, unimplementedThunk /*atof*/, user_malloc, // 30
     user_free, psxlsearch, psxbsearch, wrapper_calloc, // 34
     user_realloc, user_initheap, unimplementedThunk /*abort*/, unimplementedThunk, // 38

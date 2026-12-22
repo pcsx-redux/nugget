@@ -180,6 +180,59 @@ CESTER_TEST(memset_memcpy_memchr, test_instance,
     cester_assert_ptr_equal((void *)A(0x2e, 0, 'a', 4), NULL);
 )
 
+CESTER_TEST(memmove, test_instance,
+    char buf[17];
+    // The destination starts inside the source: 9 bytes move for a count of 8.
+    syscall_strcpy(buf, "ABCDEFGHIJKLMNOP");
+    cester_assert_ptr_equal((void *)A(0x2c, buf + 4, buf, 8), (void *)(buf + 4));
+    cester_assert_int_eq(syscall_strcmp(buf, "ABCDABCDEFGHINOP"), 0);
+    syscall_strcpy(buf, "ABCDEFGHIJKLMNOP");
+    cester_assert_ptr_equal((void *)A(0x2c, buf, buf + 4, 8), (void *)buf);
+    cester_assert_int_eq(syscall_strcmp(buf, "EFGHIJKLIJKLMNOP"), 0);
+    // It does not when the count ends where the destination starts.
+    syscall_strcpy(buf, "ABCDEFGHIJKLMNOP");
+    A(0x2c, buf + 4, buf, 4);
+    cester_assert_int_eq(syscall_strcmp(buf, "ABCDABCDIJKLMNOP"), 0);
+    syscall_strcpy(buf, "ABCDEFGHIJKLMNOP");
+    A(0x2c, buf + 4, buf, 0);
+    A(0x2c, buf + 4, buf, -1);
+    cester_assert_int_eq(syscall_strcmp(buf, "ABCDEFGHIJKLMNOP"), 0);
+)
+
+CESTER_TEST(strncat, test_instance,
+    char buf[16];
+    syscall_strcpy(buf, "abc");
+    A(0x16, buf, "def", -1);
+    A(0x16, buf, "def", 0);
+    cester_assert_int_eq(syscall_strcmp(buf, "abc"), 0);
+    cester_assert_ptr_equal((void *)A(0x16, buf, "def", 2), (void *)buf);
+    cester_assert_int_eq(syscall_strcmp(buf, "abcde"), 0);
+    A(0x16, buf, "fgh", 5);
+    cester_assert_int_eq(syscall_strcmp(buf, "abcdefgh"), 0);
+)
+
+// Only the fragments inside the string: a retail kernel can return more after
+// the last one.
+CESTER_TEST(strtok, test_instance,
+    static const char *one[] = {"", "EXT", "ND"};
+    static const char *two[] = {"", "", "TEXT", "", "", "END"};
+    char buf[16];
+    char *t;
+    syscall_strcpy(buf, ",,TEXT,,,END");
+    for (unsigned i = 0; i < 3; i++) {
+        t = (char *)A(0x23, i ? NULL : buf, ",");
+        cester_assert_ptr_not_equal(t, NULL);
+        cester_assert_int_eq(syscall_strcmp(t, one[i]), 0);
+    }
+    for (unsigned i = 0; i < 6; i++) {
+        t = (char *)A(0x23, i ? NULL : buf, ",.");
+        cester_assert_ptr_not_equal(t, NULL);
+        cester_assert_int_eq(syscall_strcmp(t, two[i]), 0);
+    }
+    cester_assert_int_eq(syscall_strcmp(buf, ",,TEXT,,,END"), 0);
+    cester_assert_ptr_equal((void *)A(0x23, "", ","), NULL);
+)
+
 CESTER_TEST(memcmp_bcmp, test_instance,
     cester_assert_int_eq((int)A(0x2d, "\x01\x09zz", "\x01\x05zz", 3), 0);
     cester_assert_int_eq((int)A(0x2d, "abcd", "abcd", 4), 0);

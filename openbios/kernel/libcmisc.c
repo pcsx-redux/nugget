@@ -200,8 +200,12 @@ unsigned psxstrcspn(const char *s, const char *rejected) {
     return (unsigned)(p - s);
 }
 
-// strtok keeps its running state in a 256-byte scratch copy so the caller's
-// buffer is left untouched, as on retail.
+// strtok works on a 256-byte copy, so the caller's buffer is left untouched.
+// The retail one does not skip a run of separators properly: with a list of
+// one character it also drops the first character of the next fragment, and
+// with a longer list it skips nothing, so extra separators come back as empty
+// fragments. Retail can also run past the end of the string and return what
+// it finds there; this one stops at the end.
 static char s_strtokBuf[256];
 static char *s_strtokPtr;
 static int strtokIsDelim(char c, const char *delim) {
@@ -221,20 +225,17 @@ char *psxstrtok(char *str, const char *delim) {
         s_strtokPtr = s_strtokBuf;
     }
     char *s = s_strtokPtr;
-    if (!s) return NULL;
-    while (*s && strtokIsDelim(*s, delim)) s++;
-    if (!*s) {
-        s_strtokPtr = s;
-        return NULL;
-    }
+    if (!s || !*s) return NULL;
     char *token = s;
     while (*s && !strtokIsDelim(*s, delim)) s++;
     if (*s) {
-        *s = 0;
-        s_strtokPtr = s + 1;
-    } else {
-        s_strtokPtr = s;
+        *s++ = 0;
+        if (delim[1] == 0) {
+            while (*s && *s == delim[0]) s++;
+            if (*s) s++;
+        }
     }
+    s_strtokPtr = s;
     return token;
 }
 
@@ -310,9 +311,7 @@ char *psxstrcat(char *dst, const char *src) {
     return r;
 }
 
-// strncat guards NULL and a non-positive count (retail leaves the destination
-// untouched then). The retail copy for positive counts re-copies part of the
-// source, a quirk not reproduced here.
+// strncat refuses NULL pointers, and a count of zero or less appends nothing.
 char *psxstrncat(char *dst, const char *src, int n) {
     if (!dst || !src) return NULL;
     char *r = dst;
@@ -406,6 +405,17 @@ void *psxmemcpy(void *dst_, const void *src_, int n) {
     if (dst && src && n > 0) {
         for (int i = 0; i < n; i++) dst[i] = src[i];
     }
+    return dst_;
+}
+
+// When the destination starts inside the source, retail memmove copies
+// backwards, and copies one byte more than asked: len + 1 bytes. Forwards it is
+// memcpy.
+void *psxmemmove(void *dst_, const void *src_, int n) {
+    unsigned char *dst = (unsigned char *)dst_;
+    const unsigned char *src = (const unsigned char *)src_;
+    if (!dst || !src || n <= 0 || dst <= src || dst >= src + n) return psxmemcpy(dst_, src_, n);
+    for (int i = n; i >= 0; i--) dst[i] = src[i];
     return dst_;
 }
 
