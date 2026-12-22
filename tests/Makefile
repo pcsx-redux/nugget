@@ -176,6 +176,14 @@ all:
 	$(MAKE) -C gte/read-delay all
 	$(MAKE) -C sio/sio1-ack all
 	$(MAKE) -C timers/irq-modes all
+	$(MAKE) -C gpu/cache-flush all
+	$(MAKE) -C gpu/dfe-modes all
+	$(MAKE) -C gpu/fill-width all
+	$(MAKE) -C gpu/gpustat-mirror all
+	$(MAKE) -C gpu/raster/dither-classes all
+	$(MAKE) -C gpu/raster/semi-gate all
+	$(MAKE) -C gpu/raster/tex-depth-3 all
+	$(MAKE) -C gpu/rect-flip all
 
 clean:
 	$(MAKE) -C gpu/2mb-vram clean
@@ -355,3 +363,11 @@ clean:
 	$(MAKE) -C gte/read-delay clean
 	$(MAKE) -C sio/sio1-ack clean
 	$(MAKE) -C timers/irq-modes clean
+	$(MAKE) -C gpu/cache-flush clean
+	$(MAKE) -C gpu/dfe-modes clean
+	$(MAKE) -C gpu/fill-width clean
+	$(MAKE) -C gpu/gpustat-mirror clean
+	$(MAKE) -C gpu/raster/dither-classes clean
+	$(MAKE) -C gpu/raster/semi-gate clean
+	$(MAKE) -C gpu/raster/tex-depth-3 clean
+	$(MAKE) -C gpu/rect-flip clean
