@@ -24,7 +24,6 @@ SOFTWARE.
 
 */
 
-
 // Compiled by psyqo/snitch.mk into each program, with that program's TARGET.
 
 #define STRINGIFY(x) #x
