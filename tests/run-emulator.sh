@@ -45,6 +45,8 @@ TESTS=(
     "gpu-dma-node;gpu/dma-node/gpu-dma-node;interpreter;$CESTER;"
     "gpu-dma-forced;gpu/dma-forced/gpu-dma-forced;interpreter dynarec;$CESTER;"
     "dev-wide;bus/dev-wide/dev-wide;interpreter dynarec;$CESTER;"
+    "device-size;bus/device-size/device-size;interpreter dynarec;$CESTER;"
+    "istat-bits;cpu/istat-bits/istat-bits;interpreter dynarec;$CESTER;"
     "partial-writes;bus/partial-writes/partial-writes;interpreter dynarec;$CESTER;"
     "store-load-order;bus/store-load-order/store-load-order;interpreter dynarec;$CESTER;"
     "gpu-fbrect;gpu/fbrect/gpu-fbrect;interpreter;$CESTER;"

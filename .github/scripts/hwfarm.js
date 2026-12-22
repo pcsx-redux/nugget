@@ -57,6 +57,8 @@ const TESTS = [
     'gpu-dma-forced;gpu/dma-forced/gpu-dma-forced',
     'gpuread-latch;gpu/gpuread-latch/gpuread-latch',
     'dev-wide;bus/dev-wide/dev-wide',
+    'device-size;bus/device-size/device-size',
+    'istat-bits;cpu/istat-bits/istat-bits',
     'partial-writes;bus/partial-writes/partial-writes',
     'store-load-order;bus/store-load-order/store-load-order',
     'cop0-data-break;cpu/cop0-data-break/cop0-data-break',

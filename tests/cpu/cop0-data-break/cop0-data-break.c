@@ -225,15 +225,19 @@ CESTER_MAYBE_TEST(both_breaks_on_one_opcode, data_break,
     }
 )
 
-// The program counter break one opcode after the load or store: a single
-// exception for the data break, but DCIC reports both. With the break far away
-// only the data bits are set.
-CESTER_MAYBE_TEST(both_breaks_on_neighbours, data_break,
-    for (unsigned c = 1; c < 3; c++) for (unsigned store = 0; store < 2; store++) for (unsigned far = 0; far < 2; far++) {
-        go(store ? SW : LW, s_segments[c], 0x80000000, far ? 63 : OP_INDEX + 1, TR | UD | KD | DE | PCE | DATA, 0);
-        cester_assert_uint_eq(1, s_count);
-        cester_assert_uint_eq((store ? 0x15 : 0x0d) | (far ? 0 : 2), s_hits[0].dcic & 0x3f);
+// The program counter break on a later opcode. Up to three opcodes after the load
+// or store DCIC already reports it with the data break, in a single exception,
+// although the CPU has not run that far. From the fourth on it comes on its own.
+CESTER_MAYBE_TEST(pc_break_shortly_after_a_data_break, data_break,
+    for (unsigned c = 1; c < 3; c++) for (unsigned store = 0; store < 2; store++) for (unsigned distance = 1; distance < 7; distance++) {
+        go(store ? SW : LW, s_segments[c], 0x80000000, OP_INDEX + distance, TR | UD | KD | DE | PCE | DATA, 0);
+        uint32_t data = store ? 0x15 : 0x0d;
+        cester_assert_uint_eq(distance < 4 ? 1 : 2, s_count);
+        cester_assert_uint_eq(distance < 4 ? data | 2 : data, s_hits[0].dcic & 0x3f);
         cester_assert_uint_eq(opAddress(s_segments[c]), s_hits[0].epc);
+        if (distance < 4) continue;
+        cester_assert_uint_eq(0x03, s_hits[1].dcic & 0x3f);
+        cester_assert_uint_eq(opAddress(s_segments[c]) + distance * 4, s_hits[1].epc);
     }
 )
 
