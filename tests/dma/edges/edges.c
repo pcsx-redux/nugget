@@ -735,11 +735,12 @@ CESTER_MAYBE_TEST(stop_at_node_boundary, dma_edges,
     cester_assert_int_ne(0, stopMid); /* some stops did land inside the list */
 )
 
+// With 64-word nodes the SCPH-1000 always runs the list to its end, so whether a
+// stop lands inside the list is printed (mid) and not asserted.
 CESTER_MAYBE_TEST(stop_at_node_boundary_wide, dma_edges,
     stopList(5, 64, 128);
     P("STOP long64 bad=%d cut=%d mid=%d\n", stopBad, stopCut, stopMid);
     cester_assert_int_eq(0, stopBad);
-    cester_assert_int_ne(0, stopMid); /* some stops did land inside the list */
 )
 
 // ---- CD-ROM transfer rate (timing; hardware only) ----
