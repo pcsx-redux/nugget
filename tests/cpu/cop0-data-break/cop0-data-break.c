@@ -74,6 +74,9 @@ CESTER_BODY(
     static struct Hit s_hits[4];
     static unsigned s_count;
 
+    // Set: a data break is the only one turned off, even if DCIC reports both.
+    static int s_keepPcBreak;
+
     static uint32_t handler(uint32_t * regs, uint32_t from) {
         uint32_t dcic;
         uint32_t epc;
@@ -96,7 +99,7 @@ CESTER_BODY(
         if (from != 0x40) return epc + 4;
         // Turn off the break that has hit, leave the other one on, and run the opcode again.
         uint32_t next = dcic & 0xff800000;
-        if (dcic & 2) next &= ~0x01000000;
+        if ((dcic & 2) && !(s_keepPcBreak && (dcic & 4))) next &= ~0x01000000;
         if (dcic & 4) next &= ~0x02000000;
         if (!(dcic & 6) || s_count > 3) next = 0;
         __asm__ volatile("mtc0 %0, $7\nnop\nnop" : : "r"(next));
@@ -239,6 +242,25 @@ CESTER_MAYBE_TEST(pc_break_shortly_after_a_data_break, data_break,
         cester_assert_uint_eq(0x03, s_hits[1].dcic & 0x3f);
         cester_assert_uint_eq(opAddress(s_segments[c]) + distance * 4, s_hits[1].epc);
     }
+)
+
+// The same with a handler that turns off only the data break. The program counter
+// break then hits at its own address, once the CPU gets there.
+CESTER_MAYBE_TEST(pc_break_left_on_after_a_data_break, data_break,
+    s_keepPcBreak = 1;
+    for (unsigned c = 0; c < 3; c++) for (unsigned store = 0; store < 2; store++) for (unsigned distance = 1; distance < 7; distance++) {
+        go(store ? SW : LW, s_segments[c], 0x80000000, OP_INDEX + distance, TR | UD | KD | DE | PCE | DATA, 0);
+        ramsyscall_printf("KEEP code %08x %s +%d: n=%d [%08x +%d] [%08x +%d]\n", s_segments[c], store ? "sw" : "lw", distance, s_count,
+            s_hits[0].dcic, s_hits[0].epc - opAddress(s_segments[c]), s_hits[1].dcic, s_hits[1].epc - opAddress(s_segments[c]));
+        uint32_t data = store ? 0x15 : 0x0d;
+        cester_assert_uint_eq(2, s_count);
+        cester_assert_uint_eq(distance < 4 ? data | 2 : data, s_hits[0].dcic & 0x3f);
+        cester_assert_uint_eq(opAddress(s_segments[c]), s_hits[0].epc);
+        cester_assert_uint_eq(0x40, s_hits[1].from);
+        cester_assert_uint_eq(0x03, s_hits[1].dcic & 0x3f);
+        cester_assert_uint_eq(opAddress(s_segments[c]) + distance * 4, s_hits[1].epc);
+    }
+    s_keepPcBreak = 0;
 )
 
 // With TR clear there is no exception, and the status bits of both add up.
