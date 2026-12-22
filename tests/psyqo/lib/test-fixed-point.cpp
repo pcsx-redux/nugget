@@ -371,6 +371,7 @@ TEST_CASE("FixedPoint divided by a large unsigned number") {
     REQUIRE((-one / UINT32_MAX).raw() == 0);
     REQUIRE((FixedPoint<>(INT32_MIN, FixedPoint<>::RAW) / 0x80000000u).raw() == -1);
     REQUIRE((-one / 2u).raw() == -2048);
+    static_assert((FixedPoint<>(INT32_MIN, FixedPoint<>::RAW) / 1u).raw() == INT32_MIN);
     FixedPoint<> v = -1.0;
     v /= 3u;
     REQUIRE(v.raw() == -1365);

@@ -251,7 +251,7 @@ class FixedPoint {
         // to U. Nothing wraps this way, even next to the limits of T.
         if constexpr (std::is_signed<T>::value) {
             if (value < 0) {
-                return U(-int32_t(((0u - uint32_t(value)) + (scale - 1)) / scale));
+                return U(int32_t(0u - ((0u - uint32_t(value)) + (scale - 1)) / scale));
             }
         }
         return U(uint32_t(value) / scale);
@@ -272,7 +272,7 @@ class FixedPoint {
     constexpr U ceil() const {
         if constexpr (std::is_signed<T>::value) {
             if (value < 0) {
-                return U(-int32_t((0u - uint32_t(value)) / scale));
+                return U(int32_t(0u - (0u - uint32_t(value)) / scale));
             }
         }
         return U(uint32_t(value) / scale + ((uint32_t(value) % scale) != 0));
@@ -376,7 +376,7 @@ class FixedPoint {
         if constexpr (std::is_signed<T>::value && !std::is_signed<U>::value && (sizeof(U) <= 4)) {
             // A signed value divided by an unsigned one converts to unsigned
             // first, so divide the magnitude and put the sign back.
-            ret.value = value < 0 ? T(-int32_t((0u - uint32_t(value)) / other)) : T(uint32_t(value) / other);
+            ret.value = value < 0 ? T(0u - (0u - uint32_t(value)) / other) : T(uint32_t(value) / other);
         } else {
             ret.value /= other;
         }
