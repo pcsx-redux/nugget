@@ -201,11 +201,12 @@ unsigned psxstrcspn(const char *s, const char *rejected) {
 }
 
 // strtok works on a 256-byte copy, so the caller's buffer is left untouched.
-// The retail one does not skip a run of separators properly: with a list of
-// one character it also drops the first character of the next fragment, and
-// with a longer list it skips nothing, so extra separators come back as empty
-// fragments. Retail can also run past the end of the string and return what
-// it finds there; this one stops at the end.
+// The retail one does not skip a run of separators properly. When the list is
+// one character, repeated or not, it skips the run and then drops the first
+// character of the next fragment. With different characters in the list it
+// skips nothing, so extra separators come back as empty fragments. Retail can
+// also run past the end of the string and return what it finds there; this one
+// stops at the end.
 static char s_strtokBuf[256];
 static char *s_strtokPtr;
 static int strtokIsDelim(char c, const char *delim) {
@@ -230,7 +231,9 @@ char *psxstrtok(char *str, const char *delim) {
     while (*s && !strtokIsDelim(*s, delim)) s++;
     if (*s) {
         *s++ = 0;
-        if (delim[1] == 0) {
+        const char *same = delim;
+        while (*same == delim[0]) same++;
+        if (*same == 0) {
             while (*s && *s == delim[0]) s++;
             if (*s) s++;
         }
@@ -402,7 +405,7 @@ char *psxstrstr(const char *haystack, const char *needle) {
 void *psxmemcpy(void *dst_, const void *src_, int n) {
     unsigned char *dst = (unsigned char *)dst_;
     const unsigned char *src = (const unsigned char *)src_;
-    if (dst && src && n > 0) {
+    if (dst && n > 0) {
         for (int i = 0; i < n; i++) dst[i] = src[i];
     }
     return dst_;
@@ -414,7 +417,7 @@ void *psxmemcpy(void *dst_, const void *src_, int n) {
 void *psxmemmove(void *dst_, const void *src_, int n) {
     unsigned char *dst = (unsigned char *)dst_;
     const unsigned char *src = (const unsigned char *)src_;
-    if (!dst || !src || n <= 0 || dst <= src || dst >= src + n) return psxmemcpy(dst_, src_, n);
+    if (!dst || n <= 0 || dst <= src || dst >= src + n) return psxmemcpy(dst_, src_, n);
     for (int i = n; i >= 0; i--) dst[i] = src[i];
     return dst_;
 }
@@ -437,8 +440,9 @@ const void *psxmemchr(const void *s_, int c, int n) {
 }
 
 // Retail qsort is a median-of-the-middle quicksort whose partition order fixes
-// the arrangement of equal elements; it is reproduced exactly. The retail one allocates scratch from the heap for each swap; this one
-// swaps in place and needs no heap.
+// the arrangement of equal elements; it is reproduced exactly. The retail one
+// allocates scratch from the heap for each swap; this one swaps in place and
+// needs no heap.
 static void qsortSwap(char *a, char *b, size_t size) {
     for (size_t i = 0; i < size; i++) {
         char t = a[i];

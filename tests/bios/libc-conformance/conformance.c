@@ -215,6 +215,7 @@ CESTER_TEST(strncat, test_instance,
 // the last one.
 CESTER_TEST(strtok, test_instance,
     static const char *one[] = {"", "EXT", "ND"};
+    static const char *repeated[] = {"a", "", "d"};
     static const char *two[] = {"", "", "TEXT", "", "", "END"};
     char buf[16];
     char *t;
@@ -224,6 +225,13 @@ CESTER_TEST(strtok, test_instance,
         cester_assert_ptr_not_equal(t, NULL);
         cester_assert_int_eq(syscall_strcmp(t, one[i]), 0);
     }
+    char list[16];
+    syscall_strcpy(list, "a,,b,,,cd,e");
+    for (unsigned i = 0; i < 3; i++) {
+        t = (char *)A(0x23, i ? NULL : list, ",,");
+        cester_assert_ptr_not_equal(t, NULL);
+        cester_assert_int_eq(syscall_strcmp(t, repeated[i]), 0);
+    }
     for (unsigned i = 0; i < 6; i++) {
         t = (char *)A(0x23, i ? NULL : buf, ",.");
         cester_assert_ptr_not_equal(t, NULL);
@@ -231,6 +239,22 @@ CESTER_TEST(strtok, test_instance,
     }
     cester_assert_int_eq(syscall_strcmp(buf, ",,TEXT,,,END"), 0);
     cester_assert_ptr_equal((void *)A(0x23, "", ","), NULL);
+)
+
+// Only the destination is checked: a NULL source is read as address zero.
+CESTER_TEST(memcpy_memmove_null_source, test_instance,
+    volatile const uint8_t *low = (volatile const uint8_t *)0x80000000;
+    static const int calls[] = {0x2a, 0x2c};
+    for (unsigned c = 0; c < 2; c++) {
+        uint8_t buf[9];
+        for (unsigned i = 0; i < 9; i++) buf[i] = ~low[i];
+        cester_assert_ptr_equal((void *)A(calls[c], buf, 0, 8), (void *)buf);
+        unsigned wrong = 0;
+        for (unsigned i = 0; i < 8; i++) wrong += buf[i] != low[i];
+        cester_assert_uint_eq(wrong, 0);
+        cester_assert_uint_eq(buf[8], (uint8_t)~low[8]);
+        cester_assert_ptr_equal((void *)A(calls[c], 0, buf, 0), NULL);
+    }
 )
 
 CESTER_TEST(memcmp_bcmp, test_instance,
