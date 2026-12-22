@@ -25,8 +25,8 @@ SOFTWARE.
 */
 
 /* Loads from I/O registers right behind stores still waiting in the CPU's
- * write queue, where the load is within 64 bytes of the store that changes
- * what it reads. Each case stores three times to the SPU, 8 cycles each,
+ * write queue, where the load is in the same aligned 64-byte block as the
+ * store that changes what it reads. Each case stores three times to the SPU, 8 cycles each,
  * then does that store and loads with the next instruction. The load may
  * never return the old value. Run through KUSEG and KSEG1, from the i-cache,
  * with and without the slow stores in front.
