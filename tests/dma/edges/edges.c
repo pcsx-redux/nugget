@@ -27,7 +27,8 @@ SOFTWARE.
 // DMA edge cases around DICR interrupts, the bus-error flag, zero lengths, the
 // address counter wrapping below zero, the forced-burst pause bit, stopping a
 // linked list, the CD-ROM transfer rate and CPU work alongside a transfer.
-// The arms use DMA6 (OTC), DMA2 (GPU) and DMA3 (CD-ROM, without a disc).
+// The arms use DMA6 (OTC), DMA2 (GPU) and DMA3 (CD-ROM, without a disc); the
+// stop value also DMA0 (MDEC-in) and DMA4 (SPU).
 //
 //   DICR flag: a DMA6 completion sets the channel flag bit (24+n) when only the
 //   channel enable bit (16+n) is set; the master enable bit 23 is not needed
@@ -392,13 +393,13 @@ static int isBoundary(uint32_t last, int nodes) {
         if (last == s_nodeLast[k]) return 1;
     return 0;
 }
-// Start channel 2 with `start`, wait n loops, write `stop` to CHCR. The RAM load
+// Start channel s_ch with `start`, wait n loops, write `stop` to CHCR. The RAM load
 // after it makes more of the stops land as a unit begins: about half of them or
 // more, against one in fifteen with nops there.
+static int s_ch = 2;
 static __attribute__((noinline)) void stopAfter(uint32_t n, uint32_t start, uint32_t stop) {
     __asm__ volatile(".set push\n.set noreorder\n.set noat\n"
-                     "lui   $t0, 0xbf80\n"
-                     "ori   $t0, $t0, 0x10a8\n"
+                     "move  $t0, %4\n"
                      "sw    %1, 0($t0)\n"
                      "move  $t2, %0\n"
                      "1: bnez $t2, 1b\n"
@@ -408,7 +409,7 @@ static __attribute__((noinline)) void stopAfter(uint32_t n, uint32_t start, uint
                      "nop\n"
                      ".set pop\n"
                      :
-                     : "r"(n), "r"(start), "r"(stop), "r"(s_buf)
+                     : "r"(n), "r"(start), "r"(stop), "r"(s_buf), "r"(0xbf801088u + s_ch * 16)
                      : "t0", "t2", "memory");
 }
 static int stopBad, stopCut, stopMid, stopEnd;
@@ -493,6 +494,68 @@ static void stopValue(uint32_t start, uint32_t stop, uint32_t bcr, uint32_t scan
     gpuFlush();
 }
 
+// The same on the MDEC-in and SPU channels, in blocks.
+#define MD0 (*(volatile uint32_t *)0xbf801820)
+#define MD1 (*(volatile uint32_t *)0xbf801824)
+#define SPUCNT (*(volatile uint16_t *)0xbf801daa)
+#define SPUSTAT (*(volatile uint16_t *)0xbf801dae)
+#define SPU_ADDR (*(volatile uint16_t *)0xbf801da6)
+#define SPU_TCTRL (*(volatile uint16_t *)0xbf801dac)
+static void spuMode(unsigned mode) {
+    SPUCNT = (SPUCNT & ~0x0030u) | (mode << 4);
+    uint32_t n = 0;
+    while ((SPUSTAT & 0x0030u) != (mode << 4) && n < 100000) n++;
+}
+static void deviceReady(int ch) {
+    if (ch == 0) {
+        MD1 = 0x80000000u;
+        delay(200);
+        MD1 = 0x60000000u;
+        delay(200);
+        MD0 = 0x40000001u; /* two quant tables, 20h words */
+    } else {
+        spuMode(0);
+        SPU_ADDR = 0x10000 >> 3;
+        spuMode(2);
+    }
+    delay(200);
+}
+static void stopValueOn(int ch, uint32_t stop, uint32_t bcr, uint32_t delays) {
+    uint32_t want = bcr & 0xffff;
+    uint32_t total = want * (bcr >> 16);
+    svHits = 0;
+    svMid = 0;
+    svWrongLen = 0;
+    svWrongAt = 0;
+    SPUCNT = 0xc000;
+    SPU_TCTRL = 4;
+    s_ch = ch;
+    for (uint32_t d = 0; d < delays; d++) {
+        for (uint32_t i = 0; i < 256; i++) s_big[i] = 0x01010100u + i;
+        deviceReady(ch);
+        DMA_CTRL[ch].MADR = (uint32_t)s_big;
+        DMA_CTRL[ch].BCR = bcr;
+        stopAfter(d, 0x01000201u, stop);
+        delay(3000);
+        uint32_t at = (DMA_CTRL[ch].MADR - LO24(s_big)) / 4;
+        if (at && at < total) svMid++;
+        uint32_t n = 0;
+        uint32_t first = 0;
+        for (uint32_t i = 0; i < 256; i++) {
+            if (s_big[i] == 0x01010100u + i) continue;
+            if (!n) first = i;
+            n++;
+        }
+        if (!n) continue;
+        svHits++;
+        if (n != want) svWrongLen++;
+        if (first != at) svWrongAt++;
+    }
+    MD1 = 0x80000000u;
+    spuMode(0);
+    s_ch = 2;
+}
+
 // --- CD-ROM rate ---
 static uint32_t cdPer256(uint32_t dev5, uint32_t com) {
     uint32_t d0 = DEV5, c0 = COMD, best = 0xffffu;
@@ -564,6 +627,7 @@ static uint32_t best(uint32_t (*f)(int), int start) {
 static int s_crit;
 static uint32_t s_dpcr, s_dicr;
 static uint32_t s_t2mode;
+static uint16_t s_spucnt;
 
 )
 
@@ -572,13 +636,15 @@ CESTER_BEFORE_ALL(dma_edges,
     s_dpcr = DPCR;
     s_dicr = DICR & 0x00ff003fu;
     s_t2mode = T2M;
+    s_spucnt = SPUCNT;
     T2M = 0;
-    DPCR = 0x07654321u | 0x08008800u; /* enable DMA2, DMA3, DMA6 */
+    DPCR = 0x07654321u | 0x08088808u; /* enable DMA0, 2, 3, 4 and 6 */
     ackDicr(0);
 )
 
 CESTER_AFTER_ALL(dma_edges,
     DPCR = s_dpcr;
+    SPUCNT = s_spucnt;
     T2M = s_t2mode & 0x3ff;
     ackDicr(s_dicr);
     if (s_crit) leaveCriticalSection();
@@ -858,6 +924,31 @@ CESTER_MAYBE_TEST(stop_slice_with_zero, dma_edges,
     cester_assert_int_eq(0, svWrongAt);
     stopValue(0x01000201u, 0x201, 0x000a0008u, 256, 160);
     P("STOPVAL slice 201 hits=%d mid=%d\n", svHits, svMid);
+    cester_assert_int_ne(0, svMid);
+    cester_assert_int_eq(0, svHits);
+)
+
+CESTER_MAYBE_TEST(stop_mdec_in, dma_edges,
+    stopValueOn(0, 0, 0x00080004u, 100);
+    P("STOPVAL mdec 0 hits=%d wronglen=%d wrongat=%d\n", svHits, svWrongLen, svWrongAt);
+    cester_assert_int_ne(0, svHits);
+    cester_assert_int_eq(0, svWrongLen);
+    cester_assert_int_eq(0, svWrongAt);
+    stopValueOn(0, 0x201, 0x00080004u, 100);
+    P("STOPVAL mdec 201 hits=%d mid=%d\n", svHits, svMid);
+    cester_assert_int_ne(0, svMid);
+    cester_assert_int_eq(0, svHits);
+)
+
+// The SPU takes a block now and then, so few delays land on one that begins.
+CESTER_MAYBE_TEST(stop_spu, dma_edges,
+    stopValueOn(4, 0, 0x00200004u, 1500);
+    P("STOPVAL spu 0 hits=%d wronglen=%d wrongat=%d\n", svHits, svWrongLen, svWrongAt);
+    cester_assert_int_ne(0, svHits);
+    cester_assert_int_eq(0, svWrongLen);
+    cester_assert_int_eq(0, svWrongAt);
+    stopValueOn(4, 0x201, 0x00200004u, 1500);
+    P("STOPVAL spu 201 hits=%d mid=%d\n", svHits, svMid);
     cester_assert_int_ne(0, svMid);
     cester_assert_int_eq(0, svHits);
 )
