@@ -202,6 +202,20 @@ CESTER_BODY(
         out[2] = fn();  /* should get 2 (fresh from RAM) */
     }
 
+    /* Fill words 0 and 1, put new code in RAM, enter at `word`. out: valid bits before and after, then the code words. */
+    static __attribute__((noinline)) void late_entry_seq(uint32_t word, uint32_t *out) {
+        volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
+        KSEG0_FN(TEST_BASE)();
+        icache_write_tag(TEST_BASE, 0x3);
+        for (int i = 0; i < 4; i++) unc[i] = i == (int)word ? MIPS_JR_RA : 0x34000000 | i;
+        icache_read_tag_line(TEST_BASE, s_tagbuf);
+        out[0] = s_tagbuf[0];
+        KSEG0_FN(TEST_BASE + word * 4)();
+        icache_read_tag_line(TEST_BASE, s_tagbuf);
+        out[1] = s_tagbuf[0];
+        icache_read_code_line(TEST_LINE, &out[2]);
+    }
+
     /* Fill the line through `first`, change the code in RAM, run it through
        `second` and then through `first` again. */
     static __attribute__((noinline)) void alias_seq(uint32_t first, uint32_t second, uint32_t *out) {
@@ -520,6 +534,32 @@ CESTER_TEST(stale_cache, icache_tests,
     cester_assert_uint_eq(1, r1);
     cester_assert_uint_eq(1, r2);
     cester_assert_uint_eq(2, r3);
+)
+
+/* =========================================================================
+ * A miss at word 2 or 3 of a line whose tag matches and whose words 0 and 1 are
+ * valid. The words before the entry keep their old code.
+ * ========================================================================= */
+CESTER_TEST(late_entry_keeps_earlier_words, icache_tests,
+    volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
+    ramsyscall_printf("=== Late entry ===\n");
+    for (uint32_t word = 2; word < 4; word++) {
+        unc[0] = MIPS_JR_RA;
+        unc[1] = MIPS_NOP;
+        unc[2] = 0x24021111;
+        unc[3] = 0x24022222;
+        unc[4] = MIPS_NOP;
+        icache_flush_all_tags();
+        UNCACHED(late_entry_seq)(word, s_results);
+        ramsyscall_printf("entry %ld: valid %lx -> %lx, code %08lx %08lx %08lx %08lx\n", word, (uint32_t)TAG_VALID(s_results[0]),
+                          (uint32_t)TAG_VALID(s_results[1]), s_results[2], s_results[3], s_results[4], s_results[5]);
+        cester_assert_uint_eq(0x3, TAG_VALID(s_results[0]));
+        cester_assert_uint_eq(word == 2 ? 0xf : 0xb, TAG_VALID(s_results[1]));
+        cester_assert_uint_eq(MIPS_JR_RA, s_results[2]);
+        cester_assert_uint_eq(MIPS_NOP, s_results[3]);
+        cester_assert_uint_eq(word == 2 ? MIPS_JR_RA : 0x24021111, s_results[4]);
+        cester_assert_uint_eq(word == 2 ? 0x34000003 : MIPS_JR_RA, s_results[5]);
+    }
 )
 
 /* =========================================================================
