@@ -130,6 +130,12 @@ struct Instruction {
                         return SRLV;
                     case 0b000111:
                         return SRAV;
+                    case 0b100100:
+                        return AND;
+                    case 0b100101:
+                        return OR;
+                    case 0b100110:
+                        return XOR;
                     case 0b100111:
                         return NOR;
                     case 0b001000:
