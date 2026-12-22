@@ -409,11 +409,11 @@ CESTER_TEST(mallocFull, ti,
 // compared with a number of bytes.
 CESTER_TEST(reallocHeapEnd, ti,
     klHeap();
-    void *d = syscall_userMalloc(4);
+    uint8_t *d = (uint8_t *)syscall_userMalloc(4);
     cester_assert_ptr_equal(d, kl_realloc(d, 2044));
     klHeap();
-    d = syscall_userMalloc(4);
-    cester_assert_ptr_not_equal(d, kl_realloc(d, 2048));
+    d = (uint8_t *)syscall_userMalloc(4);
+    cester_assert_ptr_equal(d + 8, kl_realloc(d, 2048));  // moved behind the old block
 )
 
 // A(38h) realloc does not tell malloc about the memory it took at the end of the

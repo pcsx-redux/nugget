@@ -1235,16 +1235,22 @@ CESTER_MAYBE_TEST(pad_and_card_elements, test_instance,
     LOG("  InitCARD2=%d StartCARD2=%d chain1=%d chain2=%d, now _card_info\n", ic, sc, k1, k2);
     uint32_t most = 0;
     uint32_t element = 0;
-    int info = K(cardInfo)(0);
-    leaveCriticalSection();
-    for (uint32_t i = 0; i < 200000; i++) {
-        uint32_t n = walkChain(1).count;
-        if (n > most) {
-            most = n;
-            element = (uint32_t)chainHead(1)->first;
+    int tries = 0;
+    int info = 0;
+    // The access can be too short to see from here, so try a few times.
+    for (int t = 0; t < 8 && most < 5; t++) {
+        info = K(cardInfo)(0);
+        leaveCriticalSection();
+        for (uint32_t i = 0; i < 200000; i++) {
+            struct Chain c = walkChain(1);
+            if (c.count > most) {
+                most = c.count;
+                element = (uint32_t)c.nodes[0];
+            }
         }
+        enterCriticalSection();
+        tries++;
     }
-    enterCriticalSection();
     uint32_t settled = walkChain(1).count;
     int xc = K(stopCard)();
     enterCriticalSection();
@@ -1254,7 +1260,7 @@ CESTER_MAYBE_TEST(pad_and_card_elements, test_instance,
     IMASK = mask;
     IREG = 0;
     setSR(sr);
-    LOG("  _card_info=%d: chain1 up to %d, head then %08x, %d at the end\n", info, most, element, settled);
+    LOG("  _card_info=%d, %d tries: chain1 up to %d, head then %08x, %d at the end\n", info, tries, most, element, settled);
     LOG("  StopCARD2=%d chain1=%d chain2=%d\n", xc, x1, x2);
     cester_assert_int_eq(1, ip);
     cester_assert_int_eq(1, sp);
@@ -1278,6 +1284,7 @@ CESTER_MAYBE_TEST(cd_init_overwrites_address_0, test_instance,
     uint32_t before[4];
     uint32_t after[4];
     enterCriticalSection();
+    uint32_t original = HW_U32(0x80000000);
     HW_U32(0x80000000) = 0x3c1a0000;
     copyWords(before, (void *)0x80000000, 16);
     LOG("KOBJ CdInitSubFunc\n");
@@ -1285,7 +1292,7 @@ CESTER_MAYBE_TEST(cd_init_overwrites_address_0, test_instance,
     enterCriticalSection();
     copyWords(after, (void *)0x80000000, 16);
     IMASK = mask;
-    HW_U32(0x80000000) = s_zeroAtStart[0];
+    HW_U32(0x80000000) = original;
     setSR(sr);
     LOG("  returned %d, words %08x %08x %08x %08x to %08x %08x %08x %08x\n", r, before[0], before[1], before[2], before[3], after[0], after[1], after[2], after[3]);
     cester_assert_uint_eq(0x3c1a0000, before[0]);
