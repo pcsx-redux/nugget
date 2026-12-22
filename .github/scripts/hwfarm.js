@@ -163,7 +163,6 @@ const TESTS = [
     'memcard-slot2;sio/memcard-slot2/memcard-slot2;memcard-slot2',
     'memcard-bios;bios/memcard-bios/memcard-bios;memcard-slot1',
     'memcard-bios-slot2;bios/memcard-bios-slot2/memcard-bios-slot2;memcard-slot2',
-    'memcard-files;bios/memcard-files/memcard-files;memcard-slot1',
     'memcard-files-slot2;bios/memcard-files-slot2/memcard-files-slot2;memcard-slot2',
     // It needs slot 2 empty, and fails without calling format when something
     // answers there. The feature keeps it off the consoles with a card in slot 2.
@@ -192,6 +191,7 @@ for (const s of ['edges-clipping', 'line-endpoints-mask-bit', 'edge-walker-stres
 // ps-exe|reason. As in run-emulator.sh, a ps-exe in neither list fails the
 // run, so a new test cannot be left out by accident.
 const SKIPS = [
+    'bios/memcard-files/memcard-files|writes to the card in slot 1; the farm runs the slot 2 build',
     'mdec/bsdec/bsdec|needs a captured bs-in.bin staged beside it',
     'cpu/bcc-bits/bcc-bits|probe: prints timings, no verdict',
     'cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints timings, no verdict',
