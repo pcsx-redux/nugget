@@ -171,6 +171,7 @@ SKIPS=(
     "cpu/bcc-store/bcc-store|hardware probe: prints where each BCC/IsC store goes, no verdict"
     "cpu/spad-isc/spad-isc|hardware probe: prints what scratchpad accesses do under each BCC/IsC, no verdict"
     "cpu/isc-bus/isc-bus|hardware probe: prints bus errors and i-cache hits for unmapped addresses under IsC, no verdict"
+    "cpu/io-map/io-map|needs the bus errors of unused I/O, control and expansion addresses, which the emulator does not raise"
     "cpu/bus-boundary/bus-boundary|hardware probe: prints bus errors and values at memory-map edges and RAM_SIZE windows, no verdict"
     "cpu/lwl-cases/lwl-cases|hardware probe: prints every lwl/lwr/swl/swr alignment case, loops forever, no verdict"
     "dma/chopping/dma-chopping|hardware probe: prints CPU progress during a chopped DMA2 transfer, no verdict"

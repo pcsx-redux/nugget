@@ -75,6 +75,7 @@ const TESTS = [
     'gte-read-delay;gte/read-delay/gte-read-delay',
     'gte-write-to-use;gte/write-to-use/gte-write-to-use',
     'icache;cpu/icache/icache',
+    'io-map;cpu/io-map/io-map',
     'irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot',
     'libc;libc/libc/libc',
     'load-timings;bus/load-timings/load-timings',
