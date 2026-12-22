@@ -24,29 +24,10 @@ SOFTWARE.
 
 */
 
-#include "common/hardware/pcsxhw.h"
-#include "common/syscalls/syscalls.h"
-#include "snitch_all.hpp"
 
-static void psyqo_console_print(std::string_view message) noexcept {
-    for (char c : message) {
-        syscall_putchar(c);
-    }
-}
+// Compiled by psyqo/snitch.mk into each program, with that program's TARGET.
 
-int main() {
-    snitch::cli::console_print = &psyqo_console_print;
-    snitch::tests.print_callback = &psyqo_console_print;
+#define STRINGIFY(x) #x
+#define SUITE_NAME(x) STRINGIFY(x)
 
-    bool success = snitch::tests.run_tests("cdda-waterfall-spectrum");
-
-    if (success) {
-        ramsyscall_printf("All tests passed!\n");
-    } else {
-        ramsyscall_printf("Some tests FAILED!\n");
-    }
-
-    // Signal to the emulator via exit code.
-    pcsx_exit(success ? 0 : 1);
-    return success ? 0 : 1;
-}
+const char snitch_suite_name[] = SUITE_NAME(SNITCH_SUITE);

@@ -149,7 +149,7 @@ Before the move every test sat directly in `tests/`. Old name -> new path:
 | `memcard-bios` | `bios/memcard-bios` |
 | `memcard-bios-slot2` | `bios/memcard-bios-slot2` |
 | `shell-480i-wait` | `bios/shell-480i-wait` |
-| `psyqo` | `psyqo/psyqo` |
+| `psyqo` | `psyqo/lib` |
 | `psyqo-480i-clear` | `psyqo/480i-clear` |
 | `psyqo-480i-flip` | `psyqo/480i-flip` |
 | `psyqo-dmachain` | `psyqo/dmachain` |

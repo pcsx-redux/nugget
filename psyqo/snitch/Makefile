@@ -4,6 +4,7 @@ TYPE = library
 SRCS = \
 ../../third_party/arith64/arith64.c \
 snitch-impl.cpp \
+snitch-main.cpp \
 
 CPPFLAGS = -I../../third_party/snitch
 CXXFLAGS = -std=c++20
