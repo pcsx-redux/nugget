@@ -137,16 +137,17 @@ const char *splitFilepathAndFindDevice(const char *name, struct Device **device,
     for (dPtr = deviceName; *name != ':' && *name != 0; name++) *dPtr++ = *name;
     *dPtr = 0;
 
-    dPtr = deviceName;
     int id = 0;
     if (*name) {
         name++;
-        char c;
-        while ((c = *dPtr) && !isdigit(*dPtr)) dPtr++;
+        // The unit is the run of hexadecimal digits that ends the name,
+        // letters included: "bu10" is unit 0x10 of "bu", "rec" is unit 0xec
+        // of "r".
+        while ((dPtr > deviceName) && isxdigit(dPtr[-1])) dPtr--;
         char *firstDigit = dPtr;
+        char c;
         while ((c = *dPtr++)) {
-            if (!isdigit(c)) c = '0';
-            id = id * 0x10 + c - '0';
+            id = id * 0x10 + (isdigit(c) ? c - '0' : tolower(c) - 'a' + 10);
         }
         *firstDigit = 0;
     }
