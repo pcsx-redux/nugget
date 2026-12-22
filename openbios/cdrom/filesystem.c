@@ -339,6 +339,7 @@ struct DirEntry *dev_cd_nextFile(struct File *file, struct DirEntry *entry) {
     entry->LBA = s_cachedDirectoryEntry[id].LBA;
     entry->size = s_cachedDirectoryEntry[id].size;
     strcpy(entry->name, s_cachedDirectoryEntry[id].name);
+    return entry;
 }
 
 int dev_cd_chdir(struct File *file, char *name) {

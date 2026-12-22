@@ -243,9 +243,9 @@ int psxgetc(int fd) {
     return c;
 }
 
-void psxputc(int c, int fd) {
+int psxputc(int c, int fd) {
     char ch = c;
-    psxwrite(fd, &ch, 1);
+    return psxwrite(fd, &ch, 1);
 }
 
 void psxputchar(int c) {
@@ -356,14 +356,16 @@ int psxrename(const char* oldName, const char* newName) {
     struct Device* newDevice;
     int newDeviceId;
     const char* newFilename = splitFilepathAndFindDevice(newName, &newDevice, &newDeviceId);
-    if (oldDeviceId != newDeviceId) {
-        psxerrno = PSXEXDEV;
+    if (newFilename == ((char*)-1)) {
+        psxerrno = PSXENODEV;
         oldFile->flags = 0;
         newFile->flags = 0;
         return 0;
     }
-    if (newFilename == ((char*)-1)) {
-        psxerrno = PSXENODEV;
+    // Only the device has to match, not its number: two card slots are the
+    // same device, and the card driver uses the slot of the old name.
+    if (oldDevice != newDevice) {
+        psxerrno = PSXEXDEV;
         oldFile->flags = 0;
         newFile->flags = 0;
         return 0;

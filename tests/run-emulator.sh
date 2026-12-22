@@ -30,6 +30,7 @@ CESTER='^Synthesis: SUCCESS Tests: [0-9]+ \| Passing: [1-9][0-9]* \| Failing: 0'
 # name;ps-exe;cpu;success regex;extra flags[;timeout in seconds, default $TIMEOUT]
 TESTS=(
     "kernel-printf-strcmp;bios/kernel-printf-strcmp/kernel-printf-strcmp;interpreter dynarec;$CESTER;"
+    "kernel-conformance;bios/kernel-conformance/kernel-conformance;interpreter dynarec;$CESTER;"
     "tty-circ;bios/tty-circ/tty-circ;interpreter dynarec;$CESTER;"
     "cop0;cpu/cop0/cop0;interpreter;$CESTER;-debugger"
     "cop-branch;cpu/cop-branch/cop-branch;interpreter dynarec;$CESTER;-debugger"

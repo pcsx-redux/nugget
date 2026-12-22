@@ -245,7 +245,7 @@ int __attribute__((section(".ramtext"))) initTimer(uint32_t timer, uint16_t targ
     COUNTERS[timer].target = target;
     uint16_t mode = 0x0048;
     if (flags & 0x0010) mode |= 0x0001;
-    if (flags & 0x0001) mode |= 0x0100;
+    if (!(flags & 0x0001)) mode |= 0x0100;
     if (flags & 0x1000) mode |= 0x0010;
     COUNTERS[timer].mode = mode;
     return 1;

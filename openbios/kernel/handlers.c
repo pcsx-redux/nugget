@@ -229,13 +229,13 @@ void *B0table[0x60] = {
     psxread, psxwrite, psxclose, psxioctl, // 34
     psxexit, isFileConsole, psxgetc, psxputc, // 38
     psxgetchar, psxputchar, psxgets, psxputs, // 3c
-    unimplementedThunk, format, firstFile, nextFile, // 40
-    psxrename, psxerase, unimplementedThunk, addDevice, // 44
+    psxchdir, format, firstFile, nextFile, // 40
+    psxrename, psxerase, undelete, addDevice, // 44
     removeDevice, printInstalledDevices, initCard, startCard, // 48
     stopCard, cardInfoInternal, mcWriteSector, mcReadSector, // 4c
     mcAllowNewCard, Krom2RawAdd, unimplementedThunk, Krom2Offset, // 50
-    unimplementedThunk, unimplementedThunk, getC0table, getB0table, // 54
-    mcGetLastDevice, unimplementedThunk, unimplementedThunk, setSIO0AutoAck, // 58
+    getErrno, getError, getC0table, getB0table, // 54
+    mcGetLastDevice, testDevice, unimplementedThunk, setSIO0AutoAck, // 58
     getCardStatus, waitCardStatus, unimplementedThunk, unimplementedThunk, // 5c
 };
 
@@ -243,9 +243,9 @@ void *C0table[0x20] = {
     enqueueRCntIrqs, enqueueSyscallHandler, sysEnqIntRP, sysDeqIntRP, // 00
     getFreeEvCBSlot, getFreeTCBslot, exceptionHandler, installExceptionHandler, // 04
     kern_initheap, unimplementedThunk, setTimerAutoAck, unimplementedThunk, // 08
-    enqueueIrqHandler, setIrqAutoAck, unimplementedThunk, unimplementedThunk, // 0c
-    unimplementedThunk, unimplementedThunk, setupFileIO, reopenStdio, // 10
-    unimplementedThunk, cdevinput, cdevscan, circgetc, // 14
+    enqueueIrqHandler, setIrqAutoAck, psxdummy, psxdummy, // 0c
+    psxdummy, psxdummy, setupFileIO, reopenStdio, // 10
+    psxdummy, cdevinput, cdevscan, circgetc, // 14
     circputc, ioAbortWithMsg, setDeviceStatus, installStdIo, // 18
     patchA0table, getDeviceStatus, unimplementedThunk, unimplementedThunk, // 1c
 };
