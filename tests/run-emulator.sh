@@ -29,9 +29,15 @@ CESTER='^Synthesis: SUCCESS Tests: [0-9]+ \| Passing: [1-9][0-9]* \| Failing: 0'
 
 # name;ps-exe;cpu;success regex;extra flags[;timeout in seconds, default $TIMEOUT]
 TESTS=(
+    "kernel-lib;bios/kernel-lib/kernel-lib;interpreter dynarec;$CESTER;"
     "kernel-objects;bios/kernel-objects/kernel-objects;interpreter dynarec;$CESTER;"
     "kernel-printf-strcmp;bios/kernel-printf-strcmp/kernel-printf-strcmp;interpreter dynarec;$CESTER;"
+    "kernel-conformance;bios/kernel-conformance/kernel-conformance;interpreter dynarec;$CESTER;"
+    "kernel-heap;bios/kernel-heap/kernel-heap;interpreter dynarec;$CESTER;"
+    "kernel-setconf;bios/kernel-setconf/kernel-setconf;interpreter dynarec;$CESTER;"
+    "kernel-files;bios/kernel-files/kernel-files;interpreter dynarec;$CESTER;"
     "tty-circ;bios/tty-circ/tty-circ;interpreter dynarec;$CESTER;"
+    "libc-conformance;bios/libc-conformance/libc-conformance;interpreter dynarec;$CESTER;"
     "cop0;cpu/cop0/cop0;interpreter;$CESTER;-debugger"
     "cop0-data-break;cpu/cop0-data-break/cop0-data-break;interpreter;$CESTER;-debugger"
     "cop-branch;cpu/cop-branch/cop-branch;interpreter dynarec;$CESTER;-debugger"
@@ -171,7 +177,6 @@ done
 
 # ps-exe|reason
 SKIPS=(
-    "bios/kernel-lib/kernel-lib|asserts retail-kernel library behaviour and its documented bugs (memmove/memcmp off-by-one, strpbrk/strstr/strtok, strtol prefix override, todigit A-Z, null and huge-length refusal); OpenBIOS implements these to spec so the asserts do not hold, and its memcpy/memset lack the signed-length guard so the huge-length arm loops. Hardware only."
     "mdec/bsdec/bsdec|hardware rig: needs a captured bs-in.bin staged beside it"
     "cpu/bcc-bits/bcc-bits|hardware probe: the emulator does not model bus timing, prints timings, no verdict"
     "cpu/bus-timing/bus-timing|hardware timings to within 4 cycles, which the emulator does not reproduce"

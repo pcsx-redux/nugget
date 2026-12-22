@@ -649,18 +649,12 @@ int __attribute__((section(".ramtext"))) cdromIOVerifier() {
     if (s_irqFlags & 7) {
         CDROM_REG0 = 1;
         CDROM_REG3 = 7;
-        __vector_00 = 0;
-        __vector_00 = 0;
-        __vector_00 = 0;
-        __vector_00 = 0;
+        for (int i = 0; i < 4; i++) __vector_00 = i;
     }
     if (s_irqFlags & 0x18) {
         CDROM_REG0 = 1;
         CDROM_REG3 = s_irqFlags & 0x18;
-        __vector_00 = 0;
-        __vector_00 = 0;
-        __vector_00 = 0;
-        __vector_00 = 0;
+        for (int i = 0; i < 4; i++) __vector_00 = i;
     }
     switch (s_irqFlags & 7) {
         case 1:

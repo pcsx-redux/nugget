@@ -50,14 +50,9 @@ void setupFileIO(int installTTY) {
     __globals.files = s_files;
     __globals.filesSize = sizeof(s_files);
     __globals.devices = s_devices;
-    __globals.devicesEnd = s_devices + sizeof(s_devices) / sizeof(s_devices[0]);
+    __globals.devicesSize = sizeof(s_devices);
     g_cachedInstallTTY = installTTY;
     safeMemZero((uint8_t *)s_files, sizeof(s_files));
-    // the retail bios doesn't do this, but it's easier this way
-    // to avoid sharing the static array everywhere.
-    for (int i = 0; i < sizeof(s_files) / sizeof(s_files[0]); i++) {
-        s_files[i].fd = i;
-    }
     POST = 1;
     installStdIo(installTTY);
     POST = 2;
@@ -115,7 +110,7 @@ struct File *getFileFromHandle(int fd) {
 void ioabortraw(int code) { psxlongjmp(&g_ioAbortJmpBuf, code); }
 
 void ioAbortWithMsg(const char *msg1, const char *msg2) {
-    romsyscall_printf("ioabort exit: %s %s\n", msg1, msg2);
+    romsyscall_printf("ioabort exit:%s %s\n", msg1, msg2);
     syscall_ioabortraw(1);
 }
 
@@ -137,16 +132,17 @@ const char *splitFilepathAndFindDevice(const char *name, struct Device **device,
     for (dPtr = deviceName; *name != ':' && *name != 0; name++) *dPtr++ = *name;
     *dPtr = 0;
 
-    dPtr = deviceName;
     int id = 0;
     if (*name) {
         name++;
-        char c;
-        while ((c = *dPtr) && !isdigit(*dPtr)) dPtr++;
+        // The unit is the run of hexadecimal digits that ends the name,
+        // letters included: "bu10" is unit 0x10 of "bu", "rec" is unit 0xec
+        // of "r".
+        while ((dPtr > deviceName) && isxdigit(dPtr[-1])) dPtr--;
         char *firstDigit = dPtr;
+        char c;
         while ((c = *dPtr++)) {
-            if (!isdigit(c)) c = '0';
-            id = id * 0x10 + c - '0';
+            id = id * 0x10 + (isdigit(c) ? c - '0' : tolower(c) - 'a' + 10);
         }
         *firstDigit = 0;
     }

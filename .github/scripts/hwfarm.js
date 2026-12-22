@@ -36,7 +36,12 @@ const POLL_MS = 10000;
 const TESTS = [
     'kernel-objects;bios/kernel-objects/kernel-objects',
     'kernel-printf-strcmp;bios/kernel-printf-strcmp/kernel-printf-strcmp',
+    'kernel-conformance;bios/kernel-conformance/kernel-conformance',
+    'kernel-heap;bios/kernel-heap/kernel-heap',
+    'kernel-setconf;bios/kernel-setconf/kernel-setconf',
+    'kernel-files;bios/kernel-files/kernel-files',
     'tty-circ;bios/tty-circ/tty-circ',
+    'libc-conformance;bios/libc-conformance/libc-conformance',
     'kernel-lib;bios/kernel-lib/kernel-lib',
     'cop0;cpu/cop0/cop0',
     'cpu;cpu/cpu/cpu',

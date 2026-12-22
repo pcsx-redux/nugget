@@ -41,7 +41,7 @@ int psxioctl(int fd, int cmd, int arg);
 void psxexit(int code);
 int isFileConsole(int fd);
 int psxgetc(int fd);
-void psxputc(int c, int fd);
+int psxputc(int c, int fd);
 
 void psxputchar(int c);
 int psxgetchar();
@@ -74,6 +74,12 @@ void circputc(int c, struct CircularBuffer *circ);
 struct DirEntry *firstFile(const char *filepath, struct DirEntry *entry);
 struct DirEntry *nextFile(struct DirEntry *entry);
 int format(const char *deviceName);
+int psxchdir(const char *path);
+int undelete(const char *path);
+int testDevice(const char *deviceName);
+
+int getErrno();
+int getError(int fd);
 
 int psxrename(const char *oldName, const char *newName);
 int psxerase(const char *path);

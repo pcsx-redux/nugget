@@ -34,17 +34,14 @@ SOFTWARE.
   B0 and C0 tables. It will be close to impossible for us to create code
   in a way that will make these patches work properly transparently, so
   instead we will rely on the fact they are calling these two functions,
-  and then we patch them out after we detect them. This assumes that these
-  two functions aren't called for anything else but the patches. The
-  boolean below controls if we want to be permissive or not with unrecognized
-  patches. It is currently set to 1, and probably should remain so for a
-  long time, until we are sure we got all the patches properly.
+  and then we patch them out after we detect them. A caller that is not a
+  known patch gets the real table, and its address and hash are logged. If it
+  is a patch we do not know, it then writes into our code, at offsets meant for
+  the original: the log line is the only warning.
 
   Then, depending on the patch itself, we may change our kernel's behavior,
   in order to emulate what the original patch was trying to do.
 */
-
-extern int g_patch_permissive;
 
 enum patch_table { PATCH_TABLE_B0, PATCH_TABLE_C0 };
 // Returns the table to hand back to the caller: the real one, or, for a patch

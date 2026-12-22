@@ -82,3 +82,59 @@ int format(const char *deviceName) {
     psxerrno = file->errno;
     return 0;
 }
+
+// The calls that only take a path: they borrow a file for the duration of the
+// device's own function, and answer 1 when that returns 0. The cdrom device's
+// chdir returns 1 once it has read the path table, so cd returns 0 on a disc
+// that has one, as it does on an SCPH-5501's kernel.
+static int callOnPath(const char *path, int (*call)(struct Device *, struct File *, const char *)) {
+    struct File *file = findEmptyFile();
+    if (!file) {
+        psxerrno = PSXEMFILE;
+        return 0;
+    }
+
+    int deviceId;
+    struct Device *device;
+
+    const char *filename = splitFilepathAndFindDevice(path, &device, &deviceId);
+    if (filename == (const char *)-1) {
+        psxerrno = PSXENODEV;
+        return 0;
+    }
+
+    file->deviceId = deviceId;
+    file->device = device;
+    int res = call(device, file, filename);
+    file->flags = 0;
+    if (!res) return 1;
+    psxerrno = file->errno;
+    return 0;
+}
+
+static int callChdir(struct Device *device, struct File *file, const char *path) {
+    return ((int (*)(struct File *, const char *))device->chdir)(file, path);
+}
+
+static int callUndelete(struct Device *device, struct File *file, const char *path) {
+    return ((int (*)(struct File *, const char *))device->undelete)(file, path);
+}
+
+static int callCheck(struct Device *device, struct File *file, const char *path) {
+    return ((int (*)(struct File *, const char *))device->check)(file, path);
+}
+
+int psxchdir(const char *path) { return callOnPath(path, callChdir); }
+int undelete(const char *path) { return callOnPath(path, callUndelete); }
+int testDevice(const char *deviceName) { return callOnPath(deviceName, callCheck); }
+
+int getErrno() { return psxerrno; }
+
+int getError(int fd) {
+    struct File *file = getFileFromHandle(fd);
+    if (!file || !file->flags) {
+        psxerrno = PSXEBADF;
+        return -1;
+    }
+    return file->errno;
+}

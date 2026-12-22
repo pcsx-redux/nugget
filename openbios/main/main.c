@@ -121,7 +121,7 @@ extern const struct Configuration g_defaultConfiguration;
 static void initHandlersArray(int priorities) {
     unsigned size = priorities * sizeof(struct HandlersStorage);
     struct HandlersStorage *ptr = syscall_kmalloc(size);
-    if (!ptr) return;
+    if (!ptr || (ptr == (struct HandlersStorage *)-1)) return;
     psxbzero(ptr, size);
     __globals.handlersArray = ptr;
     __globals.handlersArraySize = size;
@@ -259,20 +259,24 @@ static void loadSystemCnf(const char *systemCnf, struct Configuration *configura
 }
 #endif
 
+// The memory the retail kernel uses for this, so that its tables end up at the
+// same addresses. Nothing is linked there: see kseg0 in psx-bios.ld.
 #define HEAP_SIZE 0x2000
-static uint8_t s_heap[HEAP_SIZE];
+#define HEAP_BASE ((void *)0xa000e000)
 
-static void kernelSetup() {
+// Returns 0 if the tables did not fit.
+static int kernelSetup() {
     psxprintf("KERNEL SETUP!\n");
-    syscall_kernInitheap(s_heap, HEAP_SIZE);
+    syscall_kernInitheap(HEAP_BASE, HEAP_SIZE);
 
     initHandlersArray(4);
     syscall_enqueueSyscallHandler(0);
     syscall_enqueueIrqHandler(3);
-    initEvents(s_configuration.eventsCount);
-    initThreads(1, s_configuration.taskCount);
+    if (!initEvents(s_configuration.eventsCount) && s_configuration.eventsCount) return 0;
+    if (!initThreads(1, s_configuration.taskCount)) return 0;
     syscall_enqueueRCntIrqs(1);
     initializeCDRomHandlersAndEvents();
+    return 1;
 }
 
 void *__attribute__((long_call)) fastMemset(void *ptr, int value, size_t num);
@@ -431,7 +435,7 @@ static void boot(char *systemCnfPath, char *binaryPath) {
     muteSpu();
     s_configuration = g_defaultConfiguration;
     psxprintf("KERNEL SETUP!\n");
-    syscall_kernInitheap(s_heap, HEAP_SIZE);
+    syscall_kernInitheap(HEAP_BASE, HEAP_SIZE);
     initHandlersArray(4);
     syscall_enqueueSyscallHandler(0);
     syscall_enqueueIrqHandler(3);
@@ -522,10 +526,24 @@ static void boot(char *systemCnfPath, char *binaryPath) {
     fatal(0x38c);
 }
 
+// Rebuilds the kernel's tables with the new sizes. Everything allocated from
+// the kernel's memory is gone: events, threads other than the caller, which
+// becomes thread 0, and handlers. The stack pointer is only recorded.
+// Tables that do not fit in the kernel's memory leave the sizes as they were,
+// where the retail kernel crashes.
 void setConfiguration(int eventsCount, int taskCount, void *stackBase) {
+    if ((eventsCount < 0) || (eventsCount > HEAP_SIZE) || (taskCount < 1) || (taskCount > HEAP_SIZE)) return;
+    struct Configuration previous = s_configuration;
     s_configuration.taskCount = taskCount;
     s_configuration.eventsCount = eventsCount;
     s_configuration.stackBase = stackBase;
+    // The exception handler saves the registers in the memory that is being
+    // handed out again. initializeCDRomHandlersAndEvents(), the last step,
+    // turns interrupts back on, whatever they were on entry.
+    enterCriticalSection();
+    if (kernelSetup()) return;
+    s_configuration = previous;
+    kernelSetup();
 }
 
 void getConfiguration(int *eventsCount, int *taskCount, void **stackBase) {

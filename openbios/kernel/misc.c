@@ -68,9 +68,14 @@ static __inline__ int getSPURAMSize() { return 512; }
 #endif
 
 static __inline__ uint32_t getCPURevision() {
+#if defined(OPENBIOS_BOARD_SYS573) || defined(OPENBIOS_BOARD_ZN1) || defined(OPENBIOS_BOARD_ZN2)
     uint32_t ret;
     asm("mfc0 %0, $15\nnop\n" : "=r"(ret));
     return ret;
+#else
+    // The retail kernel answers 0 here, not the processor's revision.
+    return 0;
+#endif
 }
 
 uint32_t getSystemInfo(int index) {

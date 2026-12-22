@@ -28,12 +28,9 @@ SOFTWARE.
 
 #include <stdint.h>
 
-#include "common/hardware/pcsxhw.h"
 #include "common/syscalls/syscalls.h"
 #include "openbios/patches/hash.h"
 #include "openbios/sio0/pad.h"
-
-int g_patch_permissive = 0;
 
 struct patch {
     uint32_t hash;
@@ -265,14 +262,16 @@ void* patch_hook(uint32_t* ra, enum patch_table table, void* realTable) {
         patches++;
     }
 
-    romsyscall_printf("Couldn't find %c0 patch hash %08x issued from %p!\n", t, h, ra);
-    if (g_patch_permissive) {
-        romsyscall_printf("Permissive mode activated, continuing.\n", t, h);
-    } else {
-        romsyscall_printf("Stopping.\n", t, h);
-        enterCriticalSection();
-        pcsx_debugbreak();
-        while (1);
+    // Programs also read or change a table entry themselves, and may do so often: log the first few
+    // callers, once each. A caller is stored before its line is printed, because it can be the code
+    // that prints.
+    static uint32_t* s_logged[8];
+    for (unsigned i = 0; i < sizeof(s_logged) / sizeof(s_logged[0]); i++) {
+        if (s_logged[i] == ra) break;
+        if (s_logged[i]) continue;
+        s_logged[i] = ra;
+        romsyscall_printf("Couldn't find %c0 patch hash %08x issued from %p, continuing.\n", t, h, ra);
+        break;
     }
     return realTable;
 }

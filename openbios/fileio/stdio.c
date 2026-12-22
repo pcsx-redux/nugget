@@ -102,6 +102,7 @@ int psxopen(const char* path, int mode) {
     }
 
     file->offset = 0;
+    file->fd = file - getFileFromHandle(0);
     return file->fd;
 }
 
@@ -243,9 +244,9 @@ int psxgetc(int fd) {
     return c;
 }
 
-void psxputc(int c, int fd) {
+int psxputc(int c, int fd) {
     char ch = c;
-    psxwrite(fd, &ch, 1);
+    return psxwrite(fd, &ch, 1);
 }
 
 void psxputchar(int c) {
@@ -253,12 +254,16 @@ void psxputchar(int c) {
         do {
             psxputchar(' ');
         } while (s_currentTabulationColumn & 7);
-    } else if (c == '\n') {
-        psxputchar('\r');
-        s_currentTabulationColumn = 0;
     } else {
-        s_currentTabulationColumn++;
         char ch = c;
+        if (ch == '\n') {
+            psxputchar('\r');
+            s_currentTabulationColumn = 0;
+        } else if ((ch >= ' ') && (ch <= '~')) {
+            // Control characters, the carriage return included, leave the
+            // column where it is.
+            s_currentTabulationColumn++;
+        }
         psxwrite(1, &ch, 1);
     }
 }
@@ -356,14 +361,18 @@ int psxrename(const char* oldName, const char* newName) {
     struct Device* newDevice;
     int newDeviceId;
     const char* newFilename = splitFilepathAndFindDevice(newName, &newDevice, &newDeviceId);
-    if (oldDeviceId != newDeviceId) {
+    if (newFilename == ((char*)-1)) {
+        // The retail kernel compares the two devices without looking for a
+        // missing second one.
         psxerrno = PSXEXDEV;
         oldFile->flags = 0;
         newFile->flags = 0;
         return 0;
     }
-    if (newFilename == ((char*)-1)) {
-        psxerrno = PSXENODEV;
+    // Only the device has to match, not its number: two card slots are the
+    // same device, and the card driver uses the slot of the old name.
+    if (oldDevice != newDevice) {
+        psxerrno = PSXEXDEV;
         oldFile->flags = 0;
         newFile->flags = 0;
         return 0;

@@ -103,8 +103,8 @@ static inline uint32_t *monitorHandlerFromVector(void) {
    monitor stays on the chain alone.
 
    On OpenBIOS, GetC0Table runs its patch matcher on the caller, which does
-   not know the monitor's loader and halts the machine; there the handler
-   comes from the 0x80 vector instead (the same place on OpenBIOS). OpenBIOS
+   not know the monitor's loader. Older images halt the machine then, so the
+   handler comes from the 0x80 vector instead (the same place on OpenBIOS). OpenBIOS
    API 1 and up installs the slot itself, see monitorInstallSlot. */
 static inline uint32_t *monitorSlotAddress(void) {
     uint32_t *h = isOpenBiosPresent() ? monitorHandlerFromVector() : monitorGetC0Table()[6];

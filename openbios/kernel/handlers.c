@@ -63,6 +63,7 @@ SOFTWARE.
 void unimplementedThunk() __attribute__((long_call));
 void breakVector();
 void exceptionVector();
+extern volatile uint32_t __vector_00;
 void exceptionHandler();
 void A0Vector();
 void B0Vector();
@@ -107,7 +108,13 @@ void unimplemented(uint32_t table, uint32_t call, uint32_t ra) {
     while (1);
 }
 
-static void installExceptionHandler() { installHandler((uint32_t *)exceptionVector, (uint32_t *)0x80); }
+// The vector also goes to address 0, where a program that follows a NULL
+// pointer reads it.
+static void installExceptionHandler() {
+    installHandler((uint32_t *)exceptionVector, (uint32_t *)0x80);
+    volatile uint32_t *zero = &__vector_00;
+    for (unsigned i = 0; i < 4; i++) zero[i] = ((uint32_t *)exceptionVector)[i];
+}
 
 #define EXCEPTION_STACK_SIZE 0x800
 
@@ -130,7 +137,7 @@ static struct JmpBuf defaultExceptionJmpBuf = {
     .gp = 0,
 };
 
-static void setDefaultExceptionJmpBuf() { g_exceptionJmpBufPtr = &defaultExceptionJmpBuf; }
+static struct JmpBuf *setDefaultExceptionJmpBuf() { return g_exceptionJmpBufPtr = &defaultExceptionJmpBuf; }
 
 static void setExceptionJmpBuf(struct JmpBuf *jmpBup) { g_exceptionJmpBufPtr = jmpBup; }
 
@@ -156,8 +163,30 @@ static void *getC0table();
 
 static __attribute__((section(".ramtext"))) void *wrapper_calloc(size_t nitems, size_t size) {
     uint8_t *ptr = user_malloc(nitems * size);
+    // malloc has two ways to fail.
+    if (!ptr || (ptr == (uint8_t *)-1)) return NULL;
     syscall_memset(ptr, 0, nitems * size);
+    return ptr;
 }
+
+// A0-table variants that reproduce the retail C library, kept apart from the
+// clean string.h/crt0 versions used elsewhere. Defined in libcmisc.c.
+int psxatoi(const char *s);
+long psxatol(const char *s);
+unsigned long strtoul(const char *nptr, char **endptr, int base);
+int psxstrcmp(const char *s1, const char *s2);
+int psxstrncmp(const char *s1, const char *s2, int n);
+char *psxstrcat(char *dst, const char *src);
+char *psxstrncat(char *dst, const char *src, int n);
+char *psxstrcpy(char *dst, const char *src);
+char *psxstrncpy(char *dst, const char *src, int n);
+int psxstrlen(const char *s);
+char *psxstrstr(const char *haystack, const char *needle);
+void *psxmemcpy(void *dst, const void *src, int n);
+void *psxmemmove(void *dst, const void *src, int n);
+void *psxmemset(void *ptr, int c, int n);
+const void *psxmemchr(const void *s, int c, int n);
+void psxqsort(char *base, int nmemb, size_t size, int (*compar)(const char *, const char *));
 
 // clang-format off
 
@@ -165,16 +194,18 @@ static const void *romA0table[0xc0] = {
     unimplementedThunk, unimplementedThunk, unimplementedThunk, unimplementedThunk, // 00
     unimplementedThunk, unimplementedThunk, unimplementedThunk, unimplementedThunk, // 04
     unimplementedThunk, unimplementedThunk, psxtodigit, OBHandler /*atof*/, // 08
-    strtol, strtol, psxabs, psxabs, // 0c
-    atoi, atol, psxatob, psxsetjmp, // 10
-    psxlongjmp, strcat, strncat, strcmp, // 14
-    strncmp, strcpy, strncpy, strlen, // 18
+    strtoul, strtol, psxabs, psxabs, // 0c
+    psxatoi, psxatol, psxatob, psxsetjmp, // 10
+    psxlongjmp, psxstrcat, psxstrncat, psxstrcmp, // 14
+    psxstrncmp, psxstrcpy, psxstrncpy, psxstrlen, // 18
     strchr, strrchr, strchr, strrchr, // 1c
     psxstrpbrk, psxstrspn, psxstrcspn, psxstrtok, // 20
-    strstr, toupper, tolower, psxbcopy, // 24
-    psxbzero, psxbcmp, memcpy, memset, // 28
-    memmove, psxbcmp, memchr, psxrand, // 2c
-    psxsrand, qsort, unimplementedThunk /*atof*/, user_malloc, // 30
+    // toupper/tolower (and isspace) keep the clean ASCII behaviour for 0x80..0xFF;
+    // retail returns garbage read from around a table there, which is not a contract.
+    psxstrstr, toupper, tolower, psxbcopy, // 24
+    psxbzero, psxbcmp, psxmemcpy, psxmemset, // 28
+    psxmemmove, psxbcmp, psxmemchr, psxrand, // 2c
+    psxsrand, psxqsort, unimplementedThunk /*atof*/, user_malloc, // 30
     user_free, psxlsearch, psxbsearch, wrapper_calloc, // 34
     user_realloc, user_initheap, unimplementedThunk /*abort*/, unimplementedThunk, // 38
     unimplementedThunk, unimplementedThunk, unimplementedThunk, psxprintf, // 3c
@@ -190,7 +221,7 @@ static const void *romA0table[0xc0] = {
     dev_cd_chdir, dev_bu_open, dev_bu_read, dev_bu_write, // 64
     dev_bu_close, dev_bu_firstFile, dev_bu_nextFile, dev_bu_erase, // 68
     dev_bu_undelete, dev_bu_format, dev_bu_rename, clearFileError, // 6c
-    initBackupUnit, initCDRom, deinitCDRom, unimplementedThunk, // 70
+    initBackupUnit, initCDRom, deinitCDRom, psxdummy, // 70
     psxdummy, psxdummy, psxdummy, psxdummy, // 74
     cdromSeekL, psxdummy, psxdummy, psxdummy, // 78
     cdromGetStatus, psxdummy, cdromRead, psxdummy, // 7c
@@ -198,7 +229,7 @@ static const void *romA0table[0xc0] = {
     psxdummy, psxdummy, psxdummy, psxdummy, // 84
     psxdummy, psxdummy, psxdummy, psxdummy, // 88
     psxdummy, psxdummy, psxdummy, psxdummy, // 8c
-    cdromIOVerifier, cdromDMAVerifier, cdromIOHandler, cdromDMAVerifier, // 90
+    cdromIOVerifier, cdromDMAVerifier, cdromIOHandler, cdromDMAHandler, // 90
     getLastCDRomError, cdromInnerInit, addCDRomDevice, addMemoryCardDevice, // 94
     addConsoleDevice, addDummyConsoleDevice, unimplementedThunk, unimplementedThunk, // 98
     setConfiguration, getConfiguration, setCDRomIRQAutoAck, setMemSize, // 9c
@@ -206,7 +237,7 @@ static const void *romA0table[0xc0] = {
     unimplementedThunk, cdromBlockReading, cdromBlockGetStatus, buLowLevelOpCompleted, // a4
     buLowLevelOpError1, buLowLevelOpError2, buLowLevelOpError3, cardInfo, // a8
     buReadTOC, buSetAutoFormat, unimplementedThunk, unimplementedThunk, // ac
-    unimplementedThunk, unimplementedThunk, ioabortraw, unimplementedThunk, // b0
+    psxdummy, psxdummy, ioabortraw, psxdummy, // b0
     getSystemInfo, unimplementedThunk, unimplementedThunk, unimplementedThunk, // b4
     unimplementedThunk, unimplementedThunk, unimplementedThunk, unimplementedThunk, // b8
     unimplementedThunk, unimplementedThunk, unimplementedThunk, unimplementedThunk, // bc
@@ -229,13 +260,13 @@ void *B0table[0x60] = {
     psxread, psxwrite, psxclose, psxioctl, // 34
     psxexit, isFileConsole, psxgetc, psxputc, // 38
     psxgetchar, psxputchar, psxgets, psxputs, // 3c
-    unimplementedThunk, format, firstFile, nextFile, // 40
-    psxrename, psxerase, unimplementedThunk, addDevice, // 44
+    psxchdir, format, firstFile, nextFile, // 40
+    psxrename, psxerase, undelete, addDevice, // 44
     removeDevice, printInstalledDevices, initCard, startCard, // 48
     stopCard, cardInfoInternal, mcWriteSector, mcReadSector, // 4c
     mcAllowNewCard, Krom2RawAdd, unimplementedThunk, Krom2Offset, // 50
-    unimplementedThunk, unimplementedThunk, getC0table, getB0table, // 54
-    mcGetLastDevice, unimplementedThunk, unimplementedThunk, setSIO0AutoAck, // 58
+    getErrno, getError, getC0table, getB0table, // 54
+    mcGetLastDevice, testDevice, unimplementedThunk, setSIO0AutoAck, // 58
     getCardStatus, waitCardStatus, unimplementedThunk, unimplementedThunk, // 5c
 };
 
@@ -243,9 +274,9 @@ void *C0table[0x20] = {
     enqueueRCntIrqs, enqueueSyscallHandler, sysEnqIntRP, sysDeqIntRP, // 00
     getFreeEvCBSlot, getFreeTCBslot, exceptionHandler, installExceptionHandler, // 04
     kern_initheap, unimplementedThunk, setTimerAutoAck, unimplementedThunk, // 08
-    enqueueIrqHandler, setIrqAutoAck, unimplementedThunk, unimplementedThunk, // 0c
-    unimplementedThunk, unimplementedThunk, setupFileIO, reopenStdio, // 10
-    unimplementedThunk, cdevinput, cdevscan, circgetc, // 14
+    enqueueIrqHandler, setIrqAutoAck, psxdummy, psxdummy, // 0c
+    psxdummy, psxdummy, setupFileIO, reopenStdio, // 10
+    psxdummy, cdevinput, cdevscan, circgetc, // 14
     circputc, ioAbortWithMsg, setDeviceStatus, installStdIo, // 18
     patchA0table, getDeviceStatus, unimplementedThunk, unimplementedThunk, // 1c
 };
