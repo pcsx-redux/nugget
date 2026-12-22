@@ -206,7 +206,12 @@ void psyqo::ISO9660Parser::parseDirEntry(const uint8_t* data, DirEntry* entry) {
     entry->size = (data[13] << 24) | (data[12] << 16) | (data[11] << 8) | data[10];
     entry->name.clear();
     auto len = data[32];
-    entry->name.append(reinterpret_cast<const char*>(data + 33), len);
+    // DirEntry::name is a fixed, non-overflowing string, so a name longer than
+    // it is truncated here. Lookups compare the full on-disc name through
+    // getEntryName, so a truncated copy never changes which entry is matched.
+    auto nameLen = len;
+    if (nameLen > entry->name.max_size()) nameLen = entry->name.max_size();
+    entry->name.append(reinterpret_cast<const char*>(data + 33), nameLen);
     if ((data[25] & 2) == 0) {
         entry->type = DirEntry::FILE;
     } else {
@@ -321,7 +326,9 @@ void psyqo::ISO9660Parser::findDirEntry() {
     }
 
     unsigned current = m_cachedLBA - m_cachedEntry.LBA;
-    unsigned count = m_cachedEntry.size / 2048;
+    // A directory's last sector can be a partial one, so round the count up to
+    // match how walkDirectory and scheduleReadRequest size a directory.
+    unsigned count = (m_cachedEntry.size + 2047) / 2048;
 
     if (current + 1 < count) {
         uint32_t sectorToRead = m_cachedLBA + 1;
