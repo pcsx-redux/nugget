@@ -111,7 +111,7 @@ static int cacheOverlap(uint32_t a, uint32_t b) {
 }
 
 // Picks a place for the fragments that shares no i-cache line with the code
-// that runs between two passes or with the vectors, so that the second pass
+// that runs between two passes, so that the second pass
 // finds the whole fragment cached.
 static void fragInit(void) {
     unsigned offset = 0x100;
