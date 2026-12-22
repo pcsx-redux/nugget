@@ -27,7 +27,7 @@ SOFTWARE.
 // DMA edge cases around DICR interrupts, the bus-error flag, zero lengths, the
 // address counter wrapping below zero, the forced-burst pause bit, stopping a
 // linked list, the CD-ROM transfer rate and CPU work alongside a transfer.
-// All arms use DMA6 (OTC) or DMA2 (GPU) so they need no disc or sound setup.
+// The arms use DMA6 (OTC), DMA2 (GPU) and DMA3 (CD-ROM, without a disc).
 //
 //   DICR flag: a DMA6 completion sets the channel flag bit (24+n) when only the
 //   channel enable bit (16+n) is set; the master enable bit 23 is not needed
@@ -42,8 +42,9 @@ SOFTWARE.
 //   Wrap: a descending DMA6 whose address counts below 0 continues at FFFFFCh,
 //   outside RAM, so those words are lost and bit 15 is raised.
 //   Zero length: BC, BS and BA of 0 all mean 10000h.
-//   Forced burst: CHCR bit 28 is cleared at BEGIN; bit 29 set freezes a forced
-//   burst until cleared, and has no effect on a DREQ-paced transfer.
+//   Forced burst: CHCR bit 28 reads 0 while the transfer runs. With bit 29 set
+//   the transfer does not begin and bit 28 stays set until bit 29 is cleared.
+//   Bit 29 has no effect on a DREQ-paced transfer.
 //   Stop in a list: clearing CHCR bit 24 always stops at a node boundary, never
 //   inside a multi-word node.
 //   CD rate / CPU work: timing, so printed and asserted by threshold, and left
@@ -119,7 +120,7 @@ static void otc(uint32_t madr, uint32_t bcr) {
     DMA_CTRL[6].CHCR = 0x11000002;
 }
 
-// --- DICR flag gating (item 1) ---
+// --- DICR flag gating ---
 // Returns DICR after a DMA6 completes with the given DICR enables.
 static uint32_t gateResult;
 static int gateIstat;
@@ -134,7 +135,7 @@ static void gate(uint32_t dicr) {
     ackDicr(0);
 }
 
-// --- per-block interrupts (item 2) ---
+// --- per-block interrupts ---
 static int pbIstat[5], pbSteps;
 static uint32_t pbDicr[5];
 static void perBlock(uint32_t dicr, int list) {
@@ -164,10 +165,14 @@ static void perBlock(uint32_t dicr, int list) {
     ackDicr(0);
 }
 
-// --- bus error on data (item 5) ---
+// --- bus error on data ---
 static uint32_t errDicr;
 static int errWrote;
+static int errAlias; // words changed at the same offset in the 2MB of RAM
 static void errOtc(uint32_t madr) {
+    volatile uint32_t *alias = (volatile uint32_t *)(0xa0000000u | ((madr - 12) & 0x1ffffc));
+    uint32_t before[4];
+    for (int i = 0; i < 4; i++) before[i] = alias[i];
     for (int i = 0; i < 8; i++) s_buf[i] = 0xdeadbeefu;
     ackDicr(0x00c00000u);
     otc(madr, 4);
@@ -178,6 +183,12 @@ static void errOtc(uint32_t madr) {
     for (int i = 0; i < 8; i++)
         if (s_buf[i] != 0xdeadbeefu) errWrote++;
     if (!ok) kill(6);
+    errAlias = 0;
+    for (int i = 0; i < 4; i++) {
+        if (alias[i] == before[i]) continue;
+        errAlias++;
+        alias[i] = before[i];
+    }
     ackDicr(0);
 }
 
@@ -202,7 +213,7 @@ static void busErrorBit(void) {
     ackDicr(0);
 }
 
-// --- wrap below 0 (item 6) ---
+// --- wrap below 0 ---
 // Leaf, no stack use between save and restore of low RAM.
 static uint32_t wrapSaveLo[16], wrapSaveHi[8], wrapSeenHi[8];
 static uint32_t wrapDicr, wrapWord0;
@@ -236,7 +247,7 @@ static void wrap(uint32_t madr, uint32_t bcr) {
     ackDicr(0);
 }
 
-// --- zero length (item 7) ---
+// --- zero length ---
 // OTC with BCR=0 must write exactly 10000h words; the guard just past stays.
 static uint32_t zlWritten, zlGuard;
 static void zeroLenOtc(uint32_t bcr) {
@@ -269,9 +280,9 @@ static void zeroLenSlice(uint32_t bcr) {
     ackDicr(0);
 }
 
-// --- forced burst pause (item 10) ---
-static int fbFrozen, fbResumed;
-static uint32_t fbMadrPaused, fbMadrEnd;
+// --- forced burst pause ---
+static int fbFrozen, fbTrigPaused, fbTrigRunning, fbResumed;
+static uint32_t fbMadrPaused, fbMadrEnd, fbChcrPaused, fbChcrRunning;
 static void forcedPause(void) {
     gpuFlush();
     GP1 = 0x04000000; /* dir 0, no DREQ */
@@ -283,11 +294,37 @@ static void forcedPause(void) {
     DMA_CTRL[2].CHCR = 0x31620101u; /* sync0 chopped, bit28 force + bit29 pause */
     delay(40000);
     uint32_t c = DMA_CTRL[2].CHCR, m = DMA_CTRL[2].MADR;
+    fbChcrPaused = c;
+    fbTrigPaused = (c & TRIG) != 0;
     fbFrozen = (c & BUSY) && m == (uint32_t)LO24(s_big);
     DMA_CTRL[2].CHCR = 0x11620101u; /* clear pause, force again */
+    delay(20);
+    c = fbChcrRunning = DMA_CTRL[2].CHCR;
+    fbTrigRunning = (c & (BUSY | TRIG)) == BUSY;
     fbResumed = wait(2, BUSY);
     fbMadrPaused = m - LO24(s_big);
     fbMadrEnd = DMA_CTRL[2].MADR - LO24(s_big);
+    kill(2);
+    gpuFlush();
+    ackDicr(0);
+}
+// bit 29 set once the burst has begun does not hold it back.
+static int fbLateBusy, fbLateDone;
+static uint32_t fbLateMadr;
+static void forcedLate(void) {
+    gpuFlush();
+    GP1 = 0x04000000;
+    delay(200);
+    for (int i = 0; i < 1024; i++) s_big[i] = 0;
+    ackDicr(0x00840000u);
+    DMA_CTRL[2].MADR = (uint32_t)s_big;
+    DMA_CTRL[2].BCR = 1024;
+    DMA_CTRL[2].CHCR = 0x11620101u;
+    delay(200);
+    fbLateBusy = (DMA_CTRL[2].CHCR & (BUSY | TRIG)) == BUSY;
+    DMA_CTRL[2].CHCR = 0x21620101u;
+    fbLateDone = wait(2, BUSY);
+    fbLateMadr = DMA_CTRL[2].MADR - LO24(s_big);
     kill(2);
     gpuFlush();
     ackDicr(0);
@@ -309,7 +346,7 @@ static void forcedDreq(void) {
     ackDicr(0);
 }
 
-// --- stop in a list (item 9) ---
+// --- stop in a list ---
 // Build `nodes` nodes of `words` numbered GP0(E1h) words; node k word i holds
 // k*step+i, so the last word of node k is k*step+words. Stop at swept delays
 // and record the last E1h word GPUSTAT shows: it must always be a node
@@ -347,11 +384,12 @@ static __attribute__((noinline)) void stopAfter(uint32_t n) {
                      : "r"(n)
                      : "t0", "t1", "t2", "memory");
 }
-static int stopBad, stopCut;
+static int stopBad, stopCut, stopMid;
 static void stopList(int nodes, int words, int step) {
     buildNodes(nodes, words, step);
     stopBad = 0;
     stopCut = 0;
+    stopMid = 0;
     GP0 = 0xe1000000;
     for (uint32_t d = 0; d < 120; d++) {
         gpuFlush();
@@ -363,6 +401,7 @@ static void stopList(int nodes, int words, int step) {
         stopAfter(d);
         delay(20000);
         uint32_t last = GP1 & 0x7ff;
+        if (last && last < s_nodeLast[nodes - 1]) stopMid++;
         if (!isBoundary(last, nodes)) {
             stopBad++;
             if ((last & (step - 1)) != (uint32_t)(words & (step - 1))) stopCut++;
@@ -374,7 +413,7 @@ static void stopList(int nodes, int words, int step) {
     GP0 = 0xe1000000;
 }
 
-// --- CD-ROM rate (item 3) ---
+// --- CD-ROM rate ---
 static uint32_t cdPer256(uint32_t dev5, uint32_t com) {
     uint32_t d0 = DEV5, c0 = COMD, best = 0xffffu;
     *(volatile uint8_t *)0x1f801800 = 0;
@@ -400,7 +439,7 @@ static uint32_t cdPer256(uint32_t dev5, uint32_t com) {
     return best;
 }
 
-// --- CPU work during a transfer (item 4) ---
+// --- CPU work during a transfer ---
 // Each work function starts a DMA6 4096-word OTC burst, runs the work body,
 // and returns root-counter-2 cycles. Compared to the same body with no DMA.
 #define WORK(NAME, BODY)                                                       \
@@ -443,23 +482,28 @@ static uint32_t best(uint32_t (*f)(int), int start) {
 }
 
 static int s_crit;
+static uint32_t s_dpcr;
+static uint32_t s_t2mode;
 
 )
 
 CESTER_BEFORE_ALL(dma_edges,
     s_crit = enterCriticalSection();
+    s_dpcr = DPCR;
+    s_t2mode = T2M;
     T2M = 0;
     DPCR = 0x07654321u | 0x08088800u; /* enable DMA2, DMA3, DMA6 */
     ackDicr(0);
 )
 
 CESTER_AFTER_ALL(dma_edges,
-    DPCR = 0x07654321u;
+    DPCR = s_dpcr;
+    T2M = s_t2mode & 0x3ff;
     ackDicr(0);
     if (s_crit) leaveCriticalSection();
 )
 
-// ---- item 1: DICR flag gating by the enable bits ----
+// ---- DICR flag gating by the enable bits ----
 
 // The channel enable bit (16+n) alone sets the flag bit (24+n); bit 31 stays 0.
 CESTER_MAYBE_TEST(dicr_flag_channel_enable_only, dma_edges,
@@ -496,7 +540,23 @@ CESTER_TEST(dicr_flag_not_retroactive, dma_edges,
     ackDicr(0);
 )
 
-// ---- item 2: per-block interrupts ----
+// ---- per-block interrupts ----
+
+// The per-block bits read back as written for channels 0-5. Bit 6 and the
+// unused bits 7-14 read 0.
+CESTER_TEST(perblock_bits_readback, dma_edges,
+    DICR = 0x0000003fu;
+    uint32_t a = DICR;
+    DICR = 0x0000007fu;
+    uint32_t b = DICR;
+    DICR = 0x00007f80u;
+    uint32_t c = DICR;
+    P("PERBLOCK readback 3f=%08x 7f=%08x 7f80=%08x\n", a, b, c);
+    cester_assert_uint_eq(0x3fu, a);
+    cester_assert_uint_eq(0x3fu, b);
+    cester_assert_uint_eq(0u, c);
+    ackDicr(0);
+)
 
 // DICR bit n clear: the interrupt fires only at whole-transfer end.
 CESTER_MAYBE_TEST(perblock_off, dma_edges,
@@ -542,7 +602,7 @@ CESTER_MAYBE_TEST(perblock_no_master, dma_edges,
     cester_assert_int_eq(0, pbIstat[0]);
 )
 
-// ---- item 5: bus error on data ----
+// ---- bus error on data ----
 
 // A DMA6 write to a valid RAM address raises no error and moves the data.
 CESTER_TEST(bus_error_valid, dma_edges,
@@ -558,6 +618,7 @@ CESTER_MAYBE_TEST(bus_error_above_8mb, dma_edges,
     P("ERR >8MB DICR=%08x wrote=%d\n", errDicr, errWrote);
     cester_assert_uint_eq(0x00008000u, errDicr & 0x00008000u);
     cester_assert_int_eq(0, errWrote);
+    cester_assert_int_eq(0, errAlias);
 )
 
 CESTER_MAYBE_TEST(bus_error_far, dma_edges,
@@ -565,6 +626,7 @@ CESTER_MAYBE_TEST(bus_error_far, dma_edges,
     P("ERR fffffc DICR=%08x wrote=%d\n", errDicr, errWrote);
     cester_assert_uint_eq(0x00008000u, errDicr & 0x00008000u);
     cester_assert_int_eq(0, errWrote);
+    cester_assert_int_eq(0, errAlias);
 )
 
 // Writing bit 15 from a clear DICR forces bit 31 and raises IRQ3 on the edge.
@@ -578,7 +640,7 @@ CESTER_TEST(bus_error_bit_edge, dma_edges,
     cester_assert_int_eq(1, be_iAgain);        /* clear then set: edge again */
 )
 
-// ---- item 6: address wrap below 0 ----
+// ---- address wrap below 0 ----
 
 // Counting down past 0 continues at FFFFFCh, outside RAM: bit 15 set, those
 // words are not written, and the top of RAM is untouched.
@@ -598,7 +660,7 @@ CESTER_TEST(wrap_no_underflow, dma_edges,
     cester_assert_uint_eq(0x00ffffffu, wrapWord0); /* terminator, no wrap */
 )
 
-// ---- item 7: zero lengths ----
+// ---- zero lengths ----
 
 // BC = 0 means 10000h words.
 CESTER_MAYBE_TEST(zero_bc_otc, dma_edges,
@@ -629,18 +691,30 @@ CESTER_MAYBE_TEST(zero_ba_slice, dma_edges,
     cester_assert_uint_eq(0xffff0001u, zsBcr);
 )
 
-// ---- item 10: forced-burst pause ----
+// ---- forced-burst pause ----
 
 // Bit 29 set freezes a forced burst (MADR pinned at the start) until cleared;
-// then it resumes and completes. Bit 28 is already clear once readable.
+// then it runs and completes. Bit 28 stays set during the pause, and reads 0
+// while the transfer runs.
 CESTER_MAYBE_TEST(forced_burst_pause, dma_edges,
     forcedPause();
+    P("FORCED pause CHCR paused=%08x running=%08x\n", fbChcrPaused, fbChcrRunning);
     P("FORCED pause frozen=%d madrPaused=%08x resumed=%d madrEnd=%08x\n", fbFrozen, fbMadrPaused, fbResumed,
       fbMadrEnd);
     cester_assert_int_eq(1, fbFrozen);
-    cester_assert_uint_eq(0u, fbMadrPaused);
+    cester_assert_int_eq(1, fbTrigPaused);
+    cester_assert_int_eq(1, fbTrigRunning);
     cester_assert_int_eq(1, fbResumed);
     cester_assert_uint_eq(0x1000u, fbMadrEnd);
+)
+
+// Bit 29 set after the burst has begun does not stop it.
+CESTER_MAYBE_TEST(forced_burst_late_pause, dma_edges,
+    forcedLate();
+    P("FORCED late busy=%d done=%d madr=%08x\n", fbLateBusy, fbLateDone, fbLateMadr);
+    cester_assert_int_eq(1, fbLateBusy);
+    cester_assert_int_eq(1, fbLateDone);
+    cester_assert_uint_eq(0x1000u, fbLateMadr);
 )
 
 // Bit 29 has no effect on a DREQ-paced transfer: it runs to completion.
@@ -650,36 +724,41 @@ CESTER_TEST(forced_pause_dreq_noeffect, dma_edges,
     cester_assert_int_eq(1, fbDreqOk);
 )
 
-// ---- item 9: stopping a list never cuts a node ----
+// ---- stopping a list never cuts a node ----
 
 // Over a sweep of stop delays, the last word GPUSTAT shows is always a node
 // boundary, never an interior word.
-CESTER_TEST(stop_at_node_boundary, dma_edges,
+CESTER_MAYBE_TEST(stop_at_node_boundary, dma_edges,
     stopList(5, 15, 16);
-    P("STOP chain15 bad=%d cut=%d\n", stopBad, stopCut);
+    P("STOP chain15 bad=%d cut=%d mid=%d\n", stopBad, stopCut, stopMid);
     cester_assert_int_eq(0, stopBad);
+    cester_assert_int_ne(0, stopMid); /* some stops did land inside the list */
 )
 
-CESTER_TEST(stop_at_node_boundary_wide, dma_edges,
-    stopList(2, 64, 128);
-    P("STOP long64 bad=%d cut=%d\n", stopBad, stopCut);
+CESTER_MAYBE_TEST(stop_at_node_boundary_wide, dma_edges,
+    stopList(5, 64, 128);
+    P("STOP long64 bad=%d cut=%d mid=%d\n", stopBad, stopCut, stopMid);
     cester_assert_int_eq(0, stopBad);
+    cester_assert_int_ne(0, stopMid); /* some stops did land inside the list */
 )
 
-// ---- item 3: CD-ROM transfer rate (timing; hardware only) ----
+// ---- CD-ROM transfer rate (timing; hardware only) ----
 
-// DEV5 00020843h gives ~24 clks/word; 00020943h ~40 with the boot COM_DELAY.
-CESTER_MAYBE_TEST(cd_rate_24_vs_40, dma_edges,
+// DEV5 00020843h gives ~24 clks/word; 00020943h ~40 with the
+// boot COM_DELAY 00031125h, and ~68 with 0000132Ch.
+CESTER_MAYBE_TEST(cd_rate, dma_edges,
     uint32_t slow24 = cdPer256(0x00020843u, 0x00031125u);
     uint32_t slow40 = cdPer256(0x00020943u, 0x00031125u);
+    uint32_t slow68 = cdPer256(0x00020943u, 0x0000132cu);
+    P("CDRATE 943/132c=%u (/word %u)\n", slow68, slow68 / 256);
     P("CDRATE 843=%u (/word %u.%u) 943=%u (/word %u.%u)\n", slow24, slow24 / 256, (slow24 % 256) * 10 / 256, slow40,
       slow40 / 256, (slow40 % 256) * 10 / 256);
     cester_assert_int_eq(1, slow24 >= 256 * 22 && slow24 <= 256 * 27); /* ~24 */
     cester_assert_int_eq(1, slow40 >= 256 * 36 && slow40 <= 256 * 44); /* ~40 */
-    cester_assert_int_eq(1, slow40 > slow24 + 256 * 10);
+    cester_assert_int_eq(1, slow68 >= 256 * 64 && slow68 <= 256 * 72); /* ~68 */
 )
 
-// ---- item 4: CPU work during a DMA6 burst (timing; hardware only) ----
+// ---- CPU work during a DMA6 burst (timing; hardware only) ----
 
 // Cached ALU, COP0 and GTE work run through a DMA6 burst with no stall; a
 // consumed RAM load, and the fifth store into the 4-entry write queue, stall

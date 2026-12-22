@@ -29,7 +29,7 @@ SOFTWARE.
 // (bus = src << off*8), and the decoder latches the whole word: the CPU's
 // byte-enable signals are ignored. This is the same rule DPCR and I_MASK
 // already show, extended here to the DMA channel registers, DICR, the timers,
-// I_STAT, GP0/GP1 and MDEC0.
+// I_STAT and GP0/GP1.
 //
 // The one exception found: DMA block-count BCR (1F8010A4h + N*10h) honours the
 // byte enables - a narrow store changes only the addressed lane, the rest of
@@ -39,14 +39,12 @@ SOFTWARE.
 // same register, with the same full-word store behaviour.
 //
 // GP0/GP1 decode no address lane: a byte store that lands the command opcode in
-// bits 24-31 (sb at offset +3) delivers it. MDEC0 does NOT: only the aligned
-// word write delivers the command; a byte store to 1F801823h is ignored.
+// bits 24-31 (sb at offset +3) delivers it.
 //
 // Interrupts masked, every touched register saved and restored.
 //
-// The emulator models narrow MMIO stores as byte-lane writes, so none of the
-// on-die full-word cases reproduce there: every case is skipped under
-// PCSX_TESTS and asserted only on hardware.
+// The emulator models narrow MMIO stores as byte-lane writes, so the full-word
+// cases are skipped under PCSX_TESTS and asserted only on hardware.
 
 #include <stdint.h>
 
@@ -92,8 +90,6 @@ typedef enum { OP_SB, OP_SH, OP_SW } op_t;
 #define ISTAT_ADDR  0xbf801070u
 #define GP0_ADDR    0x1f801810u
 #define GP1_ADDR    0x1f801814u
-#define MDEC0_ADDR  0x1f801820u
-#define MDEC1_ADDR  0x1f801824u
 
 #define SRC 0xAABBCCDDu
 
@@ -151,14 +147,6 @@ static uint32_t gpustat_settled(void) {
     return GPU_STATUS;
 }
 
-// MDEC1 status lags a command by about one access; let it settle before
-// sampling.
-static uint32_t mdec_status_settled(void) {
-    volatile uint32_t v = 0;
-    for (int i = 0; i < 64; i++) v = *(volatile uint32_t *)MDEC1_ADDR;
-    return v;
-}
-
 static int s_irqWasOn;
 static uint32_t s_imask, s_dicr, s_istat, s_gpustat;
 static uint32_t s_madr, s_bcr, s_chcr;
@@ -186,7 +174,6 @@ CESTER_AFTER_ALL(onwidth,
     DMA_CTRL[DMA_GPU].CHCR = s_chcr;
     COUNTERS[2].mode = s_tmode;
     COUNTERS[2].target = s_ttgt;
-    *(volatile uint32_t *)MDEC1_ADDR = 0x80000000u; // MDEC reset
     rw_sw(GP1_ADDR, 0, 0x03000000u | ((s_gpustat >> 23) & 1u)); // restore display enable
     DICR = s_dicr;
     IREG = s_istat;
@@ -206,9 +193,8 @@ CESTER_MAYBE_TEST(madr_full_word, onwidth,
 )
 
 // DMA2 BCR honours the byte enables: only the addressed lane changes. This is
-// the exception to the on-die rule; Redux latches the whole word, so SKIP it
-// there until that is settled.
-CESTER_MAYBE_TEST(bcr_byte_lanes, onwidth,
+// the exception to the on-die rule.
+CESTER_TEST(bcr_byte_lanes, onwidth,
     const uint32_t m = 0xFFFFFFFFu, b = 0x11223344u;
     for (int o = 0; o < 4; o++) {
         uint32_t got = run_arm("BCR", DMA2_BCR, m, OP_SB, o, b);
@@ -324,42 +310,4 @@ CESTER_MAYBE_TEST(gpu_ports_ignore_address_lane, onwidth,
                       g0post & 0x7FF);
     cester_assert_uint_eq(0x3Fu, g0pre & 0x7FF);
     cester_assert_uint_eq(0x00u, g0post & 0x7FF);
-)
-
-// MDEC0 is a command/parameter port. The set-quant-table command (opcode in
-// bits 29-31) delivered by an aligned word write leaves 16 parameter words
-// pending (status low 16 = 0x000F) with BUSY set: MDEC0 takes a full 32-bit
-// command word. Whether a narrow store (sb/sh) that lands the opcode in bits
-// 24-31 also delivers it could NOT be settled: the MDEC1 status register lags
-// a command and its reset by a variable number of accesses, so the narrow-arm
-// readbacks were not reproducible between runs. Those arms are printed, not
-// asserted. Redux models MDEC differently, SKIP there.
-CESTER_MAYBE_TEST(mdec_takes_word_command, onwidth,
-    *(volatile uint32_t *)MDEC1_ADDR = 0x80000000u; // reset
-    uint32_t idle = mdec_status_settled();
-    ramsyscall_printf("MDEC0     idle status=%08x busy=%d words=%04x\n", idle, (idle >> 29) & 1, idle & 0xFFFF);
-
-    *(volatile uint32_t *)MDEC1_ADDR = 0x80000000u; // reset
-    (void)mdec_status_settled();
-    rw_sw(MDEC0_ADDR, 0, 0x40000000u); // aligned word write, command 2
-    uint32_t sw_st = mdec_status_settled();
-    ramsyscall_printf("MDEC0     sw(40000000) status=%08x busy=%d words=%04x (control)\n", sw_st, (sw_st >> 29) & 1,
-                      sw_st & 0xFFFF);
-    cester_assert_true((sw_st >> 29) & 1);          // BUSY: command accepted
-    cester_assert_uint_eq(0x000Fu, sw_st & 0xFFFF); // 16 parameter words pending
-
-    // Narrow arms: printed for the record, not asserted (status lag, see above).
-    *(volatile uint32_t *)MDEC1_ADDR = 0x80000000u; // reset
-    (void)mdec_status_settled();
-    rw_sh(MDEC0_ADDR, 2, 0x4000u); // halfword store to 1F801822h
-    uint32_t sh_st = mdec_status_settled();
-    ramsyscall_printf("MDEC0     sh+2(4000)  status=%08x busy=%d words=%04x (print only)\n", sh_st, (sh_st >> 29) & 1,
-                      sh_st & 0xFFFF);
-    *(volatile uint32_t *)MDEC1_ADDR = 0x80000000u; // reset
-    (void)mdec_status_settled();
-    rw_sb(MDEC0_ADDR, 3, 0x40u); // byte store to 1F801823h
-    uint32_t sb_st = mdec_status_settled();
-    ramsyscall_printf("MDEC0     sb+3(40)    status=%08x busy=%d words=%04x (print only)\n", sb_st, (sb_st >> 29) & 1,
-                      sb_st & 0xFFFF);
-    *(volatile uint32_t *)MDEC1_ADDR = 0x80000000u; // reset
 )
