@@ -28,10 +28,11 @@ SOFTWARE.
 // tables at 100h, devices and file handles, events, threads, the interrupt
 // chains, the timer calls, the critical section syscalls and SetConf.
 //
-// There are two retail kernels: the SCPH-1000's, and the one every later ROM
-// since 1995-12-04 carries. GetSystemInfo tells them apart. Every case prints
-// what it read and puts the kernel back as it found it, up to set_conf:
-// SetConf rebuilds the chains, the events and the threads.
+// There are two retail kernels: the first one, as in the SCPH-1000, and the one
+// that ROMs have since version 2.1. GetSystemInfo tells them apart. Every case
+// prints what it read and puts the kernel back as it found it, up to set_conf:
+// SetConf rebuilds the chains, the events and the threads. Timer modes and
+// targets, and the ChangeClearRCnt flags, are not put back.
 
 #include <stdint.h>
 
@@ -669,7 +670,7 @@ CESTER_TEST(change_th, test_instance,
 
 // EnterCriticalSection returns 1 only if the caller had both SR bit 0 and
 // bit 10 set, and clears both; ExitCriticalSection sets both and leaves every
-// other register alone.
+// other caller-saved register alone.
 CESTER_TEST(critical_section, test_instance,
     uint32_t mask = getMask();
     IMASK = 0;
@@ -732,7 +733,6 @@ CESTER_TEST(enqueue_and_dequeue_anywhere, test_instance,
         uint32_t enq = 0;
         for (int i = 0; i < 3; i++) enq |= syscall_sysEnqIntRP(p, &n[i]);
         struct Chain full = walkChain(p);
-        // Bound what is asked to a list known to be intact.
         uint32_t absent = syscall_sysDeqIntRP(p, &n[3]);
         uint32_t middle = syscall_sysDeqIntRP(p, &n[1]);
         struct Chain two = walkChain(p);
@@ -808,6 +808,9 @@ CESTER_TEST(handler_calling_order, test_instance,
     s_firstCalls = 0;
     s_secondCalls = 0;
     s_firstReturn = 0;
+    // An interrupt would walk the chain too, and count as a call.
+    uint32_t mask = getMask();
+    IMASK = 0;
     syscall_sysEnqIntRP(0, &n);
     doSyscall(0, getSR());
     uint32_t f0 = s_firstCalls;
@@ -818,6 +821,7 @@ CESTER_TEST(handler_calling_order, test_instance,
     uint32_t q1 = s_secondCalls;
     uint32_t arg = s_secondArg;
     syscall_sysDeqIntRP(0, &n);
+    IMASK = mask;
     LOG("KOBJ handler: returning 0 first=%d second=%d; returning 1234h first=%d second=%d arg=%x\n", f0, q0, f1, q1, arg);
     cester_assert_uint_eq(1, f0);
     cester_assert_uint_eq(0, q0);
@@ -1051,6 +1055,7 @@ CESTER_MAYBE_TEST(jump_tables, test_instance,
     uint32_t vector = HW_U32(0x80000084) & 0xffff;
     LOG("  handler %x, vector jumps to %x\n", handler, vector);
     cester_assert_uint_eq(hasGetSystemInfo() ? 0xc80 : 0xc50, handler);
+    cester_assert_uint_eq(handler, vector);
 )
 
 // PAD_init2 takes two type values and nothing else; it starts the pads, which
@@ -1117,7 +1122,21 @@ CESTER_MAYBE_TEST(set_conf, test_instance,
     enterCriticalSection();
     IREG = 0;
     IMASK = 0x471;
+    // Things for SetConf to throw away: an event, a thread, an element in each
+    // chain, and cleared ChangeClearRCnt flags.
     syscall_openEvent(0xf3000007, 1, 0x2000, 0);
+    uint32_t thread = K(openTh)(0x80111110, 0x80122220, 0x80133330);
+    static struct HandlerInfo junk[4];
+    int found = 0;
+    for (int i = 0; i < 4; i++) {
+        junk[i].handler = 0;
+        junk[i].verifier = 0;
+        junk[i].padding = 0;
+        syscall_sysEnqIntRP(i, &junk[i]);
+        struct Chain c = walkChain(i);
+        if (c.count && ((uint32_t)c.nodes[0] & 0x1fffff) == ((uint32_t)&junk[i] & 0x1fffff)) found++;
+        syscall_setTimerAutoAck(i, 0);
+    }
     // The unused part of the kernel heap, where two more threads will go.
     volatile uint32_t *heap = (volatile uint32_t *)(TABLES[T_TCB].base + TABLES[T_TCB].size);
     for (int i = 0; i < 0x100; i++) heap[i] = 0xa5a5a5a5;
@@ -1137,6 +1156,8 @@ CESTER_MAYBE_TEST(set_conf, test_instance,
     LOG("  ChangeClearRCnt flags %d %d %d %d\n", flags[0], flags[1], flags[2], flags[3]);
     for (uint32_t i = 0; i < TCB_COUNT; i++) LOG("  TCB %d: status=%04x word4=%08x SR=%08x\n", i, TCBS[i].flags, TCBS[i].flags2, TCBS[i].registers.SR);
     uint32_t lastStatus = TCBS[5].flags;
+    uint32_t usedThreads = 0;
+    for (uint32_t i = 0; i < TCB_COUNT; i++) usedThreads += TCBS[i].flags != 0x1000;
     uint32_t lastSR = TCBS[5].registers.SR;
     struct Chain c0 = walkChain(0);
     struct Chain c1 = walkChain(1);
@@ -1164,6 +1185,9 @@ CESTER_MAYBE_TEST(set_conf, test_instance,
     uint32_t sizeBack = TABLES[T_EVCB].size;
     IMASK = mask;
     setSR(sr);
+    cester_assert_int_eq(4, found);
+    cester_assert_uint_ne(0xffffffff, thread);
+    cester_assert_uint_eq(1, usedThreads);
     cester_assert_uint_eq(0x20, ev2);
     cester_assert_uint_eq(6, th2);
     cester_assert_uint_eq(0x801fff00, stack2);
