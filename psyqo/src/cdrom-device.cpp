@@ -130,6 +130,10 @@ void psyqo::CDRomDevice::irq() {
                 callCallback = m_action->end(response);
                 break;
             case 5: {
+                // A pending location request will never get its answer now;
+                // hand its callback a nullptr and clear it before completing
+                // the action, the way a normal end does.
+                if (m_pendingGetLocation) m_action->queueGetLocationCallback(false);
                 m_success = false;
                 callCallback = true;
 #ifdef DEBUG_CDROM_ERRORS
