@@ -124,6 +124,7 @@ done
 
 # ps-exe|reason
 SKIPS=(
+    "bios/kernel-lib/kernel-lib|asserts retail-kernel library behaviour and its documented bugs (memmove/memcmp off-by-one, strpbrk/strstr/strtok, strtol prefix override, todigit A-Z, null and huge-length refusal); OpenBIOS implements these to spec so the asserts do not hold, and its memcpy/memset lack the signed-length guard so the huge-length arm loops. Hardware only."
     "mdec/bsdec/bsdec|hardware rig: needs a captured bs-in.bin staged beside it"
     "cpu/bcc-bits/bcc-bits|hardware probe: the emulator does not model bus timing, prints timings, no verdict"
     "cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints CD command timings, no verdict"
