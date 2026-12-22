@@ -39,7 +39,7 @@ struct MSF {
     MSF() : m(0), s(0), f(0) {}
     MSF(uint8_t m, uint8_t s, uint8_t f) : m(m), s(s), f(f) {}
     explicit MSF(uint32_t lba);
-    auto operator<=>(const MSF &other) const;
+    std::strong_ordering operator<=>(const MSF &other) const;
     bool operator==(const MSF &other) const { return m == other.m && s == other.s && f == other.f; }
     MSF &operator++();
     MSF operator++(int) {
