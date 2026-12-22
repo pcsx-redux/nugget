@@ -28,20 +28,20 @@ SOFTWARE.
 // source register on the 32-bit internal bus shifted left by the byte offset
 // (bus = src << off*8), and the decoder latches the whole word: the CPU's
 // byte-enable signals are ignored. This is the same rule DPCR and I_MASK
-// already show, extended here to the DMA channel registers, DICR, the timers,
+// already show, extended here to the DMA2 channel registers, DICR, timer 2,
 // I_STAT and GP0/GP1.
 //
-// The one exception found: DMA block-count BCR (1F8010A4h + N*10h) honours the
+// The one exception found: the DMA2 block-count BCR (1F8010A4h) honours the
 // byte enables - a narrow store changes only the addressed lane, the rest of
 // the register keeps its old value. DMA MADR and CHCR latch the full word.
 //
-// CHCR is mirrored at +0Ch (1F8010ACh + N*10h): reads and writes there hit the
+// CHCR is mirrored at +0Ch (1F8010ACh for DMA2): reads and writes there hit the
 // same register, with the same full-word store behaviour.
 //
-// GP0/GP1 decode no address lane: a byte store that lands the command opcode in
-// bits 24-31 (sb at offset +3) delivers it.
+// GP0/GP1 do the same: sb +0 with a whole command in the source register sends
+// all of it, and sb +3 sends its low byte as the opcode.
 //
-// Interrupts masked, every touched register saved and restored.
+// Interrupts masked. The touched registers are put back at the end.
 //
 // The emulator models narrow MMIO stores as byte-lane writes, so the full-word
 // cases are skipped under PCSX_TESTS and asserted only on hardware.
@@ -91,7 +91,8 @@ typedef enum { OP_SB, OP_SH, OP_SW } op_t;
 #define GP0_ADDR    0x1f801810u
 #define GP1_ADDR    0x1f801814u
 
-#define SRC 0xAABBCCDDu
+// Bits 24 and 28 stay clear at every offset used on CHCR, so nothing starts.
+#define SRC 0xAAAACCDDu
 
 static const char *opname(op_t op) { return op == OP_SB ? "sb" : op == OP_SH ? "sh" : "sw"; }
 
@@ -175,6 +176,7 @@ CESTER_AFTER_ALL(onwidth,
     COUNTERS[2].mode = s_tmode;
     COUNTERS[2].target = s_ttgt;
     rw_sw(GP1_ADDR, 0, 0x03000000u | ((s_gpustat >> 23) & 1u)); // restore display enable
+    rw_sw(GP0_ADDR, 0, 0xE1000000u | (s_gpustat & 0x7ffu)); // restore the texpage
     DICR = s_dicr;
     IREG = s_istat;
     IMASK = s_imask;
@@ -302,6 +304,15 @@ CESTER_MAYBE_TEST(gpu_ports_ignore_address_lane, onwidth,
     cester_assert_true((pre >> 23) & 1);   // display was disabled
     cester_assert_true(!((post >> 23) & 1)); // byte store enabled it
 
+    // sb +0: bits 8-31 of the source register arrive as well
+    rw_sw(GP1_ADDR, 0, 0x03000001u);
+    pre = gpustat_settled();
+    rw_sb(GP1_ADDR, 0, 0x03000000u);
+    post = gpustat_settled();
+    ramsyscall_printf("GP1       sb+0(03000000) pre=%08x post=%08x\n", pre, post);
+    cester_assert_true((pre >> 23) & 1);
+    cester_assert_true(!((post >> 23) & 1));
+
     rw_sw(GP0_ADDR, 0, 0xE100003Fu); // texpage, low GPUSTAT bits set
     uint32_t g0pre = gpustat_settled();
     rw_sb(GP0_ADDR, 3, 0xE1u); // bus 0xE1000000 -> GP0(E1) params 0 -> low bits cleared
@@ -310,4 +321,9 @@ CESTER_MAYBE_TEST(gpu_ports_ignore_address_lane, onwidth,
                       g0post & 0x7FF);
     cester_assert_uint_eq(0x3Fu, g0pre & 0x7FF);
     cester_assert_uint_eq(0x00u, g0post & 0x7FF);
+
+    rw_sb(GP0_ADDR, 0, 0xE1000025u);
+    g0post = gpustat_settled();
+    ramsyscall_printf("GP0       sb+0(E1000025) post=%08x(low=%03x)\n", g0post, g0post & 0x7FF);
+    cester_assert_uint_eq(0x25u, g0post & 0x7FF);
 )

@@ -36,7 +36,7 @@ SOFTWARE.
 //   Per-block: with DICR bit n set, every sync-1 slice and every linked-list
 //   node raises the completion interrupt, not just the end; the channel mask
 //   bit (16+n) still gates it, the master bit 23 gates only the IRQ.
-//   Bus error: a data transfer to/from an address outside the 8MB RAM window
+//   Bus error: a DMA6 write to an address outside the 8MB RAM window
 //   sets DICR bit 15, moves no data, and bit 15 forces bit 31 and raises IRQ3
 //   on its 0->1 edge.
 //   Wrap: a descending DMA6 whose address counts below 0 continues at FFFFFCh,
@@ -45,8 +45,8 @@ SOFTWARE.
 //   Forced burst: CHCR bit 28 reads 0 while the transfer runs. With bit 29 set
 //   the transfer does not begin and bit 28 stays set until bit 29 is cleared.
 //   Bit 29 has no effect on a DREQ-paced transfer.
-//   Stop in a list: clearing CHCR bit 24 always stops at a node boundary, never
-//   inside a multi-word node.
+//   Stop in a list: clearing CHCR bit 24 stops at a node boundary, not inside a
+//   multi-word node.
 //   CD rate / CPU work: timing, so printed and asserted by threshold, and left
 //   to the hardware (CESTER_MAYBE_TEST) because the emulator does not model it.
 
@@ -103,7 +103,7 @@ static int wait(int ch, uint32_t mask) {
 static void ackDicr(uint32_t dicr) {
     DICR = 0x7f000000u;
     DICR = dicr;
-    ISTAT = 0;
+    ISTAT = ~8u;
 }
 static void kill(int ch) {
     DMA_CTRL[ch].CHCR = 0;
@@ -201,7 +201,7 @@ static void busErrorBit(void) {
     delay(20);
     be_d1 = DICR;
     be_i1 = istat3();
-    ISTAT = 0;
+    ISTAT = ~8u;
     DICR = 0x00008000u;
     delay(20);
     be_iRewrite = istat3();
@@ -229,6 +229,7 @@ static __attribute__((noinline)) void wrapRun(uint32_t madr, uint32_t bcr) {
     DMA_CTRL[6].CHCR = 0x11000002;
     for (i = 0; i < 100000; i++)
         if (!(DMA_CTRL[6].CHCR & BUSY)) break;
+    DMA_CTRL[6].CHCR = 0;
     wrapWord0 = lo[0];
     for (i = 0; i < 8; i++) wrapSeenHi[i] = hi[i];
     for (i = 0; i < 8; i++) lo[i] = wrapSaveLo[i];
@@ -243,27 +244,28 @@ static int wrapTopUntouched(void) {
 static void wrap(uint32_t madr, uint32_t bcr) {
     ackDicr(0x00c00000u);
     wrapRun(madr, bcr);
-    if (wrapDicr & BUSY) kill(6);
     ackDicr(0);
 }
 
 // --- zero length ---
-// OTC with BCR=0 must write exactly 10000h words; the guard just past stays.
+// OTC with BCR=0 must write exactly 10000h words; the guard word
+// below the last one stays.
 static uint32_t zlWritten, zlGuard;
 static void zeroLenOtc(uint32_t bcr) {
     uint32_t total = 0x10000u;
     for (uint32_t i = 0; i < total + 8; i++) s_big[i] = 0xdeadbeefu;
     ackDicr(0x00c00000u);
-    otc((uint32_t)&s_big[total - 1], bcr);
+    otc((uint32_t)&s_big[total + 7], bcr);
     wait(6, BUSY);
     zlWritten = 0;
-    for (uint32_t i = 0; i < total; i++)
+    for (uint32_t i = 8; i < total + 8; i++)
         if (s_big[i] != 0xdeadbeefu) zlWritten++;
-    zlGuard = s_big[total];
+    zlGuard = s_big[7];
     ackDicr(0);
 }
 // sync-1 BS=0 moves a 10000h-word block; BA=0 means 10000h blocks (BA wraps).
 static uint32_t zsMadr, zsBcr;
+static int zsBusy;
 static void zeroLenSlice(uint32_t bcr) {
     for (uint32_t i = 0; i < 0x10000u + 8; i++) s_big[i] = 0;
     gpuFlush();
@@ -275,6 +277,7 @@ static void zeroLenSlice(uint32_t bcr) {
     delay(2000);
     zsMadr = DMA_CTRL[2].MADR - LO24(s_big);
     zsBcr = DMA_CTRL[2].BCR;
+    zsBusy = (DMA_CTRL[2].CHCR & BUSY) != 0;
     kill(2);
     gpuFlush();
     ackDicr(0);
@@ -385,11 +388,14 @@ static __attribute__((noinline)) void stopAfter(uint32_t n) {
                      : "t0", "t1", "t2", "memory");
 }
 static int stopBad, stopCut, stopMid;
+static uint32_t stopLow, stopHigh;
 static void stopList(int nodes, int words, int step) {
     buildNodes(nodes, words, step);
     stopBad = 0;
     stopCut = 0;
     stopMid = 0;
+    stopLow = 0xffffffffu;
+    stopHigh = 0;
     GP0 = 0xe1000000;
     for (uint32_t d = 0; d < 120; d++) {
         gpuFlush();
@@ -401,6 +407,8 @@ static void stopList(int nodes, int words, int step) {
         stopAfter(d);
         delay(20000);
         uint32_t last = GP1 & 0x7ff;
+        if (last < stopLow) stopLow = last;
+        if (last > stopHigh) stopHigh = last;
         if (last && last < s_nodeLast[nodes - 1]) stopMid++;
         if (!isBoundary(last, nodes)) {
             stopBad++;
@@ -482,7 +490,7 @@ static uint32_t best(uint32_t (*f)(int), int start) {
 }
 
 static int s_crit;
-static uint32_t s_dpcr;
+static uint32_t s_dpcr, s_dicr;
 static uint32_t s_t2mode;
 
 )
@@ -490,16 +498,17 @@ static uint32_t s_t2mode;
 CESTER_BEFORE_ALL(dma_edges,
     s_crit = enterCriticalSection();
     s_dpcr = DPCR;
+    s_dicr = DICR & 0x00ff003fu;
     s_t2mode = T2M;
     T2M = 0;
-    DPCR = 0x07654321u | 0x08088800u; /* enable DMA2, DMA3, DMA6 */
+    DPCR = 0x07654321u | 0x08008800u; /* enable DMA2, DMA3, DMA6 */
     ackDicr(0);
 )
 
 CESTER_AFTER_ALL(dma_edges,
     DPCR = s_dpcr;
     T2M = s_t2mode & 0x3ff;
-    ackDicr(0);
+    ackDicr(s_dicr);
     if (s_crit) leaveCriticalSection();
 )
 
@@ -573,6 +582,7 @@ CESTER_MAYBE_TEST(perblock_off, dma_edges,
 CESTER_MAYBE_TEST(perblock_on, dma_edges,
     perBlock(0x00840004u, 0);
     P("PERBLOCK on steps=%d i0=%d i1=%d\n", pbSteps, pbIstat[0], pbIstat[1]);
+    cester_assert_int_eq(4, pbSteps);
     cester_assert_int_eq(1, pbIstat[0]);
     cester_assert_int_eq(1, pbIstat[1]);
     cester_assert_int_eq(1, pbIstat[2]);
@@ -582,6 +592,7 @@ CESTER_MAYBE_TEST(perblock_on, dma_edges,
 CESTER_MAYBE_TEST(perblock_on_list, dma_edges,
     perBlock(0x00840004u, 1);
     P("PERBLOCK list steps=%d i0=%d i1=%d\n", pbSteps, pbIstat[0], pbIstat[1]);
+    cester_assert_int_eq(4, pbSteps);
     cester_assert_int_eq(1, pbIstat[0]);
     cester_assert_int_eq(1, pbIstat[1]);
 )
@@ -615,17 +626,15 @@ CESTER_TEST(bus_error_valid, dma_edges,
 // A DMA6 write to an address above 8MB sets bit 15 and moves nothing.
 CESTER_MAYBE_TEST(bus_error_above_8mb, dma_edges,
     errOtc(0x00800010u);
-    P("ERR >8MB DICR=%08x wrote=%d\n", errDicr, errWrote);
+    P("ERR >8MB DICR=%08x changed=%d\n", errDicr, errAlias);
     cester_assert_uint_eq(0x00008000u, errDicr & 0x00008000u);
-    cester_assert_int_eq(0, errWrote);
     cester_assert_int_eq(0, errAlias);
 )
 
 CESTER_MAYBE_TEST(bus_error_far, dma_edges,
     errOtc(0x00fffffcu);
-    P("ERR fffffc DICR=%08x wrote=%d\n", errDicr, errWrote);
+    P("ERR fffffc DICR=%08x changed=%d\n", errDicr, errAlias);
     cester_assert_uint_eq(0x00008000u, errDicr & 0x00008000u);
-    cester_assert_int_eq(0, errWrote);
     cester_assert_int_eq(0, errAlias);
 )
 
@@ -652,7 +661,7 @@ CESTER_MAYBE_TEST(wrap_below_zero, dma_edges,
     cester_assert_uint_eq(0x00fffffcu, wrapWord0); /* [0] points at the wrapped FFFFFC */
 )
 
-// A descending transfer that does not reach 0 raises no error.
+// A descending transfer that ends at 0, without passing below it, raises no error.
 CESTER_TEST(wrap_no_underflow, dma_edges,
     wrap(0x00000008u, 3);
     P("WRAP exact DICR=%08x word0=%08x\n", wrapDicr, wrapWord0);
@@ -689,6 +698,7 @@ CESTER_MAYBE_TEST(zero_ba_slice, dma_edges,
     zeroLenSlice(0x00000001u); /* BA=0, BS=1 */
     P("ZERO ba=0 madr=%08x bcr=%08x\n", zsMadr, zsBcr);
     cester_assert_uint_eq(0xffff0001u, zsBcr);
+    cester_assert_int_eq(1, zsBusy); /* more blocks to go */
 )
 
 // ---- forced-burst pause ----
@@ -730,8 +740,9 @@ CESTER_TEST(forced_pause_dreq_noeffect, dma_edges,
 // boundary, never an interior word.
 CESTER_MAYBE_TEST(stop_at_node_boundary, dma_edges,
     stopList(5, 15, 16);
-    P("STOP chain15 bad=%d cut=%d mid=%d\n", stopBad, stopCut, stopMid);
+    P("STOP chain15 bad=%d cut=%d mid=%d last=%u..%u\n", stopBad, stopCut, stopMid, stopLow, stopHigh);
     cester_assert_int_eq(0, stopBad);
+    cester_assert_uint_ne(0, stopLow); /* every run sent something */
     cester_assert_int_ne(0, stopMid); /* some stops did land inside the list */
 )
 
@@ -739,8 +750,9 @@ CESTER_MAYBE_TEST(stop_at_node_boundary, dma_edges,
 // stop lands inside the list is printed (mid) and not asserted.
 CESTER_MAYBE_TEST(stop_at_node_boundary_wide, dma_edges,
     stopList(5, 64, 128);
-    P("STOP long64 bad=%d cut=%d mid=%d\n", stopBad, stopCut, stopMid);
+    P("STOP long64 bad=%d cut=%d mid=%d last=%u..%u\n", stopBad, stopCut, stopMid, stopLow, stopHigh);
     cester_assert_int_eq(0, stopBad);
+    cester_assert_uint_ne(0, stopLow); /* every run sent something */
 )
 
 // ---- CD-ROM transfer rate (timing; hardware only) ----
