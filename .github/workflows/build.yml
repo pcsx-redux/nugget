@@ -32,6 +32,9 @@ jobs:
       - name: Same-basename sources
         run: tools/build-checks/same-basename/check.sh
 
+      - name: Critical sections keep their memory accesses
+        run: tools/build-checks/critical-section/check.sh
+
       - name: OpenBIOS
         run: make -C openbios -j2 all
 

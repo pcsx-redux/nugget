@@ -87,11 +87,12 @@ static inline void setCop0Status(uint32_t r) {
  * @brief A faster version of `enterCriticalSection`.
  *
  * @details This function is technically equivalent to `enterCriticalSection`.
+ * It is also a compiler barrier, so memory accesses stay on their side of it.
  * @return false if the critical section was already entered, true otherwise.
  */
 static inline void fastEnterCriticalSection() {
 #ifndef PS1_PC_PORT
-    asm volatile("mtc0 %0, $12 ; nop ; nop" : : "r"(0x40000000));
+    asm volatile("mtc0 %0, $12 ; nop ; nop" : : "r"(0x40000000) : "memory");
 #endif
 }
 
@@ -99,10 +100,11 @@ static inline void fastEnterCriticalSection() {
  * @brief A faster version of `leaveCriticalSection`.
  *
  * @details This function is technically equivalent to `leaveCriticalSection`.
+ * It is also a compiler barrier, so memory accesses stay on their side of it.
  */
 static inline void fastLeaveCriticalSection() {
 #ifndef PS1_PC_PORT
-    asm volatile("mtc0 %0, $12" : : "r"(0x40000401));
+    asm volatile("mtc0 %0, $12" : : "r"(0x40000401) : "memory");
 #endif
 }
 
