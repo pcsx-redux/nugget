@@ -408,3 +408,78 @@ CESTER_TEST(xmplayer_tick_rate_clamp, test_instance,
     cester_assert_uint_ge(halfHblanks, 31000);
     cester_assert_uint_le(halfHblanks, 31600);
 )
+
+CESTER_TEST(xmplayer_load_shared, test_instance,
+    // XM_LoadShared leaves everything but the song's two voices as it was: the
+    // main volume, SPUCNT, the reverb volumes and masks, and voice 2, through
+    // the load, a reverb sample, a noise sample, a noise clock and XM_Silence.
+    // The samples play from the address given. XM_Load takes it all back.
+    buildSong(2, 0, 1);
+    setCell(0, 0, VERB, 0, 0, 2, 0x15);
+    setCell(0, 1, NOISE, 0, 0, 0, 0);
+    load();
+    SPU_VOL_MAIN_LEFT = 0x1234;
+    SPU_CTRL = 0xc000;
+    SPU_REVERB_LEFT = 0x0321;
+    SPU_REVERB_EN_LOW = 4;
+    SPU_NOISE_EN_LOW = 0;
+    SPU_VOICES[2].sampleRate = 0x0777;
+    SPU_VOICES[2].volumeLeft = 0x0123;
+    unsigned channels = XM_LoadShared(s_file, NULL, 0x20000);
+    poll(1);
+    uint16_t start = SPU_VOICES[0].sampleStartAddr;
+    XM_Silence();
+    uint16_t mainVol = SPU_VOL_MAIN_LEFT, ctrl = SPU_CTRL, reverb = SPU_REVERB_LEFT;
+    uint16_t verb = SPU_REVERB_EN_LOW, noise = SPU_NOISE_EN_LOW;
+    uint16_t pitch = SPU_VOICES[2].sampleRate, vol = SPU_VOICES[2].volumeLeft, own = SPU_VOICES[0].volumeLeft;
+    load();
+    poll(1);
+    uint16_t startOwn = SPU_VOICES[0].sampleStartAddr, mainOwn = SPU_VOL_MAIN_LEFT, verbOwn = SPU_REVERB_EN_LOW;
+    ramsyscall_printf("shared: %u channels, start %04x, main %04x ctrl %04x reverb %04x verb %x noise %x, voice 2 %04x %04x, voice 0 vol %04x; XM_Load start %04x main %04x verb %x\n",
+                      channels, start, mainVol, ctrl, reverb, verb, noise, pitch, vol, own, startOwn, mainOwn, verbOwn);
+    cester_assert_uint_eq(2, channels);
+    cester_assert_uint_eq(0x4000, start);
+    cester_assert_uint_eq(0x1234, mainVol);
+    cester_assert_uint_eq(0xc000, ctrl);
+    cester_assert_uint_eq(0x0321, reverb);
+    cester_assert_uint_eq(4, verb);
+    cester_assert_uint_eq(0, noise);
+    cester_assert_uint_eq(0x0777, pitch);
+    cester_assert_uint_eq(0x0123, vol);
+    cester_assert_uint_eq(0, own);
+    cester_assert_uint_eq(0x0202, startOwn);
+    cester_assert_uint_eq(0x3800, mainOwn);
+    cester_assert_uint_eq(1, verbOwn);
+)
+
+CESTER_TEST(xmplayer_relocate, test_instance,
+    // Moved in the middle of a pattern, with the old copy filled with ones, the
+    // song goes on as it would have: the next rows' notes, the held note's
+    // sample, and the first row again when the pattern comes round.
+    static uint8_t copy[sizeof(s_file)] __attribute__((aligned(4)));
+    buildSong(2, 0, 0);
+    setCell(0, 0, PLAIN, 0, 0, 0, 0);
+    setCell(0, 1, HWADSR, 0, 0, 0, 0);
+    setCell(2, 0, HWADSR, 0, 0, 0, 0);
+    setCell(3, 1, NOTE_OFF, 0, 0, 0, 0);
+    load();
+    poll(2);
+    __builtin_memcpy(copy, s_file, sizeof(copy));
+    XM_Relocate(copy);
+    __builtin_memset(s_file, 0xff, sizeof(s_file));
+    unsigned row = XM_CurrentRow;
+    poll(1);
+    uint32_t on2 = s_keyOn;
+    uint16_t adsr = SPU_VOICES[0].adsrLo;
+    poll(1);
+    uint32_t off3 = s_keyOff;
+    poll(ROWS - 3);
+    uint32_t on0 = s_keyOn;
+    int inside = (const uint8_t*)s_channels[1].sample >= copy && (const uint8_t*)s_channels[1].sample < copy + sizeof(copy);
+    ramsyscall_printf("relocate: row %u, then on %x adsr %04x, off %x, round again on %x, sample in the copy %d\n", row, on2, adsr, off3, on0, inside);
+    cester_assert_uint_eq(1, on2);
+    cester_assert_uint_eq(0x80ff, adsr);
+    cester_assert_uint_eq(2, off3);
+    cester_assert_uint_eq(3, on0);
+    cester_assert_int_eq(1, inside);
+)

@@ -48,5 +48,5 @@ tests/gte/timing/gte-timing.c
 tests/gte/write-to-use/gwu.h
 tests/bus/load-timings/load-timings.c
 tests/cpu/mult-timing/mult-timing.c
-tests/psyqo/psyqo/test-gte-math.cpp
+tests/psyqo/lib/test-gte-math.cpp
 tests/spu/spu/spu-reverb.c
