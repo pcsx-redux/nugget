@@ -101,6 +101,7 @@ static void run(struct Run *r, unsigned words, int terminated) {
     r->dicr[0] = D2_DICR;
     r->madrChanges = 0;
     uint32_t last = r->madr[0];
+    unsigned poll = 0;
     for (int v = 1; v <= VBLANKS; v++) {
         IREG = ~1u;
         while (!(IREG & 1)) {
@@ -109,6 +110,9 @@ static void run(struct Run *r, unsigned words, int terminated) {
                 r->madrChanges++;
                 last = m;
             }
+            // A poll with a fixed period can stay in step with the walk and
+            // read the same node every time.
+            for (unsigned d = poll++ & 7; d; d--) __asm__ volatile("");
         }
         r->chcr[v] = D2_CHCR;
         r->madr[v] = D2_MADR;
