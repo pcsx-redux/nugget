@@ -42,9 +42,9 @@ struct Weights {
 /**
  * @brief Computes the weights of the four points of a cubic Bezier curve.
  *
- * @details Each weight is rounded to nearest. They add up to exactly one, so a
- * curve far from the origin does not drift toward it: what the rounding leaves
- * goes to the end point that `t` is closest to.
+ * @details The weights add up to exactly one, so a curve far from the origin does
+ * not drift toward it. Three are rounded to nearest, and the one of the end point
+ * that `t` is closest to is what remains.
  *
  * @param t The point on the curve to sample, from 0.0 to 1.0.
  * @return Weights The weights of the start, the two control points, and the end.
