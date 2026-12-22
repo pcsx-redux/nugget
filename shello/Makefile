@@ -10,6 +10,7 @@ fixedmath.cpp \
 hull.cpp \
 shello.cpp \
 sound.cpp \
+text.cpp \
 
 ifeq ($(TEST),true)
 CPPFLAGS = -Werror

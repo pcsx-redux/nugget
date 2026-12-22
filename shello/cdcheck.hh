@@ -38,22 +38,31 @@ class GPU;
 
 namespace shello {
 
-// Replaces the original shell's hand-rolled CD-ROM state machine (cdrom.c).
-// The original walked the controller protocol by hand each frame: reset, get
-// TOC/ID, read the PVD, validate the "CD001" signature, read the root
-// directory and scan it for PSX.EXE;1 / SYSTEM.CNF;1. psyqo's CDRomDevice and
-// ISO9660Parser do all of that, so this is a coroutine that loops the same
-// decision and publishes an observable state for the scene to react to.
+// Looks at the disc and publishes an observable state for the scene to react to.
 //
-// Note: like the original, audio-CD detection is not implemented (the original
-// defined CD_SUCCESS_AUDIO but never reached it, so isCDAudio() was always
-// false). isAudio() is kept as a faithful stub.
+// A failed look names its reason. After a few tries in a row that all failed, the
+// drive is left alone until the lid is opened and closed, except that a disc it could
+// not read gets another try now and then. In the emulator the disc can also change
+// without the lid moving, so there it keeps looking.
 class CDChecker {
   public:
     enum class State {
-        Checking,  // probe in progress, no verdict yet
-        Error,     // no recognizable PlayStation disc (sticky across retries)
+        Checking,  // looking at the disc, no verdict yet
+        Error,     // nothing bootable, failure() says why
         Success,   // a bootable data disc was found
+    };
+
+    enum class Failure : uint8_t {
+        None,
+        Drive,           // the drive does not answer
+        LidOpen,         // the lid is open
+        NoDisc,          // the drive is empty
+        Audio,           // a music disc
+        Unlicensed,      // a data disc this console refuses to read
+        Unreadable,      // a disc the drive recognizes but cannot read
+        NotAGame,        // readable, without SYSTEM.CNF or PSX.EXE
+        NoBootLine,      // SYSTEM.CNF does not say what to start
+        MissingProgram,  // SYSTEM.CNF names a program which is not there, see bootPath()
     };
 
     // Must be called from the Application's prepare() (after gpu().initialize()).
@@ -64,16 +73,28 @@ class CDChecker {
     State state() const { return m_state; }
     bool isError() const { return m_state == State::Error; }
     bool isSuccess() const { return m_state == State::Success; }
-    bool isAudio() const { return false; }
+    Failure failure() const { return m_failure; }
+    const char *bootPath() const { return m_bootPath; }
 
   private:
     psyqo::Coroutine<> probe();
+    psyqo::Coroutine<> waitForLid();
+    psyqo::Coroutine<bool> isLidOpen();
+    psyqo::Coroutine<Failure> examine();
+    psyqo::Coroutine<Failure> examineFiles();
+    void fail(Failure failure) {
+        m_failure = failure;
+        m_state = State::Error;
+    }
 
     psyqo::GPU *m_gpu = nullptr;
     psyqo::CDRomDevice m_cdrom;
     psyqo::ISO9660Parser m_isoParser = psyqo::ISO9660Parser(&m_cdrom);
     psyqo::Coroutine<> m_coroutine;
     State m_state = State::Checking;
+    Failure m_failure = Failure::None;
+    char m_bootPath[64] = {};
+    alignas(4) uint8_t m_sector[2048];
 };
 
 }  // namespace shello
