@@ -40,11 +40,8 @@ SOFTWARE.
 // Real hardware is ground truth; PCSX-Redux is the device-under-test. Every
 // assertion logs an OBS line for hardware-truth capture.
 //
-// Verified on hardware: all three tests pass on real
-// silicon. The soft GPU diverges on irq_gp0_1f_sets_flag - it does not raise
-// GPUSTAT.24 on GP0(1Fh). (Gotcha found on silicon: reading GPUSTAT.24
-// immediately after the GP1(02h) ack catches a pre-ack value; the ack helper
-// settles before readback. psx-spx's "GP1(02) resets the flag" is correct.)
+// Reading GPUSTAT.24 right after the GP1(02h) ack can still return the old
+// value, so the ack helper waits before it reads back.
 
 #ifndef PCSX_TESTS
 #define PCSX_TESTS 0
