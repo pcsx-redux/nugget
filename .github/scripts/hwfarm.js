@@ -76,6 +76,7 @@ const TESTS = [
     'gte-write-to-use;gte/write-to-use/gte-write-to-use',
     'icache;cpu/icache/icache',
     'irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot',
+    'isc-const;cpu/isc-const/isc-const',
     'libc;libc/libc/libc',
     'lwl-cases;cpu/lwl-cases/lwl-cases',
     'load-timings;bus/load-timings/load-timings',
