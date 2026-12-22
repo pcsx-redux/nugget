@@ -49,8 +49,8 @@ SOFTWARE.
  * is outside the RAM window of DRAM_CTRL (1F801060h). With the usual 8MB window
  * the DMA stops there with an error. With bits 8-11 all set the window is 16MB:
  * 800000h is then a node like any other. Consoles have no RAM in that second
- * bank. The DMA reads FFFFFFFFh there, so it sends 255 words of it and then
- * finds the normal end marker. The CPU can read leftovers from the bus as well.
+ * bank. The DMA still finds the normal end marker there and stops without an
+ * error. A CPU load can return leftovers from the bus.
  */
 
 CESTER_BODY(
