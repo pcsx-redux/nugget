@@ -171,6 +171,11 @@ all:
 	$(MAKE) -C spu/revread all
 	$(MAKE) -C spu/revstream all
 	$(MAKE) -C timers/timers all
+	$(MAKE) -C cpu/exception-state all
+	$(MAKE) -C cpu/io-map all
+	$(MAKE) -C gte/read-delay all
+	$(MAKE) -C sio/sio1-ack all
+	$(MAKE) -C timers/irq-modes all
 
 clean:
 	$(MAKE) -C gpu/2mb-vram clean
@@ -345,3 +350,8 @@ clean:
 	$(MAKE) -C spu/revread clean
 	$(MAKE) -C spu/revstream clean
 	$(MAKE) -C timers/timers clean
+	$(MAKE) -C cpu/exception-state clean
+	$(MAKE) -C cpu/io-map clean
+	$(MAKE) -C gte/read-delay clean
+	$(MAKE) -C sio/sio1-ack clean
+	$(MAKE) -C timers/irq-modes clean
