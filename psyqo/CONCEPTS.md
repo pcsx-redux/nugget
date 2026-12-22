@@ -139,13 +139,13 @@ void MyScene::frame() {
     MyFragment fragment;
     fragment.rects[0].position = {{.x = 24, .y = 24}};
     fragment.rects[0].size = {{.w = 48, .h = 48}};
-    fragment.rects[0].setColor({{.r = gpu().getFrameCount() % 255, .g = 0, .b = 0}});
+    fragment.rects[0].setColor({{.r = uint8_t(gpu().getFrameCount() % 255), .g = 0, .b = 0}});
     fragment.rects[1].position = {{.x = 72, .y = 72}};
     fragment.rects[1].size = {{.w = 96, .h = 96}};
-    fragment.rects[1].setColor({{.r = 0, .g = gpu().getFrameCount() % 255, .b = 0}});
+    fragment.rects[1].setColor({{.r = 0, .g = uint8_t(gpu().getFrameCount() % 255), .b = 0}});
     fragment.rects[2].position = {{.x = 144, .y = 144}};
     fragment.rects[2].size = {{.w = 192, .h = 192}};
-    fragment.rects[2].setColor({{.r = 0, .g = 0, .b = gpu().getFrameCount() % 255}});
+    fragment.rects[2].setColor({{.r = 0, .g = 0, .b = uint8_t(gpu().getFrameCount() % 255)}});
     gpu().sendFragment(fragment);
 }
 ```
@@ -169,9 +169,9 @@ MyScene::MyScene() {
 }
 
 void MyScene::frame() {
-    fragment.rects[0].setColor({{.r = gpu().getFrameCount() % 255, .g = 0, .b = 0}});
-    fragment.rects[1].setColor({{.r = 0, .g = gpu().getFrameCount() % 255, .b = 0}});
-    fragment.rects[2].setColor({{.r = 0, .g = 0, .b = gpu().getFrameCount() % 255}});
+    fragment.rects[0].setColor({{.r = uint8_t(gpu().getFrameCount() % 255), .g = 0, .b = 0}});
+    fragment.rects[1].setColor({{.r = 0, .g = uint8_t(gpu().getFrameCount() % 255), .b = 0}});
+    fragment.rects[2].setColor({{.r = 0, .g = 0, .b = uint8_t(gpu().getFrameCount() % 255)}});
     gpu().sendFragment(fragment);
 }
 ```
@@ -184,7 +184,7 @@ Note that the fragment is not copied when it is sent to the GPU, so it is not sa
 
 Fragments can be chained together to create a sequence of primitives to draw. The advantage here is that the code no longer has to wait on `sendFragment` to finish, before moving on to the next phase of computation. Instead, the chained fragments will be sent in the background to the GPU in the order they were chained, and the code can continue executing. The actual sending of the fragments will start when the `frame` method returns, and the GPU is ready to accept new fragments. The chain will continue to be sent out to the GPU when the next call to `frame` is made, so double buffering of the fragments becomes necessary. In order to help with this, the `GPU` class has a `getParity` method, which will return the current parity of the GPU, which can be used to determine which buffer to write to.
 
-An important limitation of the chaining mechanism is that the maximum size of a fragment is 255 words. This is a limitation of the PS1 hardware, and not of the PSYQo library. The library will assert if the fragment size exceeds this limit when being chained. Note that it is still possible to send larger fragments using `sendFragment`, but care must be taken to do so only when the previous chain has been fully sent. This also means that once the user decides to use chaining, they must use it for all fragments, and not mix and match with `sendFragment`. This means using a different general paradigm for the drawing code.
+A plain DMA-chain node holds at most 255 words, a PS1 hardware limit. The `chain` method works around it by sending larger fragments as "oversized packets": a fragment over 255 words is accepted as long as its size is a multiple of 16 words, up to 4080 words (`GPU::c_maxOversizedWords`). The library will assert if an oversized fragment is not a multiple of 16 words, or if it exceeds 4080 words. Note that it is still possible to send larger fragments using `sendFragment`, but care must be taken to do so only when the previous chain has been fully sent. This also means that once the user decides to use chaining, they must use it for all fragments, and not mix and match with `sendFragment`. This means using a different general paradigm for the drawing code.
 
 Other than the size limitation, one simply need to call the `chain` method of the `GPU` class, and pass the fragment to chain.
 
@@ -213,7 +213,7 @@ In order to properly use coroutines, the function will need to have access to it
 
 ```c++
 psyqo::Coroutine<int> myCoroutine(SomeObject *container) {
-    psyqo::Coroutine<> *coroutine = &container->coroutine;
+    psyqo::Coroutine<int> *coroutine = &container->coroutine;
     int result = 0;
     someAsyncOperation([coroutine, &result](int value) {
         result = value;
@@ -235,7 +235,7 @@ struct SomeObject {
 
 SomeObject container;
 
-void MyScene::createScene() {
+void MyScene::start(StartReason) {
     container.coroutine = myCoroutine(&container);
     container.coroutine.resume();
 }
