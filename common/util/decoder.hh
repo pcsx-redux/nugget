@@ -67,7 +67,7 @@ struct Instruction {
         BREAK, SYSCALL,
 
         // Coprocessor Instructions
-        MFC0, MTC0, CFC0, CTC0, MFC2, MTC2, CFC2, CTC2, SWC2, LWC2,
+        MFC0, MTC0, CFC0, CTC0, MFC2, MTC2, CFC2, CTC2, SWC2, LWC2, RFE,
 
         // Invalid Instruction
         INVALID,
@@ -222,6 +222,9 @@ struct Instruction {
                         return CFC0;
                     case 0b00110:
                         return CTC0;
+                    case 0b10000:
+                        if (funct() == 0b010000) return RFE;
+                        break;
                 }
                 break;
             case 0b010010:  // COP2

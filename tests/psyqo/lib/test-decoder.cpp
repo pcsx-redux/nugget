@@ -33,8 +33,7 @@ using R = Mips::Reg;
 
 namespace {
 // Every instruction the encoder produces, paired with the mnemonic the decoder
-// has to read back from it. The three register-logical ops are the ones that
-// used to decode as INVALID.
+// has to read back from it.
 struct Case {
     uint32_t word;
     I::Mnemonic mnemonic;
@@ -107,6 +106,7 @@ const Case cases[] = {
 
     {mfc0(R::T0, 12), I::MFC0, "mfc0"},
     {mtc0(R::T0, 12), I::MTC0, "mtc0"},
+    {rfe(), I::RFE, "rfe"},
 };
 }  // namespace
 
