@@ -190,7 +190,7 @@ Other than the size limitation, one simply need to call the `chain` method of th
 
 ## Ordering Tables
 
-When doing 3D rendering, since the PS1 GPU doesn't have a Z-buffer, the order in which primitives are drawn is important. The PSYQo library provides a way to sort primitives based on their Z position, using the `OrderingTable` class. The class is a template taking a number of "buckets" as a parameter. When inserting a primitive into the ordering table, one needs to provide a z value, which represents the depth of the primitive. This z value will be used to select which bucket the primitive will be inserted into. No ordering is done within the buckets, so primitives with the same z value will be drawn in the order they were inserted, but the buckets themselves will be drawn in order of decreasing z value, farthest bucket first, closest bucket last. When inserting a primitive inside an `OrderingTable<N>`, the z value should be in the range of 0 to N-1, with 0 being the closest to the camera, and N-1 being the farthest. If the z value is outside of this range, the primitive will be inserted into the closest bucket, with the z value clamped to the range.
+When doing 3D rendering, since the PS1 GPU doesn't have a Z-buffer, the order in which primitives are drawn is important. The PSYQo library provides a way to sort primitives based on their Z position, using the `OrderingTable` class. The class is a template taking a number of "buckets" as a parameter. When inserting a primitive into the ordering table, one needs to provide a z value, which represents the depth of the primitive. This z value will be used to select which bucket the primitive will be inserted into. No ordering is done within the buckets, so primitives with the same z value will be drawn in the reverse of the order they were inserted, but the buckets themselves will be drawn in order of decreasing z value, farthest bucket first, closest bucket last. When inserting a primitive inside an `OrderingTable<N>`, the z value should be in the range of 0 to N-1, with 0 being the closest to the camera, and N-1 being the farthest. If the z value is outside of this range, it will be clamped to the nearest valid value: a primitive that is too far goes into the farthest bucket, and one with a negative z value into the closest.
 
 The `OrderingTable` class can only be sent to the GPU using chaining. While not being a Fragment itself, it can be chained with other fragments. Multiple ordering tables can also be chained within the same scene, and they will be sent to the GPU in the order they were chained. This also means it is essential to double buffer the ordering tables, as they will be sent to the GPU in the background, and the code will continue executing.
 
@@ -212,6 +212,10 @@ C++20 introduced support for coroutines. Coroutines are a way to write asynchron
 In order to properly use coroutines, the function will need to have access to its coroutine object, so passing a pointer as a parameter that can give access to the coroutine object is necessary. The coroutine object can then be used to suspend the coroutine, and to resume it at a later time, usually during scheduled callbacks. For example:
 
 ```c++
+struct SomeObject {
+    psyqo::Coroutine<int> coroutine;
+};
+
 psyqo::Coroutine<int> myCoroutine(SomeObject *container) {
     psyqo::Coroutine<int> *coroutine = &container->coroutine;
     int result = 0;
@@ -229,13 +233,11 @@ The above coroutine will perform an asynchronous operation, and then return the 
 The caller must do something along these lines:
 
 ```c++
-struct SomeObject {
-    psyqo::Coroutine<int> coroutine;
-};
-
 SomeObject container;
 
-void MyScene::start(StartReason) {
+void MyScene::start(StartReason reason) {
+    // Coming back from another scene must not restart it.
+    if (reason != StartReason::Create) return;
     container.coroutine = myCoroutine(&container);
     container.coroutine.resume();
 }
