@@ -61,7 +61,8 @@ CESTER_BODY(
             R32(0xbf801108 + t * 16) = 100;
             R32(0xbf801104 + t * 16) = 0x58;             // reset at target, IRQ, repeat
         }
-        R32(0xbf8010f4) = 0x8000;                        // DICR: force
+        R32(0xbf8010f4) = 0x7f000000;                    // DICR: clear old flags, the
+        R32(0xbf8010f4) = 0x8000;                        // interrupt needs an edge, force
         R32(0xbf801810) = 0x1f000000;                    // GP0(1Fh)
         R16(0xbf80105a) = R16(0xbf80105a) | 0x0400;      // SIO1: TX interrupt
         R16(0xbf80104a) = 0x0040;                        // SIO0: reset
@@ -84,6 +85,7 @@ CESTER_BODY(
 
     static int s_interruptsWereEnabled;
     static uint32_t s_oldIMASK;
+    static uint32_t s_oldDICR;
     static uint16_t s_oldSpuControl;
     static uint16_t s_oldSio1Control;
     static uint8_t s_oldCdMask;
@@ -93,6 +95,8 @@ CESTER_BEFORE_ALL(istat_bits,
     s_interruptsWereEnabled = enterCriticalSection();
     s_oldIMASK = R32(0xbf801074);
     R32(0xbf801074) = 0;
+    s_oldDICR = R32(0xbf8010f4) & 0xff0000;
+    ramsyscall_printf("DICR on entry %08x\n", R32(0xbf8010f4));
     s_oldSpuControl = R16(0xbf801daa);
     s_oldSio1Control = R16(0xbf80105a);
     R8(0xbf801800) = 0;
@@ -101,7 +105,7 @@ CESTER_BEFORE_ALL(istat_bits,
 
 CESTER_AFTER_ALL(istat_bits,
     for (unsigned t = 0; t < 3; t++) R32(0xbf801104 + t * 16) = 0;
-    R32(0xbf8010f4) = 0;
+    R32(0xbf8010f4) = s_oldDICR;
     R32(0xbf801814) = 0x02000000;
     R16(0xbf80105a) = s_oldSio1Control | 0x10;
     R16(0xbf80105a) = s_oldSio1Control;
