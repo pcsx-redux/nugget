@@ -52,7 +52,9 @@ static inline int PCcreat(const char *name, int perms) {
     register int a2 asm("a2") = 0;
     register int v0 asm("v0");
     register int v1 asm("v1");
-    __asm__ volatile("break 0, 0x102\n" : "=r"(v0), "=r"(v1) : "r"(a0), "r"(a1), "r"(a2));
+    // The host reads the name through a0: tell the compiler so the stores that
+    // fill it are not dropped as dead.
+    __asm__ volatile("break 0, 0x102\n" : "=r"(v0), "=r"(v1) : "r"(a0), "r"(a1), "r"(a2) : "memory");
     if (v0 == 0) return v1;
     return -1;
 }
@@ -63,7 +65,9 @@ static inline int PCopen(const char *name, int flags, int perms) {
     register const char *a1 asm("a1") = name;
     register int v0 asm("v0");
     register int v1 asm("v1");
-    __asm__ volatile("break 0, 0x103\n" : "=r"(v0), "=r"(v1) : "r"(a0), "r"(a1), "r"(a2));
+    // The host reads the name through a0: tell the compiler so the stores that
+    // fill it are not dropped as dead.
+    __asm__ volatile("break 0, 0x103\n" : "=r"(v0), "=r"(v1) : "r"(a0), "r"(a1), "r"(a2) : "memory");
     if (v0 == 0) return v1;
     return -1;
 }
@@ -95,7 +99,9 @@ static inline int PCwrite(int fd, const void *buf, int len) {
     register const void *a3 asm("a3") = buf;
     register int v0 asm("v0");
     register int v1 asm("v1");
-    __asm__ volatile("break 0, 0x106\n" : "=r"(v0), "=r"(v1) : "r"(a0), "r"(a1), "r"(a2), "r"(a3));
+    // The host reads the buffer through a3: tell the compiler so the stores that
+    // fill it are not dropped as dead.
+    __asm__ volatile("break 0, 0x106\n" : "=r"(v0), "=r"(v1) : "r"(a0), "r"(a1), "r"(a2), "r"(a3) : "memory");
     if (v0 == 0) return v1;
     return -1;
 }
