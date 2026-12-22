@@ -607,13 +607,16 @@ uintptr_t psyqo::GPU::armPeriodicTimer(uint32_t interval, eastl::function<void(u
 void psyqo::GPU::changeTimerPeriod(uintptr_t id, uint32_t period, bool reset) {
     for (auto &timer : m_timers) {
         if (reinterpret_cast<uintptr_t>(&timer) != id) continue;
-        if (timer.period == period) continue;
-        if (!timer.periodic) continue;
+        if (!timer.periodic) return;
         if (reset) {
             timer.deadline = m_currentTime + period;
+            timer.pausedRemaining = period;
         } else {
+            // Of the two, resumeTimer() replaces the deadline of a paused
+            // timer, and pauseTimer() the remainder of a running one.
             int32_t diff = period - timer.period;
             timer.deadline += diff;
+            timer.pausedRemaining += diff;
         }
         timer.period = period;
         return;

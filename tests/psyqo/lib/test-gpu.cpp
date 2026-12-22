@@ -162,3 +162,53 @@ TEST_CASE("a periodic timer callback that pumps fires once per period", "[timers
     gpu().cancelTimer(id);
     REQUIRE(s_fired == 1u);
 }
+
+TEST_CASE("changeTimerPeriod with reset restarts the same period", "[timers]") {
+    startTimers();
+    static unsigned s_fired;
+    s_fired = 0;
+    auto id = gpu().armPeriodicTimer(300 * c_hblank, [](uint32_t) { s_fired++; });
+    waitHblanks(200);
+    gpu().pumpCallbacks();
+    gpu().changeTimerPeriod(id, 300 * c_hblank, true);
+    waitHblanks(200);
+    gpu().pumpCallbacks();
+    unsigned early = s_fired;
+    waitHblanks(200);
+    gpu().pumpCallbacks();
+    gpu().cancelTimer(id);
+    REQUIRE(early == 0u);
+    REQUIRE(s_fired == 1u);
+}
+
+TEST_CASE("changeTimerPeriod applies to a paused timer", "[timers]") {
+    startTimers();
+    static unsigned s_reset, s_shorter, s_same;
+    s_reset = s_shorter = s_same = 0;
+    auto reset = gpu().armPeriodicTimer(2000 * c_hblank, [](uint32_t) { s_reset++; });
+    auto shorter = gpu().armPeriodicTimer(2000 * c_hblank, [](uint32_t) { s_shorter++; });
+    auto same = gpu().armPeriodicTimer(2000 * c_hblank, [](uint32_t) { s_same++; });
+    gpu().pauseTimer(reset);
+    gpu().pauseTimer(shorter);
+    gpu().pauseTimer(same);
+    gpu().changeTimerPeriod(reset, 100 * c_hblank, true);
+    gpu().changeTimerPeriod(shorter, 100 * c_hblank);
+    waitHblanks(150);
+    gpu().pumpCallbacks();
+    unsigned whilePaused = s_reset + s_shorter + s_same;
+    gpu().resumeTimer(reset);
+    gpu().resumeTimer(shorter);
+    gpu().resumeTimer(same);
+    gpu().pumpCallbacks();
+    unsigned onResume = s_reset + s_shorter + s_same;
+    waitHblanks(150);
+    gpu().pumpCallbacks();
+    gpu().cancelTimer(reset);
+    gpu().cancelTimer(shorter);
+    gpu().cancelTimer(same);
+    REQUIRE(whilePaused == 0u);
+    REQUIRE(onResume == 0u);
+    REQUIRE(s_reset == 1u);
+    REQUIRE(s_shorter == 1u);
+    REQUIRE(s_same == 0u);
+}
