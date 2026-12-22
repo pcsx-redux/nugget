@@ -393,6 +393,47 @@ CESTER_TEST(heapAllocators, ti,
     cester_assert_int_eq(0x44, e[3]);
 )
 
+// A(33h) malloc with no room left: FFFFFFFFh if the last block of the heap is in
+// use, 0 if it is free.
+CESTER_TEST(mallocFull, ti,
+    klHeap();
+    void *a = syscall_userMalloc(6000);
+    cester_assert_not_null(a);
+    cester_assert_uint_eq(0xffffffffu, (uint32_t)syscall_userMalloc(6000));
+    syscall_userFree(a);
+    cester_assert_uint_eq(0, (uint32_t)syscall_userMalloc(9000));
+)
+
+// A(38h) realloc at the end of the heap (8192 bytes here) stays in place only if
+// about four times the added size is left: the space is counted in words, and
+// compared with a number of bytes.
+CESTER_TEST(reallocHeapEnd, ti,
+    klHeap();
+    void *d = syscall_userMalloc(4);
+    cester_assert_ptr_equal(d, kl_realloc(d, 2044));
+    klHeap();
+    d = syscall_userMalloc(4);
+    cester_assert_ptr_not_equal(d, kl_realloc(d, 2048));
+)
+
+// A(38h) realloc into a free block behind the old one adds the two sizes, and
+// forgets the 4 bytes of the header between them. The heap is then broken: the
+// next header is looked for 4 bytes too low, in the last word of the block.
+CESTER_TEST(reallocIntoFreeBlock, ti,
+    klHeap();
+    uint32_t *d = (uint32_t *)syscall_userMalloc(4);
+    uint32_t *g = (uint32_t *)syscall_userMalloc(4);
+    uint32_t *h = (uint32_t *)syscall_userMalloc(4);
+    cester_assert_ptr_equal(d + 2, g);
+    cester_assert_ptr_equal(d + 4, h);
+    syscall_userFree(g);
+    g[0] = 1;  // reads as the header of an empty free block, so nothing hangs
+    cester_assert_ptr_equal(d, kl_realloc(d, 8));
+    cester_assert_uint_eq(8, d[-1]);  // 12 bytes up to the header of h
+    cester_assert_uint_eq(4, h[-1]);
+    klHeap();
+)
+
 // A(3Fh) Printf format specs. The %n spec writes the number of characters
 // emitted so far through its pointer argument, which gives the length of each
 // result: widths, sign, the 0x prefix and the bases. The characters themselves
