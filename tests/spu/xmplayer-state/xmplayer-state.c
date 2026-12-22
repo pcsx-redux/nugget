@@ -132,6 +132,24 @@ CESTER_BODY(
     }
 
     static uint32_t distance(uint32_t a, uint32_t b) { return a > b ? a - b : b - a; }
+
+    // Keys every voice off and waits for all of them to be silent. A voice
+    // doesn't see a key-off within four samples of its key-on.
+    static void silenceVoices() {
+        for (unsigned i = 0; i < 4; i++) spuWaitKeys();
+        SPU_KEY_OFF_LOW = 0xffff;
+        SPU_KEY_OFF_HIGH = 0xffff;
+        for (unsigned i = 0; i < 64; i++) spuWaitKeys();
+    }
+
+    static uint32_t playingVoices() {
+        for (unsigned i = 0; i < 8; i++) spuWaitKeys();
+        uint32_t playing = 0;
+        for (unsigned v = 0; v < 24; v++) {
+            if (SPU_VOICES[v].currentVolume != 0) playing |= 1 << v;
+        }
+        return playing;
+    }
 )
 
 CESTER_TEST(xmplayer_check_versions, test_instance,
@@ -482,4 +500,33 @@ CESTER_TEST(xmplayer_relocate, test_instance,
     cester_assert_uint_eq(2, off3);
     cester_assert_uint_eq(3, on0);
     cester_assert_int_eq(1, inside);
+)
+
+CESTER_TEST(xmplayer_sound_effects_in_a_row, test_instance,
+    // Sound effects right before and after a poll that keys the song's two
+    // voices on: all of them play, the song's and the effects'.
+    static uint8_t silence[2 * 32] __attribute__((aligned(4)));
+    for (unsigned i = 0; i < 4; i++) silence[i * 16 + 1] = i & 1 ? 3 : 4;
+    buildSong(1, 0, 0);
+    for (unsigned r = 0; r < ROWS; r++) {
+        for (unsigned c = 0; c < CHANNELS; c++) setCell(r, c, PLAIN, 0, 0, 0, 0);
+    }
+    load();
+    spuUploadRAM(s_spuBase, silence, sizeof(silence));
+    unsigned lost = 0;
+    for (unsigned run = 0; run < 16; run++) {
+        silenceVoices();
+        uint32_t before = playingVoices();
+        cester_assert_uint_eq(0, before);
+        XM_PlaySoundEffect(10, 1, PLAIN, 32);
+        XM_Poll();
+        XM_PlaySoundEffect(11, 1, PLAIN, 32);
+        XM_PlaySoundEffect(12, 1, PLAIN, 32);
+        XM_PlaySoundEffect(20, 1, PLAIN, 32);
+        XM_PlaySoundEffect(21, 1, PLAIN, 32);
+        uint32_t playing = playingVoices();
+        if (playing != 0x301c03) lost++;
+        if (playing != 0x301c03) ramsyscall_printf("sound_effects_in_a_row: run %u, voices %x\n", run, playing);
+    }
+    cester_assert_uint_eq(0, lost);
 )

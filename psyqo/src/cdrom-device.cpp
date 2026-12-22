@@ -78,6 +78,17 @@ void psyqo::CDRomDevice::irq() {
             if (cause & 0x18) Hardware::CDRom::Cause = 0x18;
             break;
         }
+        // Opening the lid on a spinning drive raises an error nobody asked for. Without an
+        // action to hand it to, drop it: the lid shows up in the next getStatus(). With one,
+        // it ends that action, whose own reply may still come after it; drop that one too.
+        if ((m_action == nullptr) && (((cause & 7) == 5) || (m_lateReply && ((cause & 7) != 0)))) {
+            Hardware::CDRom::Cause = 7;
+            if (cause & 0x18) Hardware::CDRom::Cause = 0x18;
+            for (unsigned i = 0; i < 16 && (Hardware::CDRom::Ctrl.access() & 0x20); i++) {
+                Hardware::CDRom::Response.throwAway();
+            }
+            continue;
+        }
         Kernel::assert(m_action != nullptr, "CDRomDevice::irq() called with no action - spurious interrupt?");
 
         if (cause & 7) {
@@ -130,7 +141,9 @@ void psyqo::CDRomDevice::irq() {
                 callCallback = m_action->end(response);
                 break;
             case 5: {
+                m_action->error(response);
                 m_success = false;
+                m_lateReply = true;
                 callCallback = true;
 #ifdef DEBUG_CDROM_ERRORS
                 m_callback = [callback = eastl::move(m_callback), name = m_action->name(),

@@ -585,6 +585,9 @@ void SPD_PlaySoundEffect(unsigned voice, unsigned sampleID, uint16_t pitch, int1
 
     struct SPDSampleInfo* sample = &s_samples[sampleID];
 
+    // The song may have just keyed voices of its own, let the SPU see that first.
+    spuWaitKeys();
+
     // Key off first
     uint32_t voiceBit = 1 << voice;
     SPU_KEY_OFF_LOW = voiceBit & 0xffff;
@@ -601,6 +604,8 @@ void SPD_PlaySoundEffect(unsigned voice, unsigned sampleID, uint16_t pitch, int1
     // Key on
     SPU_KEY_ON_LOW = voiceBit & 0xffff;
     SPU_KEY_ON_HIGH = (voiceBit >> 16) & 0xffff;
+    // And the next SPD_Poll or sound effect must not replace this one.
+    spuWaitKeys();
 }
 
 void SPD_Silence() {

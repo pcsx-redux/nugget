@@ -15,7 +15,10 @@
 #                 both status bits active low (from psx232's support for it)
 #   powerreplay   Power Replay with the PowerReplayUSB mod (A0 pad on A0):
 #                 data 0x1f060008, status 0x1f060009 (writes only decode
-#                 at 0x1f060008), stock EXP1 timing
+#                 at 0x1f060008). EXP1 pre-strobe (bit 11) is needed: without
+#                 it the write strobe comes before the data has settled, and
+#                 some 0 bits arrive as 1 at any write delay. With it, reads
+#                 fail at read delay 1 and work from 2; this uses 3
 
 ifeq ($(MONITOR_FT232H_BOARD),psx232h-a20)
 CPPFLAGS += -DMONITOR_FT232H_DATA=0xbf000000 -DMONITOR_FT232H_STATUS=0xbf100000
@@ -36,7 +39,7 @@ CPPFLAGS += -DMONITOR_FT232H_DATA=0xbf020000 -DMONITOR_FT232H_STATUS=0xbf060000
 CPPFLAGS += '-DMONITOR_FT232H_EXP1_CONFIG=((23 << 16) | 0x921)' -DMONITOR_FT232H_ACTIVE_LOW
 else ifeq ($(MONITOR_FT232H_BOARD),powerreplay)
 CPPFLAGS += -DMONITOR_FT232H_DATA=0xbf060008 -DMONITOR_FT232H_STATUS=0xbf060009
-CPPFLAGS += '-DMONITOR_FT232H_EXP1_CONFIG=((19 << 16) | 0x2020)'
+CPPFLAGS += '-DMONITOR_FT232H_EXP1_CONFIG=((19 << 16) | 0x2830)'
 else ifneq ($(MONITOR_FT232H_BOARD),)
 $(error unknown MONITOR_FT232H_BOARD '$(MONITOR_FT232H_BOARD)', see monitor/hosts/ft232h-boards.mk)
 endif

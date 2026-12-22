@@ -155,6 +155,7 @@ Before the move every test sat directly in `tests/`. Old name -> new path:
 | `psyqo-dmachain` | `psyqo/dmachain` |
 | `psyqo-irq-cop2` | `psyqo/irq-cop2` |
 | `psyqo-irq-cost` | `psyqo/irq-cost` |
+| `psyqo-lua` | `psyqo/lua` |
 | `psyqo-reinit` | `psyqo/reinit` |
 | `psyqo-spudma` | `psyqo/spudma` |
 | `libc` | `libc/libc` |

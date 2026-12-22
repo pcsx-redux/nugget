@@ -38,7 +38,8 @@ top level, because other projects build them by path.
 ### Systems and examples
 
  - [openbios](../openbios) A fully functional BIOS implementation for the PlayStation 1, based on the reverse engineering of Sony's BIOS.
- - [shell](../shell) The tiny shell project. This is currently the shell software that OpenBIOS uses to have a boot logo and chime.
+ - [shello](../shello) The shell OpenBIOS starts: boot logo, chime, and a message saying what is wrong with the disc when it cannot be booted. Built on psyqo.
+ - [shell](../shell) The older shell, in plain C, with the logo and the chime only. `OPENBIOS_SHELL=shell` builds OpenBIOS with it.
  - [helloworld](../examples/helloworld) A very simple hello world.
  - [cxxhello](../examples/cxxhello) A very quick hello world using C++.
  - [cube](../examples/cube) A small demo that's demonstrating the use of the converted psyq libraries.

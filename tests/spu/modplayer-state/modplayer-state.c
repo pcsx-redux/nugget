@@ -93,6 +93,24 @@ CESTER_BODY(
         }
         ramsyscall_printf("\n");
     }
+
+    // Keys every voice off and waits for all of them to be silent. A voice
+    // doesn't see a key-off within four samples of its key-on.
+    static void silenceVoices() {
+        for (unsigned i = 0; i < 4; i++) spuWaitKeys();
+        SPU_KEY_OFF_LOW = 0xffff;
+        SPU_KEY_OFF_HIGH = 0xffff;
+        for (unsigned i = 0; i < 64; i++) spuWaitKeys();
+    }
+
+    static uint32_t playingVoices() {
+        for (unsigned i = 0; i < 8; i++) spuWaitKeys();
+        uint32_t playing = 0;
+        for (unsigned v = 0; v < 24; v++) {
+            if (SPU_VOICES[v].currentVolume != 0) playing |= 1 << v;
+        }
+        return playing;
+    }
 )
 
 CESTER_TEST(modplayer_lookup_b3, test_instance,
@@ -195,4 +213,29 @@ CESTER_TEST(modplayer_e9x_noteless_pattern_delay, test_instance,
     setCell(1, 1, 0, 0, 0xe, 0xe1);
     keyOnsAfterRow0("e9x_noteless_pattern_delay", keyOns, 13);
     for (unsigned i = 0; i < 13; i++) cester_assert_uint_eq(expected[i], keyOns[i]);
+)
+
+CESTER_TEST(modplayer_e9x_every_channel, test_instance,
+    // E93 on all four channels of a row retriggers all of them on tick 3, and
+    // the SPU has to see all four key-ons. The voices are silenced first, so
+    // one that is lost stays silent.
+    unsigned lost = 0;
+    for (unsigned run = 0; run < 16; run++) {
+        buildModule();
+        for (unsigned c = 0; c < 4; c++) {
+            setCell(0, c, 1, 428, 0, 0);
+            setCell(1, c, 0, 0, 0xe, 0x93);
+        }
+        playThroughRow(1);
+        MOD_Poll();
+        MOD_Poll();
+        silenceVoices();
+        uint32_t before = playingVoices();
+        cester_assert_uint_eq(0, before);
+        MOD_Poll();
+        uint32_t playing = playingVoices();
+        if (playing != 15) lost++;
+        if (playing != 15) ramsyscall_printf("e9x_every_channel: run %u, voices %x\n", run, playing);
+    }
+    cester_assert_uint_eq(0, lost);
 )
