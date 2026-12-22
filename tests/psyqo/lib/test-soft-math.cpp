@@ -290,6 +290,55 @@ TEST_CASE("SoftMath fastNormalizeVec3 survives short vectors") {
     REQUIRE(v.x.raw() == 0);
 }
 
+// A squared length sums three components in 20.12 and overflows once a length
+// passes about 724, which used to make norm read zero and normalize either
+// leave the vector alone or zero it. The functions now reduce the vector first.
+TEST_CASE("SoftMath normOfVec3 past a length of 724") {
+    Vec3 v{FixedPoint<>(1000.0), FixedPoint<>(0.0), FixedPoint<>(0.0)};
+    REQUIRE(SoftMath::normOfVec3(v).integer() == 1000);
+    Vec3 w{FixedPoint<>(725.0), FixedPoint<>(0.0), FixedPoint<>(0.0)};
+    REQUIRE(SoftMath::normOfVec3(w).integer() == 725);
+    Vec3 u{FixedPoint<>(900.0), FixedPoint<>(1200.0), FixedPoint<>(0.0)};  // 3-4-5 scaled
+    REQUIRE(SoftMath::normOfVec3(u).integer() == 1500);
+}
+
+TEST_CASE("SoftMath normalizeVec3 is accurate for long vectors") {
+    for (int32_t len : {100, 300, 700, 1500}) {
+        Vec3 v{FixedPoint<>(int32_t(len) * 3, int32_t(0)), FixedPoint<>(int32_t(len) * 4, int32_t(0)),
+               FixedPoint<>(int32_t(0), int32_t(0))};
+        SoftMath::normalizeVec3(&v);
+        auto n = SoftMath::normOfVec3(v);
+        auto diff = n.raw() - (1 << 12);
+        REQUIRE(diff >= -40);
+        REQUIRE(diff <= 40);
+    }
+}
+
+TEST_CASE("SoftMath normalizeVec3 gives each component to a few units") {
+    // A 2, -3, 6 vector, whose length is 7 times its scale.
+    for (int32_t scale : {40, 4096, 30 * 4096, 100 * 4096, 1000 * 4096, 80000 * 4096}) {
+        CAPTURE(scale);
+        Vec3 v{FixedPoint<>(scale * 2, FixedPoint<>::RAW), FixedPoint<>(scale * -3, FixedPoint<>::RAW),
+               FixedPoint<>(scale * 6, FixedPoint<>::RAW)};
+        SoftMath::normalizeVec3(&v);
+        // The squared length of the shortest one has few bits left.
+        int32_t slack = scale == 40 ? 150 : 3;
+        auto near = [slack](FixedPoint<> value, int32_t expected) {
+            return value.raw() - expected <= slack && expected - value.raw() <= slack;
+        };
+        CHECK(near(v.x, 1170));
+        CHECK(near(v.y, -1755));
+        CHECK(near(v.z, 3511));
+    }
+}
+
+TEST_CASE("SoftMath fastNormalizeVec3 past a length of 724 is nonzero and unit-ish") {
+    Vec3 v{FixedPoint<>(1000.0), FixedPoint<>(0.0), FixedPoint<>(0.0)};
+    SoftMath::fastNormalizeVec3(&v);
+    REQUIRE(v.x.raw() > 3800);
+    REQUIRE(v.x.raw() < 4300);
+}
+
 // --- Inverse square root ---
 
 // Within 33/64 of a raw unit of 1/sqrt(x), so rounded to the nearest except

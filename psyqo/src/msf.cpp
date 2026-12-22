@@ -34,7 +34,7 @@ psyqo::MSF::MSF(uint32_t lba) {
     f = lba;
 }
 
-auto psyqo::MSF::operator<=>(const MSF &other) const {
+std::strong_ordering psyqo::MSF::operator<=>(const MSF &other) const {
     if (m != other.m) return m <=> other.m;
     if (s != other.s) return s <=> other.s;
     return f <=> other.f;

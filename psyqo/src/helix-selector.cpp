@@ -50,7 +50,7 @@ void psyqo::HelixSelector::setStickAngle(Angle a) {
     // The stick angle IS the cursor angle, so this is a straight conversion
     // rather than an integration: no drift, and pointing the stick somewhere
     // new puts the cursor there rather than winding toward it.
-    FixedPoint<> want = FixedPoint<>(a) / m_angleStep;
+    FixedPoint<> want(int32_t(a.raw() * 2 * int32_t(m_config.itemsPerTurn)), FixedPoint<>::RAW);
     // `a` lives in (-1.0_pi, 1.0_pi], so `want` lands in one arbitrary lap.
     // Slide it to the lap nearest where the cursor already is; that, and only
     // that, is what the crank accumulates.
@@ -108,6 +108,10 @@ void psyqo::HelixSelector::build(const Trig<>& trig) {
     int32_t base = m_position.integer<int32_t>();
     int32_t first = base - int32_t(m_config.nearSpan);
     int32_t last = base + int32_t(m_config.farSpan);
+    // Never ask for more slots than there is room for. Drop from the far end,
+    // which is drawn smallest, so the item under the cursor and the ones near it
+    // always keep their slots rather than being the ones that fall off.
+    if ((last - first + 1) > int32_t(c_maxSlots)) last = first + int32_t(c_maxSlots) - 1;
     // Furthest first, so the caller can draw straight down the list. `i` is a
     // position ON THE HELIX, which is unbounded; the item it shows is `i` wrapped.
     for (int32_t i = last; i >= first; i--) {
@@ -121,7 +125,7 @@ void psyqo::HelixSelector::build(const Trig<>& trig) {
         // on the cursor. `i * angleStep` runs past a full turn and the cosine
         // table normalises through a uint32_t modulo, so i and i+itemsPerTurn
         // land on the same spoke by construction.
-        Angle theta = Angle(FixedPoint<>(i, int32_t(0)) * m_angleStep);
+        Angle theta = spokeAngle(FixedPoint<>(i, int32_t(0)));
         Angle half = Angle(m_angleStep * m_config.gap) / int32_t(2);
         Angle t0 = theta - half;
         Angle t1 = theta + half;
@@ -143,7 +147,7 @@ void psyqo::HelixSelector::build(const Trig<>& trig) {
     // The cursor is the thing that moves. Its angle is the continuous cursor
     // position on the same spoke scale, so it sweeps between spokes rather than
     // snapping, and it sits just inside the ring at the cursor's own depth.
-    Angle cursorAngle = Angle(m_position * m_angleStep);
+    Angle cursorAngle = spokeAngle(m_position);
     FixedPoint<> cc = trig.cos(cursorAngle), cSin = trig.sin(cursorAngle);
     FixedPoint<> cs = m_config.cameraDistance / m_config.cursorZ;
     FixedPoint<> rTip = m_config.innerRadius * cs - m_config.cursorGap;

@@ -29,6 +29,7 @@ CESTER='^Synthesis: SUCCESS Tests: [0-9]+ \| Passing: [1-9][0-9]* \| Failing: 0'
 
 # name;ps-exe;cpu;success regex;extra flags[;timeout in seconds, default $TIMEOUT]
 TESTS=(
+    "kernel-objects;bios/kernel-objects/kernel-objects;interpreter dynarec;$CESTER;"
     "kernel-printf-strcmp;bios/kernel-printf-strcmp/kernel-printf-strcmp;interpreter dynarec;$CESTER;"
     "kernel-conformance;bios/kernel-conformance/kernel-conformance;interpreter dynarec;$CESTER;"
     "kernel-heap;bios/kernel-heap/kernel-heap;interpreter dynarec;$CESTER;"
@@ -42,6 +43,7 @@ TESTS=(
     "crt0-cop2;cpu/crt0-cop2/crt0-cop2;interpreter dynarec;$CESTER;"
     "dma;dma/dma/dma;interpreter dynarec;$CESTER;-debugger"
     "dma-rewrite2;dma/rewrite2/dma-rewrite2;interpreter dynarec;$CESTER;"
+    "dma-ram-edge;dma/ram-edge/dma-ram-edge;interpreter dynarec;$CESTER;"
     "gpu-command;gpu/command/gpu-command;interpreter;$CESTER;"
     "gpu-dma-dreq;gpu/dma-dreq/gpu-dma-dreq;interpreter dynarec;$CESTER;"
     "gpu-dma-loop;gpu/dma-loop/gpu-dma-loop;interpreter dynarec;$CESTER;"
@@ -56,6 +58,7 @@ TESTS=(
     "gpu-timing;gpu/timing/gpu-timing;interpreter dynarec;$CESTER;;120"
     "gpu-dfe-480i;gpu/dfe-480i/gpu-dfe-480i;interpreter dynarec;$CESTER;"
     "gpustat-texpage-bits;gpu/gpustat-texpage-bits/gpustat-texpage-bits;interpreter dynarec;$CESTER;"
+    "gpu-tpage-cull;gpu/tpage-cull/gpu-tpage-cull;interpreter dynarec;$CESTER;"
     "gpuread-latch;gpu/gpuread-latch/gpuread-latch;interpreter dynarec;$CESTER;"
     "gpustat-480i;gpu/gpustat-480i/gpustat-480i;interpreter dynarec;$CESTER;"
     "gpustat-timeline;gpu/gpustat-timeline/gpustat-timeline;interpreter dynarec;$CESTER;"
@@ -81,6 +84,7 @@ TESTS=(
     "gte-latency-perspective;gte/latency-perspective/gte-latency-perspective;interpreter;$CESTER;"
     "gte-latency-singles;gte/latency-singles/gte-latency-singles;interpreter;$CESTER;"
     "icache;cpu/icache/icache;interpreter;$CESTER;"
+    "isc-const;cpu/isc-const/isc-const;interpreter;$CESTER;"
     "irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot;interpreter dynarec;$CESTER;"
     "libc;libc/libc/libc;interpreter dynarec;$CESTER;"
     "lwl-cases;cpu/lwl-cases/lwl-cases;interpreter dynarec;$CESTER;"
@@ -109,6 +113,7 @@ TESTS=(
     "psyqo-spudma;psyqo/spudma/spudma;interpreter dynarec;^All SPU DMA checks passed;"
     "psyqo-spuinit;psyqo/spuinit/spuinit;interpreter dynarec;^All SPU initialize checks passed;"
     "rumble;sio/rumble/rumble;interpreter dynarec;$CESTER;-exec dofile('tests/sio/rumble/setup.lua')"
+    "spu-adpcm-decode;spu/adpcm-decode/spu-adpcm-decode;interpreter dynarec;$CESTER;"
     "spu-volsweep;spu/volsweep/spu-volsweep;interpreter;^SPUVOLSWEEP: PASS \(0 failures\);"
     "spu-irqrefire;spu/irqrefire/spu-irqrefire;interpreter;^SPUIRQREFIRE: PASS \(0 failures\);"
     "cop0-write-keeps-registers;cpu/cop0-write-keeps-registers/cop0-write-keeps-registers;interpreter;$CESTER;"
@@ -119,7 +124,7 @@ TESTS=(
 for s in edges-clipping line-endpoints-mask-bit edge-walker-stress texture-basic cross-primitive-mask \
          edge-walker-precision gouraud-color quad-flat texture-window-8-15 lines dither abr-matrix tex-rect \
          cull-thresholds tex-window-exhaustive uv-boundary affine stride-sweep stride-sign-cross row-walk-drift \
-         uv-overflow slanted-gouraud; do
+         uv-overflow slanted-gouraud dither-semi; do
     TESTS+=("gpu-raster-$s;gpu/raster/$s/gpu-raster-$s;interpreter;$CESTER;")
 done
 PROBE='^SUMMARY name=[^ ]+ passed=[1-9][0-9]* failed=0'
@@ -132,8 +137,10 @@ done
 
 # ps-exe|reason
 SKIPS=(
+    "bios/kernel-lib/kernel-lib|asserts retail-kernel library behaviour and its documented bugs (memmove/memcmp off-by-one, strpbrk/strstr/strtok, strtol prefix override, todigit A-Z, null and huge-length refusal); OpenBIOS implements these to spec so the asserts do not hold, and its memcpy/memset lack the signed-length guard so the huge-length arm loops. Hardware only."
     "mdec/bsdec/bsdec|hardware rig: needs a captured bs-in.bin staged beside it"
     "cpu/bcc-bits/bcc-bits|hardware probe: the emulator does not model bus timing, prints timings, no verdict"
+    "cpu/bus-timing/bus-timing|hardware timings to within 4 cycles, which the emulator does not reproduce"
     "cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints CD command timings, no verdict"
     "cpu/cop0-sr/cop0-sr|hardware probe: prints what each SR bit does, no verdict, and ends in the ROM through BEV"
     "cdrom/commands/cdrom-commands|needs the disc from cdrom/common/create-test-iso.lua and the CD-ROM code from pcsx-redux#1129"
@@ -152,9 +159,7 @@ SKIPS=(
     "bus/fifo-depths/fifo-depths|hardware probe: prints FIFO depth readings, no verdict"
     "gte/math-bench/gte-math-bench|benchmark: prints timings, no verdict"
     "gte/write-to-use/gte-write-to-use|exits 2 in the emulator, which models a delay per command and register but not results mixing old and new terms; run by the pcsx-redux gtests"
-    "gpu/tpage-cull/gpu-tpage-cull|emulator gap: a quad is culled whole, not per triangle"
     "gpu/dma-ring/gpu-dma-ring|emulator gap: a GPU linked list used as a ring needs GPU timing and back-pressure; Redux ends the loop at once (every assert is hardware-only)"
-    "gpu/raster/dither-semi/gpu-raster-dither-semi|emulator gap: Redux blends a dithered semi-transparent pixel before dropping it to 5 bits, so every arm is CESTER_MAYBE_TEST until that is fixed"
     "psyqo/report-fixture/report-fixture|fails on purpose: fixture for the psyqo snitch report, run by the pcsx-redux gtests"
     "psyqo/irq-cop2/irqcop2|takeover probe: psyqo owns the kernel, results over polled SIO1, spins at the end; run by hand on hardware"
     "psyqo/irq-cost/irqcost|takeover probe: psyqo owns the kernel, prints VBlank interrupt costs over polled SIO1, no verdict"

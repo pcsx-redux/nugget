@@ -35,17 +35,61 @@ using namespace psyqo::fixed_point_literals;
 // writeSafe/read, measured at up to +67% on the per-call numbers. This one is
 // out of line only because it calls into SoftMath for the Newton refinement,
 // and the refinement is arithmetic rather than register traffic.
+namespace {
+
+// floor(log2(v)) for v >= 1, five compares, no count-leading-zeros (the R3000A
+// has none and psyqo builds with -fno-builtin).
+unsigned floorLog2(uint32_t v) {
+    unsigned e = 0;
+    if (v >= (1u << 16)) {
+        v >>= 16;
+        e += 16;
+    }
+    if (v >= (1u << 8)) {
+        v >>= 8;
+        e += 8;
+    }
+    if (v >= (1u << 4)) {
+        v >>= 4;
+        e += 4;
+    }
+    if (v >= (1u << 2)) {
+        v >>= 2;
+        e += 2;
+    }
+    if (v >= (1u << 1)) {
+        e += 1;
+    }
+    return e;
+}
+
+uint32_t absRaw(psyqo::FixedPoint<> f) {
+    int32_t r = f.raw();
+    return r < 0 ? (0u - uint32_t(r)) : uint32_t(r);
+}
+
+}  // namespace
+
 void psyqo::GteMath::normalizeVec3(Vec3 *v) {
-    FixedPoint<> square = v->x * v->x + v->y * v->y + v->z * v->z;
-    // SoftMath::squareRoot returns 0 for raw() <= 1 and normalizeVec3 then
-    // divides by it, so degenerate input has to be caught here rather than
-    // handed on.
-    if (square.raw() <= 1) {
+    uint32_t m = absRaw(v->x) | absRaw(v->y) | absRaw(v->z);
+    // A vector of exactly zero has no direction, so pick one rather than divide
+    // by zero.
+    if (m == 0) {
         *v = {0.0_fp, 0.0_fp, 1.0_fp};
         return;
     }
+    // Scale the largest component to about 1.0 before squaring: a short vector's
+    // squared length no longer rounds to zero (which used to snap it to an axis),
+    // and a long one no longer overflows. The scale cancels when the components
+    // are multiplied by the inverse root, so the direction is untouched.
+    int shift = 12 - int(floorLog2(m));
+    auto scaled = [shift](FixedPoint<> f) {
+        return FixedPoint<>(shift >= 0 ? (f.raw() << shift) : (f.raw() >> -shift), FixedPoint<>::RAW);
+    };
+    Vec3 r = {scaled(v->x), scaled(v->y), scaled(v->z)};
+    FixedPoint<> square = r.x * r.x + r.y * r.y + r.z * r.z;
     FixedPoint<> len = SoftMath::inverseSquareRoot(square, inverseSquareRootSeed(square));
-    v->x *= len;
-    v->y *= len;
-    v->z *= len;
+    v->x = r.x * len;
+    v->y = r.y * len;
+    v->z = r.z * len;
 }

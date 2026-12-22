@@ -80,12 +80,11 @@ int32_t worstMat(const Matrix33& a, const Matrix33& b) {
 // Axis-aligned, diagonal, large, negative, and some small ones - small is where
 // an inverse square root seed goes wrong.
 //
-// These stay above about |v| = 0.1 because the SoftMath side cannot go lower:
-// SoftMath::normalizeVec3 divides by squareRoot(s), squareRoot returns 0 for a
-// small enough argument, and the result is a divide by zero that traps rather
-// than returning anything. GteMath guards it; the reference does not, so a
-// genuinely tiny vector here would crash the oracle and not the subject. The
-// degenerate case is covered on its own below, against GteMath alone.
+// These stay above about |v| = 0.1 because the two sides treat a very short
+// vector differently: SoftMath::normalizeVec3 leaves it unchanged once its
+// squared length rounds to zero, while GteMath scales it up and normalises it,
+// so the pair would not agree there. The short and degenerate cases are covered
+// on their own below, against GteMath alone.
 const Vec3 c_vectors[] = {
     {1.0_fp, 0.0_fp, 0.0_fp},    {0.0_fp, 1.0_fp, 0.0_fp},      {0.0_fp, 0.0_fp, 1.0_fp},
     {1.0_fp, 1.0_fp, 1.0_fp},    {-1.0_fp, 0.5_fp, -0.25_fp},   {3.5_fp, -2.0_fp, 1.25_fp},
@@ -185,6 +184,32 @@ TEST_CASE("GteMath normalizeVec3 survives a zero vector") {
     int32_t d = sq.raw() - 4096;
     if (d < 0) d = -d;
     REQUIRE(d <= 96);
+}
+
+// A short but nonzero vector has a direction, so it must normalise along it
+// rather than snapping to +Z the way a squared length that rounded to zero used
+// to make it.
+TEST_CASE("GteMath normalizeVec3 keeps the direction of a short vector") {
+    Vec3 v = {FixedPoint<>(-60, FixedPoint<>::RAW), 0.0_fp, 0.0_fp};
+    GteMath::normalizeVec3(&v);
+    REQUIRE(v.x.raw() < 0);
+    REQUIRE(v.z.raw() == 0);
+    FixedPoint<> sq = v.x * v.x + v.y * v.y + v.z * v.z;
+    int32_t d = sq.raw() - 4096;
+    if (d < 0) d = -d;
+    REQUIRE(d <= 96);
+}
+
+// A matrix-vector product whose components exceed 8.0 must come back in full
+// from the MAC accumulators, not clamped to the IR saturation point of 8.0.
+TEST_CASE("GteMath matrixVecMul3 returns results past 8.0") {
+    Matrix33 m = {{{1.0_fp, 1.0_fp, 1.0_fp}, {1.0_fp, -1.0_fp, 0.0_fp}, {0.0_fp, 0.0_fp, 1.0_fp}}};
+    Vec3 out;
+    GteMath::matrixVecMul3(m, Vec3{4.0_fp, 4.0_fp, 4.0_fp}, &out);
+    REQUIRE(out.x.integer() == 12);
+    int32_t d = out.x.raw() - 49152;
+    if (d < 0) d = -d;
+    REQUIRE(d <= 16);
 }
 
 // The seed has to land inside Newton's basin across the whole domain, not just

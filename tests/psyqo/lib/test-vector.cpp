@@ -208,3 +208,23 @@ TEST_CASE("Vec2 to Vertex conversion") {
     REQUIRE(vtx.x == 100);
     REQUIRE(vtx.y == 200);
 }
+
+TEST_CASE("Vec2 to Vertex conversion with negative coordinates") {
+    Vec2 v;
+    v.x = -100.0;
+    v.y = FixedPoint<>(-0.4);
+    Vertex vtx = v;
+    REQUIRE(vtx.x == -100);
+    REQUIRE(vtx.y == 0);
+    Vec2 w{FixedPoint<>(-10.0), FixedPoint<>(5.0)};
+    Vertex wv = w;
+    REQUIRE(wv.x == -10);
+    REQUIRE(wv.y == 5);
+}
+
+TEST_CASE("Vector operator[] on a const vector") {
+    const Vec3 v{FixedPoint<>(1.0), FixedPoint<>(2.0), FixedPoint<>(3.0)};
+    REQUIRE(v[0].raw() == 4096);
+    REQUIRE(v[1].raw() == 2 * 4096);
+    REQUIRE(v[2].raw() == 3 * 4096);
+}

@@ -157,3 +157,20 @@ TEST_CASE("Bezier symmetric curve midpoint") {
     REQUIRE(dy >= -10);
     REQUIRE(dy <= 10);
 }
+
+// With four equal control points the curve is that point for every t. The
+// Bernstein weights must sum to exactly one, or the sampled point drifts toward
+// the origin by an amount that grows with distance.
+TEST_CASE("Bezier cubic of four equal points is that point") {
+    Vec2 p{FixedPoint<>(1000.0), FixedPoint<>(-320.0)};
+    for (int32_t ti : {79, 512, 1000, 2048, 3000, 4000}) {
+        FixedPoint<> t(ti, FixedPoint<>::RAW);
+        auto q = Bezier::cubic(p, p, p, p, t);
+        auto dx = q.x.raw() - p.x.raw();
+        auto dy = q.y.raw() - p.y.raw();
+        REQUIRE(dx >= -16);
+        REQUIRE(dx <= 16);
+        REQUIRE(dy >= -16);
+        REQUIRE(dy <= 16);
+    }
+}
