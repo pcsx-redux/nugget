@@ -234,6 +234,7 @@ int __attribute__((section(".ramtext"))) setTimerAutoAck(uint32_t timer, int val
 }
 
 int __attribute__((section(".ramtext"))) getTimer(uint32_t timer) {
+    timer &= 0xffff;
     if (timer > 2) return 0;
     return COUNTERS[timer].value;
 }

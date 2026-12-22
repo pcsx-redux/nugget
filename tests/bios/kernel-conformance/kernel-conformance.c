@@ -194,6 +194,21 @@ CESTER_TEST(init_timer_modes, test_instance,
     cester_assert_int_eq(0, B0(0x02, 3, 0x1234, 0));
 )
 
+// Every timer call looks at the low half of the number only.
+CESTER_TEST(timer_numbers_are_sixteen_bits, test_instance,
+    int started = B0(0x02, 0x10001, 0x51234, 1);
+    uint32_t target = COUNTERS[1].target & 0xffff;
+    COUNTERS[1].value = 0x100;
+    int value = B0(0x03, 0x10001);
+    int restarted = B0(0x06, 0x10001);
+    int past = B0(0x03, 0x10003);
+    cester_assert_int_eq(1, started);
+    cester_assert_uint_eq(0x1234, target);
+    cester_assert_int_ne(0, value);
+    cester_assert_int_eq(1, restarted);
+    cester_assert_int_eq(0, past);
+)
+
 CESTER_TEST(timer_irqs, test_instance,
     uint32_t saved = IMASK;
     for (int timer = 0; timer < 3; timer++) {
