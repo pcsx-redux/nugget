@@ -119,6 +119,8 @@ CESTER_BODY(
     static uint32_t branchTarget(uint32_t* p) { return (uint32_t)(p + 1 + (int16_t)(*p & 0xffff)); }
 
     // The loop is slti v0,v0,81; xori v0,v0,1; addiu t9,t8,1; bnez v0,<out>.
+    static int s_found;
+
     static int findDriver(void) {
         uint32_t* p = (uint32_t*)0x80000500;
         uint32_t* loop = 0;
@@ -277,6 +279,7 @@ CESTER_BEFORE_ALL(pad_timeout,
     syscall_initPad(s_buffers[0], 0x22, s_buffers[1], 0x22);
     // initPad may leave the critical section.
     enterCriticalSection();
+    s_found = findDriver();
 )
 
 CESTER_AFTER_ALL(pad_timeout,
@@ -291,16 +294,16 @@ CESTER_AFTER_ALL(pad_timeout,
 )
 
 CESTER_TEST(finds_the_driver, pad_timeout,
-    int found = findDriver();
     ramsyscall_printf("PADTIMEOUT driver %08x, give up at %08x\n", s_driver, s_giveUp);
-    cester_assert_int_eq(1, found);
+    cester_assert_int_eq(1, s_found);
 )
 
 // After the first byte: about 1000 cycles of delay, then the wait loop. In
 // total about 3530 cycles, 104 us. The four breaks and the result say that
 // the driver really left through the timeout, and that no /ACK came.
 CESTER_TEST(first_byte, pad_timeout,
-    for (int port = 0; port < 2; port++) {
+    cester_assert_int_eq(1, s_found);
+    for (int port = 0; s_found && port < 2; port++) {
         timeFirst(port);
         cester_assert_int_eq(4, s_breaks);
         cester_assert_uint_eq(0xffff, s_result);
@@ -315,7 +318,8 @@ CESTER_TEST(first_byte, pad_timeout,
 
 // After a later byte: the loop alone, about 75 us.
 CESTER_TEST(second_byte, pad_timeout,
-    for (int port = 0; port < 2; port++) {
+    cester_assert_int_eq(1, s_found);
+    for (int port = 0; s_found && port < 2; port++) {
         timeSecond(port);
         cester_assert_int_eq(4, s_breaks);
         cester_assert_uint_eq(0xffff, s_result);
@@ -328,7 +332,8 @@ CESTER_TEST(second_byte, pad_timeout,
 
 // The same after the third, fourth and fifth byte.
 CESTER_TEST(later_bytes, pad_timeout,
-    for (int port = 0; port < 2; port++) for (int byte = 3; byte <= 5; byte++) {
+    cester_assert_int_eq(1, s_found);
+    for (int port = 0; s_found && port < 2; port++) for (int byte = 3; byte <= 5; byte++) {
         timeLater(port, byte);
         cester_assert_int_eq(byte == 3 ? 4 : byte + 2, s_breaks);
         cester_assert_uint_eq(0xffff, s_result);
