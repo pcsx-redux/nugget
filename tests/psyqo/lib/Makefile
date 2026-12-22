@@ -15,6 +15,7 @@ test-kernel-callbacks.cpp \
 test-bump-allocator.cpp \
 test-heap-limit.cpp \
 test-tim.cpp \
+test-realloc.cpp \
 
 CXXFLAGS = -std=c++20
 LDFLAGS += -Wl,--defsym=__stack_reserve=0x8000
