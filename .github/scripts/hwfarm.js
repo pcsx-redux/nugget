@@ -50,6 +50,7 @@ const TESTS = [
     'gpu-dma-forced;gpu/dma-forced/gpu-dma-forced',
     'gpuread-latch;gpu/gpuread-latch/gpuread-latch',
     'dev-wide;bus/dev-wide/dev-wide',
+    'ondie-write-width;bus/ondie-write-width/ondie-write-width',
     'gpu-timing;gpu/timing/gpu-timing',
     'gpu-fbrect;gpu/fbrect/gpu-fbrect',
     'gpu-irq;gpu/irq/gpu-irq',
