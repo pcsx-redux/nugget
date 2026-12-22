@@ -818,6 +818,54 @@ CESTER_MAYBE_TEST(output_depth_rounding, mdec_status,
     for (int c = 0; c < 5; c++) cester_assert_int_eq(0, wrong[c]);
 )
 
+// An AC level times its table entry times q_scale is cut to quarters (towards
+// minus infinity) and made odd: an even result other than 0 moves one step
+// towards 0. Levels 4 to 11 at 1x1 all give half a unit, 12 to 19 one and a
+// half. With q_scale 0 the level counts double and stays as it is. All 63 AC
+// entries hold the same level and the scale table is flat, so half a unit
+// moves the first pixel by about 8.
+CESTER_MAYBE_TEST(ac_rounding, mdec_status,
+    static const uint8_t arms[9][3] = {{1, 1, 60}, {1, 2, 30}, {1, 3, 20}, {3, 1, 20}, {1, 8, 7}, {8, 1, 7}, {5, 3, 4}, {1, 16, 3}, {0, 1, 4}};
+    // First pixel, from 0, for half units 1, 3, 5... and for 2, 4, 6... of a
+    // q_scale 0 level. The second row is for the negative ones.
+    static const uint8_t odd[2][8] = {{7, 23, 39, 55, 70, 86, 102, 118}, {8, 24, 39, 55, 71, 87, 102, 118}};
+    static const uint8_t direct[2][5] = {{0, 31, 62, 94, 125}, {0, 31, 63, 94, 126}};
+    static uint16_t flat[64];
+    int blocks = 0;
+    int uneven = 0;
+    for (int i = 0; i < 64; i++) flat[i] = 0x7fff;
+    for (int a = 0; a < 9; a++) {
+        int q = arms[a][0];
+        int wrong = 0;
+        reset(ENABLE);
+        flatQuant(arms[a][1], arms[a][1]);
+        uploadScale(0x60000000, flat);
+        for (int n = -arms[a][2]; n <= arms[a][2]; n++) {
+            int h = 0;
+            s_in[h++] = COEF(q, 0);
+            while (h < 64) s_in[h++] = COEF(0, n);
+            reset(ENABLE);
+            s_words = decode(CMD_8BPP, pad(h), s_a, 17000);
+            blocks += s_words == 16;
+            int got = (int)(s_a[0] & 0xff) - 128;
+            int expected;
+            if (q == 0) {
+                expected = n < 0 ? -direct[1][-n] : direct[0][n];
+            } else {
+                int w = (n * q * arms[a][1]) >> 2;
+                if (w && !(w & 1)) w += w < 0 ? 1 : -1;
+                expected = w == 0 ? 0 : w < 0 ? -odd[1][-w >> 1] : odd[0][w >> 1];
+            }
+            if (got != expected) ramsyscall_printf("q %d qt %d level %d: %d, not %d\n", q, arms[a][1], n, got, expected);
+            wrong += got != expected;
+            for (int i = 1; i < 16; i++) uneven += s_a[i] != s_a[0];
+        }
+        cester_assert_int_eq(0, wrong);
+    }
+    ramsyscall_printf("ac_rounding: %d blocks, %d words unlike the first\n", blocks, uneven);
+    cester_assert_int_eq(121 + 61 + 41 + 41 + 15 + 15 + 9 + 7 + 9, blocks);
+)
+
 // Command bit 25 sets bit 15 of every 15bpp pixel and does nothing at the other
 // depths. Bit 26 inverts the top bit of each component.
 CESTER_MAYBE_TEST(signed_and_bit15, mdec_status,
