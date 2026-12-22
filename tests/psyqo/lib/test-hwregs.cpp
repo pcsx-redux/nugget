@@ -67,3 +67,37 @@ TEST_CASE("throwAway works on the banked CD registers", "[hwregs]") {
     CDRom::DataRequest.throwAway();
     REQUIRE((uint8_t(CDRom::Ctrl) & 3) == 0);
 }
+
+namespace {
+
+struct CountedAccess {
+    static inline uint32_t s_memory = 0;
+    static inline int s_count = 0;
+    static volatile uint32_t& access(int = 0) {
+        s_count++;
+        return s_memory;
+    }
+    static volatile uint32_t* accessPtr(int = 0) { return &access(); }
+};
+
+struct OtherAccess : CountedAccess {
+    static inline uint32_t s_other = 0;
+    static volatile uint32_t& access(int = 0) { return s_other; }
+};
+
+}  // namespace
+
+TEST_CASE("registers are read and written, not copied", "[hwregs]") {
+    // `auto x = REG;` does not compile.
+    static_assert(!std::is_copy_constructible_v<Register<0x00f0>>);
+    static_assert(!std::is_copy_constructible_v<CPU::IRQReg<0x0074>>);
+
+    Register<0, uint32_t, WriteQueue::Use, CountedAccess> reg;
+    Register<0, uint32_t, WriteQueue::Use, OtherAccess> other;
+    CountedAccess::s_count = 0;
+    reg = reg;
+    REQUIRE(CountedAccess::s_count == 2);
+    reg = 1234u;
+    other = reg;
+    REQUIRE(OtherAccess::s_other == 1234u);
+}
