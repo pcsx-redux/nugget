@@ -69,3 +69,37 @@ nolink:
 1:
     jr    $t0
     move  $v0, $0
+
+    /* gas refuses $ra as the tested register of these two: op is the opcode
+       word with an offset of 3, to label 2 */
+    .macro LINK_TEST name, op
+    .global \name
+    .type \name, @function
+\name:
+    move  $t0, $ra
+    move  $ra, $a0
+    li    $v0, 0
+    .word \op
+    nop
+1:
+    b     3f
+    nop
+2:
+    li    $v0, 1
+3:
+    move  $t1, $ra
+    /* the same address, linked by a jump that does not depend on $ra */
+    bal   4f
+    nop
+4:
+    addiu $t2, $ra, 1b - 4b
+    bne   $t1, $t2, 5f
+    nop
+    ori   $v0, $v0, 2
+5:
+    jr    $t0
+    nop
+    .endm
+
+    LINK_TEST bltzal_ra, 0x07f00003
+    LINK_TEST bgezal_ra, 0x07f10003

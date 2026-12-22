@@ -218,6 +218,39 @@ CESTER_TEST(cpu_DIVU_by_zero, cpu_tests,
     cester_assert_int_eq(-1, lo);
 )
 
+// Division never raises an exception. By zero, hi is the dividend and lo is -1,
+// or +1 for a negative signed dividend; 80000000h / -1 gives 80000000h, no
+// remainder.
+CESTER_TEST(cpu_DIV_edge_results, cpu_tests,
+    static const uint32_t rows[11][5] = {
+        // signed, rs, rt, hi, lo
+        {1, 0x00000001, 0, 0x00000001, 0xffffffff},
+        {1, 0x7fffffff, 0, 0x7fffffff, 0xffffffff},
+        {1, 0x80000000, 0, 0x80000000, 0x00000001},
+        {1, 0x80000001, 0, 0x80000001, 0x00000001},
+        {1, 0xffffffff, 0, 0xffffffff, 0x00000001},
+        {1, 0x80000000, 0xffffffff, 0x00000000, 0x80000000},
+        {1, 0xffffff9c, 7, 0xfffffffe, 0xfffffff2},
+        {0, 0x7fffffff, 0, 0x7fffffff, 0xffffffff},
+        {0, 0x80000000, 0, 0x80000000, 0xffffffff},
+        {0, 0xffffffff, 0, 0xffffffff, 0xffffffff},
+        {0, 0x80000000, 0xffffffff, 0x80000000, 0x00000000}};
+    for (unsigned i = 0; i < 11; i++) {
+        uint32_t hi, lo;
+        // the $0 form keeps the assembler from adding its own checks
+        if (rows[i][0]) {
+            __asm__ __volatile__("div   $0, %2, %3\nmfhi  %0\nmflo  %1\nnop\nnop\n"
+                                 : "=&r"(hi), "=r"(lo) : "r"(rows[i][1]), "r"(rows[i][2]));
+        } else {
+            __asm__ __volatile__("divu  $0, %2, %3\nmfhi  %0\nmflo  %1\nnop\nnop\n"
+                                 : "=&r"(hi), "=r"(lo) : "r"(rows[i][1]), "r"(rows[i][2]));
+        }
+        cester_assert_uint_eq(rows[i][3], hi);
+        cester_assert_uint_eq(rows[i][4], lo);
+    }
+    cester_assert_uint_eq(0, s_got80);
+)
+
 // Both operands are known constants in the same block, which is the case a
 // recompiler can fold at compile time.
 CESTER_TEST(cpu_MULT_constant_operands, cpu_tests,
@@ -331,6 +364,35 @@ CESTER_TEST(delayslot_load_first_entry, cpu_tests,
 CESTER_TEST(nolink, cpu_tests,
     uint32_t r = nolink();
     cester_assert_uint_ne(0, r);
+)
+
+// bltzal and bgezal link whether or not they branch, and with $ra as the
+// tested register they test its value from before the link. links.s returns
+// bit 0 set if taken, bit 1 set if $ra is the address after the delay slot.
+CESTER_MAYBE_TEST(link_register_tested, cpu_tests,
+    uint32_t bltzal_ra(uint32_t ra);
+    uint32_t bgezal_ra(uint32_t ra);
+    uint32_t (*bltzal_low)(uint32_t) = (uint32_t (*)(uint32_t))((uint32_t)bltzal_ra & 0x1fffffff);
+    uint32_t (*bgezal_low)(uint32_t) = (uint32_t (*)(uint32_t))((uint32_t)bgezal_ra & 0x1fffffff);
+    uint32_t r;
+    // at a KSEG0 address the link value is negative
+    r = bltzal_ra(1);
+    cester_assert_uint_eq(2, r);
+    r = bltzal_ra(0x80000000);
+    cester_assert_uint_eq(3, r);
+    r = bgezal_ra(1);
+    cester_assert_uint_eq(3, r);
+    r = bgezal_ra(0x80000000);
+    cester_assert_uint_eq(2, r);
+    // at a KUSEG address it is positive
+    r = bltzal_low(1);
+    cester_assert_uint_eq(2, r);
+    r = bltzal_low(0x80000000);
+    cester_assert_uint_eq(3, r);
+    r = bgezal_low(1);
+    cester_assert_uint_eq(3, r);
+    r = bgezal_low(0x80000000);
+    cester_assert_uint_eq(2, r);
 )
 
 CESTER_TEST(store_ahead, cpu_tests,
