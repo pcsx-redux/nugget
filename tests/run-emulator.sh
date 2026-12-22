@@ -141,6 +141,7 @@ TESTS=(
     "spu-upload-exact;spu/upload-exact/spu-upload-exact;interpreter dynarec;^SPU upload exact: PASS$;"
     "xmplayer-state;spu/xmplayer-state/xmplayer-state;interpreter dynarec;$CESTER;"
     "memops-unroll;libc/memops-unroll/memops-unroll;interpreter dynarec;$CESTER;"
+    "itplayer-state;spu/itplayer-state/itplayer-state;interpreter dynarec;$CESTER;"
     "memcard;sio/memcard/memcard;interpreter;^memcard port 0: all [0-9]+ checks passed;;240"
     "memcard-bios;bios/memcard-bios/memcard-bios;interpreter;^memcard-bios port 0: all [0-9]+ checks passed;;120"
     "memcard-files;bios/memcard-files/memcard-files;interpreter;$CESTER;;120"

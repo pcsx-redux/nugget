@@ -139,6 +139,7 @@ const TESTS = [
     'spu-upload-exact;spu/upload-exact/spu-upload-exact',
     'write-order;bus/write-order/write-order',
     'xmplayer-state;spu/xmplayer-state/xmplayer-state',
+    'itplayer-state;spu/itplayer-state/itplayer-state',
     // A job with no assets gets no PCDRV host.
     'pcdrv-probe-off;tooling/pcdrv-probe-off/pcdrv-probe-off',
     'psyqo;psyqo/lib/psyqo-tests',
