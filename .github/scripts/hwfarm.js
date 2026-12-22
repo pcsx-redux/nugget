@@ -78,6 +78,7 @@ const TESTS = [
     'libc;libc/libc/libc',
     'lwl-cases;cpu/lwl-cases/lwl-cases',
     'load-timings;bus/load-timings/load-timings',
+    'bus-timing;cpu/bus-timing/bus-timing',
     'lz4;libc/lz4/lz4',
     'memcpy;libc/memcpy/memcpy',
     'memops-unroll;libc/memops-unroll/memops-unroll',
