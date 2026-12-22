@@ -173,8 +173,10 @@ void psyqo::Lua::setupFixedPointMetatable() {
 
     // Create C++ implemented methods for operations that are more complex
     push([](psyqo::Lua L) {
+        // number * FixedPoint
+        if (L.isNumber(1)) L.insert(1);
         if (!L.isFixedPoint(1)) {
-            return L.error("First argument must be a FixedPoint");
+            return L.error("Cannot multiply FixedPoint by this type");
         }
 
         // Get the first FixedPoint
@@ -199,12 +201,14 @@ void psyqo::Lua::setupFixedPointMetatable() {
     setField(1, "__mul");
 
     push([](psyqo::Lua L) {
-        if (!L.isFixedPoint(1)) {
-            return L.error("First argument must be a FixedPoint");
+        const bool isNumber1 = L.isNumber(1);
+        if (!isNumber1 && !L.isFixedPoint(1)) {
+            return L.error("Cannot divide FixedPoint by this type");
         }
 
-        // Get the first FixedPoint
-        auto fp1 = L.toFixedPoint(1);
+        // The first operand, a number made a FixedPoint of
+        auto fp1 =
+            isNumber1 ? FixedPoint<>(int32_t(uint32_t(L.checkNumber(1)) << 12), FixedPoint<>::RAW) : L.toFixedPoint(1);
 
         if (L.isNumber(2)) {
             // FixedPoint / number
@@ -267,14 +271,19 @@ void psyqo::Lua::setupFixedPointMetatable() {
         end
 
         FixedPoint.newFromRaw = newFromRaw
+        -- fp:raw() and fp:toNumber() find the functions below
+        FixedPoint.__index = FixedPoint
+        local type = type
         local lshift = bit32.lshift
-        local rshift = bit32.rshift
+        local arshift = bit32.arshift
         local err = function(op)
             error('Cannot ' .. op .. ' FixedPoint to this type')
         end
 
-        -- Simple operations can be done directly in Lua
+        -- Simple operations can be done directly in Lua. One of the two operands
+        -- is a FixedPoint, or Lua would not call these.
         function FixedPoint.__add(a, b)
+            if type(a) ~= 'table' then a, b = b, a end
             local raw_a = a._raw
             if type(b) == 'number' then
                 -- FixedPoint + number
@@ -288,7 +297,8 @@ void psyqo::Lua::setupFixedPointMetatable() {
         end
 
         function FixedPoint.__sub(a, b)
-            local raw_a = a._raw
+            if type(a) == 'number' then return newFromRaw(lshift(a, 12) - b._raw) end
+            local raw_a = type(a) == 'table' and a._raw or err('subtract')
             if type(b) == 'number' then
                 -- FixedPoint - number
                 return newFromRaw(raw_a - lshift(b, 12))
@@ -317,6 +327,7 @@ void psyqo::Lua::setupFixedPointMetatable() {
         end
 
         function FixedPoint.__lt(a, b)
+            if type(a) == 'number' then return lshift(a, 12) < b._raw end
             if type(b) == 'table' and b._raw then
                 return a._raw < b._raw
             elseif type(b) == 'number' then
@@ -328,6 +339,7 @@ void psyqo::Lua::setupFixedPointMetatable() {
         end
 
         function FixedPoint.__le(a, b)
+            if type(a) == 'number' then return lshift(a, 12) <= b._raw end
             if type(b) == 'table' and b._raw then
                 return a._raw <= b._raw
             elseif type(b) == 'number' then
@@ -345,7 +357,7 @@ void psyqo::Lua::setupFixedPointMetatable() {
 
         -- Method to convert to a simple number (for simple calculations)
         function FixedPoint:toNumber()
-            return rshift((self._raw + 2048), 12)
+            return arshift((self._raw + 2048), 12)
         end
 
         -- Create a new FixedPoint
