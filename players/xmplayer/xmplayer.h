@@ -157,6 +157,10 @@ unsigned XM_Load(const void* song, const uint8_t* samples);
 // pitch modulation flags are ignored.
 unsigned XM_LoadShared(const void* song, const uint8_t* samples, uint32_t spuAddress);
 
+// The playing song has been copied to another place in memory, 4-bytes aligned: carry on from there. No
+// XM_Poll may run between the copy and this call. The old copy can be freed afterwards.
+void XM_Relocate(const void* song);
+
 // Call this at the rate given by XM_hblanks to play.
 void XM_Poll(void);
 

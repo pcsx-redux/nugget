@@ -884,7 +884,7 @@ unsigned XM_Check(const void* song) {
     return h->channels;
 }
 
-static unsigned load(const void* song, const uint8_t* samples) {
+static unsigned loadSong(const void* song, const uint8_t* samples) {
     initTables();
     if (!s_shared) spuInit(0x3800);
     XM_Channels = XM_Check(song);
@@ -945,13 +945,32 @@ static unsigned load(const void* song, const uint8_t* samples) {
 unsigned XM_Load(const void* song, const uint8_t* samples) {
     s_shared = 0;
     s_spuBase = SPU_BASE;
-    return load(song, samples);
+    return loadSong(song, samples);
 }
 
 unsigned XM_LoadShared(const void* song, const uint8_t* samples, uint32_t spuAddress) {
     s_shared = 1;
     s_spuBase = spuAddress;
-    return load(song, samples);
+    return loadSong(song, samples);
+}
+
+void XM_Relocate(const void* song) {
+    const intptr_t delta = (const uint8_t*)song - s_song;
+#define MOVE(p) \
+    if (p) p = (__typeof__(p))((const uint8_t*)(p) + delta)
+    MOVE(s_header);
+    MOVE(s_ptPeriods);
+    MOVE(s_orders);
+    MOVE(s_patterns);
+    MOVE(s_instruments);
+    MOVE(s_samples);
+    MOVE(s_rowPointer);
+    for (unsigned i = 0; i < 24; i++) {
+        MOVE(s_channels[i].instrument);
+        MOVE(s_channels[i].sample);
+    }
+#undef MOVE
+    s_song = (const uint8_t*)song;
 }
 
 void XM_Poll(void) {
