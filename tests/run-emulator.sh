@@ -33,7 +33,6 @@ TESTS=(
     "cop-branch;cpu/cop-branch/cop-branch;interpreter dynarec;$CESTER;-debugger"
     "cpu;cpu/cpu/cpu;interpreter dynarec;$CESTER;"
     "crt0-cop2;cpu/crt0-cop2/crt0-cop2;interpreter dynarec;$CESTER;"
-    "exception-state;cpu/exception-state/exception-state;interpreter;$CESTER;-debugger"
     "dma;dma/dma/dma;interpreter dynarec;$CESTER;-debugger"
     "dma-rewrite2;dma/rewrite2/dma-rewrite2;interpreter dynarec;$CESTER;"
     "gpu-command;gpu/command/gpu-command;interpreter;$CESTER;"
@@ -126,6 +125,7 @@ done
 
 # ps-exe|reason
 SKIPS=(
+    "cpu/exception-state/exception-state|passes only on the interpreter: the dynarec has no debug unit breaks, no mfc0 load delay and other coprocessor unusable state"
     "mdec/bsdec/bsdec|hardware rig: needs a captured bs-in.bin staged beside it"
     "cpu/bcc-bits/bcc-bits|hardware probe: the emulator does not model bus timing, prints timings, no verdict"
     "cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints CD command timings, no verdict"

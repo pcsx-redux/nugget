@@ -237,6 +237,8 @@ CESTER_TEST(cpu_DIV_edge_results, cpu_tests,
         {0, 0x80000000, 0xffffffff, 0x80000000, 0x00000000}};
     for (unsigned i = 0; i < 11; i++) {
         uint32_t hi, lo;
+        // hi and lo start out as values no row expects
+        __asm__ __volatile__("mthi  %0\nmtlo  %0\nnop\nnop\n" : : "r"(0x55555555));
         // the $0 form keeps the assembler from adding its own checks
         if (rows[i][0]) {
             __asm__ __volatile__("div   $0, %2, %3\nmfhi  %0\nmflo  %1\nnop\nnop\n"
@@ -342,8 +344,10 @@ CESTER_TEST(cpu_MULTU_constant_operands, cpu_tests,
 CESTER_TEST(links, cpu_tests,
     uint32_t r = linkandload();
     cester_assert_uint_eq(0, r);
+    // the address after the delay slot of the jal
+    extern const uint32_t lwandlink_link[];
     r = lwandlink();
-    cester_assert_uint_ne(0, r);
+    cester_assert_uint_eq((uint32_t)lwandlink_link, r);
 )
 
 CESTER_TEST(delayslot_load_first_entry, cpu_tests,
@@ -362,37 +366,41 @@ CESTER_TEST(delayslot_load_first_entry, cpu_tests,
 )
 
 CESTER_TEST(nolink, cpu_tests,
+    // a branch that is not taken still links, to the address after its slot
+    extern const uint32_t nolink_link[];
     uint32_t r = nolink();
-    cester_assert_uint_ne(0, r);
+    cester_assert_uint_eq((uint32_t)nolink_link, r);
 )
 
 // bltzal and bgezal link whether or not they branch, and with $ra as the
 // tested register they test its value from before the link. links.s returns
-// bit 0 set if taken, bit 1 set if $ra is the address after the delay slot.
+// whether the branch was taken, and stores the $ra it left behind.
 CESTER_MAYBE_TEST(link_register_tested, cpu_tests,
-    uint32_t bltzal_ra(uint32_t ra);
-    uint32_t bgezal_ra(uint32_t ra);
-    uint32_t (*bltzal_low)(uint32_t) = (uint32_t (*)(uint32_t))((uint32_t)bltzal_ra & 0x1fffffff);
-    uint32_t (*bgezal_low)(uint32_t) = (uint32_t (*)(uint32_t))((uint32_t)bgezal_ra & 0x1fffffff);
-    uint32_t r;
-    // at a KSEG0 address the link value is negative
-    r = bltzal_ra(1);
-    cester_assert_uint_eq(2, r);
-    r = bltzal_ra(0x80000000);
-    cester_assert_uint_eq(3, r);
-    r = bgezal_ra(1);
-    cester_assert_uint_eq(3, r);
-    r = bgezal_ra(0x80000000);
-    cester_assert_uint_eq(2, r);
-    // at a KUSEG address it is positive
-    r = bltzal_low(1);
-    cester_assert_uint_eq(2, r);
-    r = bltzal_low(0x80000000);
-    cester_assert_uint_eq(3, r);
-    r = bgezal_low(1);
-    cester_assert_uint_eq(3, r);
-    r = bgezal_low(0x80000000);
-    cester_assert_uint_eq(2, r);
+    typedef uint32_t (*LinkFn)(uint32_t ra, uint32_t * link);
+    uint32_t bltzal_ra(uint32_t ra, uint32_t * link);
+    uint32_t bgezal_ra(uint32_t ra, uint32_t * link);
+    extern const uint32_t bltzal_ra_link[];
+    extern const uint32_t bgezal_ra_link[];
+    // The link address is negative at a KSEG0 address and positive at a KUSEG
+    // one, so testing the new $ra would give the same answer for both values.
+    static const uint32_t segs[2] = {0x80000000u, 0};
+    for (unsigned s = 0; s < 2; s++) {
+        LinkFn ltz = (LinkFn)(((uint32_t)bltzal_ra & 0x1fffffffu) | segs[s]);
+        LinkFn gez = (LinkFn)(((uint32_t)bgezal_ra & 0x1fffffffu) | segs[s]);
+        uint32_t ltzLink = ((uint32_t)bltzal_ra_link & 0x1fffffffu) | segs[s];
+        uint32_t gezLink = ((uint32_t)bgezal_ra_link & 0x1fffffffu) | segs[s];
+        for (unsigned negative = 0; negative < 2; negative++) {
+            uint32_t before = negative ? 0x80000000u : 1;
+            uint32_t link = 0;
+            uint32_t taken = ltz(before, &link);
+            cester_assert_uint_eq(negative, taken);
+            cester_assert_uint_eq(ltzLink, link);
+            link = 0;
+            taken = gez(before, &link);
+            cester_assert_uint_eq(!negative, taken);
+            cester_assert_uint_eq(gezLink, link);
+        }
+    }
 )
 
 CESTER_TEST(store_ahead, cpu_tests,

@@ -44,7 +44,7 @@ struct Trap {
 void trap_call(struct Trap* t);
 extern uint32_t trap_begin[], trap_end[], trap_vector40[8], trap_vector80[4];
 
-enum { V0 = 2, V1 = 3, A0 = 4, A1 = 5, A2 = 6, A3 = 7, T0 = 8, T1 = 9, T9 = 25, RA = 31 };
+enum { V0 = 2, V1 = 3, A0 = 4, A1 = 5, A2 = 6, A3 = 7, T0 = 8, T1 = 9, T9 = 25, FP = 30, RA = 31 };
 
 #define OP_NOP 0u
 #define OP_I(op, rs, rt, imm) (((uint32_t)(op) << 26) | ((rs) << 21) | ((rt) << 16) | ((imm) & 0xffffu))
@@ -61,6 +61,8 @@ enum { V0 = 2, V1 = 3, A0 = 4, A1 = 5, A2 = 6, A3 = 7, T0 = 8, T1 = 9, T9 = 25, 
 #define OP_JR(rs) (((rs) << 21) | 0x08u)
 #define OP_JALR(rd, rs) (((rs) << 21) | ((rd) << 11) | 0x09u)
 #define OP_SYSCALL 0x0cu
+#define OP_BREAK 0x0du
+#define OP_COP(n) (0x40080000u | ((n) << 26))
 #define OP_MFC0(rt, rd) (0x40000000u | ((rt) << 16) | ((rd) << 11))
 #define OP_MTC0(rt, rd) (0x40800000u | ((rt) << 16) | ((rd) << 11))
 #define OP_MFC2(rt, rd) (0x48000000u | ((rt) << 16) | ((rd) << 11))
@@ -70,10 +72,13 @@ enum { V0 = 2, V1 = 3, A0 = 4, A1 = 5, A2 = 6, A3 = 7, T0 = 8, T1 = 9, T9 = 25, 
 
 // 1F801024h, past COM_DELAY: always a bus error
 #define BAD_ADDR 0x1f801024u
+// misaligned, so that a load from it leaves it in BadVaddr
+#define BADV_BEFORE 0x0badbad1u
 #define OLD 0xaaaa5555u
 #define NEW 0x11112222u
 
-enum { INT = 0, ADEL = 4, IBE = 6, DBE = 7, SYS = 8, BP = 9, RI = 10, CPU = 11, NONE = 0x100 };
+// NONE: ran to its end without an exception. LOST: neither.
+enum { INT = 0, ADEL = 4, ADES = 5, IBE = 6, DBE = 7, SYS = 8, BP = 9, RI = 10, CPU = 11, OV = 12, NONE = 0x100, LOST = 0x200 };
 enum { DCIC_DE = 1 << 23, DCIC_PCE = 1 << 24, DCIC_TE = 1 << 28, DCIC_KD = 1 << 29, DCIC_UD = 1 << 30 };
 #define DCIC_TR (1u << 31)
 
@@ -85,6 +90,17 @@ static uint32_t s_page[2048] __attribute__((aligned(4096)));
 static uint32_t* s_code;
 static struct Trap s_trap;
 static uint32_t s_warmA0;
+
+// What two exceptions right before every pass leave in cop0: a misaligned load
+// from `badv`, then an opcode of coprocessor `ce` (1 to 3) with its CU bit
+// clear, in the delay slot of a taken branch if `bd` is set. s_beforeBad is set
+// if cop0 did not hold these values, so what a test reads is never left over.
+static struct {
+    uint32_t ce, bd, badv;
+} s_before;
+static uint32_t s_beforeCode[12];
+static struct Trap s_beforeTrap;
+static unsigned s_beforeBad;
 
 static __attribute__((noinline)) void trapRun(uint32_t entry, unsigned passes);
 
@@ -134,7 +150,25 @@ static __attribute__((noinline)) void trapRun(uint32_t entry, unsigned passes) {
     syscall_flushCache();
     s_trap.entry = entry;
     const uint32_t a0 = s_trap.in[0];
+    // uncached, so it takes nothing out of the i-cache
+    volatile uint32_t* before = (volatile uint32_t*)ALIAS(s_beforeCode, KSEG1);
+    for (unsigned i = 0; i < 12; i++) before[i] = OP_NOP;
+    before[0] = OP_LW(V0, 0, A0);
+    before[2] = before[8] = OP_JR(RA);
+    if (s_before.bd) before[4] = OP_BEQ(0, 0, 2);
+    before[5] = OP_COP(s_before.ce);
+    s_beforeTrap.sr = s_trap.sr & 0x1fffffffu;
+    s_beforeTrap.in[0] = s_before.badv;
+    s_beforeBad = 0;
     while (passes--) {
+        s_beforeTrap.entry = (uint32_t)before;
+        trap_call(&s_beforeTrap);
+        if (!s_beforeTrap.count || (s_beforeTrap.cause & 0x7c) != ADEL << 2) s_beforeBad = 1;
+        s_beforeTrap.entry = (uint32_t)(before + 4);
+        trap_call(&s_beforeTrap);
+        if (!s_beforeTrap.count || s_beforeTrap.badv != s_before.badv ||
+            (s_beforeTrap.cause & 0xb000007cu) != ((s_before.bd << 31) | (s_before.ce << 28) | (CPU << 2)))
+            s_beforeBad = 1;
         s_trap.in[0] = passes && s_warmA0 ? s_warmA0 : a0;
         trap_call(&s_trap);
     }
@@ -150,6 +184,9 @@ static __attribute__((noinline)) void trapRun(uint32_t entry, unsigned passes) {
 static void trapClear(void) {
     uint8_t* p = (uint8_t*)&s_trap;
     for (unsigned i = 0; i < sizeof(s_trap); i++) p[i] = 0;
+    s_before.ce = 1;
+    s_before.bd = 1;
+    s_before.badv = BADV_BEFORE;
     // interrupts off, kernel mode, cop0 and cop2 usable
     s_trap.sr = (srGet() & ~0x2000ff3fu) | 0x50000000u;
 }

@@ -38,6 +38,8 @@ lwandlink:
     jal   1f
     nop
 
+    .global lwandlink_link
+lwandlink_link:
 1:
     jr    $t0
     move  $v0, $ra
@@ -63,6 +65,8 @@ nolink:
     bltzal $0, 1f
     nop
 
+    .global nolink_link
+nolink_link:
     jr    $t0
     move  $v0, $ra
 
@@ -81,22 +85,14 @@ nolink:
     li    $v0, 0
     .word \op
     nop
-1:
+    .global \name\()_link
+\name\()_link:
     b     3f
     nop
 2:
     li    $v0, 1
 3:
-    move  $t1, $ra
-    /* the same address, linked by a jump that does not depend on $ra */
-    bal   4f
-    nop
-4:
-    addiu $t2, $ra, 1b - 4b
-    bne   $t1, $t2, 5f
-    nop
-    ori   $v0, $v0, 2
-5:
+    sw    $ra, 0($a1)
     jr    $t0
     nop
     .endm
