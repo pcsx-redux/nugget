@@ -139,7 +139,7 @@ void psyqo::CDRomDevice::readSectors(uint32_t sector, uint32_t count, void *buff
         // so the callback runs from the main loop like a finished read's would.
         m_callback = eastl::move(callback);
         m_success = true;
-        Kernel::queueCallbackFromISR([this]() { actionComplete(); });
+        Kernel::queueCallback([this]() { actionComplete(); });
         return;
     }
     s_readSectorsAction.start(this, sector, count, buffer, eastl::move(callback));
