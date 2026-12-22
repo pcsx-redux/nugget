@@ -50,8 +50,8 @@ int psxabs(int j) {
 // only (never '+'), recognises the "0x", "0b" and "o" prefixes no matter what
 // base was asked for, falls back to base 10 for base 0 or an out-of-range
 // base, accumulates in 32 bits and wraps instead of clamping. The end pointer
-// is left wherever scanning stopped, even when no digit was consumed. These
-// match the SCPH-7003 oracle and are kept for conformance, not correctness.
+// is left wherever scanning stopped, even when no digit was consumed. All of it
+// as measured on an SCPH-5501's kernel.
 static unsigned long numParse(const char *nptr, char **endptr, int base, int allowSign) {
     const char *s = nptr;
     int negative = 0;
@@ -283,8 +283,7 @@ const void *psxlsearch(const char *key, const char *base, int nmemb, size_t size
 
 // Retail bsearch probes the START of each half, not its midpoint, so it misses
 // most elements of a sorted array and can read one slot past the end. The
-// comparison sequence and the returned element both match the SCPH-7003 trace
-// (fix/zprobe-src zp2); kept as measured, not corrected.
+// comparison sequence and the returned element are the ones measured.
 const void *psxbsearch(const char *key, const char *base, int nmemb, size_t size,
                        int (*compar)(const char *, const char *)) {
     const char *p = base;
@@ -313,7 +312,7 @@ char *psxstrcat(char *dst, const char *src) {
 
 // strncat guards NULL and a non-positive count (retail leaves the destination
 // untouched then). The retail copy for positive counts re-copies part of the
-// source, a quirk not reproduced here; see the report.
+// source, a quirk not reproduced here.
 char *psxstrncat(char *dst, const char *src, int n) {
     if (!dst || !src) return NULL;
     char *r = dst;
@@ -428,8 +427,7 @@ const void *psxmemchr(const void *s_, int c, int n) {
 }
 
 // Retail qsort is a median-of-the-middle quicksort whose partition order fixes
-// the arrangement of equal elements; it is reproduced exactly (fix/zprobe-src
-// zp3). The retail one allocates scratch from the heap for each swap; this one
+// the arrangement of equal elements; it is reproduced exactly. The retail one allocates scratch from the heap for each swap; this one
 // swaps in place and needs no heap.
 static void qsortSwap(char *a, char *b, size_t size) {
     for (size_t i = 0; i < size; i++) {

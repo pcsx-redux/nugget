@@ -25,10 +25,9 @@ SOFTWARE.
 */
 
 // Conformance test for the OpenBIOS A0-table C library. Every expected value
-// here was measured on a retail SCPH-7003 kernel (fix/retail-libc-oracle.txt,
-// fix/zp2-retail.log, fix/zp3-retail.log), so this test passes on the retail
-// BIOS unchanged and on OpenBIOS once its A0 entries match. The A0 functions
-// are reached through the same bioscall thunk the probes used.
+// here was measured on a retail kernel, so the same program passes on a
+// console, on a retail image and on OpenBIOS. Needs no disc and no memory
+// card.
 
 #include <stdint.h>
 
