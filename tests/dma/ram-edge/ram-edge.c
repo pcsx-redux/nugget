@@ -829,16 +829,13 @@ static void mdecSplit(uint32_t bcr1, int moved1, uint32_t bcr2, int moved2, cons
     MDEC_CTRL = 0x80000000;
     int wrong = 0;
     for (int l = 0; lines[l]; l++) {
-        uint32_t got = RAM(PHYS(s_big) + 0x4000 + 16 * l);
         int b = lines[l] - '0';
-        // A line that was not written is none of the blocks around it.
-        if (lines[l] == '.') {
-            if (got == s_ref[0] || got == s_ref[4] || got == s_ref[64]) wrong++;
-        } else if (got != s_ref[(b >> 2) * 128 + (b & 2) * 32 + (b & 1) * 4]) {
-            wrong++;
+        uint32_t want = lines[l] == '.' ? SENTINEL : s_ref[(b >> 2) * 128 + (b & 2) * 32 + (b & 1) * 4];
+        for (int k = 0; k < 4; k++) {
+            if (RAM(PHYS(s_big) + 0x4000 + 16 * l + 4 * k) != want) wrong++;
         }
     }
-    ramsyscall_printf("OBS mdec_split %08x then %08x: %d, %d words, %d lines wrong\n", bcr1, bcr2, got1, got2, wrong);
+    ramsyscall_printf("OBS mdec_split %08x then %08x: %d, %d words, %d wrong\n", bcr1, bcr2, got1, got2, wrong);
     cester_assert_int_eq(1, s_partDone);
     cester_assert_int_eq(moved1, got1);
     cester_assert_int_eq(moved2, got2);
