@@ -54,9 +54,9 @@ The retail behaviour below looks wrong, and programs can see all of it:
  - realloc merges the free blocks behind the one it grows without counting
    their headers, so the header after them is no longer where the sizes say.
  - realloc can take memory from above END_OF_BLOCKS, but malloc keeps adding
-   blocks where it would have before that, inside the block that grew. With less than three words left there,
-   it takes all it needs, past the end of the heap.
-
+   blocks where it would have before that, inside the block that grew. With
+   less than three words left there, it takes all it needs, past the end of
+   the heap.
  - A heap whose size is not a multiple of 4 can break by itself once it grows
    past its end.
 
