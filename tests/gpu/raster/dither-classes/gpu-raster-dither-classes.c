@@ -33,7 +33,8 @@ SOFTWARE.
  * of 12, and 12 * A0h / 16 is 78h, so they give 15, or 14 with a negative
  * offset; the raw ones have texels of 16. A raw class drawn modulated would
  * give 20, a modulated one drawn raw 12. A0h is a multiple of 8 because the v0
- * GPU does not use the low three bits of the colour, which the last case shows.
+ * GPU does not use the low three bits of the colour when it modulates a texel,
+ * which the last case shows.
  *
  * Gouraud and modulated polygons and all lines are dithered. Flat untextured
  * and raw-textured polygons are not, and no rectangle is, modulated or not.
@@ -177,7 +178,7 @@ static void draw(int c) {
     }
 }
 
-// 'D': the dither matrix on all 64 pixels; 'F': no dithering; '?': neither.
+// 'D': a pixel is one lower wherever the dither offset is negative; 'F': no dithering; '?': neither.
 static char classify(int c) {
     int modulated =
         c == TRI_FLAT_MOD || c == TRI_GOURAUD_MOD || c == QUAD_FLAT_MOD || c == RECT_MOD || c == RECT_MOD_8X8;
@@ -217,7 +218,7 @@ static uint16_t modulate(unsigned texel, unsigned color) {
 static void sweep(int kind, int t) {
     static uint16_t px[512];
     uint32_t uv = t * 16 << 8;
-    gpuUpload(0, BY, 512, 4, 0, 0);
+    gpuUpload(0, BY, 512, 4, 0, 0x7c1f); /* no grey gives this */
     GPU_DATA = 0xe1000500 | PAGE_SWEEP;
     for (int c = 0; c < 256; c++) {
         uint32_t col = c * 0x010101;
@@ -256,6 +257,7 @@ CESTER_BEFORE_ALL(ditherclasses,
     s_interruptsWereEnabled = enterCriticalSection();
     GPU_STATUS = 0x00000000;
     s_v0 = (GPU_STATUS & 0x2000) == 0;
+    ramsyscall_printf("GPU type bit 13: %d\n", !s_v0);
     gpuBasicSetup();
     s_timeoutIsSeen = gpuTimeoutIsSeen();
     gpuUpload(PAGE * 64, 0, 64, 64, 0, 0x4210);

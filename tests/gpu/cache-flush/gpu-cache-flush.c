@@ -237,7 +237,8 @@ CESTER_TEST(firstDrawReadsVram, cacheflush,
 )
 
 // Without this a change that never happened would pass for a stale cache, and a
-// command that did nothing for one that does not flush.
+// command that did nothing for one that does not flush. For GP0(01h) and
+// GP1(01h) this only shows that the far area was left alone.
 CESTER_TEST(everyCommandDidItsWork, cacheflush,
     cester_assert_uint_eq(KINDS * ROUTES * AFTERS, s_changeLanded);
     for (int a = 0; a < AFTERS; a++) {

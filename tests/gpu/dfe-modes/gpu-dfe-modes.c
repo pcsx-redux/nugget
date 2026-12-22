@@ -315,7 +315,7 @@ static void assertNoSkip(int a, uint32_t stat) {
 }
 
 // Every row of the parity in GPUSTAT.31 is skipped and every other one drawn,
-// above and below row 480, and both values of the bit were met.
+// above and below row 480. Both values of the bit were met in rows 0 to 479.
 static void assertSkip(int a, uint32_t stat) {
     assertArmRan(a, stat);
     for (int lo = 0; lo < 2; lo++) {
