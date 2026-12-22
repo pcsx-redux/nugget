@@ -35,6 +35,17 @@ SOFTWARE.
 
 // clang-format off
 
+#ifndef PCSX_TESTS
+#define PCSX_TESTS 0
+#endif
+
+// OpenBIOS has a date of its own.
+#if PCSX_TESTS
+#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
+#else
+#define CESTER_MAYBE_TEST CESTER_TEST
+#endif
+
 #include "kl-thunks.h"
 
 #undef unix
@@ -69,7 +80,7 @@ CESTER_BODY(
 
 // Kernel version, printed for the log. The SCPH-1000 kernel has no A(B4h): its
 // table entry is 0, so calling it would jump to address 0.
-CESTER_TEST(kernelVersion, ti,
+CESTER_MAYBE_TEST(kernelVersion, ti,
     if (*(volatile uint32_t *)(0x200 + 0xb4 * 4) == 0) {
         ramsyscall_printf("KERNEL without A(B4h)\n");
     } else {
