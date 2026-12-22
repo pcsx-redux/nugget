@@ -65,7 +65,7 @@ static inline void issueCommand() {
 
 // RTPS - Perspective Transformation (single)
 //   pers(([rt]·[v0]) >> 12 + [tr]) -> sxy2
-//     14 cycles
+//     15 cycles
 static inline void rtps() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0180001>();
@@ -76,7 +76,7 @@ static inline void rtps() {
 //   pers(([rt]·[v0]) >> 12 + [tr]) -> sxy0
 //   pers(([rt]·[v1]) >> 12 + [tr]) -> sxy1
 //   pers(([rt]·[v2]) >> 12 + [tr]) -> sxy2
-//     22 cycles
+//     23 cycles
 static inline void rtpt() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0280030>();
@@ -254,7 +254,7 @@ static inline void nclip() {
 // Z Average
 
 // AVSZ3 - Average of three Z values (for Triangles)
-//   zsf3 * (sz0 + sz1 + sz2) -> otz
+//   zsf3 * (sz1 + sz2 + sz3) -> otz
 //     5 cycles
 static inline void avsz3() {
 #ifndef PS1_PC_PORT
@@ -263,7 +263,7 @@ static inline void avsz3() {
 }
 
 // AVSZ4 - Average of four Z values (for Quads)
-//   zsf4 * (sz0 + sz1 + sz2 + sz4) -> otz
+//   zsf4 * (sz0 + sz1 + sz2 + sz3) -> otz
 //     6 cycles
 static inline void avsz4() {
 #ifndef PS1_PC_PORT
@@ -328,7 +328,9 @@ static inline void gpl() {
 enum class MX : unsigned { RT, LL, LC };
 // Multiplication Vector
 enum class MV : unsigned { V0, V1, V2, IR };
-// Translation Vector: Translation, Back Color, Front Color, Zero
+// Translation Vector: Translation, Back Color, Far Color, Zero
+// The hardware does not add the far color properly: with FC, the result is only
+// the last two products of each row, so the same as with Zero and an x of 0.
 enum class TV : unsigned { TR, BK, FC, Zero };
 
 // Multiply vector by matrix and add vector
@@ -376,13 +378,13 @@ static inline void rtv1bk() { mvmva<MX::RT, MV::V1, TV::BK>(); }
 static inline void rtv2bk() { mvmva<MX::RT, MV::V2, TV::BK>(); }
 //   ([rt]·[sv]) >> 12 + [bk] -> lv, sv
 static inline void rtirbk() { mvmva<MX::RT, MV::IR, TV::BK>(); }
-//   ([rt]·[v0]) >> 12 + [fc] -> lv, sv
+//   ([rt]*[0, v0.y, v0.z]) >> 12 -> lv, sv, see TV
 static inline void rtv0fc() { mvmva<MX::RT, MV::V0, TV::FC>(); }
-//   ([rt]·[v1]) >> 12 + [fc] -> lv, sv
+//   ([rt]*[0, v1.y, v1.z]) >> 12 -> lv, sv, see TV
 static inline void rtv1fc() { mvmva<MX::RT, MV::V1, TV::FC>(); }
-//   ([rt]·[v2]) >> 12 + [fc] -> lv, sv
+//   ([rt]*[0, v2.y, v2.z]) >> 12 -> lv, sv, see TV
 static inline void rtv2fc() { mvmva<MX::RT, MV::V2, TV::FC>(); }
-//   ([rt]·[sv]) >> 12 + [fc] -> lv, sv
+//   ([rt]*[0, sv.y, sv.z]) >> 12 -> lv, sv, see TV
 static inline void rtirfc() { mvmva<MX::RT, MV::IR, TV::FC>(); }
 //   ([ll]·[v0]) >> 12 -> lv, sv
 static inline void llv0() { mvmva<MX::LL, MV::V0, TV::Zero>(); }
@@ -408,13 +410,13 @@ static inline void llv1bk() { mvmva<MX::LL, MV::V1, TV::BK>(); }
 static inline void llv2bk() { mvmva<MX::LL, MV::V2, TV::BK>(); }
 //   ([ll]·[sv]) >> 12 + [bk] -> lv, sv
 static inline void llirbk() { mvmva<MX::LL, MV::IR, TV::BK>(); }
-//   ([ll]·[v0]) >> 12 + [fc] -> lv, sv
+//   ([ll]*[0, v0.y, v0.z]) >> 12 -> lv, sv, see TV
 static inline void llv0fc() { mvmva<MX::LL, MV::V0, TV::FC>(); }
-//   ([ll]·[v1]) >> 12 + [fc] -> lv, sv
+//   ([ll]*[0, v1.y, v1.z]) >> 12 -> lv, sv, see TV
 static inline void llv1fc() { mvmva<MX::LL, MV::V1, TV::FC>(); }
-//   ([ll]·[v2]) >> 12 + [fc] -> lv, sv
+//   ([ll]*[0, v2.y, v2.z]) >> 12 -> lv, sv, see TV
 static inline void llv2fc() { mvmva<MX::LL, MV::V2, TV::FC>(); }
-//   ([ll]·[sv]) >> 12 + [fc] -> lv, sv
+//   ([ll]*[0, sv.y, sv.z]) >> 12 -> lv, sv, see TV
 static inline void llirfc() { mvmva<MX::LL, MV::IR, TV::FC>(); }
 //   ([lc]·[v0]) >> 12 -> lv, sv
 static inline void lcv0() { mvmva<MX::LC, MV::V0, TV::Zero>(); }
@@ -440,13 +442,13 @@ static inline void lcv1bk() { mvmva<MX::LC, MV::V1, TV::BK>(); }
 static inline void lcv2bk() { mvmva<MX::LC, MV::V2, TV::BK>(); }
 //   ([lc]·[sv]) >> 12 + [bk] -> lv, sv
 static inline void lcirbk() { mvmva<MX::LC, MV::IR, TV::BK>(); }
-//   ([lc]·[v0]) >> 12 + [fc] -> lv, sv
+//   ([lc]*[0, v0.y, v0.z]) >> 12 -> lv, sv, see TV
 static inline void lcv0fc() { mvmva<MX::LC, MV::V0, TV::FC>(); }
-//   ([lc]·[v1]) >> 12 + [fc] -> lv, sv
+//   ([lc]*[0, v1.y, v1.z]) >> 12 -> lv, sv, see TV
 static inline void lcv1fc() { mvmva<MX::LC, MV::V1, TV::FC>(); }
-//   ([lc]·[v2]) >> 12 + [fc] -> lv, sv
+//   ([lc]*[0, v2.y, v2.z]) >> 12 -> lv, sv, see TV
 static inline void lcv2fc() { mvmva<MX::LC, MV::V2, TV::FC>(); }
-//   ([lc]·[sv]) >> 12 + [fc] -> lv, sv
+//   ([lc]*[0, sv.y, sv.z]) >> 12 -> lv, sv, see TV
 static inline void lcirfc() { mvmva<MX::LC, MV::IR, TV::FC>(); }
 
 }  // namespace Kernels
