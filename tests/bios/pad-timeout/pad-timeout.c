@@ -38,7 +38,10 @@ SOFTWARE.
 // The breakpoint can also skip the first wait, as if an /ACK had come. The
 // driver then sends the second byte, with /CS released by the test so that no
 // device can answer, and waits again. That wait has the same count, but no
-// delay in front of it, so it is shorter.
+// delay in front of it, so it is shorter. The waits after the third, fourth and
+// fifth byte are reached in the same way. The driver has a loop of its own for
+// each of the first four, and goes back to the third one for the fifth byte.
+// The third byte read has to be 5Ah, a check that is skipped too.
 
 #include <stdint.h>
 
@@ -98,6 +101,12 @@ CESTER_BODY(
     static uint32_t s_acknowledged;
     static uint32_t s_received2;
     static uint32_t s_giveUp;
+    // The same for the third and later bytes, by the number of the byte.
+    static uint32_t s_waitAfter[6];
+    static uint32_t s_goOnAfter[6];
+    static uint32_t s_receivedByte[6];
+    static uint32_t s_check;
+    static uint32_t s_checked;
 
     static uint32_t* find(uint32_t* p, uint32_t opcode, int step) {
         for (int i = 0; p && (i < 200); i++) {
@@ -133,7 +142,27 @@ CESTER_BODY(
         s_wait = (uint32_t)wait;
         s_acknowledged = branchTarget(wait + 3) - 4;
         s_received2 = (uint32_t)received2;
-        return 1;
+        // From here on a wait starts with lw rt,0(s0); nop; andi; bnez rt,<go on>
+        // and is found from its limit, 81 polls. lbu v0,0(s1) takes a byte.
+        uint32_t* p2 = received2;
+        for (int n = 2; n <= 4; n++) {
+            uint32_t* limit = find(p2, 0x28420051, 1);
+            if (!limit || ((limit[-4] >> 16) & 0xfc1f) != 0x1400) return 0;
+            if (branchTarget(limit + 3) != s_giveUp) return 0;
+            s_waitAfter[n] = (uint32_t)(limit - 7);
+            s_goOnAfter[n] = branchTarget(limit - 4);
+            p2 = find(limit, 0x92220000, 1);
+            if (!p2) return 0;
+            s_receivedByte[n + 1] = (uint32_t)p2;
+            if (n == 2) {
+                if (((p2[4] >> 16) != 0x1441) || (p2[1] != 0x2401005a)) return 0;
+                s_check = (uint32_t)(p2 + 4);
+                s_checked = (uint32_t)(p2 + 6);
+            }
+        }
+        // The fifth byte goes back to the wait after the third one.
+        uint32_t* back = find(p2, 0x26730001, 1);
+        return back && ((back[-1] >> 16) == 0x1ca0) && (branchTarget(back - 1) == s_waitAfter[3]);
     }
 
     static void setBreak(int n, uint32_t at, uint32_t to) {
@@ -213,6 +242,32 @@ CESTER_BODY(
     }
 )
 
+CESTER_BODY(
+    static int s_laterTimeout;
+
+    static void timeLater(int port, int byte) {
+        int n = 0;
+        setBreak(n++, s_wait, s_acknowledged);
+        setBreak(n++, s_waitAfter[2], s_goOnAfter[2]);
+        // For the third byte the time starts at the check, 4 opcodes after
+        // the byte is read, so that no other break is in the way.
+        int received = n;
+        setBreak(n++, s_check, s_checked);
+        if (byte > 3) {
+            for (int i = 3; i < byte; i++) setBreak(n++, s_waitAfter[i], s_goOnAfter[i]);
+            received = n;
+            setBreak(n++, s_receivedByte[byte], 0);
+        }
+        setBreak(n, s_giveUp, 0);
+        setBreak(n + 1, 0, 0);
+        ramsyscall_printf("PADTIMEOUT port %d, byte %d\n", port, byte);
+        callDriver(port);
+        s_laterTimeout = between(received, n);
+        ramsyscall_printf("PADTIMEOUT   breaks %d of %d, result %x, status %02x, end of byte to timeout %d\n", s_breaks, n + 1,
+                          s_result, s_buffers[port][0], s_laterTimeout);
+    }
+)
+
 CESTER_BEFORE_ALL(pad_timeout,
     s_interruptsWereEnabled = enterCriticalSection();
     s_mode = SIO0_MR;
@@ -268,5 +323,18 @@ CESTER_TEST(second_byte, pad_timeout,
         cester_assert_uint_eq(0, s_sawAck);
         cester_assert_int_ge(s_secondTimeout, 2490);
         cester_assert_int_le(s_secondTimeout, 2620);
+    }
+)
+
+// The same after the third, fourth and fifth byte.
+CESTER_TEST(later_bytes, pad_timeout,
+    for (int port = 0; port < 2; port++) for (int byte = 3; byte <= 5; byte++) {
+        timeLater(port, byte);
+        cester_assert_int_eq(byte == 3 ? 4 : byte + 2, s_breaks);
+        cester_assert_uint_eq(0xffff, s_result);
+        cester_assert_uint_eq(0xff, s_buffers[port][0]);
+        cester_assert_uint_eq(0, s_sawAck);
+        cester_assert_int_ge(s_laterTimeout, 2490);
+        cester_assert_int_le(s_laterTimeout, 2620);
     }
 )
