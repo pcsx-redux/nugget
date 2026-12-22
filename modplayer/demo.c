@@ -26,7 +26,7 @@ SOFTWARE.
 
 #include "common/hardware/gpu.h"
 #include "common/hardware/hwregs.h"
-#include "common/hardware/irq.h"
+#include "common/hardware/waitvsync.h"
 #include "common/syscalls/syscalls.h"
 #include "modplayer/modplayer.h"
 
@@ -45,27 +45,6 @@ static void checkMusic() {
         MOD_Poll();
         s_nextCounter += MOD_hblanks;
     }
-}
-
-static void waitVSync() {
-    int wasLocked = enterCriticalSection();
-    uint32_t imask = IMASK;
-
-    IMASK = imask | IRQ_VBLANK;
-
-    while ((IREG & IRQ_VBLANK) == 0) {
-        // Since our vsync is a kludge, we can't use the root counter IRQ
-        // mechanism to call MOD_Poll, and so we have to poll here, during
-        // vsync, for when our timer has passed the target value manually.
-
-        // We *could* set up the timer properly using the target value system,
-        // but this might make a few emulators sad. Beside, this is a perfectly
-        // valid and common solution.
-        checkMusic();
-    }
-    IREG &= ~IRQ_VBLANK;
-    IMASK = imask;
-    if (!wasLocked) leaveCriticalSection();
 }
 
 // VU meter: one segmented bar per channel. A key on jumps the bar to the
@@ -159,7 +138,7 @@ void main() {
             pattern = MOD_CurrentPattern;
             printf("Row: %02d, Order: %02d, Pattern: %02d\n", row, order, pattern);
         }
-        waitVSync();
+        waitVSync(checkMusic);
         drawVU();
     }
 }

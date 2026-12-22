@@ -25,7 +25,7 @@ SOFTWARE.
 */
 
 #include "common/hardware/hwregs.h"
-#include "common/hardware/irq.h"
+#include "common/hardware/waitvsync.h"
 #include "common/syscalls/syscalls.h"
 #include "players/psmplayer/psmplayer.h"
 
@@ -43,20 +43,6 @@ static void checkMusic() {
         PSM_Poll();
         s_nextCounter += PSM_hblanks;
     }
-}
-
-static void waitVSync() {
-    int wasLocked = enterCriticalSection();
-    uint32_t imask = IMASK;
-
-    IMASK = imask | IRQ_VBLANK;
-
-    while ((IREG & IRQ_VBLANK) == 0) {
-        checkMusic();
-    }
-    IREG &= ~IRQ_VBLANK;
-    IMASK = imask;
-    if (!wasLocked) leaveCriticalSection();
 }
 
 void main() {
@@ -98,6 +84,6 @@ void main() {
             printf("Playback finished.\n");
             break;
         }
-        waitVSync();
+        waitVSync(checkMusic);
     }
 }
