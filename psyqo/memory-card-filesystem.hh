@@ -162,6 +162,9 @@ class MemoryCardFileSystem {
     /**
      * @brief Lists the files on the card.
      *
+     * @details An interrupted `writeFile` can leave two files of the same name;
+     * both are listed.
+     *
      * @param out An array to receive up to `maxEntries` entries. Must stay
      * valid until the callback fires.
      * @param outCount Receives the number of files found (may exceed
@@ -224,8 +227,33 @@ class MemoryCardFileSystem {
      * @details The file is sized to hold the title frame, the icon frames and
      * `dataLen` payload bytes, rounded up to whole 8KiB blocks. If a file with
      * the same name already exists it is replaced, and no error is reported
-     * for it. The data is written first and the directory committed last, so
-     * an interrupted write never leaves a referenced but corrupt file.
+     * for it. If the file does not fit, Error::OutOfSpace is returned before
+     * anything is written.
+     *
+     * A write can be interrupted: the card is pulled, the power goes, or a
+     * sector transfer fails and the callback gets an error. What `readFile`
+     * then finds under `name` depends on the space the card had. The blocks of
+     * the file being replaced are used last, so:
+     *   - with no file of that name before, it finds the complete new file or
+     *     no file;
+     *   - if the new file fits in the free blocks (see `getFreeBlockCount`),
+     *     not counting those of the old file, it finds the complete old file or
+     *     the complete new one;
+     *   - otherwise the old file is deleted from the directory before its
+     *     blocks are overwritten, and `readFile` finds the complete old file,
+     *     the complete new one, or no file. The old file is lost for as long as
+     *     the data takes to write, and stays lost if the write is interrupted.
+     * It never finds a mix of the two. This takes a single frame write to
+     * either happen or not; a card that loses power while it stores a
+     * directory frame may break that. A save that must survive needs free
+     * blocks for a second copy.
+     *
+     * In the second case, an interruption between the new file's entry and the
+     * old one's deletion leaves two complete files of the same name. The BIOS
+     * card manager shows both, and either can be deleted there. `listFiles`
+     * reports both, and both count as used space. The other functions, like the
+     * BIOS, use the one in the lowest block, which can be the old one. The next
+     * `writeFile` or `deleteFile` of that name removes the extra one.
      *
      * @param name The Sony filename (up to 20 characters). The pointer must
      * stay valid until the callback fires.
@@ -241,6 +269,9 @@ class MemoryCardFileSystem {
 
     /**
      * @brief Deletes a file, freeing all of its blocks.
+     *
+     * @details If an interrupted `writeFile` left two files of that name, both
+     * are deleted.
      *
      * @param name The Sony filename to delete. Must stay valid until the
      * callback fires.
@@ -304,6 +335,16 @@ class MemoryCardFileSystem {
     // head. Anything else - free, deleted, or an orphaned middle/last block with
     // no head - is available for allocation.
     static uint16_t reachableBlocks(const Frame *dir15);
+    // Marks a file's chain deleted in m_dir, keeping links and names so that it
+    // stays recoverable, and appends its entries to m_writeOrder, head first.
+    // Blocks that another file also reaches are left alone. Every entry is
+    // appended at most once, so m_writeOrder cannot overflow.
+    void deleteChain(int head);
+    // Deletes every file of that name except the one that starts at block
+    // `keep`, from the highest block down, so the one lookups find goes last.
+    void deleteByName(const char *name, int keep);
+    // Appends available blocks to m_chain, up to m_blocksNeeded.
+    void collectBlocks();
 
     // -- Asynchronous transaction engine -----------------------------------
     // The operation in flight, and where in it we are. Each device sector
@@ -328,8 +369,9 @@ class MemoryCardFileSystem {
         ReadTitle,  // read a file's first frame to size its header (readFile)
         ReadData,   // read a file's payload frames (readFile)
         ReadInfo,   // read a file's title + icon frames (readFileInfo)
+        FreeDir,    // commit the entries deleted ahead of the data (writeFile)
         WriteData,  // write title/icon/payload frames (writeFile)
-        WriteDir,   // commit the dirty directory frames (write/delete)
+        WriteDir,   // commit the directory frames (write/delete)
         Format,     // zero the probe sectors, then write the format frames (m_idx = 0..66)
     };
     enum class StepResult : uint8_t { Continue, Done };
@@ -372,11 +414,13 @@ class MemoryCardFileSystem {
     uint32_t m_headerFrames = 0;
     uint32_t m_blocksNeeded = 0;
     uint32_t m_iconFrames = 0;
-    bool m_dirty[15] = {};
-    // The directory slots to commit, in the order they must be written: for a
-    // create the file's head (the 0x51 first block) is written last; for a
-    // delete its head (cut to 0xa1) is written first. So a power loss mid-commit
-    // can only orphan tail blocks, never leave a referenced file pointing at a
+    // The first block of the file being replaced, to delete once the new one is
+    // on the card; 0 if there is none, or if it was deleted ahead of the data.
+    uint8_t m_replacedHead = 0;
+    // The directory slots to commit, in the order they must be written: a new
+    // file's head (the 0x51 first block) after the rest of its chain, a deleted
+    // file's head (cut to 0xa1) before the rest. So a power loss mid-commit can
+    // only orphan tail blocks, never leave a referenced file pointing at a
     // half-written chain.
     uint8_t m_writeOrder[15] = {};
     uint32_t m_writeOrderLen = 0;

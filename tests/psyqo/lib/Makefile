@@ -14,6 +14,7 @@ test-gte-math.cpp \
 test-kernel-callbacks.cpp \
 test-bump-allocator.cpp \
 test-heap-limit.cpp \
+test-memory-card-filesystem.cpp \
 test-tim.cpp \
 
 CXXFLAGS = -std=c++20
