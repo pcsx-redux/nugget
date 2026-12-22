@@ -162,6 +162,51 @@ void fill(unsigned from, unsigned to) {
 
 unsigned nextOf(unsigned block) { return s_card[block][8] | (s_card[block][9] << 8); }
 
+// The block the card's directory names as a file's head, or 0.
+unsigned headOf(const char* name) {
+    for (unsigned b = 1; b <= 15; b++) {
+        if (s_card[b][0] != 0x51) continue;
+        const char* cardName = reinterpret_cast<const char*>(&s_card[b][0x0a]);
+        bool match = true;
+        for (unsigned i = 0; i < 20; i++) {
+            if (cardName[i] != name[i]) {
+                match = false;
+                break;
+            }
+            if (name[i] == '\0') break;
+        }
+        if (match) return b;
+    }
+    return 0;
+}
+
+// Walks a file's on-card chain by its directory links.
+struct Chain {
+    unsigned length = 0;
+    bool ascends = false;  // every link goes to a higher block, ending at 0xffff
+    unsigned low = 16;
+    unsigned high = 0;
+};
+Chain chainOf(const char* name) {
+    Chain c;
+    unsigned block = headOf(name);
+    unsigned prev = 0;
+    while (block >= 1 && block <= 15 && c.length < 16) {
+        if (c.length && block <= prev) return c;  // not strictly ascending, or a loop
+        if (block < c.low) c.low = block;
+        if (block > c.high) c.high = block;
+        c.length++;
+        prev = block;
+        unsigned next = nextOf(block);
+        if (next == 0xffff) {
+            c.ascends = true;
+            return c;
+        }
+        block = next + 1;
+    }
+    return c;
+}
+
 // The kernel, when it reads a card, frees the whole chain of a deleted file if
 // one of its blocks is in use again. Whether that would hit a file.
 bool kernelWouldFreeAFile() {
@@ -435,14 +480,32 @@ TEST_CASE("two entries of one name are both cleaned up", "[memory-card]") {
     CHECK(freeBlocks() == 13u);
 }
 
+TEST_CASE("a file's blocks are chained in ascending order", "[memory-card]") {
+    // The replacement needs the free block 15 and the old copy's block 1. The
+    // kernel and the retail BIOS only ever chain a file's blocks low to high.
+    // A chain from 15 to 1 would leave, once deleted, a link from 15 into
+    // whatever file block 1 is given to next.
+    format();
+    write(kFile, 1, kOld);
+    fill(1, 13);  // F01..F13 fill blocks 2..14, leaving only block 15 free
+    write(kFile, 2, kNew);
+    CHECK(read(kFile) == kNew);
+    Chain c = chainOf(kFile);
+    CAPTURE(c.length, c.low, c.high);
+    CHECK(c.length == 2u);
+    CHECK(c.low == 1u);   // the reclaimed block
+    CHECK(c.high == 15u);  // the free block
+    CHECK(c.ascends);
+}
+
 TEST_CASE("no deleted file's entry leads to a block in use", "[memory-card]") {
-    // FILE's head ends up in block 15 and its tail in block 1, then it shrinks.
+    // FILE's head lands in block 1 and its tail in block 15, then it shrinks.
     format();
     write(kFile, 1, kOld);
     fill(1, 13);
     write(kFile, 2, kOld);
-    REQUIRE(s_card[15][0] == 0x51);
-    REQUIRE(nextOf(15) == 0u);
+    REQUIRE(s_card[1][0] == 0x51);
+    REQUIRE(nextOf(1) == 14u);
     Sweep r = replace(1);
     CHECK(r.error == Error::OK);
     CHECK(r.kernel == 0u);

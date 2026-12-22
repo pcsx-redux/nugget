@@ -141,17 +141,31 @@ void psyqo::MemoryCardFileSystem::deleteByName(const char *name, int keep) {
 void psyqo::MemoryCardFileSystem::collectBlocks() {
     uint16_t taken = reachableBlocks(m_dir);
     for (uint32_t bi = 0; bi < m_chainLen; bi++) taken |= 1 << m_chain[bi];
-    // Never-allocated blocks come first, so that deletions stay recoverable.
-    // Then the heads of deleted files before their other blocks: a deleted head
-    // that leads to a block in use again makes the kernel free that block when
-    // it next reads the card. Blocks at or past m_cardBlocks alias lower
-    // blocks, the directory included, so they are never handed out.
+    // Choose blocks by preference: never-allocated first, so that existing
+    // deletions stay recoverable, then the heads of deleted files, then their
+    // other blocks. Blocks at or past m_cardBlocks alias lower blocks, the
+    // directory included, so they are never handed out.
     for (unsigned pass = 0; pass < 3; pass++) {
         for (unsigned block = 1; block < m_cardBlocks && m_chainLen < m_blocksNeeded; block++) {
             uint8_t state = m_dir[block - 1].bytes[c_offAlloc];
             unsigned rank = state == c_stateFree ? 0 : state == c_stateDeletedFirst ? 1 : 2;
             if (rank == pass && !(taken & (1 << block))) m_chain[m_chainLen++] = static_cast<uint8_t>(block);
         }
+    }
+    // Chain the chosen blocks low to high, the way the kernel and the retail
+    // BIOS always lay a file out. The file's head is then its lowest block, so
+    // once the file is deleted and the kernel later hands that block back out,
+    // the reused block is the deleted head itself, overwritten whole, not a
+    // tail still named by a surviving link out of the deleted head. Insertion
+    // sort over at most 15 blocks.
+    for (uint32_t i = 1; i < m_chainLen; i++) {
+        uint8_t v = m_chain[i];
+        uint32_t j = i;
+        while (j > 0 && m_chain[j - 1] > v) {
+            m_chain[j] = m_chain[j - 1];
+            j--;
+        }
+        m_chain[j] = v;
     }
 }
 
