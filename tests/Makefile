@@ -24,6 +24,7 @@ all:
 	$(MAKE) -C dma/modes all
 	$(MAKE) -C dma/priority all
 	$(MAKE) -C dma/rewrite2 all
+	$(MAKE) -C dma/ram-edge all
 	$(MAKE) -C gpu/dma-chain-polygons all
 	$(MAKE) -C gpu/nop all
 	$(MAKE) -C bus/fifo-depths all
@@ -197,6 +198,7 @@ clean:
 	$(MAKE) -C dma/modes clean
 	$(MAKE) -C dma/priority clean
 	$(MAKE) -C dma/rewrite2 clean
+	$(MAKE) -C dma/ram-edge clean
 	$(MAKE) -C gpu/dma-chain-polygons clean
 	$(MAKE) -C gpu/nop clean
 	$(MAKE) -C bus/fifo-depths clean
