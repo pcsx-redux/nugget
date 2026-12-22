@@ -34,8 +34,10 @@ const POLL_MS = 10000;
 // tests/runtime/runtime.c, which the farm reads back as the verdict. A feature
 // restricts the test to the consoles advertising it, through its own job file.
 const TESTS = [
+    'kernel-objects;bios/kernel-objects/kernel-objects',
     'kernel-printf-strcmp;bios/kernel-printf-strcmp/kernel-printf-strcmp',
     'tty-circ;bios/tty-circ/tty-circ',
+    'kernel-lib;bios/kernel-lib/kernel-lib',
     'cop0;cpu/cop0/cop0',
     'cpu;cpu/cpu/cpu',
     'crt0-cop2;cpu/crt0-cop2/crt0-cop2',
@@ -104,6 +106,7 @@ const TESTS = [
     'icache;cpu/icache/icache',
     'io-map;cpu/io-map/io-map',
     'irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot',
+    'isc-const;cpu/isc-const/isc-const',
     'libc;libc/libc/libc',
     'lwl-cases;cpu/lwl-cases/lwl-cases',
     'load-timings;bus/load-timings/load-timings',
