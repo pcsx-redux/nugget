@@ -121,10 +121,12 @@ static __inline__ char *strncat(char *s1, const char *s2, size_t n) {
     return r;
 }
 
+// Bytes compare as unsigned char, as in ISO C and the retail BIOS, so a byte
+// with the top bit set orders above an ASCII one.
 static __inline__ int strcmp(const char *s1, const char *s2) {
     int c1, c2;
     while (1) {
-        if (((c1 = *s1++) != (c2 = *s2++)) || !c1 || !c2) break;
+        if (((c1 = (unsigned char)*s1++) != (c2 = (unsigned char)*s2++)) || !c1 || !c2) break;
     }
     return c1 - c2;
 }
@@ -132,7 +134,7 @@ static __inline__ int strcmp(const char *s1, const char *s2) {
 static __inline__ int strncmp(const char *s1, const char *s2, size_t n) {
     int c1, c2;
     while (n--) {
-        if (((c1 = *s1++) != (c2 = *s2++)) || !c1 || !c2) return c1 - c2;
+        if (((c1 = (unsigned char)*s1++) != (c2 = (unsigned char)*s2++)) || !c1 || !c2) return c1 - c2;
     }
     return 0;
 }

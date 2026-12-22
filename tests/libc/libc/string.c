@@ -24,6 +24,8 @@ SOFTWARE.
 
 */
 
+#include "common/psxlibc/string.h"
+
 #include "common/psxlibc/setjmp.h"
 #include "common/syscalls/syscalls.h"
 
@@ -137,4 +139,28 @@ CESTER_TEST(strchrLowByte, test_instance,
     cester_assert_ptr_equal(b, syscall_strchr(b, 0x161));
     cester_assert_ptr_equal(b + 2, syscall_strrchr(b, 0x161));
     cester_assert_ptr_equal(b + 3, syscall_strchr(b, 0x100));
+)
+
+// These two are the ones in common/psxlibc/string.h, not the BIOS calls. Bytes
+// compare as unsigned char.
+
+CESTER_TEST(strcmpUnsigned, test_instance,
+    cester_assert_int_gt(strcmp("\xff", "\x01"), 0);
+    cester_assert_int_gt(strcmp("\x80", "\x7f"), 0);
+    cester_assert_int_lt(strcmp("\x7f", "\x80"), 0);
+    cester_assert_int_gt(strcmp("\x80", ""), 0);
+    cester_assert_int_lt(strcmp("", "\x80"), 0);
+    cester_assert_int_gt(strcmp("abc\xc3", "abcA"), 0);
+    cester_assert_int_eq(0, strcmp("ab\xe9", "ab\xe9"));
+    cester_assert_int_lt(strcmp("ab", "abc"), 0);
+)
+
+CESTER_TEST(strncmpUnsigned, test_instance,
+    cester_assert_int_gt(strncmp("\xff", "\x01", 1), 0);
+    cester_assert_int_gt(strncmp("\x80", "\x7f", 1), 0);
+    cester_assert_int_lt(strncmp("", "\x80", 4), 0);
+    cester_assert_int_gt(strncmp("abc\xc3", "abcA", 4), 0);
+    cester_assert_int_eq(0, strncmp("abc\xc3", "abcA", 3));
+    cester_assert_int_eq(0, strncmp("\xff", "\x01", 0));
+    cester_assert_int_eq(0, strncmp("ab\xe9", "ab\xe9", 8));
 )
