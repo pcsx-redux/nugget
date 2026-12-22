@@ -324,6 +324,7 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
     register int idx;         /* A general purpose loop counter */
     int count;                /* Total number of characters output */
     int width;                /* Width of the current field */
+    int mindigits;            /* Numbers get leading zeros up to this length */
     int scale;                /* Scale factor for fixed-point numbers */
     int flag_leftjustify;     /* True if "-" flag is present */
     int flag_plussign;        /* True if "+" flag is present */
@@ -500,9 +501,9 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
                     longvalue = va_arg(ap, long);
                 else
                     longvalue = va_arg(ap, int);
+                mindigits = xtype == FIXED ? 0 : precision;
                 /* An explicit precision of 0 prints the value 0 as no digits at all,
-                ** except for %#o, which always has its "0".  This looks at the
-                ** precision as given, before zero padding changes it. */
+                ** except for %#o, which always has its "0". */
                 no_digits = xtype == RADIX && longvalue == 0 && precision == 0 &&
                             !(flag_alternateform && infop->base == 8);
 #ifdef COMPATIBILITY
@@ -528,12 +529,14 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
                     prefix = 0;
                 if (no_digits) {
                     flag_alternateform = 0;
-                } else if (flag_zeropad) {
-                    /* The sign and the "0x" or "0b" are part of the field.  The "0" of
-                    ** octal is one of the zeros, and the width of %p counts digits. */
+                } else if (flag_zeropad && !flag_leftjustify && (precision < 0 || xtype == FIXED)) {
+                    /* As in C, "-" turns zero padding off, and so does a precision, except
+                    ** for fixed-point numbers, where it only counts the decimals.  The sign
+                    ** and the "0x" or "0b" are part of the field.  The "0" of octal is one
+                    ** of the zeros, and the width of %p counts digits. */
                     idx = width - (prefix != 0);
                     if (flag_alternateform && infop->prefix && infop->base != 8 && infop->fmttype != 'p') idx -= 2;
-                    if (precision < idx) precision = idx;
+                    mindigits = idx;
                 }
                 bufpt = &buf[BUFSIZE];
                 if (xtype == ORDINAL) {
@@ -571,7 +574,7 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
                         fractional -= copy * scale;
                         *(end++) = (copy % 10) + '0';
                     }
-                    *(--bufpt) = '.';
+                    if (precision > 0 || flag_alternateform) *(--bufpt) = '.';
                     do {
                         *(--bufpt) = (integer % 10) + '0';
                         integer = integer / 10;
@@ -589,7 +592,7 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
                     }
                 }
                 length = (int)(&buf[BUFSIZE] - bufpt);
-                for (idx = precision - length; idx > 0; idx--) {
+                for (idx = mindigits - length; idx > 0; idx--) {
                     *(--bufpt) = '0'; /* Zero pad */
                 }
                 if (prefix) *(--bufpt) = prefix;           /* Add sign */

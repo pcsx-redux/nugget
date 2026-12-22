@@ -92,9 +92,8 @@ CESTER_TEST(snprintfMeasureThenFormat, test_instance,
     cester_assert_str_equal("42-ab", b);
 )
 
-// Integer conversions, with what glibc prints for them. Left out are "%#x" of
-// zero, where xprintf.h says it differs, and most formats with the '0' flag
-// next to a precision or a '-': C ignores the flag there, this printf does not.
+// Integer conversions, with what glibc prints for them. Left out is "%#x" of
+// zero, where xprintf.h says it differs.
 
 CESTER_BODY(
     static const struct {
@@ -282,6 +281,25 @@ CESTER_BODY(
         { "%#.0X", 0, "" },
         { "%#.0X", 255, "0XFF" },
         { "%#.0X", (int)0x80000000, "0X80000000" },
+        { "%-05d|", 0, "0    |" },
+        { "%-05d|", 42, "42   |" },
+        { "%-05d|", -42, "-42  |" },
+        { "%0-5d|", 42, "42   |" },
+        { "%-+05d|", 42, "+42  |" },
+        { "%-08x|", 255, "ff      |" },
+        { "%-#08x|", 255, "0xff    |" },
+        { "%-06o|", 8, "10    |" },
+        { "%-06u|", 42, "42    |" },
+        { "%05.3d", 0, "  000" },
+        { "%05.3d", 42, "  042" },
+        { "%05.3d", -42, " -042" },
+        { "%05.d", 42, "   42" },
+        { "%+06.3d", 42, "  +042" },
+        { "%08.4x", 255, "    00ff" },
+        { "%#08.3x", 255, "   0x0ff" },
+        { "%06.3o", 8, "   010" },
+        { "%06.3u", 42, "   042" },
+        { "%-06.3d|", 42, "042   |" },
     };
 )
 
@@ -336,4 +354,47 @@ CESTER_TEST(prefixedFormats, test_instance,
     cester_assert_str_equal("  0x1234", b);
     snprintf(b, sizeof(b), "%0p", (void *)0x1234);
     cester_assert_str_equal("0x00001234", b);
+)
+
+// "%f" takes a fixed-point value, with a scale of 4096 by default. The values
+// here have an exact decimal form, so the expected text is what glibc prints
+// for the same number as a double. A precision counts the decimals only.
+
+CESTER_BODY(
+    static const struct {
+        const char * format;
+        int value;
+        const char * expected;
+    } s_fixedFormats[] = {
+        { "%f", 6144, "1.500000" },
+        { "%.3f", 6144, "1.500" },
+        { "%8.3f", -6144, "  -1.500" },
+        { "%-8.3f|", 6144, "1.500   |" },
+        { "%08.3f", 0, "0000.000" },
+        { "%08.3f", 6144, "0001.500" },
+        { "%08.3f", -6144, "-001.500" },
+        { "%+08.3f", 6144, "+001.500" },
+        { "% 08.3f", 6144, " 001.500" },
+        { "%-08.3f|", 6144, "1.500   |" },
+        { "%-08.3f|", -6144, "-1.500  |" },
+        { "%04.3f", 6144, "1.500" },
+        { "%012f", 6144, "00001.500000" },
+        { "%02f", 6144, "1.500000" },
+        { "%.0f", 8192, "2" },
+        { "%.f", -8192, "-2" },
+        { "%#.0f", 8192, "2." },
+        { "%4.0f", 8192, "   2" },
+        { "%04.0f", -8192, "-002" },
+    };
+)
+
+CESTER_TEST(fixedFormats, test_instance,
+    char b[40];
+
+    for (unsigned i = 0; i < sizeof(s_fixedFormats) / sizeof(s_fixedFormats[0]); i++) {
+        const char * expected = s_fixedFormats[i].expected;
+        int r = snprintf(b, sizeof(b), s_fixedFormats[i].format, s_fixedFormats[i].value);
+        cester_assert_str_equal(expected, b);
+        cester_assert_int_eq(strlen(expected), r);
+    }
 )
