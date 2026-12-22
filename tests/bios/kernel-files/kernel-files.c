@@ -59,6 +59,7 @@ static uint32_t s_count;
 static uint32_t s_offset;
 static uint32_t s_number;
 static int s_action;
+static int s_sameFile;
 static int s_args[2];
 static char s_name[32];
 static char s_log[128];
@@ -113,6 +114,7 @@ static int devPath(struct File * file, const char * name) {
 }
 static int devRename(struct File * file, const char * name, struct File * newFile, const char * newName) {
     keepName(newName);
+    s_sameFile = newFile == file;
     return answer(file, 0);
 }
 static struct DirEntry * devFirst(struct File * file, const char * name, struct DirEntry * entry) {
@@ -576,11 +578,15 @@ CESTER_TEST(path_calls, test_instance,
     }
     answerWith(0, 0);
     int renamed = B0(0x44, "rzz1:a", "rzz2:b");
+    uint32_t renameUnit = s_unit;
     answerWith(1, 25);
     int notRenamed = B0(0x44, "rzz1:a", "rzz2:b");
     int renameError = lastError();
     removeDevice("rzz");
     cester_assert_int_eq(1, renamed);
+    // The driver gets one file for both names, with the unit of the new one.
+    cester_assert_int_eq(1, s_sameFile);
+    cester_assert_uint_eq(2, renameUnit);
     cester_assert_int_eq(0, notRenamed);
     cester_assert_int_eq(25, renameError);
 )

@@ -210,6 +210,27 @@ CESTER_TEST(event_handle_is_a_bare_index, test_instance,
 
 // The mode is compared whole: 0x1000 calls back, 0x2000 marks the event, and
 // any other value does neither.
+// EnableEvent and DisableEvent do not check the number of the handle. OpenEvent's
+// failure value reaches memory far behind the table.
+CESTER_TEST(event_failed_handle_is_an_index_too, test_instance,
+    volatile uint32_t * status = &evcb(NONE)->status;
+    uint32_t saved = *status;
+    *status = 0x1234;
+    uint32_t enableReturned = B0(0x0c, NONE);
+    uint32_t enabled = *status;
+    uint32_t disableReturned = B0(0x0d, NONE);
+    uint32_t disabled = *status;
+    *status = 0;
+    B0(0x0c, NONE);
+    uint32_t untouched = *status;
+    *status = saved;
+    cester_assert_uint_eq(1, enableReturned);
+    cester_assert_uint_eq(0x2000, enabled);
+    cester_assert_uint_eq(1, disableReturned);
+    cester_assert_uint_eq(0x1000, disabled);
+    cester_assert_uint_eq(0, untouched);
+)
+
 CESTER_TEST(event_modes, test_instance,
     static const uint32_t modes[] = {0, 1, 0x1000, 0x2000, 0x3000, 0x4000, 0xffff1000};
     for (int i = 0; i < 7; i++) {

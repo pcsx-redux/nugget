@@ -26,6 +26,17 @@ SOFTWARE.
 
 #include "common/syscalls/syscalls.h"
 
+#ifndef PCSX_TESTS
+#define PCSX_TESTS 0
+#endif
+
+// For what never returns on the retail kernel.
+#if PCSX_TESTS
+#define CESTER_OPENBIOS_TEST CESTER_TEST
+#else
+#define CESTER_OPENBIOS_TEST CESTER_SKIP_TEST
+#endif
+
 #undef unix
 #define CESTER_NO_SIGNAL
 #define CESTER_NO_TIME
@@ -200,6 +211,20 @@ CESTER_TEST(reallocAtTheEnd, test_instance,
         }
     }
     cester_assert_uint_eq(0x13600c9a, s_hash);
+)
+
+// A free block followed by a header that makes the sum of both sizes the same
+// as before. The retail kernel merges the two forever.
+CESTER_OPENBIOS_TEST(damagedHeader, test_instance,
+    s_kernel = 0;
+    startHeap(0, 256);
+    uint32_t first = doMalloc(8);
+    uint32_t second = doMalloc(8);
+    // The search starts at the last block, then goes back to the first.
+    doMalloc(8);
+    doFree(first);
+    ((uint32_t *)second)[-1] = 0xfffffffd;
+    cester_assert_uint_eq(0, doMalloc(16));
 )
 
 // What it returns is whatever was in the register, but the block is free.

@@ -169,7 +169,10 @@ static __attribute__((section(".ramtext"))) void *heapMalloc(struct Heap *heap, 
         if (header & FREE_BIT) {
             // END_OF_BLOCKS does not have the bit.
             if (*next & FREE_BIT) {
-                *block = (available + 4 + (*next & ~FREE_BIT)) | FREE_BIT;
+                uint32_t merged = available + 4 + (*next & ~FREE_BIT);
+                // A damaged size: the retail kernel can merge it forever.
+                if (merged <= available) return NULL;
+                *block = merged | FREE_BIT;
                 continue;
             }
             lastFree = block;
