@@ -457,7 +457,7 @@ bool PlayScene::mdecFinish(const BsdecResult &r, unsigned buf, uint16_t tMdec) {
     // last words can still be sitting in the input FIFO, and the next command then
     // reads them as data. On an SCPH-5501 that hung a later frame with DMA1 six
     // blocks short.
-    if (DMA_CTRL[DMA_MDECIN].CHCR & 0x01000000) DMA_CTRL[DMA_MDECIN].CHCR = 0;
+    if (DMA_CTRL[DMA_MDECIN].CHCR & 0x01000000) dmaStop(DMA_MDECIN);
     m_needReset = true;
     PROF_ACC(tMdec, m_mdecHb);
 #ifdef MDECPLAYER_PROFILE
