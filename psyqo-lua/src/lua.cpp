@@ -276,6 +276,7 @@ void psyqo::Lua::setupFixedPointMetatable() {
         local type = type
         local lshift = bit32.lshift
         local arshift = bit32.arshift
+        local band = bit32.band
         local err = function(op)
             error('Cannot ' .. op .. ' FixedPoint to this type')
         end
@@ -357,7 +358,8 @@ void psyqo::Lua::setupFixedPointMetatable() {
 
         -- Method to convert to a simple number (for simple calculations)
         function FixedPoint:toNumber()
-            return arshift((self._raw + 2048), 12)
+            -- The half added after the shift, so the largest values do not wrap
+            return arshift(self._raw, 12) + band(arshift(self._raw, 11), 1)
         end
 
         -- Create a new FixedPoint

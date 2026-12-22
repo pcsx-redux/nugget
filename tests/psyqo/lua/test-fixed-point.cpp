@@ -101,4 +101,5 @@ TEST_CASE("FixedPoint toNumber rounds to the nearest, halves up", "[Lua]") {
     REQUIRE(eval("FixedPoint.toNumber(-half)") == "0");
     REQUIRE(eval("FixedPoint.toNumber(fp(-3))") == "-3");
     REQUIRE(eval("FixedPoint.toNumber(FixedPoint.newFromRaw(-3 * 4096 - 2049))") == "-4");
+    REQUIRE(eval("FixedPoint.toNumber(FixedPoint.newFromRaw(2147483647))") == "524288");
 }
