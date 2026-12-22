@@ -71,42 +71,51 @@ CESTER_BODY(
         s_value[index] = s_cdpResp[0];
         s_error[index] = s_cdpResp[1];
     }
+
+    static int s_versionCause;
+    static int s_versionSize;
+    static int s_answered;
+    static int s_refused;
+
+    // Asks for the controller version, then reads all registers once and prints them.
+    static void readAll(void) {
+        static const uint8_t sub20 = 0x20;
+        s_versionCause = cdpCommand(0x19, &sub20, 1);
+        s_versionSize = s_cdpRespSize;
+        uint8_t version = s_cdpResp[3];
+        ramsyscall_printf("DECREG controller %02x %02x %02x v%02x\n", s_cdpResp[0], s_cdpResp[1], s_cdpResp[2], version);
+        s_supported = version != 0xc0;
+        int silent = 0;
+        for (int i = 0; (i < 256) && (silent < 3); i++) {
+            readRegister(i);
+            if ((s_cause[i] == 3) && (s_size[i] == 1)) s_answered++;
+            if ((s_cause[i] == 5) && (s_size[i] == 2) && (s_error[i] == 0x10)) s_refused++;
+            if (s_cause[i] == 0) silent++;
+            if ((i & 15) == 0) ramsyscall_printf("DECREG %02x:", i);
+            ramsyscall_printf(s_cause[i] == 3 ? " %02x" : " !%02x", s_cause[i] == 3 ? s_value[i] : s_error[i]);
+            if ((i & 15) == 15) ramsyscall_printf("\n");
+        }
+        ramsyscall_printf("DECREG answered %d, error 10h %d, silent %d\n", s_answered, s_refused, silent);
+    }
 )
 
+// The emulator skips every case that needs the registers.
 CESTER_BEFORE_ALL(cd_decoder_regs,
     cdpBegin();
+    if (!PCSX_TESTS) readAll();
 )
 
 CESTER_AFTER_ALL(cd_decoder_regs,
     cdpEnd();
 )
 
-// Reads all of them once and prints them. Controller version C0h has no
-// subfunction 71h and answers with error 10h; every later one answers with an
-// acknowledge and one byte.
+// Controller version C0h has no subfunction 71h and answers with error 10h;
+// every later one answers with an acknowledge and one byte.
 CESTER_MAYBE_TEST(read_all, cd_decoder_regs,
-    static const uint8_t sub20 = 0x20;
-    int cause = cdpCommand(0x19, &sub20, 1);
-    uint8_t version = s_cdpResp[3];
-    ramsyscall_printf("DECREG controller %02x %02x %02x v%02x\n", s_cdpResp[0], s_cdpResp[1], s_cdpResp[2], version);
-    cester_assert_int_eq(3, cause);
-    cester_assert_int_eq(4, s_cdpRespSize);
-    s_supported = version != 0xc0;
-    int answered = 0;
-    int refused = 0;
-    int silent = 0;
-    for (int i = 0; (i < 256) && (silent < 3); i++) {
-        readRegister(i);
-        if ((s_cause[i] == 3) && (s_size[i] == 1)) answered++;
-        if ((s_cause[i] == 5) && (s_size[i] == 2) && (s_error[i] == 0x10)) refused++;
-        if (s_cause[i] == 0) silent++;
-        if ((i & 15) == 0) ramsyscall_printf("DECREG %02x:", i);
-        ramsyscall_printf(s_cause[i] == 3 ? " %02x" : " !%02x", s_cause[i] == 3 ? s_value[i] : s_error[i]);
-        if ((i & 15) == 15) ramsyscall_printf("\n");
-    }
-    ramsyscall_printf("DECREG answered %d, error 10h %d, silent %d\n", answered, refused, silent);
-    cester_assert_int_eq(s_supported ? 256 : 0, answered);
-    cester_assert_int_eq(s_supported ? 0 : 256, refused);
+    cester_assert_int_eq(3, s_versionCause);
+    cester_assert_int_eq(4, s_versionSize);
+    cester_assert_int_eq(s_supported ? 256 : 0, s_answered);
+    cester_assert_int_eq(s_supported ? 0 : 256, s_refused);
 )
 
 // Only the low 5 bits of the index count, for 13h too. These are the registers
