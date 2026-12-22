@@ -38,6 +38,8 @@ lwandlink:
     jal   1f
     nop
 
+    .global lwandlink_link
+lwandlink_link:
 1:
     jr    $t0
     move  $v0, $ra
@@ -63,9 +65,37 @@ nolink:
     bltzal $0, 1f
     nop
 
+    .global nolink_link
+nolink_link:
     jr    $t0
     move  $v0, $ra
 
 1:
     jr    $t0
     move  $v0, $0
+
+    /* gas refuses $ra as the tested register of these two: op is the opcode
+       word with an offset of 3, to label 2 */
+    .macro LINK_TEST name, op
+    .global \name
+    .type \name, @function
+\name:
+    move  $t0, $ra
+    move  $ra, $a0
+    li    $v0, 0
+    .word \op
+    nop
+    .global \name\()_link
+\name\()_link:
+    b     3f
+    nop
+2:
+    li    $v0, 1
+3:
+    sw    $ra, 0($a1)
+    jr    $t0
+    nop
+    .endm
+
+    LINK_TEST bltzal_ra, 0x07f00003
+    LINK_TEST bgezal_ra, 0x07f10003

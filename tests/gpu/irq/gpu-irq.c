@@ -28,8 +28,8 @@ SOFTWARE.
 //
 // A targeted rewrite of AmiDog psxtest_gpu's IRQ category. The GPU can raise
 // IRQ1 by command; this suite characterizes the request/acknowledge flag in
-// GPUSTAT (the flag only - no interrupt handler is installed, interrupts stay
-// masked, so this just exercises the status bit).
+// GPUSTAT and the I_STAT bit it raises (no interrupt handler is installed,
+// interrupts stay masked).
 //
 // psx-spx (docs/graphicsprocessingunitgpu.md):
 //   GP0(1Fh) Interrupt Request (IRQ1)          -> sets   GPUSTAT.24  (:592)
@@ -40,11 +40,18 @@ SOFTWARE.
 // Real hardware is ground truth; PCSX-Redux is the device-under-test. Every
 // assertion logs an OBS line for hardware-truth capture.
 //
-// Verified on hardware: all three tests pass on real
-// silicon. The soft GPU diverges on irq_gp0_1f_sets_flag - it does not raise
-// GPUSTAT.24 on GP0(1Fh). (Gotcha found on silicon: reading GPUSTAT.24
-// immediately after the GP1(02h) ack catches a pre-ack value; the ack helper
-// settles before readback. psx-spx's "GP1(02) resets the flag" is correct.)
+// Reading GPUSTAT.24 right after the GP1(02h) ack can still return the old
+// value, so the ack helper waits before it reads back.
+
+#ifndef PCSX_TESTS
+#define PCSX_TESTS 0
+#endif
+
+#if PCSX_TESTS
+#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
+#else
+#define CESTER_MAYBE_TEST CESTER_TEST
+#endif
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"
@@ -77,6 +84,15 @@ static int s_interruptsWereEnabled;
                           (unsigned)_sm, (unsigned)_sv,                      \
                           (unsigned)(expected));                             \
         cester_assert_uint_eq((unsigned)(expected), (unsigned)_sv);          \
+    } while (0)
+
+// The same for the GPU bit of I_STAT.
+#define ASSERT_ISTAT_GPU(expected)                                           \
+    do {                                                                     \
+        uint32_t _iv = IREG & IRQ_GPU;                                       \
+        ramsyscall_printf("OBS istat&2=%x expect=%x\n", (unsigned)_iv,       \
+                          (unsigned)(expected));                             \
+        cester_assert_uint_eq((unsigned)(expected), (unsigned)_iv);          \
     } while (0)
 )
 
