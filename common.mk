@@ -112,11 +112,11 @@ $(BINDIR)lib$(TARGET).a: $(OBJS) $(EXTRA_DEPS)
 # The source named in SRCS is the one an object is built from, even when
 # another file with the same basename sits next to it. The recipes are
 # make's built-in ones.
-SRCS_C   := $(filter %.c,$(SRCS))
-SRCS_CPP := $(filter %.cpp,$(SRCS))
-SRCS_CC  := $(filter %.cc,$(SRCS))
-SRCS_S   := $(filter %.s,$(SRCS))
-SRCS_SPP := $(filter %.S,$(SRCS))
+SRCS_C   := $(sort $(filter %.c,$(SRCS)))
+SRCS_CPP := $(sort $(filter %.cpp,$(SRCS)))
+SRCS_CC  := $(sort $(filter %.cc,$(SRCS)))
+SRCS_S   := $(sort $(filter %.s,$(SRCS)))
+SRCS_SPP := $(sort $(filter %.S,$(SRCS)))
 
 ifneq ($(SRCS_C),)
 $(SRCS_C:.c=.o): %.o: %.c
