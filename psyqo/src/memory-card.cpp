@@ -168,11 +168,39 @@ void psyqo::MemoryCard::startAsyncWhenRecovered(Action action, Port port, uint16
     }
     if (recovered()) {
         startTransfer(action, port, sector, readBuf, writeBuf);
+        m_watchedStep = 0;
+        if (!m_watching) {
+            m_watching = true;
+            watchAsyncTransfer();
+        }
         return;
     }
     Kernel::queueCallback([this, action, port, sector, readBuf, writeBuf]() {
         startAsyncWhenRecovered(action, port, sector, readBuf, writeBuf);
     });
+}
+
+// The callback queue also delivers the completion, so whatever the application
+// waits with, it runs this too. A VBlank handler would not do: once the kernel
+// is taken over, the exception vector counts most vblanks without calling any.
+void psyqo::MemoryCard::watchAsyncTransfer() {
+    if (m_action == Action::None) {
+        m_watching = false;
+        return;
+    }
+    int step = currentStep();
+    uint32_t frame = readFrameCounter();
+    if (step != m_watchedStep) {
+        m_watchedStep = step;
+        m_watchedFrame = frame;
+    } else if (frame - m_watchedFrame >= c_stepTimeoutFrames) {
+        // With interrupts off, finishTransfer() runs as it does from irq(). An
+        // acknowledge may still have come in since the step was read.
+        Kernel::fastEnterCriticalSection();
+        if (m_action != Action::None && currentStep() == step) finishTransfer(Error::Timeout);
+        Kernel::fastLeaveCriticalSection();
+    }
+    Kernel::queueCallback([this]() { watchAsyncTransfer(); });
 }
 
 void psyqo::MemoryCard::installIrqHandler() {
@@ -465,12 +493,20 @@ psyqo::MemoryCard::Error psyqo::MemoryCard::irqTransferBlocking(Action action, P
     m_callback = nullptr;
     startTransfer(action, port, sector, readBuf, writeBuf);
 
-    uint32_t watchdog = 0;
+    uint32_t turns = 0;
+    int lastStep = 0;
     while (!m_done) {
         eastl::atomic_signal_fence(eastl::memory_order_acquire);
-        if (++watchdog >= c_irqWatchdog) {
-            // The interrupt stopped advancing us; abort rather than hang.
-            finishTransfer(m_step <= 1 ? Error::NoCard : Error::Timeout);
+        int step = currentStep();
+        if (step != lastStep) {
+            lastStep = step;
+            turns = 0;
+        } else if (++turns >= c_stepTimeoutTurns) {
+            // The interrupt stopped advancing us; abort rather than hang. Mask
+            // it first, so that a late one cannot run during the abort.
+            CPU::IMask.clear(CPU::IRQ::Controller);
+            CPU::flushWriteQueue();
+            if (!m_done) finishTransfer(step <= 1 ? Error::NoCard : Error::Timeout);
             break;
         }
     }

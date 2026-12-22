@@ -163,6 +163,7 @@ const SKIPS = [
     'tooling/msan/msan|exercises the emulator memory sanitizer',
     'sio/multitap/multitap|needs a setup-*.lua writing the shared display block, so it only runs in the emulator',
     'sio/tapcard/tapcard|needs a setup-*.lua arm and tap memory cards in pcsx-redux, so it only runs in the emulator',
+    'sio/memcard-eject/memcard-eject|needs the emulator Lua memory-card API to pull the card mid-transfer, so it only runs in the emulator',
     'tooling/msan-trip/msan-trip|exercises the emulator memory sanitizer',
     'tooling/alloc-tracker/alloc-tracker|exercises the emulator allocation tracker, needs -debugger',
     'bios/loadexe/loadexe|covers the emulator -loadexe path on the dynarec (pcsx-redux#2443), nothing to measure on silicon',

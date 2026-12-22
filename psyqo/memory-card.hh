@@ -236,6 +236,11 @@ class MemoryCard {
     StepResult writeStep();
     uint8_t exchangeByte(uint8_t out);  // openbios-style: read previous, send next, ack
     Error irqTransferBlocking(Action action, Port port, uint16_t sector, void *readBuf, const void *writeBuf);
+    // A card pulled out mid-transfer sends no more acknowledges, so no interrupt
+    // ends the transfer. This runs from the callback queue for as long as an
+    // asynchronous transfer is in flight, and ends one that stopped advancing.
+    void watchAsyncTransfer();
+    int currentStep() const { return *const_cast<const volatile int *>(&m_step); }
     // Asynchronous whole-transfer retry, mirroring the blocking *Retried path:
     // re-issues a transient-failed callback transfer up to c_maxAttempts times
     // before delivering the result. With the first-byte select timing corrected
@@ -290,6 +295,11 @@ class MemoryCard {
     eastl::function<void(Error)> m_userCallback;
     Action m_retryAction = Action::None;
     unsigned m_attempt = 0;
+    // The step watchAsyncTransfer() last saw, the frame it first saw it at, and
+    // whether it is in the callback queue already.
+    int m_watchedStep = 0;
+    uint32_t m_watchedFrame = 0;
+    bool m_watching = false;
     // When the bus was last deselected by this driver: the hblank root counter
     // (16 bits, wraps every ~4s) and the vblank frame counter, which settles
     // any wrap ambiguity. Unstamped means no transfer has run since prepare().
@@ -322,9 +332,14 @@ class MemoryCard {
     static constexpr uint16_t c_recoveryHblanks = 263;
     // How many times a whole-sector transient failure is retried.
     static constexpr unsigned c_maxAttempts = 3;
-    // Spin-loop bound for the blocking IRQ path: large enough never to trip
-    // during a normal ~8ms transfer, small enough to bail on a dead bus.
-    static constexpr uint32_t c_irqWatchdog = 0x800000;
+    // How long the interrupt-driven transport waits for one acknowledge. The
+    // longest documented wait is the ~31000 cycles above, just under 1ms.
+    // The blocking path counts turns of its wait loop, so that it also ends
+    // with interrupts off. A turn is 13 instructions and two loads from RAM, 20
+    // cycles or more, so this is at least 150ms (about 200ms in the emulator).
+    static constexpr uint32_t c_stepTimeoutTurns = 0x40000;
+    // The asynchronous path counts vblanks: 267ms at 60Hz, 320ms at 50Hz.
+    static constexpr uint32_t c_stepTimeoutFrames = 16;
 };
 
 }  // namespace psyqo
