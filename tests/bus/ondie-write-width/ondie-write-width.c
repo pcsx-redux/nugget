@@ -230,7 +230,8 @@ CESTER_MAYBE_TEST(chcr_mirror, onwidth,
     cester_assert_uint_eq(pred_full(2, SRC, m), run_arm("CHCRmir", DMA2_MIRROR, m, OP_SB, 2, 0x00770703u));
 )
 
-// DICR channel-enable/master bits (16-23) latch the whole shifted word.
+// DICR channel-enable/master bits (16-23) latch the whole shifted word. sb +2 is
+// a control: a byte-lane register would read the same there.
 CESTER_MAYBE_TEST(dicr_full_word, onwidth,
     const uint32_t m = 0x00FF0000u, b = 0x00FF0000u;
     cester_assert_uint_eq(pred_full(0, SRC, m), run_arm("DICR", DICR_ADDR, m, OP_SB, 0, b));
@@ -240,7 +241,7 @@ CESTER_MAYBE_TEST(dicr_full_word, onwidth,
     cester_assert_uint_eq(pred_full(0, SRC, m), run_arm("DICR", DICR_ADDR, m, OP_SH, 0, b));
 )
 
-// Timer2 TARGET (low 16 bits) latches the whole shifted word.
+// Timer2 TARGET (low 16 bits) latches the whole shifted word. sh +0 is a control.
 CESTER_MAYBE_TEST(timer_target_full_word, onwidth,
     const uint32_t m = 0x0000FFFFu, b = 0x00003344u;
     COUNTERS[2].mode = 0;
@@ -251,7 +252,7 @@ CESTER_MAYBE_TEST(timer_target_full_word, onwidth,
     cester_assert_uint_eq(pred_full(2, SRC, m), run_arm("T2_TGT", T2_TGT_A, m, OP_SH, 2, b));
 )
 
-// Timer2 MODE control bits (0-9) latch the whole shifted word.
+// Timer2 MODE control bits (0-9) latch the whole shifted word. sh +0 is a control.
 CESTER_MAYBE_TEST(timer_mode_full_word, onwidth,
     const uint32_t m = 0x000003FFu, b = 0x00000355u;
     cester_assert_uint_eq(pred_full(0, SRC, m), run_arm("T2_MODE", T2_MODE_A, m, OP_SB, 0, b));
@@ -293,7 +294,8 @@ CESTER_MAYBE_TEST(istat_byte_acks_low_byte, onwidth,
 
 // GP0/GP1 decode no address lane. A byte store to +3 lands the command opcode
 // in bits 24-31 and the GPU runs it, so A0/A1 are ignored and the shifted word
-// reaches the port. GP1(03)=0 turns the display on; GP0(E1) clears texpage.
+// reaches the port; sb +0 with the opcode in the unselected bytes shows that all
+// four arrive. GP1(03)=0 turns the display on; GP0(E1) clears texpage.
 CESTER_MAYBE_TEST(gpu_ports_ignore_address_lane, onwidth,
     rw_sw(GP1_ADDR, 0, 0x03000001u); // display off
     uint32_t pre = gpustat_settled();

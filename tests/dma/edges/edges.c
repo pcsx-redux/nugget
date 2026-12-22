@@ -41,13 +41,14 @@ SOFTWARE.
 //   on its 0->1 edge.
 //   Wrap: a descending DMA6 whose address counts below 0 continues at FFFFFCh,
 //   outside RAM, so those words are lost and bit 15 is raised.
-//   Zero length: BC, BS and BA of 0 all mean 10000h.
+//   Zero length: BC and BS of 0 mean 10000h words. BA of 0 wraps to FFFFh after
+//   one block, with the channel still running.
 //   Forced burst: CHCR bit 28 reads 0 while the transfer runs. With bit 29 set
 //   the transfer does not begin and bit 28 stays set until bit 29 is cleared.
 //   Bit 29 has no effect on a DREQ-paced transfer.
 //   Stop in a list: clearing CHCR bit 24 stops at a node boundary, not inside a
-//   multi-word node. Writing 0 instead also flips the direction, and a unit
-//   that was about to begin then writes RAM.
+//   multi-word node. Writing 0 instead clears the direction and the sync mode
+//   as well, and a unit that was about to begin then writes RAM as one burst.
 //   CD rate / CPU work: timing, so printed and asserted by threshold, and left
 //   to the hardware (CESTER_MAYBE_TEST) because the emulator does not model it.
 
@@ -134,6 +135,23 @@ static void gate(uint32_t dicr) {
     delay(200);
     gateResult = DICR;
     gateIstat = istat3();
+    ackDicr(0);
+}
+
+// DMA6 completes with every enable clear, then the enables are set, no ack between.
+static uint32_t lateBefore, lateAfter;
+static int lateDone, lateIstat;
+static void gateLate(void) {
+    s_buf[0] = 0;
+    ackDicr(0);
+    otc((uint32_t)&s_buf[7], 8);
+    lateDone = wait(6, BUSY) && s_buf[0] == 0xffffffu;
+    delay(200);
+    lateBefore = DICR;
+    DICR = 0x00c00000u;
+    delay(20);
+    lateAfter = DICR;
+    lateIstat = istat3();
     ackDicr(0);
 }
 
@@ -336,6 +354,7 @@ static void forcedLate(void) {
 }
 // bit 29 has no effect on a DREQ-paced transfer.
 static int fbDreqOk;
+static uint32_t fbDreqMadr;
 static void forcedDreq(void) {
     gpuFlush();
     GP1 = 0x04000002; /* dir CPU->GP0, DREQ paced */
@@ -346,6 +365,7 @@ static void forcedDreq(void) {
     DMA_CTRL[2].BCR = 1024;
     DMA_CTRL[2].CHCR = 0x21620101u; /* bit29 set, DREQ paced */
     fbDreqOk = wait(2, BUSY);
+    fbDreqMadr = DMA_CTRL[2].MADR - LO24(s_big);
     kill(2);
     gpuFlush();
     ackDicr(0);
@@ -372,7 +392,9 @@ static int isBoundary(uint32_t last, int nodes) {
         if (last == s_nodeLast[k]) return 1;
     return 0;
 }
-// Start channel 2 with `start`, wait n loops, write `stop` to CHCR.
+// Start channel 2 with `start`, wait n loops, write `stop` to CHCR. The RAM load
+// after it makes more of the stops land as a unit begins: about half of them or
+// more, against one in fifteen with nops there.
 static __attribute__((noinline)) void stopAfter(uint32_t n, uint32_t start, uint32_t stop) {
     __asm__ volatile(".set push\n.set noreorder\n.set noat\n"
                      "lui   $t0, 0xbf80\n"
@@ -382,16 +404,16 @@ static __attribute__((noinline)) void stopAfter(uint32_t n, uint32_t start, uint
                      "1: bnez $t2, 1b\n"
                      "addiu $t2, $t2, -1\n"
                      "sw    %2, 0($t0)\n"
+                     "lw    $t2, 0(%3)\n"
                      "nop\n"
                      ".set pop\n"
                      :
-                     : "r"(n), "r"(start), "r"(stop)
+                     : "r"(n), "r"(start), "r"(stop), "r"(s_buf)
                      : "t0", "t2", "memory");
 }
 static int stopBad, stopCut, stopMid, stopEnd;
 static uint32_t stopLow, stopHigh;
 static void stopList(int nodes, int words, int step) {
-    buildNodes(nodes, words, step);
     stopBad = 0;
     stopCut = 0;
     stopMid = 0;
@@ -400,6 +422,7 @@ static void stopList(int nodes, int words, int step) {
     stopHigh = 0;
     GP0 = 0xe1000000;
     for (uint32_t d = 0; d < 400; d++) {
+        buildNodes(nodes, words, step);
         gpuFlush();
         GP0 = 0xe1000000;
         GP1 = 0x04000002;
@@ -430,10 +453,11 @@ static void stopList(int nodes, int words, int step) {
 // 9-10, so the unit becomes a device-to-RAM burst of BCR words at MADR.
 #define FILL 0xe1000000u
 #define SV_WORDS (0x10000u + 64) /* a full 10000h words from any node */
-static int svHits, svWrongLen, svWrongAt;
+static int svHits, svWrongLen, svWrongAt, svMid;
 static uint32_t svWords;
 static void stopValue(uint32_t start, uint32_t stop, uint32_t bcr, uint32_t scan, uint32_t delays) {
     svHits = 0;
+    svMid = 0;
     svWrongLen = 0;
     svWrongAt = 0;
     svWords = 0;
@@ -450,6 +474,7 @@ static void stopValue(uint32_t start, uint32_t stop, uint32_t bcr, uint32_t scan
         stopAfter(d, start, stop);
         delay(200000);
         uint32_t at = (DMA_CTRL[2].MADR - LO24(s_big)) / 4;
+        if (at && at < 80) svMid++; /* stopped with part of the data sent */
         uint32_t n = 0;
         uint32_t first = 0;
         for (uint32_t i = 0; i < scan; i++) {
@@ -588,12 +613,12 @@ CESTER_TEST(dicr_flag_both, dma_edges,
 
 // Enables set only AFTER the transfer finished do not raise the flag.
 CESTER_TEST(dicr_flag_not_retroactive, dma_edges,
-    gate(0x00000000u);
-    P("GATE none DICR=%08x\n", gateResult);
-    cester_assert_uint_eq(0u, gateResult & 0xc0000000u);
-    DICR = 0x00c00000u;
-    cester_assert_uint_eq(0u, DICR & 0x40000000u);
-    ackDicr(0);
+    gateLate();
+    P("GATE late done=%d DICR=%08x then %08x ISTAT3=%d\n", lateDone, lateBefore, lateAfter, lateIstat);
+    cester_assert_int_eq(1, lateDone);
+    cester_assert_uint_eq(0u, lateBefore & 0xc0000000u);
+    cester_assert_uint_eq(0x00c00000u, lateAfter);
+    cester_assert_int_eq(0, lateIstat);
 )
 
 // ---- per-block interrupts ----
@@ -647,7 +672,8 @@ CESTER_MAYBE_TEST(perblock_on_list, dma_edges,
 // The channel mask bit (16+n) gates the per-block flag: without it, nothing.
 CESTER_TEST(perblock_masked, dma_edges,
     perBlock(0x00800004u, 0); /* bit 2 + master, no bit 18 */
-    P("PERBLOCK masked i0=%d dicr0=%08x\n", pbIstat[0], pbDicr[0]);
+    P("PERBLOCK masked steps=%d i0=%d dicr0=%08x\n", pbSteps, pbIstat[0], pbDicr[0]);
+    if (!PCSX_TESTS) cester_assert_int_eq(4, pbSteps); /* the slices ran, one per step */
     cester_assert_int_eq(0, pbIstat[0]);
     cester_assert_uint_eq(0u, pbDicr[0] & 0x04000000u);
 )
@@ -740,7 +766,7 @@ CESTER_MAYBE_TEST(zero_bs_slice, dma_edges,
     cester_assert_uint_eq(0x00040000u, zsMadr);
 )
 
-// BA = 0 means 10000h blocks: after one block BA wraps 0 -> FFFFh.
+// BA = 0: after one block BA reads FFFFh and the channel is still busy.
 CESTER_MAYBE_TEST(zero_ba_slice, dma_edges,
     zeroLenSlice(0x00000001u); /* BA=0, BS=1 */
     P("ZERO ba=0 madr=%08x bcr=%08x\n", zsMadr, zsBcr);
@@ -777,8 +803,9 @@ CESTER_MAYBE_TEST(forced_burst_late_pause, dma_edges,
 // Bit 29 has no effect on a DREQ-paced transfer: it runs to completion.
 CESTER_TEST(forced_pause_dreq_noeffect, dma_edges,
     forcedDreq();
-    P("FORCED dreq ok=%d\n", fbDreqOk);
+    P("FORCED dreq ok=%d madr=%08x\n", fbDreqOk, fbDreqMadr);
     cester_assert_int_eq(1, fbDreqOk);
+    if (!PCSX_TESTS) cester_assert_uint_eq(0x1000u, fbDreqMadr); /* all 1024 words went */
 )
 
 // ---- stopping a list never cuts a node ----
@@ -819,6 +846,7 @@ CESTER_MAYBE_TEST(stop_with_zero_bcr_zero, dma_edges,
     P("STOPVAL 0 bcr=0 hits=%d wronglen=%d wrongat=%d words=%u\n", svHits, svWrongLen, svWrongAt, svWords);
     cester_assert_int_ne(0, svHits);
     cester_assert_int_eq(0, svWrongLen);
+    cester_assert_int_eq(0, svWrongAt);
 )
 
 // The blocks send GP0(E1h) and GP0(0Fh) words, both harmless.
@@ -829,13 +857,15 @@ CESTER_MAYBE_TEST(stop_slice_with_zero, dma_edges,
     cester_assert_int_eq(0, svWrongLen);
     cester_assert_int_eq(0, svWrongAt);
     stopValue(0x01000201u, 0x201, 0x000a0008u, 256, 160);
-    P("STOPVAL slice 201 hits=%d\n", svHits);
+    P("STOPVAL slice 201 hits=%d mid=%d\n", svHits, svMid);
+    cester_assert_int_ne(0, svMid);
     cester_assert_int_eq(0, svHits);
 )
 
 CESTER_MAYBE_TEST(stop_keeping_mode_leaves_ram, dma_edges,
     stopValue(0x01000401u, 0x401, 20, 256, 160);
-    P("STOPVAL 401 bcr=20 hits=%d words=%u\n", svHits, svWords);
+    P("STOPVAL 401 bcr=20 hits=%d mid=%d\n", svHits, svMid);
+    cester_assert_int_ne(0, svMid);
     cester_assert_int_eq(0, svHits);
 )
 
