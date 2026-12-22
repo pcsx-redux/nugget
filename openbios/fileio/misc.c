@@ -53,11 +53,6 @@ void setupFileIO(int installTTY) {
     __globals.devicesSize = sizeof(s_devices);
     g_cachedInstallTTY = installTTY;
     safeMemZero((uint8_t *)s_files, sizeof(s_files));
-    // the retail bios doesn't do this, but it's easier this way
-    // to avoid sharing the static array everywhere.
-    for (int i = 0; i < sizeof(s_files) / sizeof(s_files[0]); i++) {
-        s_files[i].fd = i;
-    }
     POST = 1;
     installStdIo(installTTY);
     POST = 2;
@@ -115,7 +110,7 @@ struct File *getFileFromHandle(int fd) {
 void ioabortraw(int code) { psxlongjmp(&g_ioAbortJmpBuf, code); }
 
 void ioAbortWithMsg(const char *msg1, const char *msg2) {
-    romsyscall_printf("ioabort exit: %s %s\n", msg1, msg2);
+    romsyscall_printf("ioabort exit:%s %s\n", msg1, msg2);
     syscall_ioabortraw(1);
 }
 

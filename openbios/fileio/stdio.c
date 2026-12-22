@@ -102,6 +102,7 @@ int psxopen(const char* path, int mode) {
     }
 
     file->offset = 0;
+    file->fd = file - getFileFromHandle(0);
     return file->fd;
 }
 
@@ -361,7 +362,9 @@ int psxrename(const char* oldName, const char* newName) {
     int newDeviceId;
     const char* newFilename = splitFilepathAndFindDevice(newName, &newDevice, &newDeviceId);
     if (newFilename == ((char*)-1)) {
-        psxerrno = PSXENODEV;
+        // The retail kernel compares the two devices without looking for a
+        // missing second one.
+        psxerrno = PSXEXDEV;
         oldFile->flags = 0;
         newFile->flags = 0;
         return 0;
