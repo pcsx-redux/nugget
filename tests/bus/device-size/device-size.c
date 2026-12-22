@@ -61,8 +61,8 @@ CESTER_BODY(
 #define DEV4 0xbf801014
 #define DEV5 0xbf801018
 
-    static unsigned s_errors;
-    static uint32_t s_code;
+    static volatile unsigned s_errors;
+    static volatile uint32_t s_code;
     static uint32_t handler(uint32_t * regs, uint32_t from) {
         uint32_t cause;
         uint32_t epc;

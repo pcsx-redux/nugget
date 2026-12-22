@@ -111,6 +111,29 @@ CESTER_BODY(
         s_ticks = r & 0xffff;
         return r >> 32;
     }
+    // Three stores of 1111h, 2222h and 3333h to the SPU, then two loads. Nothing
+    // answers at 1FA00000h, so a load there returns what the last access to go
+    // over the bus has left on it. The first load is in bits 0-15 of the result.
+    static uint32_t twoLoadsBehindThreeStores(uint32_t segment) {
+        s_pc = s_code;
+        imm(9, 0, A3, 1);
+        for (unsigned i = 0; i < 5; i++) imm(0x23, A0, SLOW + i, i * 4);
+        for (unsigned i = 0; i < 3; i++) imm(9, 0, 13 + i, 0x1111 * (i + 1));
+        nops(60);
+        for (unsigned i = 0; i < 3; i++) imm(0x29, SLOW, 13 + i, 0);
+        imm(0x25, LOAD, V1, 0);
+        imm(0x25, LOAD, V0, 0);
+        nops(2);
+        op((V0 << 16) | (V0 << 11) | (16 << 6));               // sll v0, v0, 16
+        op((V0 << 21) | (V1 << 16) | (V1 << 11) | 0x25);       // or v1, v0, v1
+        imm(9, A0, A0, 20);
+        imm(5, A3, 0, (s_code + 1) - (s_pc + 1));
+        imm(9, A3, A3, 0xffff);
+        op(0x03e00008);
+        nops(1);
+        syscall_flushCache();
+        return run(0x1f801c08 | segment, 0, 0, 0x1fa00000 | segment);
+    }
     static uint32_t fastestWithStore(uint32_t slow, uint32_t store, uint32_t load) {
         uint32_t best = 0xffff;
         for (unsigned i = 0; i < 20; i++) {
@@ -250,6 +273,18 @@ CESTER_MAYBE_TEST(kuseg_loads_wait_for_a_store_in_the_same_64_bytes, store_load_
         uint32_t mem = fastestWithStore(0xbf801c08, 0xa0000000 | (ram + stores[i]), 0xa0000000 | (ram + loads[l])) - fastestWithStore(0x1f801c08, ram + stores[i], ram + loads[l]);
         cester_assert_uint_eq(same ? 0 : 8, spu);
         cester_assert_uint_eq(same ? 0 : 6, mem);
+    }
+)
+
+// Both ends on the external bus. Through KUSEG and KSEG0 it carries store, store,
+// load, store, load. Through KSEG1 the three stores come first.
+CESTER_MAYBE_TEST(order_on_the_external_bus, store_load_order,
+    for (unsigned s = 0; s < SEGMENTS; s++) {
+        uint32_t r = twoLoadsBehindThreeStores(s_segments[s]);
+        ramsyscall_printf("segment %08x: first load %04x, second load %04x\n", s_segments[s], r & 0xffff, r >> 16);
+        cester_assert_uint_eq(s == KSEG1 ? 0x3333 : 0x2222, r & 0xffff);
+        if (s == KSEG1) continue;
+        cester_assert_uint_eq(0x3333, r >> 16);
     }
 )
 
