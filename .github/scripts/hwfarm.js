@@ -164,6 +164,17 @@ const TESTS = [
     'memcard-bios-slot2;bios/memcard-bios-slot2/memcard-bios-slot2;memcard-slot2',
     'memcard-pad;sio/memcard-pad/memcard-pad;memcard-slot1',
     'memcard-pad-slot2;sio/memcard-pad-slot2/memcard-pad-slot2;memcard-slot2',
+    // Writes one unused sector of the test card in slot 2 and puts it back.
+    'card-write;sio/card-write/card-write;memcard-slot2',
+    // These only read, so the PocketStation is one of the cards.
+    'card-commands;sio/card-commands/card-commands;memcard-slot1',
+    'card-commands-pocketstation;sio/card-commands/card-commands;pocketstation-mc1',
+    'card-commands-slot2;sio/card-commands-slot2/card-commands-slot2;memcard-slot2',
+    // By controller: an SCPH-110, a DualShock 2, and a multitap.
+    'rumble;sio/rumble/rumble;pad1-scph110',
+    'pad-config;sio/pad-config/pad-config;pad1-scph110',
+    'pad-config-port2;sio/pad-config-port2/pad-config-port2;pad2-ds2',
+    'multitap-blocks;sio/multitap-blocks/multitap-blocks;tap1-memcard-b',
 ];
 for (const s of ['edges-clipping', 'line-endpoints-mask-bit', 'edge-walker-stress', 'texture-basic', 'cross-primitive-mask',
                  'edge-walker-precision', 'gouraud-color', 'quad-flat', 'texture-window-8-15', 'lines', 'dither', 'abr-matrix',
@@ -203,7 +214,6 @@ const SKIPS = [
     'gte/timing/gte-timing|probe: prints timings, no verdict',
     'pocketstation/memmap/pocketstation-memmap|needs the PocketStation console, which the pin excludes',
     'bus/mmio-partial-writes/mmio-partial-writes|probe: loops forever, no verdict',
-    'sio/rumble/rumble|needs a DualShock and someone to feel it',
     'tooling/msan/msan|exercises the emulator memory sanitizer',
     'sio/multitap/multitap|needs a setup-*.lua writing the shared display block, so it only runs in the emulator',
     'sio/tapcard/tapcard|needs a setup-*.lua arm and tap memory cards in pcsx-redux, so it only runs in the emulator',
