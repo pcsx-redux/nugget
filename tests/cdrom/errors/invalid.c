@@ -90,3 +90,49 @@ CESTER_TEST(invalidUnused, test_instance,
         cester_assert_uint_lt(errorTime, 7000);
     }
 )
+
+// Skipped under PCSX_TESTS until the Redux fix (a parameter write between a command and the
+// next re-ran the previous command) lands; confirmed on SCPH-1000/5501/7001.
+CESTER_MAYBE_TEST(parameterWithoutCommand, test_instance,
+    // A parameter byte starts nothing until its command is written, however soon after the
+    // previous command it lands and however long the command takes to come.
+    int resetDone = resetCDRom();
+    if (!resetDone) {
+        cester_assert_true(resetDone);
+        return;
+    }
+
+    initializeTime();
+    CDROM_REG0 = 0;
+    CDROM_REG1 = CDL_NOP;
+    waitCDRomIRQ();
+    uint8_t causeNop = ackCDRomCause();
+    discardResponse();
+
+    CDROM_REG0 = 0;
+    CDROM_REG2 = 0;
+    uint32_t time = 50000;
+    int early = waitCDRomIRQWithTimeout(&time);
+    uint8_t causeEarly = ackCDRomCause();
+    uint8_t responseEarly[16] = {0};
+    uint8_t responseEarlySize = readResponse(responseEarly);
+
+    CDROM_REG0 = 0;
+    CDROM_REG1 = CDL_SETMODE;
+    time = 50000;
+    int answered = waitCDRomIRQWithTimeout(&time);
+    uint8_t cause = ackCDRomCause();
+    uint8_t response[16] = {0};
+    uint8_t responseSize = readResponse(response);
+
+    ramsyscall_printf("Parameter alone: irq %i, cause %i, %i bytes %02x %02x; then SetMode: irq %i, cause %i, %i bytes %02x %02x\n",
+                      early, causeEarly, responseEarlySize, responseEarly[0], responseEarly[1], answered, cause,
+                      responseSize, response[0], response[1]);
+    cester_assert_uint_eq(3, causeNop);
+    cester_assert_false(early);
+    cester_assert_uint_eq(0, causeEarly);
+    cester_assert_uint_eq(0, responseEarlySize);
+    cester_assert_true(answered);
+    cester_assert_uint_eq(3, cause);
+    cester_assert_uint_eq(1, responseSize);
+)
