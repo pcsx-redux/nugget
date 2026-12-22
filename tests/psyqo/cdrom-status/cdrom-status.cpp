@@ -27,6 +27,8 @@ SOFTWARE.
 // CDRomDevice::getStatus() and getDiscID(), and what the lid does to them.
 //
 //   disc     a data disc identifies as one, with the lid closed
+//   command  commands without a method of their own, one the drive takes and one it
+//            answers with an error, which leaves the device ready for the next
 //   idle     the lid opens on a spinning drive with no command in flight: the
 //            drive raises an error nobody asked for, and the program goes on
 //   open     the status says the lid is open, and there is no disc to identify
@@ -116,6 +118,24 @@ psyqo::Coroutine<> TestScene::run() {
     check("disc: read", ok && (m_buffer[1] == 'C') && (m_buffer[2] == 'D'), ok);
     ok = co_await cdrom.getStatus(&status);
     check("disc: motor on, lid closed", ok && ((status & 0x12) == 0x02), status);
+
+    psyqo::Hardware::CDRom::CDRomCommandBuffer none;
+    status = 0;
+    ok = co_await cdrom.command(0x13, none, &status);
+    check("command: acknowledged", ok && ((status & 0x13) == 0x02), status);
+    // The start of a track, which is an error for one that is not there.
+    psyqo::Hardware::CDRom::CDRomCommandBuffer track;
+    track.set(1);
+    ok = co_await cdrom.command(0x14, track, &status);
+    check("command: with an argument", ok && ((status & 0x13) == 0x02), status);
+    track.set(0x50);
+    ok = co_await cdrom.command(0x14, track, &status);
+    check("command: with a wrong one", !ok, status);
+    status = 0;
+    ok = co_await cdrom.command(0x50, none, &status);
+    check("command: refused", !ok && (status & 0x01), status);
+    ok = co_await cdrom.getStatus(&status);
+    check("command: status after", ok && ((status & 0x12) == 0x02), status);
 
     pcsx_execSlot(SLOT_OPEN);
     co_await gpu.delay(100_ms);
