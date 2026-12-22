@@ -81,6 +81,10 @@ struct Access {
         Ctrl = m;
         return Reg::access(index);
     }
+    static volatile uint8_t* accessPtr(int index = 0) {
+        Ctrl = m;
+        return Reg::accessPtr(index);
+    }
 };
 
 struct CommandFifo {

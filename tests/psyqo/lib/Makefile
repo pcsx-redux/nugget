@@ -17,6 +17,7 @@ test-heap-limit.cpp \
 test-tim.cpp \
 test-gpu.cpp \
 test-font.cpp \
+test-hwregs.cpp \
 test-kernel-dma.cpp \
 test-realloc.cpp \
 
