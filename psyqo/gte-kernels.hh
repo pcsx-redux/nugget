@@ -50,6 +50,17 @@ enum SF : unsigned { Unshifted, Shifted };
 // Low limit: Unlimited (-2^15) or Limited (0)
 enum LM : unsigned { Unlimited, Limited };
 
+// Issues a GTE command, and keeps the assembler from moving it into the delay
+// slot of a jump. An interrupt landing on a command returns past it, as it has
+// already executed, but the handler cannot tell for a command in a delay slot,
+// which would then execute twice.
+template <uint32_t op>
+static inline void issueCommand() {
+#ifndef PS1_PC_PORT
+    asm inline volatile(".set push\n\t.set noreorder\n\tcop2 %0\n\t.set pop" : : "i"(op));
+#endif
+}
+
 // Coordinate and Perspective Transformation
 
 // RTPS - Perspective Transformation (single)
@@ -57,7 +68,7 @@ enum LM : unsigned { Unlimited, Limited };
 //     14 cycles
 static inline void rtps() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0180001");
+    issueCommand<0x0180001>();
 #endif
 }
 
@@ -68,7 +79,7 @@ static inline void rtps() {
 //     22 cycles
 static inline void rtpt() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0280030");
+    issueCommand<0x0280030>();
 #endif
 }
 
@@ -79,7 +90,7 @@ static inline void rtpt() {
 //     8 cycles
 static inline void dpcl() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0680029");
+    issueCommand<0x0680029>();
 #endif
 }
 
@@ -88,7 +99,7 @@ static inline void dpcl() {
 //     8 cycles
 static inline void dpcs() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0780010");
+    issueCommand<0x0780010>();
 #endif
 }
 
@@ -99,7 +110,7 @@ static inline void dpcs() {
 //     17 cycles
 static inline void dpct() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0f8002a");
+    issueCommand<0x0f8002a>();
 #endif
 }
 
@@ -108,7 +119,7 @@ static inline void dpct() {
 //     8 cycles
 static inline void intpl() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0980011");
+    issueCommand<0x0980011>();
 #endif
 }
 
@@ -119,9 +130,9 @@ template <SF sf = Shifted>
 static inline void sqr() {
 #ifndef PS1_PC_PORT
     if constexpr (sf == Shifted) {
-        asm volatile("cop2 0x0a80428");
+        issueCommand<0x0a80428>();
     } else {
-        asm volatile("cop2 0x0a00428");
+        issueCommand<0x0a00428>();
     }
 #endif
 }
@@ -134,7 +145,7 @@ static inline void sqr() {
 //     14 cycles
 static inline void ncs() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0c8041e");
+    issueCommand<0x0c8041e>();
 #endif
 }
 
@@ -148,7 +159,7 @@ static inline void ncs() {
 //     30 cycles
 static inline void nct() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0d80420");
+    issueCommand<0x0d80420>();
 #endif
 }
 
@@ -159,7 +170,7 @@ static inline void nct() {
 //     19 cycles
 static inline void ncds() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0e80413");
+    issueCommand<0x0e80413>();
 #endif
 }
 
@@ -176,7 +187,7 @@ static inline void ncds() {
 //     44 cycles
 static inline void ncdt() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0f80416");
+    issueCommand<0x0f80416>();
 #endif
 }
 
@@ -187,7 +198,7 @@ static inline void ncdt() {
 //     17 cycles
 static inline void nccs() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0108041b");
+    issueCommand<0x0108041b>();
 #endif
 }
 
@@ -204,7 +215,7 @@ static inline void nccs() {
 //     39 cycles
 static inline void ncct() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0118043f");
+    issueCommand<0x0118043f>();
 #endif
 }
 
@@ -214,7 +225,7 @@ static inline void ncct() {
 //     13 cycles
 static inline void cdp() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x01280414");
+    issueCommand<0x01280414>();
 #endif
 }
 
@@ -224,7 +235,7 @@ static inline void cdp() {
 //     11 cycles
 static inline void cc() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0138041c");
+    issueCommand<0x0138041c>();
 #endif
 }
 
@@ -236,7 +247,7 @@ static inline void cc() {
 //     8 cycles
 static inline void nclip() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x01400006");
+    issueCommand<0x01400006>();
 #endif
 }
 
@@ -247,7 +258,7 @@ static inline void nclip() {
 //     5 cycles
 static inline void avsz3() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0158002d");
+    issueCommand<0x0158002d>();
 #endif
 }
 
@@ -256,7 +267,7 @@ static inline void avsz3() {
 //     6 cycles
 static inline void avsz4() {
 #ifndef PS1_PC_PORT
-    asm volatile("cop2 0x0168002e");
+    issueCommand<0x0168002e>();
 #endif
 }
 
@@ -269,9 +280,9 @@ template <SF sf = Shifted>
 static inline void cp() {
 #ifndef PS1_PC_PORT
     if constexpr (sf == Shifted) {
-        asm volatile("cop2 0x0178000c");
+        issueCommand<0x0178000c>();
     } else {
-        asm volatile("cop2 0x0170000c");
+        issueCommand<0x0170000c>();
     }
 #endif
 }
@@ -285,9 +296,9 @@ template <SF sf = Shifted>
 static inline void gpf() {
 #ifndef PS1_PC_PORT
     if constexpr (sf == Shifted) {
-        asm volatile("cop2 0x0198003d");
+        issueCommand<0x0198003d>();
     } else {
-        asm volatile("cop2 0x0190003d");
+        issueCommand<0x0190003d>();
     }
 #endif
 }
@@ -299,9 +310,9 @@ template <SF sf = Shifted>
 static inline void gpl() {
 #ifndef PS1_PC_PORT
     if constexpr (sf == Shifted) {
-        asm volatile("cop2 0x01a8003e");
+        issueCommand<0x01a8003e>();
     } else {
-        asm volatile("cop2 0x01a0003e");
+        issueCommand<0x01a0003e>();
     }
 #endif
 }
@@ -326,7 +337,7 @@ void mvmva() {
 #ifndef PS1_PC_PORT
     constexpr uint32_t op =
         (4 << 20) | (sf << 19) | (uint32_t(mx) << 17) | (uint32_t(v) << 15) | (uint32_t(cv) << 13) | (lm << 10) | 18;
-    asm volatile("cop2 %0" : : "i"(op));
+    issueCommand<op>();
 #endif
 }
 
