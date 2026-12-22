@@ -87,6 +87,26 @@ class CDRomDevice final : public CDRom {
         unsigned index;
     };
 
+    /**
+     * @brief The drive's answer to a disc identification request.
+     *
+     * @details `region` holds the license string the drive found, such as
+     * "SCEA", or zeroes. A console with a modchip reports audio discs the same
+     * way as data discs in the older Mode 1 format: `LICENSED`, with a zero `type`.
+     */
+    struct DiscID {
+        enum class Kind : uint8_t {
+            NOT_READY,   // the lid is open, or the drive is still looking at the disc
+            NO_DISC,     // there is nothing in the drive
+            AUDIO,       // a disc with only audio tracks
+            UNLICENSED,  // a data disc the drive will refuse to read
+            LICENSED,    // a data disc the drive will read
+        };
+        Kind kind;
+        uint8_t type;  // 0x20 for a CD-ROM XA disc, 0 for Mode 1 and audio
+        char region[4];
+    };
+
     struct ResetAwaiter {
         ResetAwaiter(CDRomDevice &device) : m_device(device) {}
         bool await_ready() const { return false; }
@@ -192,6 +212,42 @@ class CDRomDevice final : public CDRom {
         PlaybackLocation *m_location;
     };
 
+    struct GetStatusAwaiter {
+        GetStatusAwaiter(CDRomDevice &device, uint8_t *status) : m_device(device), m_status(status) {}
+        bool await_ready() const { return false; }
+        template <typename U>
+        void await_suspend(std::coroutine_handle<U> handle) {
+            m_device.getStatus(m_status, [handle, this](bool result) {
+                m_result = result;
+                handle.resume();
+            });
+        }
+        bool await_resume() { return m_result; }
+
+      private:
+        CDRomDevice &m_device;
+        uint8_t *m_status;
+        bool m_result;
+    };
+
+    struct GetDiscIDAwaiter {
+        GetDiscIDAwaiter(CDRomDevice &device, DiscID *id) : m_device(device), m_id(id) {}
+        bool await_ready() const { return false; }
+        template <typename U>
+        void await_suspend(std::coroutine_handle<U> handle) {
+            m_device.getDiscID(m_id, [handle, this](bool result) {
+                m_result = result;
+                handle.resume();
+            });
+        }
+        bool await_resume() { return m_result; }
+
+      private:
+        CDRomDevice &m_device;
+        DiscID *m_id;
+        bool m_result;
+    };
+
   private:
     struct ActionBase {
         const char *name() const { return m_name; }
@@ -204,6 +260,8 @@ class CDRomDevice final : public CDRom {
         virtual bool complete(const Response &response);
         virtual bool acknowledge(const Response &response);
         virtual bool end(const Response &response);
+        // The drive answered with an error, which always ends the action.
+        virtual void error(const Response &) {}
 
         void setCallback(eastl::function<void(bool)> &&callback);
         void queueCallbackFromISR(bool success);
@@ -244,6 +302,37 @@ class CDRomDevice final : public CDRom {
     TaskQueue::Task scheduleReset();
     bool resetBlocking(GPU &);
     ResetAwaiter reset() { return {*this}; }
+
+    /**
+     * @brief Reads the drive's status byte.
+     *
+     * @details Bit 1 is set while the motor runs. Bit 4 is set while the lid is
+     * open, and stays set in the first status read after it was closed, so a lid
+     * opened and closed between two calls is still seen. This works with the lid
+     * open, and before the first call to `reset`.
+     *
+     * @param status Receives the status byte. Must stay valid until the callback fires.
+     * @param callback The callback to call when the status is received.
+     */
+    void getStatus(uint8_t *status, eastl::function<void(bool)> &&callback);
+    TaskQueue::Task scheduleGetStatus(uint8_t *status);
+    bool getStatusBlocking(uint8_t *status, GPU &);
+    GetStatusAwaiter getStatus(uint8_t *status) { return {*this, status}; }
+
+    /**
+     * @brief Asks the drive what kind of disc it holds.
+     *
+     * @details Call `reset` first, and again after the lid was opened. `id` is
+     * always filled in; the callback gets `true` only for `LICENSED`. When the
+     * answer is `NOT_READY`, ask again a bit later.
+     *
+     * @param id Receives the answer. Must stay valid until the callback fires.
+     * @param callback The callback to call when the answer is received.
+     */
+    void getDiscID(DiscID *id, eastl::function<void(bool)> &&callback);
+    TaskQueue::Task scheduleGetDiscID(DiscID *id);
+    bool getDiscIDBlocking(DiscID *id, GPU &);
+    GetDiscIDAwaiter getDiscID(DiscID *id) { return {*this, id}; }
 
     /**
      * @brief Reads sectors from the CDRom.
@@ -476,6 +565,7 @@ class CDRomDevice final : public CDRom {
     bool m_success = false;
     bool m_blocking = false;
     bool m_pendingGetLocation = false;
+    bool m_lateReply = false;
 
     struct BlockingAction {
         BlockingAction(CDRomDevice *, GPU &);
