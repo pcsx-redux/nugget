@@ -170,6 +170,7 @@ all:
 	$(MAKE) -C spu/revread all
 	$(MAKE) -C spu/revstream all
 	$(MAKE) -C timers/timers all
+	$(MAKE) -C bios/kernel-objects all
 
 clean:
 	$(MAKE) -C gpu/2mb-vram clean
@@ -343,3 +344,4 @@ clean:
 	$(MAKE) -C spu/revread clean
 	$(MAKE) -C spu/revstream clean
 	$(MAKE) -C timers/timers clean
+	$(MAKE) -C bios/kernel-objects clean
