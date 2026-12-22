@@ -189,8 +189,15 @@ endif
 
 dep: $(DEPS)
 
+# `make clean all` compiles after the cleaning, also with -j. It keeps the flags
+# stamps, which are written while this file is read, before anything runs.
+CLEAN_AND_MORE := $(if $(filter clean deepclean,$(MAKECMDGOALS)),$(filter-out clean deepclean,$(MAKECMDGOALS)))
+ifneq ($(CLEAN_AND_MORE),)
+$(OBJS): | clean
+endif
+
 clean::
-	rm -f $(OBJS) $(BINDIR)*.a $(BINDIR)Overlay.* $(BINDIR)*.elf $(BINDIR)*.ps-exe $(BINDIR)*.map $(DEPS) $(FLAGS_STAMPS)
+	rm -f $(OBJS) $(BINDIR)*.a $(BINDIR)Overlay.* $(BINDIR)*.elf $(BINDIR)*.ps-exe $(BINDIR)*.map $(DEPS) $(if $(CLEAN_AND_MORE),,$(FLAGS_STAMPS))
 
 ifneq ($(MAKECMDGOALS), clean)
 ifneq ($(MAKECMDGOALS), deepclean)
