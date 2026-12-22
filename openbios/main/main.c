@@ -262,17 +262,19 @@ static void loadSystemCnf(const char *systemCnf, struct Configuration *configura
 #define HEAP_SIZE 0x2000
 static uint8_t s_heap[HEAP_SIZE];
 
-static void kernelSetup() {
+// Returns 0 if the tables did not fit.
+static int kernelSetup() {
     psxprintf("KERNEL SETUP!\n");
     syscall_kernInitheap(s_heap, HEAP_SIZE);
 
     initHandlersArray(4);
     syscall_enqueueSyscallHandler(0);
     syscall_enqueueIrqHandler(3);
-    initEvents(s_configuration.eventsCount);
-    initThreads(1, s_configuration.taskCount);
+    if (!initEvents(s_configuration.eventsCount) && s_configuration.eventsCount) return 0;
+    if (!initThreads(1, s_configuration.taskCount)) return 0;
     syscall_enqueueRCntIrqs(1);
     initializeCDRomHandlersAndEvents();
+    return 1;
 }
 
 void *__attribute__((long_call)) fastMemset(void *ptr, int value, size_t num);
@@ -525,7 +527,11 @@ static void boot(char *systemCnfPath, char *binaryPath) {
 // Rebuilds the kernel's tables with the new sizes. Everything allocated from
 // the kernel's memory is gone: events, threads other than the caller, which
 // becomes thread 0, and handlers. The stack pointer is only recorded.
+// Tables that do not fit in the kernel's memory leave the sizes as they were,
+// where the retail kernel crashes.
 void setConfiguration(int eventsCount, int taskCount, void *stackBase) {
+    if ((eventsCount < 0) || (eventsCount > HEAP_SIZE) || (taskCount < 1) || (taskCount > HEAP_SIZE)) return;
+    struct Configuration previous = s_configuration;
     s_configuration.taskCount = taskCount;
     s_configuration.eventsCount = eventsCount;
     s_configuration.stackBase = stackBase;
@@ -533,6 +539,8 @@ void setConfiguration(int eventsCount, int taskCount, void *stackBase) {
     // handed out again. initializeCDRomHandlersAndEvents(), the last step,
     // turns interrupts back on, whatever they were on entry.
     enterCriticalSection();
+    if (kernelSetup()) return;
+    s_configuration = previous;
     kernelSetup();
 }
 
