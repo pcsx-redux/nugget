@@ -59,6 +59,13 @@ static inline void spuInit(uint16_t masterVolume) {
     SPU_CTRL = 0x8000;
 }
 
+// Waits until the SPU has taken what was written to the key-on and key-off
+// registers. It looks at them once every two samples, 1536 CPU cycles, and of
+// two writes to the same register before that, only the last one counts.
+static inline void spuWaitKeys(void) {
+    for (unsigned c = 0; c < 1024; c++) __asm__ volatile("nop\nnop\n");
+}
+
 // Silences a voice and points it at sound RAM address 0.
 static inline void spuResetVoice(unsigned voiceID) {
     SPU_VOICES[voiceID].volumeLeft = 0;

@@ -169,6 +169,7 @@ void XM_SetMusicVolume(uint32_t volume);
 
 // Plays a note from the song's instruments on a voice the song doesn't use. Instrument is 1-based,
 // note is 1 (C-0) to 96, volume is 0 to 64, and is not affected by the music volume.
+// Takes about 0.3 ms, most of it waiting for the SPU to see the key-on.
 void XM_PlaySoundEffect(unsigned voice, unsigned instrument, unsigned note, unsigned volume);
 
 // Resets the SPU and silences everything; after XM_LoadShared, only the song's voices.

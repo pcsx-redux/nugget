@@ -1055,6 +1055,8 @@ void XM_PlaySoundEffect(unsigned voice, unsigned instrument, unsigned note, unsi
     int realNote = (int)note - 1 + s->relnote;
     if (realNote < 0 || realNote >= 119 || !s->spuLength) return;
     if (volume > 64) volume = 64;
+    // The song may have just keyed voices on, let the SPU see that first.
+    spuWaitKeys();
     SPU_VOICES[voice].sampleRate = periodToPitch(notePeriod(realNote, s->finetune), s->rateShift);
     SPU_VOICES[voice].sampleStartAddr = (s_spuBase + s->spuOffset + (s->pad / 28) * 16) >> 3;
     voiceSetup(s, voice);
@@ -1066,6 +1068,8 @@ void XM_PlaySoundEffect(unsigned voice, unsigned instrument, unsigned note, unsi
     }
     // after the key-on, so whatever was playing on this voice does not sound at the new volume
     SPU_VOICES[voice].volumeLeft = SPU_VOICES[voice].volumeRight = volume << 8;
+    // And the next XM_Poll or sound effect must not replace this key-on.
+    spuWaitKeys();
 }
 
 void XM_Silence(void) {
