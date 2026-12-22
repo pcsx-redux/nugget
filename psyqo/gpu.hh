@@ -605,6 +605,10 @@ class GPU {
         int32_t pausedRemaining;
         bool periodic;
         bool paused = false;
+        // Set by cancelTimer() instead of erasing while the callback is running.
+        bool cancelled = false;
+        // How many calls to the callback of a periodic timer are under way.
+        uint8_t running = 0;
     };
     eastl::fixed_list<Timer, 32> m_timers;
     struct ScheduledOTC {

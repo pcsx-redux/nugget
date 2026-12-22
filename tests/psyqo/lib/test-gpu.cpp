@@ -1,0 +1,164 @@
+/*
+
+MIT License
+
+Copyright (c) 2026 PCSX-Redux authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+*/
+
+#include "common/hardware/counters.h"
+#include "psyqo/application.hh"
+#include "psyqo/gpu.hh"
+#include "psyqo/kernel.hh"
+#include "snitch_all.hpp"
+
+using namespace psyqo;
+
+namespace {
+
+// Never run: the timers only need the GPU object and root counter 1.
+Application s_app;
+GPU& gpu() { return s_app.gpu(); }
+
+constexpr uint32_t c_hblank = GPU::US_PER_HBLANK;
+
+uint16_t hblanks() {
+    uint16_t value;
+    do {
+        value = COUNTERS[1].value;
+    } while (value != COUNTERS[1].value);
+    return value;
+}
+
+void waitHblanks(uint16_t count) {
+    uint16_t start = hblanks();
+    while (uint16_t(hblanks() - start) < count);
+}
+
+// Root counter 1 counts hblanks, as GPU::initialize() sets it.
+void startTimers() {
+    COUNTERS[1].mode = 0x100;
+    gpu().pumpCallbacks();
+}
+
+}  // namespace
+
+TEST_CASE("a one-shot timer callback can pump", "[timers]") {
+    startTimers();
+    static unsigned s_fired;
+    s_fired = 0;
+    gpu().armTimer(gpu().now() + c_hblank, [](uint32_t) {
+        s_fired++;
+        if (s_fired < 4) gpu().pumpCallbacks();
+    });
+    waitHblanks(4);
+    gpu().pumpCallbacks();
+    REQUIRE(s_fired == 1u);
+    gpu().pumpCallbacks();
+    REQUIRE(s_fired == 1u);
+}
+
+TEST_CASE("a one-shot timer callback can cancel its own id", "[timers]") {
+    startTimers();
+    static unsigned s_fired, s_other;
+    static uintptr_t s_id;
+    s_fired = s_other = 0;
+    s_id = gpu().armTimer(gpu().now() + c_hblank, [](uint32_t) {
+        s_fired++;
+        gpu().cancelTimer(s_id);
+    });
+    gpu().armTimer(gpu().now() + c_hblank, [](uint32_t) { s_other++; });
+    waitHblanks(4);
+    gpu().pumpCallbacks();
+    gpu().pumpCallbacks();
+    REQUIRE(s_fired == 1u);
+    REQUIRE(s_other == 1u);
+}
+
+TEST_CASE("a one-shot timer callback can arm another and cancel a third", "[timers]") {
+    startTimers();
+    static unsigned s_first, s_armed, s_cancelled;
+    static uintptr_t s_third;
+    s_first = s_armed = s_cancelled = 0;
+    gpu().armTimer(gpu().now() + c_hblank, [](uint32_t) {
+        s_first++;
+        gpu().cancelTimer(s_third);
+        gpu().armTimer(gpu().now(), [](uint32_t) { s_armed++; });
+    });
+    s_third = gpu().armTimer(gpu().now() + c_hblank, [](uint32_t) { s_cancelled++; });
+    waitHblanks(4);
+    gpu().pumpCallbacks();
+    gpu().pumpCallbacks();
+    REQUIRE(s_first == 1u);
+    REQUIRE(s_armed == 1u);
+    REQUIRE(s_cancelled == 0u);
+}
+
+TEST_CASE("a periodic timer callback can cancel itself", "[timers]") {
+    startTimers();
+    static unsigned s_fired, s_other, s_rearmed, s_seen;
+    static uintptr_t s_id;
+    s_fired = s_other = s_rearmed = s_seen = 0;
+    unsigned capture = 0x1234;
+    s_id = gpu().armPeriodicTimer(c_hblank, [capture](uint32_t) {
+        s_fired++;
+        gpu().cancelTimer(s_id);
+        gpu().armTimer(gpu().now() + c_hblank, [](uint32_t) { s_rearmed++; });
+        // The timer armed above must not have taken this callback's storage.
+        s_seen = capture;
+    });
+    gpu().armTimer(gpu().now() + c_hblank, [](uint32_t) { s_other++; });
+    for (unsigned i = 0; i < 3; i++) {
+        waitHblanks(4);
+        gpu().pumpCallbacks();
+    }
+    REQUIRE(s_fired == 1u);
+    REQUIRE(s_other == 1u);
+    REQUIRE(s_rearmed == 1u);
+    REQUIRE(s_seen == 0x1234u);
+}
+
+TEST_CASE("now() counts each hblank once when a callback pumps", "[timers]") {
+    startTimers();
+    static uint32_t s_outer, s_nested;
+    gpu().armTimer(gpu().now() + c_hblank, [](uint32_t now) {
+        s_outer = now;
+        gpu().pumpCallbacks();
+        s_nested = gpu().now();
+    });
+    waitHblanks(200);
+    gpu().pumpCallbacks();
+    REQUIRE(s_nested - s_outer < 100 * c_hblank);
+}
+
+TEST_CASE("a periodic timer callback that pumps fires once per period", "[timers]") {
+    startTimers();
+    static unsigned s_fired;
+    s_fired = 0;
+    auto id = gpu().armPeriodicTimer(200 * c_hblank, [](uint32_t) {
+        s_fired++;
+        if (s_fired < 4) gpu().pumpCallbacks();
+    });
+    waitHblanks(250);
+    gpu().pumpCallbacks();
+    gpu().cancelTimer(id);
+    REQUIRE(s_fired == 1u);
+}

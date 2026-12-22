@@ -643,7 +643,11 @@ void psyqo::GPU::resumeTimer(uintptr_t id) {
 void psyqo::GPU::cancelTimer(uintptr_t id) {
     for (auto it = m_timers.begin(); it != m_timers.end(); ++it) {
         if (reinterpret_cast<uintptr_t>(&*it) != id) continue;
-        m_timers.erase(it);
+        if (it->running) {
+            it->cancelled = true;
+        } else {
+            m_timers.erase(it);
+        }
         return;
     }
 }
@@ -660,27 +664,36 @@ void psyqo::GPU::pumpCallbacks() {
     if (hsyncCounter < lastHSyncCounter) {
         hsyncCounter += 0x10000;
     }
+    // Both advance before any callback runs: one that pumps must not count these hblanks again.
     uint32_t currentTime = m_currentTime = m_currentTime + (hsyncCounter - lastHSyncCounter) * US_PER_HBLANK;
+    m_lastHSyncCounter = hsyncCounter;
     bool done = false;
     while (!done) {
         done = true;
         for (auto it = m_timers.begin(); it != m_timers.end(); it++) {
             auto &timer = *it;
-            if (timer.paused) continue;
-            if ((int32_t)(timer.deadline - currentTime) <= 0) {
-                if (timer.periodic) {
-                    timer.deadline += timer.period;
-                }
+            if (timer.paused || timer.cancelled) continue;
+            if ((int32_t)(timer.deadline - currentTime) > 0) continue;
+            // The callback may arm timers, cancel any of them, its own included, or pump.
+            if (timer.periodic) {
+                timer.deadline += timer.period;
+                // The callback lives in the timer, so cancelTimer() only marks one that is running.
+                timer.running++;
                 timer.callback(currentTime);
-                if (timer.periodic) continue;
+                timer.running--;
+                if (!timer.cancelled || timer.running) continue;
                 m_timers.erase(it);
-                done = false;
-                break;
+            } else {
+                auto callback = eastl::move(timer.callback);
+                m_timers.erase(it);
+                callback(currentTime);
             }
+            // The timers after this one may be gone, so start over.
+            done = false;
+            break;
         }
     }
     Kernel::Internal::pumpCallbacks();
-    m_lastHSyncCounter = hsyncCounter;
     if (m_interlaced) {
         // Frame count first: a GPUSTAT.31 read of 1 is taken before the vblank that ends the
         // field, so before that vblank's IRQ moves psyqoFrameCounter.
