@@ -454,8 +454,8 @@ CESTER_MAYBE_TEST(tlb_opcodes_reserved, exception_state,
 // link included; the address error is on the target's fetch.
 CESTER_MAYBE_TEST(misaligned_jump_target, exception_state,
     for (unsigned s = 0; s < 2; s++) for (unsigned arm = 0; arm < 8; arm++) {
-        uint32_t target = at(s_segs[s], 12) + (arm & 3);
         begin();
+        uint32_t target = at(s_segs[s], 12) + (arm & 3);
         s_trap.in[0] = target;
         op(OP_MOVE(T9, RA));
         op(OP_ADDIU(V1, 0, 0));
