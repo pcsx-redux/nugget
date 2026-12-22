@@ -92,10 +92,9 @@ CESTER_TEST(snprintfMeasureThenFormat, test_instance,
     cester_assert_str_equal("42-ab", b);
 )
 
-// Integer conversions, with what glibc prints for them. Left out are the
-// formats where xprintf.h says it differs ("%#x" of zero), and the octal
-// alternate form of zero with an explicit zero precision, a corner this printf
-// renders empty where glibc keeps a lone "0".
+// Integer conversions, with what glibc prints for them. Left out are "%#x" of
+// zero, where xprintf.h says it differs, and most formats with the '0' flag
+// next to a precision or a '-': C ignores the flag there, this printf does not.
 
 CESTER_BODY(
     static const struct {
@@ -222,18 +221,67 @@ CESTER_BODY(
         { "%#o", 0, "0" },
         { "%#o", 255, "0377" },
         { "%#o", (int)0x80000000, "020000000000" },
+        { "%#06o", 0, "000000" },
         { "%#06o", 255, "000377" },
         { "%#06o", -42, "037777777726" },
+        { "%#.4o", 0, "0000" },
         { "%#.4o", 255, "0377" },
         { "%#.4o", (int)0x80000000, "020000000000" },
         { "%.0o", 0, "" },
         { "%.0o", 255, "377" },
         { "%.0o", -42, "37777777726" },
+        { "%#.0o", 0, "0" },
         { "%#.0o", 255, "0377" },
         { "%#.0o", (int)0x80000000, "020000000000" },
         { "%06o", 0, "000000" },
         { "%06o", 255, "000377" },
         { "%06o", -42, "37777777726" },
+        { "%0d", 0, "0" },
+        { "%0d", 255, "255" },
+        { "%0d", (int)0x80000000, "-2147483648" },
+        { "%0i", 0, "0" },
+        { "%0i", 255, "255" },
+        { "%0i", -42, "-42" },
+        { "%0x", 0, "0" },
+        { "%0x", 255, "ff" },
+        { "%0x", (int)0x80000000, "80000000" },
+        { "%0X", 0, "0" },
+        { "%0X", 255, "FF" },
+        { "%0X", -42, "FFFFFFD6" },
+        { "%0u", 0, "0" },
+        { "%0u", 255, "255" },
+        { "%0u", (int)0x80000000, "2147483648" },
+        { "%0o", 0, "0" },
+        { "%0o", 255, "377" },
+        { "%0o", -42, "37777777726" },
+        { "%01d", 0, "0" },
+        { "%01d", 255, "255" },
+        { "%01d", (int)0x80000000, "-2147483648" },
+        { "%+0d", 0, "+0" },
+        { "%+0d", 255, "+255" },
+        { "%+0d", -42, "-42" },
+        { "%+01d", 0, "+0" },
+        { "%+01d", 255, "+255" },
+        { "%+01d", (int)0x80000000, "-2147483648" },
+        { "% 01d", 0, " 0" },
+        { "% 01d", 255, " 255" },
+        { "% 01d", -42, "-42" },
+        { "%+02d", 0, "+0" },
+        { "%+02d", 255, "+255" },
+        { "%+02d", (int)0x80000000, "-2147483648" },
+        { "%#01o", 0, "0" },
+        { "%#01o", 255, "0377" },
+        { "%#01o", -42, "037777777726" },
+        { "%#0o", 0, "0" },
+        { "%#0o", 255, "0377" },
+        { "%#0o", (int)0x80000000, "020000000000" },
+        { "%05.0d", 0, "     " },
+        { "%#05.0x", 0, "     " },
+        { "%#010.9x", 255, "0x0000000ff" },
+        { "%#010.9x", -42, "0x0ffffffd6" },
+        { "%#.0X", 0, "" },
+        { "%#.0X", 255, "0XFF" },
+        { "%#.0X", (int)0x80000000, "0X80000000" },
     };
 )
 
@@ -249,7 +297,7 @@ CESTER_TEST(integerFormats, test_instance,
 )
 
 // The "0x"/"0b" prefix counts inside a zero-padded field width. The documented
-// "%#x" of zero still prints "0x0".
+// "%#x" of zero still prints "0x0", and a zero-padded %p has eight digits.
 
 CESTER_TEST(prefixedFormats, test_instance,
     char b[40];
@@ -258,11 +306,23 @@ CESTER_TEST(prefixedFormats, test_instance,
     cester_assert_str_equal("0x0", b);
     snprintf(b, sizeof(b), "%#010x", 0);
     cester_assert_str_equal("0x00000000", b);
+    snprintf(b, sizeof(b), "%#02x", 0);
+    cester_assert_str_equal("0x0", b);
+    snprintf(b, sizeof(b), "%#02b", 0);
+    cester_assert_str_equal("0b0", b);
+    snprintf(b, sizeof(b), "%0b", 0);
+    cester_assert_str_equal("0", b);
+    snprintf(b, sizeof(b), "%0*d", 0, 0);
+    cester_assert_str_equal("0", b);
     snprintf(b, sizeof(b), "%#010b", 5);
     cester_assert_str_equal("0b00000101", b);
     snprintf(b, sizeof(b), "%.0b", 0);
     cester_assert_str_equal("", b);
     snprintf(b, sizeof(b), "%r", 0);
+    cester_assert_str_equal("0th", b);
+    snprintf(b, sizeof(b), "%.0r", 0);
+    cester_assert_str_equal("0th", b);
+    snprintf(b, sizeof(b), "%0r", 0);
     cester_assert_str_equal("0th", b);
     snprintf(b, sizeof(b), "%r", 1);
     cester_assert_str_equal("1st", b);
@@ -274,4 +334,6 @@ CESTER_TEST(prefixedFormats, test_instance,
     cester_assert_str_equal("0x80010000", b);
     snprintf(b, sizeof(b), "%p", (void *)0x1234);
     cester_assert_str_equal("  0x1234", b);
+    snprintf(b, sizeof(b), "%0p", (void *)0x1234);
+    cester_assert_str_equal("0x00001234", b);
 )

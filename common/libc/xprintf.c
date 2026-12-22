@@ -332,6 +332,7 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
     int flag_zeropad;         /* True if field width constant starts with zero */
     int flag_long;            /* True if "l" flag is present */
     int flag_center;          /* True if "=" flag is present */
+    int no_digits;            /* True if the value is 0 and the precision is 0 */
     unsigned long longvalue;  /* Value for integer types */
     const info *infop;        /* Pointer to the appropriate info structure */
     char buf[BUFSIZE];        /* Conversion buffer */
@@ -499,15 +500,19 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
                     longvalue = va_arg(ap, long);
                 else
                     longvalue = va_arg(ap, int);
+                /* An explicit precision of 0 prints the value 0 as no digits at all,
+                ** except for %#o, which always has its "0".  This looks at the
+                ** precision as given, before zero padding changes it. */
+                no_digits = xtype == RADIX && longvalue == 0 && precision == 0 &&
+                            !(flag_alternateform && infop->base == 8);
 #ifdef COMPATIBILITY
                 /* For the format %#x, the value zero is printed "0" not "0x0".
                 ** I think this is stupid. */
                 if (longvalue == 0) flag_alternateform = 0;
 #else
                 /* More sensible: turn off the prefix for octal (to prevent "00"),
-                ** but leave the prefix for hex. A zero value with an explicit
-                ** precision of 0 emits no digits, so it carries no prefix either. */
-                if (longvalue == 0 && (infop->base == 8 || precision == 0)) flag_alternateform = 0;
+                ** but leave the prefix for hex. */
+                if (longvalue == 0 && infop->base == 8) flag_alternateform = 0;
 #endif
                 if (infop->flag_signed) {
                     if (*(long *)&longvalue < 0) {
@@ -521,14 +526,14 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
                         prefix = 0;
                 } else
                     prefix = 0;
-                if (flag_zeropad && precision < width - (prefix != 0)) {
-                    precision = width - (prefix != 0);
-                    /* A "0x"/"0b" prefix sits inside the field too, so the zero
-                    ** padding has to leave room for it. The octal "0" overlaps a
-                    ** leading zero digit, so it does not. */
-                    if (flag_alternateform && infop->prefix && infop->prefix[0] != '0') {
-                        precision -= strlen(infop->prefix);
-                    }
+                if (no_digits) {
+                    flag_alternateform = 0;
+                } else if (flag_zeropad) {
+                    /* The sign and the "0x" or "0b" are part of the field.  The "0" of
+                    ** octal is one of the zeros, and the width of %p counts digits. */
+                    idx = width - (prefix != 0);
+                    if (flag_alternateform && infop->prefix && infop->base != 8 && infop->fmttype != 'p') idx -= 2;
+                    if (precision < idx) precision = idx;
                 }
                 bufpt = &buf[BUFSIZE];
                 if (xtype == ORDINAL) {
@@ -576,8 +581,7 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
                     register int base;
                     cset = infop->charset;
                     base = infop->base;
-                    /* A zero value with an explicit precision of 0 emits no digits. */
-                    if (longvalue != 0 || precision != 0) {
+                    if (!no_digits) {
                         do { /* Convert to ascii */
                             *(--bufpt) = cset[longvalue % base];
                             longvalue = longvalue / base;
