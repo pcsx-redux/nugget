@@ -31,6 +31,8 @@ CESTER='^Synthesis: SUCCESS Tests: [0-9]+ \| Passing: [1-9][0-9]* \| Failing: 0'
 TESTS=(
     "kernel-printf-strcmp;bios/kernel-printf-strcmp/kernel-printf-strcmp;interpreter dynarec;$CESTER;"
     "kernel-conformance;bios/kernel-conformance/kernel-conformance;interpreter dynarec;$CESTER;"
+    "kernel-objects;bios/kernel-objects/kernel-objects;interpreter dynarec;$CESTER;"
+    "kernel-files;bios/kernel-files/kernel-files;interpreter dynarec;$CESTER;"
     "tty-circ;bios/tty-circ/tty-circ;interpreter dynarec;$CESTER;"
     "libc-conformance;bios/libc-conformance/libc-conformance;interpreter dynarec;$CESTER;"
     "cop0;cpu/cop0/cop0;interpreter;$CESTER;-debugger"
