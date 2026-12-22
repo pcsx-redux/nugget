@@ -52,8 +52,10 @@ SOFTWARE.
 #include "psyqo/primitives/misc.hh"
 #include "psyqo/primitives/quads.hh"
 #include "psyqo/scene.hh"
-#ifdef SHELLO_CARDS
+#ifdef SHELLO_EXTRAS
 #include "shello/cardscene.hh"
+#include "shello/pads.hh"
+#include "shello/playerscene.hh"
 #endif
 #include "shello/cdcheck.hh"
 #include "shello/fixedmath.hh"
@@ -228,8 +230,10 @@ class MainScene final : public psyqo::Scene {
 
 Shell g_shell;
 MainScene g_mainScene;
-#ifdef SHELLO_CARDS
-CardScene g_cardScene(g_shell.m_text, g_shell.m_checker);
+#ifdef SHELLO_EXTRAS
+Pads g_pads;
+CardScene g_cardScene(g_shell.m_text, g_pads, g_shell.m_checker);
+PlayerScene g_playerScene(g_shell.m_text, g_pads, g_shell.m_checker, g_shell.m_sound);
 #endif
 
 struct Message {
@@ -297,15 +301,16 @@ void Shell::prepare() {
     gpu().initialize(config);
 
     m_checker.prepare(gpu());
-#ifdef SHELLO_CARDS
+#ifdef SHELLO_EXTRAS
     g_cardScene.prepare(gpu());
+    g_pads.prepare();
 #endif
     m_sound.init(gpu());
 }
 
 void Shell::createScene() {
     m_text.init(gpu());
-#ifdef SHELLO_CARDS
+#ifdef SHELLO_EXTRAS
     g_cardScene.init();
 #endif
     pushScene(&g_mainScene);
@@ -604,8 +609,11 @@ void MainScene::renderFailure() {
         (m_failure != CDChecker::Failure::NoDisc)) {
         text.printCentred("Open the lid to change discs.", 384, 2, color);
     }
-#ifdef SHELLO_CARDS
-    if (g_cardScene.padConnected()) text.printCentred("START: memory cards", 420, 2, color);
+#ifdef SHELLO_EXTRAS
+    if (g_pads.connected()) {
+        const bool music = m_failure == CDChecker::Failure::Audio;
+        text.printCentred(music ? "X: play   START: memory cards" : "START: memory cards", 420, 2, color);
+    }
 #endif
 }
 
@@ -660,8 +668,17 @@ void MainScene::frame() {
 
     render();
 
-#ifdef SHELLO_CARDS
-    if (g_cardScene.startPushed() && isError && (m_layout != 0)) pushScene(&g_cardScene);
+#ifdef SHELLO_EXTRAS
+    const auto pushed = g_pads.pushed();
+    if (isError && (m_layout != 0)) {
+        using Button = Pads::Button;
+        if (pushed & Pads::bit(Button::Start)) {
+            pushScene(&g_cardScene);
+        } else if ((m_failure == CDChecker::Failure::Audio) &&
+                   (pushed & (Pads::bit(Button::Cross) | Pads::bit(Button::Circle)))) {
+            pushScene(&g_playerScene);
+        }
+    }
 #endif
 }
 

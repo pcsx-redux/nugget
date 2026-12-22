@@ -57,7 +57,7 @@ psyqo::Coroutine<> CDChecker::probe() {
                 co_return;
             }
             fail(failure);
-            if (failure == Failure::LidOpen) break;
+            if ((failure == Failure::LidOpen) || (failure == Failure::Audio)) break;
         }
         // A drive that does not answer cannot tell about its lid either.
         if (m_failure == Failure::Drive) {
@@ -72,6 +72,10 @@ psyqo::Coroutine<> CDChecker::waitForLid() {
     const bool inEmulator = pcsx_present();
     unsigned polls = 0;
     while (true) {
+        if (m_borrowed) {
+            m_lent = true;
+            while (m_lent) co_await m_gpu->delay(100_ms);
+        }
         co_await m_gpu->delay(500_ms);
         uint8_t status = 0;
         if (!co_await m_cdrom.getStatus(&status)) continue;

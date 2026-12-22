@@ -28,12 +28,12 @@ SOFTWARE.
 
 #include <stdint.h>
 
-#include "psyqo/advancedpad.hh"
 #include "psyqo/primitives/misc.hh"
 #include "psyqo/primitives/rectangles.hh"
 #include "psyqo/scene.hh"
 #include "shello/cards.hh"
 #include "shello/cdcheck.hh"
+#include "shello/pads.hh"
 #include "shello/text.hh"
 #include "shello/tiles.hh"
 
@@ -43,13 +43,10 @@ namespace shello {
 // done with the one under the cursor.
 class CardScene final : public psyqo::Scene {
   public:
-    CardScene(Text &text, const CDChecker &checker) : m_text(text), m_checker(checker) {}
+    CardScene(Text &text, Pads &pads, const CDChecker &checker) : m_text(text), m_pads(pads), m_checker(checker) {}
     // Call from the application's prepare() and createScene().
     void prepare(psyqo::GPU &gpu);
     void init() { m_tiles.init(*m_gpu); }
-    bool padConnected() const;
-    // True once each time START is pushed.
-    bool startPushed();
 
   private:
     static constexpr int COLUMNS = 5;
@@ -59,12 +56,11 @@ class CardScene final : public psyqo::Scene {
     static constexpr int GLYPHS_PER_LINE = 16;
 
     enum class Mode : uint8_t { Browse, Choose, Confirm, Work, Report };
-    using Button = psyqo::AdvancedPad::Button;
+    using Button = Pads::Button;
 
     void start(StartReason reason) override;
     void frame() override;
 
-    uint32_t buttons() const;
     void input();
     void browse(uint32_t pushed);
     void choose(uint32_t pushed);
@@ -78,10 +74,10 @@ class CardScene final : public psyqo::Scene {
     int places(int slot) const;
 
     Text &m_text;
+    Pads &m_pads;
     const CDChecker &m_checker;
     Tiles m_tiles;
     Cards m_cards;
-    psyqo::AdvancedPad m_pad;
     psyqo::GPU *m_gpu = nullptr;
 
     Mode m_mode = Mode::Browse;
@@ -90,7 +86,6 @@ class CardScene final : public psyqo::Scene {
     int m_cursor = 0;
     int m_choice = 0;
     Cards::Operation m_operation = Cards::Operation::None;
-    uint32_t m_held = 0;
     int m_repeat = 0;
     unsigned m_frames = 0;
 
