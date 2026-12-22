@@ -4,6 +4,6 @@ The point is to provide a set of functions that are easy to use, but are also to
 
 ## Loading a file from CD-Rom
 
-This Path will allow you to load a file from CD-Rom, and return a vector containing the file's data. As with the rest of PSYQo, the loading is still going to be done asynchronously, so you will need to either pass a callback to the class' method, or use the `schedule` version of the method using the task scheduler.
+This Path will allow you to load a file from CD-Rom, and return a `psyqo::Buffer<uint8_t>` containing the file's data. As with the rest of PSYQo, the loading is still going to be done asynchronously, so you will need to either pass a callback to the class' method, or use the `schedule` version of the method using the task scheduler.
 
 See [the example](examples/cdrom-loader) for a full usage example.

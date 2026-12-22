@@ -24,6 +24,8 @@ SOFTWARE.
 
 */
 
+#include "common/psxlibc/string.h"
+
 #include "common/psxlibc/setjmp.h"
 #include "common/syscalls/syscalls.h"
 
@@ -137,4 +139,66 @@ CESTER_TEST(strchrLowByte, test_instance,
     cester_assert_ptr_equal(b, syscall_strchr(b, 0x161));
     cester_assert_ptr_equal(b + 2, syscall_strrchr(b, 0x161));
     cester_assert_ptr_equal(b + 3, syscall_strchr(b, 0x100));
+)
+
+// These two are the ones in common/psxlibc/string.h, not the BIOS calls. Bytes
+// compare as unsigned char.
+
+CESTER_TEST(strcmpUnsigned, test_instance,
+    cester_assert_int_gt(strcmp("\xff", "\x01"), 0);
+    cester_assert_int_gt(strcmp("\x80", "\x7f"), 0);
+    cester_assert_int_lt(strcmp("\x7f", "\x80"), 0);
+    cester_assert_int_gt(strcmp("\x80", ""), 0);
+    cester_assert_int_lt(strcmp("", "\x80"), 0);
+    cester_assert_int_gt(strcmp("abc\xc3", "abcA"), 0);
+    cester_assert_int_eq(0, strcmp("ab\xe9", "ab\xe9"));
+    cester_assert_int_lt(strcmp("ab", "abc"), 0);
+)
+
+CESTER_TEST(strncmpUnsigned, test_instance,
+    cester_assert_int_gt(strncmp("\xff", "\x01", 1), 0);
+    cester_assert_int_gt(strncmp("\x80", "\x7f", 1), 0);
+    cester_assert_int_lt(strncmp("", "\x80", 4), 0);
+    cester_assert_int_gt(strncmp("abc\xc3", "abcA", 4), 0);
+    cester_assert_int_eq(0, strncmp("abc\xc3", "abcA", 3));
+    cester_assert_int_eq(0, strncmp("\xff", "\x01", 0));
+    cester_assert_int_eq(0, strncmp("ab\xe9", "ab\xe9", 8));
+)
+
+// The character is converted to unsigned char first, so -1 and 0x1ff both
+// find 0xff. strchr, strrchr and memset follow the same rule.
+
+CESTER_TEST(memchrLowByte, test_instance,
+    unsigned char b[4] = { 'a', 0xff, 0xe9, 'a' };
+
+    cester_assert_ptr_equal(b, memchr(b, 'a', sizeof(b)));
+    cester_assert_ptr_equal(b + 1, memchr(b, 0xff, sizeof(b)));
+    cester_assert_ptr_equal(b + 1, memchr(b, -1, sizeof(b)));
+    cester_assert_ptr_equal(b + 2, memchr(b, (char)0xe9, sizeof(b)));
+    cester_assert_ptr_equal(b + 1, memchr(b, 0x1ff, sizeof(b)));
+    cester_assert_null(memchr(b, -1, 1));
+    cester_assert_null(memchr(b, 'x', sizeof(b)));
+)
+
+CESTER_TEST(strchrInlineLowByte, test_instance,
+    char b[4] = { 'a', (char)0xff, (char)0xff, 0 };
+
+    cester_assert_ptr_equal(b + 1, strchr(b, -1));
+    cester_assert_ptr_equal(b + 1, strchr(b, 0xff));
+    cester_assert_ptr_equal(b + 1, strchr(b, 0x1ff));
+    cester_assert_ptr_equal(b + 2, strrchr(b, -1));
+    cester_assert_ptr_equal(b + 2, strrchr(b, 0xff));
+    cester_assert_ptr_equal(b + 3, strchr(b, 0x100));
+)
+
+CESTER_TEST(memsetLowByte, test_instance,
+    unsigned char b[24];
+
+    memset(b, 0, sizeof(b));
+    memset(b + 1, -2, 20);
+    cester_assert_uint_eq(0, b[0]);
+    for (unsigned i = 1; i < 21; i++) cester_assert_uint_eq(0xfe, b[i]);
+    cester_assert_uint_eq(0, b[21]);
+    memset(b, 0x1ab, 4);
+    for (unsigned i = 0; i < 4; i++) cester_assert_uint_eq(0xab, b[i]);
 )
