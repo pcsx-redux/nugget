@@ -91,6 +91,9 @@ static uint32_t s_keyOn, s_keyOff;
 static uint32_t s_keyOffNext;
 static uint32_t s_reverbMask, s_noiseMask, s_pmodMask, s_writtenMasks[3];
 static uint16_t s_spuCtrl, s_writtenCtrl;
+static uint32_t s_spuBase = SPU_BASE;
+// the SPU belongs to someone else: only the voices below XM_Channels are written
+static unsigned s_shared;
 static uint32_t s_tickRate;
 static uint16_t s_pendingVol[24][2];
 static uint32_t s_masterVolume = 16384;
@@ -325,6 +328,7 @@ static void voiceSetup(const struct XMSample* s, unsigned voice) {
 }
 
 static void writeMasks(void) {
+    if (s_shared) return;
     if (s_writtenMasks[0] != s_reverbMask) {
         SPU_REVERB_EN_LOW = s_reverbMask;
         SPU_REVERB_EN_HIGH = s_reverbMask >> 16;
@@ -416,7 +420,7 @@ static void triggerNote(struct XMChannel* ch, unsigned voice, unsigned offset) {
     } else {
         index = pos + s->pad;
     }
-    ch->startAddress = SPU_BASE + s->spuOffset + (index / 28) * 16;
+    ch->startAddress = s_spuBase + s->spuOffset + (index / 28) * 16;
     SPU_VOICES[voice].sampleStartAddr = ch->startAddress >> 3;
     voiceSetup(s, voice);
     s_keyOn |= 1u << voice;
@@ -880,9 +884,9 @@ unsigned XM_Check(const void* song) {
     return h->channels;
 }
 
-unsigned XM_Load(const void* song, const uint8_t* samples) {
+static unsigned load(const void* song, const uint8_t* samples) {
     initTables();
-    spuInit(0x3800);
+    if (!s_shared) spuInit(0x3800);
     XM_Channels = XM_Check(song);
     if (!XM_Channels) return 0;
     s_song = (const uint8_t*)song;
@@ -893,7 +897,7 @@ unsigned XM_Load(const void* song, const uint8_t* samples) {
     s_instruments = (const struct XMInstrument*)(s_song + s_header->instrumentsOffset);
     s_samples = (const struct XMSample*)(s_song + s_header->samplesOffset);
     XM_SongLength = s_header->songLength;
-    if (samples && s_header->sampleBytes) SPUUpload(SPU_BASE, samples, s_header->sampleBytes);
+    if (samples && s_header->sampleBytes) SPUUpload(s_spuBase, samples, s_header->sampleBytes);
     const struct XMReverb* reverb = NULL;
     s_tickRate = 0;
     if (s_header->version >= 2) {
@@ -901,7 +905,9 @@ unsigned XM_Load(const void* song, const uint8_t* samples) {
         if (s_header->reverbOffset) reverb = (const struct XMReverb*)(s_song + s_header->reverbOffset);
     }
     s_spuCtrl = 0xc000;
-    if (reverb) {
+    if (s_shared) {
+        // the reverb unit and SPU_CTRL are left as they are
+    } else if (reverb) {
         static uint8_t zeroes[1024] __attribute__((aligned(4)));
         for (uint32_t a = reverb->base * 8; a < 0x80000; a += sizeof(zeroes)) SPUUpload(a, zeroes, sizeof(zeroes));
         volatile uint16_t* regs = (volatile uint16_t*)SPU_REVERB;
@@ -917,7 +923,7 @@ unsigned XM_Load(const void* song, const uint8_t* samples) {
     }
     s_keyOff = s_keyOffNext = s_reverbMask = s_noiseMask = s_pmodMask = 0;
     s_writtenMasks[0] = s_writtenMasks[1] = s_writtenMasks[2] = 0;
-    for (unsigned i = 0; i < 24; i++) spuResetVoice(i);
+    for (unsigned i = 0; i < (s_shared ? XM_Channels : 24); i++) spuResetVoice(i);
     __builtin_memset(s_channels, 0, sizeof(s_channels));
     for (unsigned i = 0; i < XM_Channels; i++) {
         s_channels[i].pan = 128;
@@ -931,9 +937,21 @@ unsigned XM_Load(const void* song, const uint8_t* samples) {
     s_loopRow = s_loopCount = 0;
     setBPM(s_header->bpm);
     setPosition(0, 0);
-    SPU_CTRL = s_spuCtrl;
+    if (!s_shared) SPU_CTRL = s_spuCtrl;
     s_writtenCtrl = s_spuCtrl;
     return XM_Channels;
+}
+
+unsigned XM_Load(const void* song, const uint8_t* samples) {
+    s_shared = 0;
+    s_spuBase = SPU_BASE;
+    return load(song, samples);
+}
+
+unsigned XM_LoadShared(const void* song, const uint8_t* samples, uint32_t spuAddress) {
+    s_shared = 1;
+    s_spuBase = spuAddress;
+    return load(song, samples);
 }
 
 void XM_Poll(void) {
@@ -1019,7 +1037,7 @@ void XM_PlaySoundEffect(unsigned voice, unsigned instrument, unsigned note, unsi
     if (realNote < 0 || realNote >= 119 || !s->spuLength) return;
     if (volume > 64) volume = 64;
     SPU_VOICES[voice].sampleRate = periodToPitch(notePeriod(realNote, s->finetune), s->rateShift);
-    SPU_VOICES[voice].sampleStartAddr = (SPU_BASE + s->spuOffset + (s->pad / 28) * 16) >> 3;
+    SPU_VOICES[voice].sampleStartAddr = (s_spuBase + s->spuOffset + (s->pad / 28) * 16) >> 3;
     voiceSetup(s, voice);
     writeMasks();
     if (voice < 16) {
@@ -1032,6 +1050,6 @@ void XM_PlaySoundEffect(unsigned voice, unsigned instrument, unsigned note, unsi
 }
 
 void XM_Silence(void) {
-    spuInit(0x3800);
-    for (unsigned i = 0; i < 24; i++) spuResetVoice(i);
+    if (!s_shared) spuInit(0x3800);
+    for (unsigned i = 0; i < (s_shared ? XM_Channels : 24); i++) spuResetVoice(i);
 }
