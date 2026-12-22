@@ -26,10 +26,7 @@ SOFTWARE.
 
 // Behaviour of the retail kernel's A/B-table library functions, called through
 // the real BIOS. Each case states what the kernel does, including the known
-// off-by-one and restart bugs that homebrew and emulators rely on. The kernel
-// half of every retail ROM from SCPH-1001 onward is byte-identical, so these
-// values match on SCPH-1001/5501/7001/9002; the older SCPH-1000 kernel differs
-// and is covered by the printed version string, not asserted on.
+// off-by-one and restart bugs that homebrew relies on.
 
 #include <stdint.h>
 
@@ -60,18 +57,27 @@ CESTER_BODY(
     }
     static int vectorsUnchanged(void) {
         volatile uint8_t *p = (volatile uint8_t *)0;
-        for (int i = 0; i < 256; i++) if (s_vec[i] != p[i]) return 0;
-        return 1;
+        int same = 1;
+        for (int i = 0; i < 256; i++) {
+            if (s_vec[i] == p[i]) continue;
+            same = 0;
+            p[i] = s_vec[i];  // put it back, so a failure does not crash the rest
+        }
+        return same;
     }
 )
 
-// Kernel version string. Printed, never asserted: the SCPH-1000 kernel differs
-// from every later retail ROM and we want its line in the log too.
+// Kernel version, printed for the log. The SCPH-1000 kernel has no A(B4h): its
+// table entry is 0, so calling it would jump to address 0.
 CESTER_TEST(kernelVersion, ti,
-    const char *ver = (const char *)kl_getSystemInfo(2);
-    uint32_t date = kl_getSystemInfo(0);
-    ramsyscall_printf("KERNEL date=%08x version=\"%s\"\n", date, ver ? ver : "(null)");
-    cester_assert_true(1);
+    if (*(volatile uint32_t *)(0x200 + 0xb4 * 4) == 0) {
+        ramsyscall_printf("KERNEL without A(B4h)\n");
+    } else {
+        const char *ver = (const char *)kl_getSystemInfo(2);
+        uint32_t date = kl_getSystemInfo(0);
+        ramsyscall_printf("KERNEL date=%08x version=\"%s\"\n", date, ver ? ver : "(null)");
+        cester_assert_int_eq(0x19, date >> 24);
+    }
 )
 
 // A(2Ch) memmove. The backward path runs only on a true overlap, src<dst<src+len,
@@ -98,7 +104,7 @@ CESTER_TEST(memmoveOffByOne, ti,
     kl_memmove(b, b + 4, 4);
     cester_assert_int_eq(4, b[0]);
     cester_assert_int_eq(7, b[3]);
-    cester_assert_int_eq(8, b[8]);  // nothing written past the 4 bytes
+    cester_assert_int_eq(4, b[4]);  // nothing written past the 4 bytes
 )
 
 // A(2Dh) memcmp / A(29h) bcmp. On a mismatch at byte N the kernel returns the
@@ -153,9 +159,9 @@ CESTER_TEST(bcopyBzero, ti,
     cester_assert_ptr_equal((void *)src, r);
     cester_assert_int_eq(9, dst[0]);
     cester_assert_int_eq(6, dst[3]);
-    saveVectors();
     cester_assert_ptr_equal((void *)0, kl_bcopy((void *)0, dst, 4));
-    cester_assert_true(vectorsUnchanged());
+    cester_assert_int_eq(9, dst[0]);  // nothing copied from address 0
+    cester_assert_int_eq(6, dst[3]);
 
     static uint8_t z[4] = {1, 2, 3, 4};
     cester_assert_ptr_equal(z, kl_bzero(z, 4));
@@ -168,7 +174,17 @@ CESTER_TEST(memchr, ti,
     static const uint8_t b[5] = {1, 2, 3, 2, 0};
     cester_assert_ptr_equal((void *)(b + 1), kl_memchr(b, 2, 5));
     cester_assert_ptr_equal((void *)0, kl_memchr(b, 7, 5));
-    cester_assert_ptr_equal((void *)0, kl_memchr((void *)0, 2, 5));
+    cester_assert_ptr_equal((void *)0, kl_memchr(b, 0, 4));
+    // Look for a byte that is there, but not first, so that a search of address
+    // 0 would find it and return something else than 0.
+    // The asm hides the null pointer from gcc, which turns a plain load from it
+    // into a trap.
+    const volatile uint8_t *zero = (const volatile uint8_t *)0;
+    __asm__("" : "+r"(zero));
+    int at = 1;
+    while (at < 63 && zero[at] == zero[0]) at++;
+    cester_assert_int_ne(zero[0], zero[at]);
+    cester_assert_ptr_equal((void *)0, kl_memchr((void *)0, zero[at], 64));
 )
 
 // A(15h) strcat / A(17h) strcmp / A(19h) strcpy refuse a null argument and
@@ -217,8 +233,7 @@ CESTER_TEST(strpbrkBug, ti,
 )
 
 // A(21h) strspn / A(22h) strcspn. strspn counts the leading run of characters
-// that ARE in the list; strcspn counts the leading run that are NOT. This
-// settles the page's own "that'd be vice-versa?" doubt: the prose is right.
+// that ARE in the list; strcspn counts the leading run that are NOT.
 CESTER_TEST(strspnStrcspn, ti,
     cester_assert_int_eq(2, kl_strspn("aabxaaaa", "a"));
     cester_assert_int_eq(0, kl_strcspn("aabxaaaa", "a"));
@@ -244,6 +259,7 @@ CESTER_TEST(strtokBug, ti,
     char *a = kl_strtok(buf, ",");
     char *b = kl_strtok((void *)0, ",");
     char *c = kl_strtok((void *)0, ",");
+    cester_assert_not_null(a);
     cester_assert_int_eq(0, (int)a[0]);       // first fragment is empty
     cester_assert_str_equal("EXT", b);         // 'T' of TEXT was skipped
     cester_assert_str_equal("ND", c);          // 'E' of END was skipped
@@ -258,8 +274,7 @@ CESTER_TEST(absFn, ti,
 )
 
 // A(25h) toupper / A(26h) tolower / A(0Ah) todigit over the ASCII range. The
-// letter case tables are the same on every retail kernel; only the 80h..FFh
-// "garbage" entries differ by ROM, so the loop stays inside 00h..7Fh.
+// 80h..FFh entries are not letters, and are left out here.
 CESTER_TEST(caseAscii, ti,
     for (int c = 0; c < 0x80; c++) {
         int up = (c >= 'a' && c <= 'z') ? c - 0x20 : c;
@@ -282,8 +297,11 @@ CESTER_TEST(numberConversion, ti,
     char *end;
     // base 16 with "0b11": the 0b prefix wins and it reads binary 11 = 3.
     cester_assert_int_eq(3, kl_strtol("0b11", &end, 16));
+    cester_assert_int_eq(0, *end);
     cester_assert_int_eq(31, kl_strtol("0x1F", &end, 16));
+    cester_assert_int_eq(0, *end);
     cester_assert_int_eq(-10, kl_strtol("-10", &end, 10));
+    cester_assert_int_eq(0, *end);
     cester_assert_int_eq(8, kl_strtol("o10", &end, 10));   // bare 'o' = octal
     // strtoul does not take '-', so "-10" parses nothing and returns 0.
     cester_assert_int_eq(0, (int)kl_strtoul("-10", &end, 10));
@@ -302,14 +320,15 @@ CESTER_TEST(numberConversion, ti,
 )
 
 // B(51h) Krom2RawAdd. Accepts Shift-JIS 8140h..84BEh (charset 2) and
-// 889Fh..9872h (charset 3); everything else returns -1.
+// 889Fh..9872h (charset 3); everything else returns -1. The first
+// character of each charset sits at a fixed ROM address.
 CESTER_TEST(krom2RawAdd, ti,
     cester_assert_cmp((int)syscall_Krom2RawAdd(0x813F), ==, -1);
-    cester_assert_cmp((int)syscall_Krom2RawAdd(0x8140), !=, -1);
+    cester_assert_cmp((int)syscall_Krom2RawAdd(0x8140), ==, (int)0xbfc66000);
     cester_assert_cmp((int)syscall_Krom2RawAdd(0x84BE), !=, -1);
     cester_assert_cmp((int)syscall_Krom2RawAdd(0x84BF), ==, -1);
     cester_assert_cmp((int)syscall_Krom2RawAdd(0x889E), ==, -1);
-    cester_assert_cmp((int)syscall_Krom2RawAdd(0x889F), !=, -1);
+    cester_assert_cmp((int)syscall_Krom2RawAdd(0x889F), ==, (int)0xbfc69d68);
     cester_assert_cmp((int)syscall_Krom2RawAdd(0x9872), !=, -1);
     cester_assert_cmp((int)syscall_Krom2RawAdd(0x9873), ==, -1);
 )
@@ -335,7 +354,8 @@ CESTER_TEST(setjmpLongjmpZero, ti,
 
 // A(33h) malloc / A(34h) free / A(37h) calloc / A(38h) realloc on a private
 // heap. malloc returns 4-aligned blocks and rounds the size up to 4; calloc
-// zero-fills; realloc grows and keeps the old contents.
+// zero-fills; realloc grows the block where it is if the space behind it is free,
+// and otherwise moves it, copying new_size bytes: more than the old block had.
 CESTER_TEST(heapAllocators, ti,
     klHeap();
     void *a = syscall_userMalloc(1);          // rounded up to 4
@@ -356,31 +376,43 @@ CESTER_TEST(heapAllocators, ti,
     klHeap();
     uint8_t *d = (uint8_t *)syscall_userMalloc(4);
     d[0] = 0x11; d[1] = 0x22; d[2] = 0x33; d[3] = 0x44;
+    cester_assert_ptr_equal(d, kl_realloc(d, 16));  // free space behind it
+    cester_assert_int_eq(0x11, d[0]);
+
+    klHeap();
+    d = (uint8_t *)syscall_userMalloc(4);
+    d[0] = 0x11; d[1] = 0x22; d[2] = 0x33; d[3] = 0x44;
+    uint8_t *g = (uint8_t *)syscall_userMalloc(4);  // in the way
+    cester_assert_ptr_equal(d + 8, g);              // 4 bytes and a header
+    g[0] = 0x5a;
     uint8_t *e = (uint8_t *)kl_realloc(d, 16);
     cester_assert_not_null(e);
+    cester_assert_ptr_not_equal(d, e);
+    cester_assert_int_eq(0x5a, e[8]);               // copied from g
     cester_assert_int_eq(0x11, e[0]);
     cester_assert_int_eq(0x44, e[3]);
 )
 
 // A(3Fh) Printf format specs. The %n spec writes the number of characters
-// emitted so far through its pointer argument, which lets the specs be checked
-// without a TTY: widths, zero/space/sign padding, the 0x prefix, and the bases.
+// emitted so far through its pointer argument, which gives the length of each
+// result: widths, sign, the 0x prefix and the bases. The characters themselves
+// are only in the log.
 CESTER_TEST(printfSpecs, ti,
     int n;
-    ramsyscall_printf("%d%n", 12345, &n);       cester_assert_int_eq(5, n);
-    ramsyscall_printf("%05d%n", 42, &n);         cester_assert_int_eq(5, n);
-    ramsyscall_printf("%x%n", 0xDEAD, &n);       cester_assert_int_eq(4, n);
-    ramsyscall_printf("%o%n", 8, &n);            cester_assert_int_eq(2, n);   // "10"
-    ramsyscall_printf("%#x%n", 0xFF, &n);        cester_assert_int_eq(4, n);   // "0xff"
-    ramsyscall_printf("%+d%n", 7, &n);           cester_assert_int_eq(2, n);   // "+7"
-    ramsyscall_printf("%c%n", 'A', &n);          cester_assert_int_eq(1, n);
-    ramsyscall_printf("%s%n", "hello", &n);      cester_assert_int_eq(5, n);
-    ramsyscall_printf("%8d%n", 3, &n);           cester_assert_int_eq(8, n);
-    ramsyscall_printf("%u%n", 0xFFFFFFFFu, &n);  cester_assert_int_eq(10, n);  // 4294967295
+    n = -1; ramsyscall_printf("%d%n", 12345, &n);       cester_assert_int_eq(5, n);
+    n = -1; ramsyscall_printf("%05d%n", 42, &n);         cester_assert_int_eq(5, n);
+    n = -1; ramsyscall_printf("%x%n", 0xDEAD, &n);       cester_assert_int_eq(4, n);
+    n = -1; ramsyscall_printf("%o%n", 8, &n);            cester_assert_int_eq(2, n);   // "10"
+    n = -1; ramsyscall_printf("%#x%n", 0xFF, &n);        cester_assert_int_eq(4, n);   // "0xff"
+    n = -1; ramsyscall_printf("%+d%n", 7, &n);           cester_assert_int_eq(2, n);   // "+7"
+    n = -1; ramsyscall_printf("%c%n", 'A', &n);          cester_assert_int_eq(1, n);
+    n = -1; ramsyscall_printf("%s%n", "hello", &n);      cester_assert_int_eq(5, n);
+    n = -1; ramsyscall_printf("%8d%n", 3, &n);           cester_assert_int_eq(8, n);
+    n = -1; ramsyscall_printf("%u%n", 0xFFFFFFFFu, &n);  cester_assert_int_eq(10, n);  // 4294967295
 )
 
 // A(3Eh) puts with a null pointer prints the six letters "<NULL>". It returns
-// nothing; this case checks it does not fault and the program keeps running.
+// nothing, so all this case checks is that the call comes back.
 CESTER_TEST(putsNull, ti,
     syscall_puts((void *)0);
     cester_assert_true(1);
