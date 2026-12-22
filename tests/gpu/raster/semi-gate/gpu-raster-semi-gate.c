@@ -28,7 +28,8 @@ SOFTWARE.
  * bits per pixel. The texture repeats four texels: a colour with bit 15 set,
  * the same colour with bit 15 clear, 8000h and 0000h. With the command's
  * semi-transparency bit set only the texels with bit 15 are blended, whether
- * bit 15 comes from the CLUT or from a direct texel; 0000h is not drawn.
+ * bit 15 comes from the CLUT or from a direct texel; 0000h is not drawn. The
+ * command colour is 60h, so a modulated texel of 16 is 12 and a raw one 16.
  */
 
 #include <stdint.h>
@@ -54,14 +55,17 @@ CESTER_BODY(
 enum { RECT_RAW, RECT_MOD, TRI_RAW, QUAD_MOD, PRIMS };
 static const char *const s_names[PRIMS] = {"rect-raw", "rect-mod", "tri-raw", "quad-mod"};
 static const uint16_t s_colors[4] = {0xc210, 0x4210, 0x8000, 0x0000};
-// Background 8, texel 16 or 0, per blend mode: B/2+F/2, B+F, B-F, B+F/4.
+static const uint16_t s_modulated[4] = {0xb18c, 0x318c, 0x8000, 0x0000};
+// Background 8, texel 16, 12 or 0, per blend mode: B/2+F/2, B+F, B-F, B+F/4.
 static const uint16_t s_blendColor[4] = {0xb18c, 0xe318, 0x8000, 0xb18c};
+static const uint16_t s_blendModulated[4] = {0xa94a, 0xd294, 0x8000, 0xad6b};
 static const uint16_t s_blendBlack[4] = {0x9084, 0xa108, 0xa108, 0xa108};
 
 static uint16_t s_px[64];
-// [depth][primitive][blend mode][semi bit]: pixels that differ from the rule.
-static unsigned s_errors[3][PRIMS][4][2];
+// [depth][primitive][blend mode][semi bit]: pixels that follow the rule.
+static unsigned s_good[3][PRIMS][4][2];
 static int s_interruptsWereEnabled;
+static int s_timeoutIsSeen;
 
 static void draw(int prim, uint32_t tp, int semi) {
     uint32_t clut = (CLUT_Y << 6) << 16;
@@ -70,13 +74,13 @@ static void draw(int prim, uint32_t tp, int semi) {
     switch (prim) {
         case RECT_RAW:
         case RECT_MOD:
-            GPU_DATA = (prim == RECT_RAW ? 0x65808080 : 0x64808080) | s;
+            GPU_DATA = (prim == RECT_RAW ? 0x65606060 : 0x64606060) | s;
             GPU_DATA = gpuXY(BX, BY);
             GPU_DATA = clut;
             GPU_DATA = gpuXY(8, 8);
             break;
         case TRI_RAW:
-            GPU_DATA = 0x25808080 | s;
+            GPU_DATA = 0x25606060 | s;
             GPU_DATA = gpuXY(BX, BY);
             GPU_DATA = clut;
             GPU_DATA = gpuXY(BX + 16, BY);
@@ -85,7 +89,7 @@ static void draw(int prim, uint32_t tp, int semi) {
             GPU_DATA = 16 << 8;
             break;
         case QUAD_MOD:
-            GPU_DATA = 0x2c808080 | s;
+            GPU_DATA = 0x2c606060 | s;
             GPU_DATA = gpuXY(BX, BY);
             GPU_DATA = clut;
             GPU_DATA = gpuXY(BX + 8, BY);
@@ -104,31 +108,35 @@ static void run(int depth, int prim, int abr, int semi) {
     GPU_DATA = 0x01000000;
     draw(prim, (depth << 7) | (abr << 5) | (8 + depth), semi);
     gpuRead(BX, BY, 8, 8, s_px);
-    unsigned e = 0;
+    int modulated = prim == RECT_MOD || prim == QUAD_MOD;
+    unsigned good = 0;
     for (int i = 0; i < 64; i++) {
-        uint16_t want = s_colors[i & 3];
+        uint16_t want = (modulated ? s_modulated : s_colors)[i & 3];
         if ((i & 3) == 3) want = BACK;
-        if (semi && (i & 3) == 0) want = s_blendColor[abr];
+        if (semi && (i & 3) == 0) want = (modulated ? s_blendModulated : s_blendColor)[abr];
         if (semi && (i & 3) == 2) want = s_blendBlack[abr];
-        if (s_px[i] != want) e++;
+        if (s_px[i] == want) good++;
     }
-    s_errors[depth][prim][abr][semi] = e;
-    ramsyscall_printf("RESULT %dbpp %s abr=%d semi=%d c210:%04x 4210:%04x 8000:%04x 0000:%04x errors=%d\n",
-                      depth == 2 ? 15 : 4 << depth, s_names[prim], abr, semi, s_px[0], s_px[1], s_px[2], s_px[3], e);
+    s_good[depth][prim][abr][semi] = good;
+    ramsyscall_printf("RESULT %dbpp %s abr=%d semi=%d c210:%04x 4210:%04x 8000:%04x 0000:%04x good=%d/64\n",
+                      depth == 2 ? 15 : 4 << depth, s_names[prim], abr, semi, s_px[0], s_px[1], s_px[2], s_px[3], good);
 }
 
-static unsigned errors(int depth, int semi) {
-    unsigned e = 0;
+#define ALL (64 * PRIMS * 4)
+
+static unsigned good(int depth, int semi) {
+    unsigned n = 0;
     for (int p = 0; p < PRIMS; p++) {
-        for (int abr = 0; abr < 4; abr++) e += s_errors[depth][p][abr][semi];
+        for (int abr = 0; abr < 4; abr++) n += s_good[depth][p][abr][semi];
     }
-    return e;
+    return n;
 }
 )
 
 CESTER_BEFORE_ALL(semigate,
     s_interruptsWereEnabled = enterCriticalSection();
     gpuBasicSetup();
+    s_timeoutIsSeen = gpuTimeoutIsSeen();
     for (int i = 0; i < 64; i++) s_px[i] = (i & 1) ? 0x0302 : 0x0100;
     for (int y = 0; y < 16; y++) gpuUpload(9 * 64, y, 64, 1, s_px, 0);
     for (int i = 0; i < 64; i++) s_px[i] = s_colors[i & 3];
@@ -152,22 +160,26 @@ CESTER_AFTER_ALL(semigate,
     if (s_interruptsWereEnabled) leaveCriticalSection();
 )
 
+// Every wait ended, every read delivered its data, and a wait that cannot end
+// is counted.
 CESTER_TEST(noTimeouts, semigate,
+    cester_assert_int_eq(1, s_timeoutIsSeen);
     cester_assert_uint_eq(0, g_gpuTimeouts);
+    cester_assert_uint_eq((3 * PRIMS * 4 * 2), g_gpuReads);
 )
 
 CESTER_TEST(commandBitClearBlendsNothing, semigate,
-    for (int d = 0; d < 3; d++) cester_assert_uint_eq(0, errors(d, 0));
+    for (int d = 0; d < 3; d++) cester_assert_uint_eq(ALL, good(d, 0));
 )
 
 CESTER_TEST(gate4bpp, semigate,
-    cester_assert_uint_eq(0, errors(0, 1));
+    cester_assert_uint_eq(ALL, good(0, 1));
 )
 
 CESTER_TEST(gate8bpp, semigate,
-    cester_assert_uint_eq(0, errors(1, 1));
+    cester_assert_uint_eq(ALL, good(1, 1));
 )
 
 CESTER_TEST(gate15bpp, semigate,
-    cester_assert_uint_eq(0, errors(2, 1));
+    cester_assert_uint_eq(ALL, good(2, 1));
 )

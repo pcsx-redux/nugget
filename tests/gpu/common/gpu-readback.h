@@ -37,13 +37,27 @@ SOFTWARE.
 #include "common/hardware/hwregs.h"
 
 static unsigned g_gpuTimeouts = 0;
+// Reads that ran to the end. A test compares it with the number it asked for.
+static unsigned g_gpuReads = 0;
 
-static inline int gpuWaitFor(uint32_t bits) {
-    for (unsigned i = 0; i < 2000000; i++) {
+static inline int gpuPoll(uint32_t bits, unsigned polls) {
+    for (unsigned i = 0; i < polls; i++) {
         if ((GPU_STATUS & bits) == bits) return 1;
     }
     g_gpuTimeouts++;
     return 0;
+}
+
+static inline int gpuWaitFor(uint32_t bits) { return gpuPoll(bits, 2000000); }
+
+// Bit 27 stays 0 while no VRAM read is pending, so waiting for it has to give
+// up and be counted. Returns 1 if it was; the count is put back.
+static inline int gpuTimeoutIsSeen(void) {
+    unsigned before = g_gpuTimeouts;
+    int found = gpuPoll(0x08000000, 1000);
+    int seen = !found && g_gpuTimeouts == before + 1;
+    g_gpuTimeouts = before;
+    return seen;
 }
 
 // Bits 26 and 28: the last command is done and the FIFO is empty.
@@ -89,5 +103,6 @@ static inline void gpuRead(int x, int y, int w, int h, uint16_t* dst) {
         dst[i * 2] = v & 0xffff;
         dst[i * 2 + 1] = v >> 16;
     }
+    g_gpuReads++;
     gpuWaitIdle();
 }

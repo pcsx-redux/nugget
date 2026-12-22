@@ -26,8 +26,8 @@ SOFTWARE.
 /*
  * The GPUSTAT bits that follow GP1(08h) and GP0(E1h).11, and the dot clock of
  * GP1(08h) = 00h..03h and 40h..43h. Timer 0 counts dots and timer 2 CPU cycles
- * over 1000 hblanks of timer 1; an NTSC scanline is 3413 video clocks, so
- * clocks per dot = 3413 * 1000 / dots.
+ * over 1000 hblanks of timer 1. An NTSC scanline is 3413 video clocks, and the
+ * dot counter gets the whole dots that fit in it, 3413 / divider rounded down.
  */
 
 #ifndef PCSX_TESTS
@@ -58,16 +58,20 @@ SOFTWARE.
 CESTER_BODY(
 #define LINES 1000
 #define MIRROR_BITS 0x007f4000
+// Another texture page for each arm. GPUSTAT.0-3 shows that the write arrived.
+#define E1_LOW(g, e) (5 + (g) * 2 + (e))
 
 static const uint8_t s_modes[8] = {0x00, 0x01, 0x02, 0x03, 0x40, 0x41, 0x42, 0x43};
 static uint32_t s_base;
-static uint32_t s_mirror[8];    // GPUSTAT after GP1(08h) = 1 << n
+static uint32_t s_mirror[8];    // GPUSTAT after GP1(08h) = 1 << n, n = 7 with bit 0 set too
 static uint32_t s_e1[2][2];     // [GP1(09h).0][GP0(E1h).11]
 static uint32_t s_dots[8];
 static uint32_t s_milli[8];     // video clocks per dot, times 1000
+static uint32_t s_cycles[8];
 static unsigned s_lost;
 static int s_v0;
 static int s_interruptsWereEnabled;
+static int s_timeoutIsSeen;
 
 static void settle(void) {
     for (volatile int k = 0; k < 40000; k++);
@@ -92,7 +96,7 @@ static void dotMode(int i) {
     settle();
     COUNTERS[0].mode = TM_CLK_EXTERNAL;
     COUNTERS[1].mode = TM_CLK_EXTERNAL;
-    COUNTERS[2].mode = TM_CLK_DIV8;
+    COUNTERS[2].mode = 0;
     uint16_t line = readCounter(1);
     for (unsigned g = 0; g < 100000 && readCounter(1) == line; g++);
     uint16_t last[3] = {readCounter(0), readCounter(1), readCounter(2)};
@@ -111,10 +115,9 @@ static void dotMode(int i) {
     uint32_t dots = sum[0];
     s_dots[i] = dots;
     s_milli[i] = dots ? 3413u * LINES * 1000u / dots : 0;
-    // The same from the CPU clock, taking the video clock as 11/7 of it.
-    uint32_t viaCpu = dots ? (uint32_t)sum[2] * 8 * 11 / 7 * 1000 / dots : 0;
-    ramsyscall_printf("DOT gp1_08=%02x lines=%d dots=%d cpu/8=%d clocks-per-dot*1000=%d via-cpu=%d\n", s_modes[i],
-                      sum[1], dots, sum[2], s_milli[i], viaCpu);
+    s_cycles[i] = sum[2];
+    ramsyscall_printf("DOT gp1_08=%02x lines=%d dots=%d cycles=%d clocks-per-dot*1000=%d\n", s_modes[i], sum[1], dots,
+                      sum[2], s_milli[i]);
 }
 
 static void assertDivider(int i, uint32_t divider) {
@@ -127,6 +130,7 @@ CESTER_BEFORE_ALL(gpustatmirror,
     s_interruptsWereEnabled = enterCriticalSection();
     IMASK = 0;
     GPU_STATUS = 0x00000000;
+    s_timeoutIsSeen = gpuTimeoutIsSeen();
     s_v0 = (GPU_STATUS & 0x2000) == 0;
     GPU_STATUS = 0x08000000;
     settle();
@@ -135,17 +139,18 @@ CESTER_BEFORE_ALL(gpustatmirror,
 
     for (int b = 0; b < 8; b++) {
         GPU_STATUS = 0x00000000;
-        GPU_STATUS = 0x08000000 | (1u << b);
+        uint32_t mode = b == 7 ? 0x81 : 1u << b;
+        GPU_STATUS = 0x08000000 | mode;
         settle();
         s_mirror[b] = GPU_STATUS;
-        ramsyscall_printf("MIRROR gp1_08=%02x gpustat=%08x\n", 1 << b, s_mirror[b]);
+        ramsyscall_printf("MIRROR gp1_08=%02x gpustat=%08x\n", mode, s_mirror[b]);
     }
 
     GPU_STATUS = 0x00000000;
     for (int g = 0; g < 2; g++) {
         for (int e = 0; e < 2; e++) {
             GPU_STATUS = 0x09000000 | g;
-            GPU_DATA = 0xe1000000 | (e ? 0x800 : 0);
+            GPU_DATA = 0xe1000000 | (e ? 0x800 : 0) | E1_LOW(g, e);
             settle();
             s_e1[g][e] = GPU_STATUS;
             ramsyscall_printf("E1BIT11 gp1_09=%d e1.11=%d gpustat=%08x\n", g, e, s_e1[g][e]);
@@ -163,30 +168,37 @@ CESTER_AFTER_ALL(gpustatmirror,
     if (s_interruptsWereEnabled) leaveCriticalSection();
 )
 
+// Every wait ended and no counter read was lost. This test reads no VRAM.
 CESTER_TEST(noTimeouts, gpustatmirror,
+    cester_assert_int_eq(1, s_timeoutIsSeen);
     cester_assert_uint_eq(0, g_gpuTimeouts);
+    cester_assert_uint_eq((0), g_gpuReads);
     cester_assert_uint_eq(0, s_lost);
 )
 
 // Bits 0-1 show in GPUSTAT.17-18, 2 in 19, 3 in 20, 4 in 21, 5 in 22, 6 in 16,
-// and no other of these bits changes.
+// and no other of these bits is set. All are 0 after GP1(08h) = 0.
 CESTER_TEST(modeBitsShowInGpustat, gpustatmirror,
     static const uint8_t bit[7] = {17, 18, 19, 20, 21, 22, 16};
-    for (int b = 0; b < 7; b++) cester_assert_uint_eq((1u << bit[b]), ((s_mirror[b] ^ s_base) & MIRROR_BITS));
+    cester_assert_uint_eq(0x14000000, s_base & (0x14000000 | MIRROR_BITS));
+    for (int b = 0; b < 7; b++) cester_assert_uint_eq((1u << bit[b]), (s_mirror[b] & MIRROR_BITS));
 )
 
 // Bit 7 shows in GPUSTAT.14 on the v2 GPU. The v0 GPU leaves it 0.
+// Bit 0 is written with it and shows that the write arrived.
 CESTER_MAYBE_TEST(reverseBitShowsOnV2Only, gpustatmirror,
-    cester_assert_uint_eq((s_v0 ? 0 : 0x4000), ((s_mirror[7] ^ s_base) & MIRROR_BITS));
+    cester_assert_uint_eq((s_v0 ? 0x20000 : 0x24000), (s_mirror[7] & MIRROR_BITS));
 )
 
 // GP0(E1h).11 shows in GPUSTAT.15 on the v2 GPU once GP1(09h).0 is set, with
 // 1 MB of VRAM too. The v0 GPU leaves it 0.
 CESTER_MAYBE_TEST(texpageBit11NeedsTheGate, gpustatmirror,
-    cester_assert_uint_eq(0, s_e1[0][0] & 0x8000);
-    cester_assert_uint_eq(0, s_e1[0][1] & 0x8000);
-    cester_assert_uint_eq(0, s_e1[1][0] & 0x8000);
-    cester_assert_uint_eq((s_v0 ? 0 : 0x8000), (s_e1[1][1] & 0x8000));
+    for (int g = 0; g < 2; g++) {
+        for (int e = 0; e < 2; e++) {
+            uint32_t bit15 = !s_v0 && g && e ? 0x8000 : 0;
+            cester_assert_uint_eq((bit15 | E1_LOW(g, e)), (s_e1[g][e] & 0x87ff));
+        }
+    }
 )
 
 CESTER_TEST(dividersWithoutBit6, gpustatmirror,
@@ -200,4 +212,19 @@ CESTER_TEST(dividersWithoutBit6, gpustatmirror,
 // rate for 42h/43h, so this is hardware-only.
 CESTER_MAYBE_TEST(bit6OverridesBits0And1, gpustatmirror,
     for (int i = 4; i < 8; i++) assertDivider(i, 7);
+)
+
+// The scanline length the dividers are worked out from, by the CPU clock: 3413
+// clocks of 53.693175 MHz are 2152.9 cycles of 33.8688 MHz.
+CESTER_MAYBE_TEST(scanlineIs3413VideoClocks, gpustatmirror,
+    for (int i = 0; i < 8; i++) {
+        cester_assert_uint_gt(s_cycles[i], 2151 * LINES);
+        cester_assert_uint_lt(s_cycles[i], 2155 * LINES);
+    }
+)
+
+// The whole dots of a scanline, 341, 426, 682 and 853, and 487 with bit 6.
+CESTER_MAYBE_TEST(dotsPerLine, gpustatmirror,
+    static const uint16_t dots[8] = {341, 426, 682, 853, 487, 487, 487, 487};
+    for (int i = 0; i < 8; i++) cester_assert_uint_eq(dots[i], ((s_dots[i] + LINES / 2) / LINES));
 )

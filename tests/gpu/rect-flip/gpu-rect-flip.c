@@ -66,13 +66,16 @@ enum { STARTS = 4 };
 static const uint8_t s_start[STARTS] = {8, 9, 14, 15};
 static int8_t s_u[ARMS][STARTS][W];
 static int8_t s_v[ARMS][STARTS][W];
+static uint8_t s_match[ARMS][STARTS];  // pixels that are the texel (u of the column, v of the row)
+static uint16_t s_page[ARMS][STARTS];   // GPUSTAT.0-10 after the draw
 static uint16_t s_px[W * W];
 static int s_v0;
 static int s_interruptsWereEnabled;
+static int s_timeoutIsSeen;
 
 static int decode(uint16_t p, int field) {
     int d = (int)p - 0x21;
-    if (d < 0) return -1;
+    if (d < 0 || d >= 32 * 32) return -1;
     return field ? ((d >> 5) & 0x1f) : (d & 0x1f);
 }
 
@@ -87,11 +90,18 @@ static void run(int arm, int parity) {
     GPU_DATA = gpuXY(OX, OY);
     GPU_DATA = (0 << 16) | (V0 << 8) | U0;  // clut (unused for 15bpp) + u,v
     GPU_DATA = gpuXY(W, W);
+    gpuWaitIdle();
+    s_page[arm][parity] = GPU_STATUS & 0x7ff;
     gpuRead(OX, OY, W, W, s_px);
     for (int i = 0; i < W; i++) {
         s_u[arm][parity][i] = decode(s_px[i], 0);         // row 0, u across columns
         s_v[arm][parity][i] = decode(s_px[i * W], 1);     // column 0, v down rows
     }
+    for (int i = 0; i < W * W; i++) {
+        s_match[arm][parity] +=
+            decode(s_px[i], 0) == s_u[arm][parity][i % W] && decode(s_px[i], 1) == s_v[arm][parity][i / W];
+    }
+    ramsyscall_printf("MATCH %d/64 gpustat.0-10=%03x\n", s_match[arm][parity], s_page[arm][parity]);
     ramsyscall_printf("ROW0 u: %d %d %d %d %d %d %d %d\n", s_u[arm][parity][0], s_u[arm][parity][1],
                       s_u[arm][parity][2], s_u[arm][parity][3], s_u[arm][parity][4], s_u[arm][parity][5],
                       s_u[arm][parity][6], s_u[arm][parity][7]);
@@ -110,6 +120,7 @@ CESTER_BEFORE_ALL(rectflip,
     GPU_STATUS = 0x00000000;
     s_v0 = (GPU_STATUS & 0x2000) == 0;
     gpuBasicSetup();
+    s_timeoutIsSeen = gpuTimeoutIsSeen();
     {
         static uint16_t page[32];
         for (int v = 0; v < 32; v++) {
@@ -127,11 +138,39 @@ CESTER_AFTER_ALL(rectflip,
     if (s_interruptsWereEnabled) leaveCriticalSection();
 )
 
+// Every wait ended, every read delivered its data, and a wait that cannot end
+// is counted.
 CESTER_TEST(noTimeouts, rectflip,
+    cester_assert_int_eq(1, s_timeoutIsSeen);
     cester_assert_uint_eq(0, g_gpuTimeouts);
+    cester_assert_uint_eq((ARMS * STARTS), g_gpuReads);
 )
 
-// An odd U0 is left out here: the texels then repeat (see the ROW0 lines).
+// All 64 pixels are texels, u depends on the column only and v on the row only,
+// and the GP0(E1h) that carries the flip bits took effect.
+CESTER_TEST(everyPixelIsATexel, rectflip,
+    for (int arm = 0; arm < ARMS; arm++) {
+        for (int p = 0; p < STARTS; p++) {
+            cester_assert_uint_eq(64, s_match[arm][p]);
+            cester_assert_uint_eq((0x500 | PAGE), s_page[arm][p]);
+        }
+    }
+)
+
+// From an odd U0 the first texel of each group of four is replaced by the one
+// before it: 9 10 11 11 13 14 15 15. The upload before each draw has emptied
+// the texture cache. Redux counts straight up.
+CESTER_MAYBE_TEST(oddStartRepeatsTexels, rectflip,
+    for (int p = 0; p < STARTS; p++) {
+        if (!(s_start[p] & 1)) continue;
+        for (int i = 0; i < W; i++) {
+            int u = s_start[p] + i;
+            cester_assert_int_eq(((u & 3) ? u : u - 1), s_u[NOFLIP][p][i]);
+        }
+    }
+)
+
+// U from an odd start is in oddStartRepeatsTexels.
 CESTER_TEST(noFlipCountsUp, rectflip,
     for (int p = 0; p < STARTS; p++) {
         if (!(s_start[p] & 1)) assertCounts(s_u[NOFLIP][p], s_start[p], 1);

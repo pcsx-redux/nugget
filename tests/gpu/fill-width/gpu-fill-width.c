@@ -24,8 +24,10 @@ SOFTWARE.
 
 */
 /*
- * The width of a GP0(02h) fill around 400h. Each arm clears two whole rows to
- * another colour, fills one row from X=0, and counts the pixels that changed.
+ * The width of a GP0(02h) fill around 400h. Each arm uploads two whole rows
+ * where every pixel holds its own X, fills the first row from X=0, and reads
+ * both back: the fill colour has to run from X=0 without a gap, and all other
+ * pixels have to be as uploaded.
  */
 
 #include <stdint.h>
@@ -43,43 +45,55 @@ SOFTWARE.
 // clang-format off
 
 CESTER_BODY(
-#define SENT 0x7fff
+#define SEED(x) (0x4000 | (x))
 #define FILLC 0x001f
 
-static const uint16_t s_w[] = {0x010, 0x3ef, 0x3f0, 0x3f1, 0x3ff, 0x400, 0x401, 0x410};
+static const uint16_t s_w[] = {0x000, 0x001, 0x010, 0x3ef, 0x3f0, 0x3f1, 0x3ff, 0x400, 0x401, 0x410};
+enum { W000, W001, W010, W3EF, W3F0, W3F1, W3FF, W400, W401, W410 };
 #define N (sizeof(s_w) / sizeof(s_w[0]))
-static uint16_t s_span[N];
+static uint16_t s_span[N];  // fill colour, counted from X=0 to the first other pixel
+static uint16_t s_kept[N];  // as uploaded, in both rows
 static uint16_t s_buf[1024];
 static int s_interruptsWereEnabled;
+static int s_timeoutIsSeen;
 
 static void run(int i) {
     uint16_t w = s_w[i];
     ramsyscall_printf("RUN xsiz=%03x\n", w);
-    gpuUpload(0, 0, 1024, 2, 0, SENT);
+    for (int x = 0; x < 1024; x++) s_buf[x] = SEED(x);
+    gpuUpload(0, 0, 1024, 1, s_buf, 0);
+    gpuUpload(0, 1, 1024, 1, s_buf, 0);
     gpuWaitIdle();
     GPU_DATA = 0x02000000 | (FILLC << 3);  // red, 8:8:8 -> 5:5:5
     GPU_DATA = gpuXY(0, 0);
     GPU_DATA = gpuXY(w, 1);
     gpuWaitIdle();
-    gpuRead(0, 0, 1024, 1, s_buf);
     unsigned span = 0;
-    for (int x = 0; x < 1024; x++)
-        if (s_buf[x] != SENT) span++;
-    // The first column left alone.
-    unsigned first = 1024;
-    for (int x = 0; x < 1024; x++)
-        if (s_buf[x] == SENT) {
-            first = x;
-            break;
+    unsigned kept = 0;
+    uint16_t col0 = 0;
+    for (int y = 0; y < 2; y++) {
+        gpuRead(0, y, 1024, 1, s_buf);
+        if (y == 0) {
+            col0 = s_buf[0];
+            while (span < 1024 && s_buf[span] == FILLC) span++;
         }
+        for (int x = 0; x < 1024; x++) kept += s_buf[x] == SEED(x);
+    }
     s_span[i] = span;
-    ramsyscall_printf("RESULT xsiz=%03x span=%d firstGap=%d col0=%04x\n", w, span, first, s_buf[0]);
+    s_kept[i] = kept;
+    ramsyscall_printf("RESULT xsiz=%03x span=%d kept=%d col0=%04x\n", w, span, kept, col0);
+}
+
+static void assertWidth(int i, unsigned width) {
+    cester_assert_uint_eq(width, s_span[i]);
+    cester_assert_uint_eq(2048 - width, s_kept[i]);
 }
 )
 
 CESTER_BEFORE_ALL(fillwidth,
     s_interruptsWereEnabled = enterCriticalSection();
     gpuBasicSetup();
+    s_timeoutIsSeen = gpuTimeoutIsSeen();
     for (unsigned i = 0; i < N; i++) run(i);
 )
 
@@ -88,30 +102,36 @@ CESTER_AFTER_ALL(fillwidth,
     if (s_interruptsWereEnabled) leaveCriticalSection();
 )
 
+// Every wait ended, every read delivered its data, and a wait that cannot end
+// is counted.
 CESTER_TEST(noTimeouts, fillwidth,
+    cester_assert_int_eq(1, s_timeoutIsSeen);
     cester_assert_uint_eq(0, g_gpuTimeouts);
+    cester_assert_uint_eq((N * 2), g_gpuReads);
 )
 
 // 3EFh rounds up to 3F0h, which is taken as it is.
 CESTER_TEST(roundsToMultipleOf16, fillwidth,
-    cester_assert_uint_eq(1008, s_span[1]);
-    cester_assert_uint_eq(1008, s_span[2]);
+    assertWidth(W3EF, 1008);
+    assertWidth(W3F0, 1008);
 )
 
 // 3F1h..3FFh round up to 400h, filling the full 1024-pixel width.
 CESTER_TEST(roundsUpToFullWidth, fillwidth,
-    cester_assert_uint_eq(1024, s_span[3]);
-    cester_assert_uint_eq(1024, s_span[4]);
+    assertWidth(W3F1, 1024);
+    assertWidth(W3FF, 1024);
 )
 
-// Only the low 10 bits count, so 400h is 0 and fills nothing.
+// Only the low 10 bits count, so 400h is 0 and fills nothing, as 000h does.
 CESTER_TEST(fourHundredFillsNothing, fillwidth,
-    cester_assert_uint_eq(0, s_span[5]);
+    assertWidth(W000, 0);
+    assertWidth(W400, 0);
 )
 
 // 401h is 1 and rounds up to 10h; 410h is 10h.
 CESTER_TEST(aboveFourHundredWraps, fillwidth,
-    cester_assert_uint_eq(16, s_span[0]);
-    cester_assert_uint_eq(16, s_span[6]);
-    cester_assert_uint_eq(16, s_span[7]);
+    assertWidth(W001, 16);
+    assertWidth(W010, 16);
+    assertWidth(W401, 16);
+    assertWidth(W410, 16);
 )
