@@ -794,3 +794,119 @@ CESTER_MAYBE_TEST(mdec_out_window_block, dma_ram_edge,
     }
     cester_assert_int_eq(0, s_lowChanged);
 )
+
+// One picture taken by two DMA1, each to its own MADR. MADR steps over the
+// neighbour of the 8x8 block it writes, and goes back up when that block is
+// done, at the next 16 words of the DMA block or at its end. The MDEC keeps its place in
+// the macroblock from one DMA1 to the next.
+CESTER_BODY(
+static int s_partDone;
+static int mdecPart(uint32_t madr, uint32_t bcr) {
+    DMA_CTRL[DMA_MDECOUT].MADR = madr;
+    DMA_CTRL[DMA_MDECOUT].BCR = bcr;
+    DMA_CTRL[DMA_MDECOUT].CHCR = 0x01000200;
+    int i = 0;
+    while (i < LIMIT && (DMA_CTRL[DMA_MDECOUT].CHCR & 0x01000000)) i++;
+    if (i == LIMIT) s_partDone = 0;
+    return (int)(DMA_CTRL[DMA_MDECOUT].MADR - madr) / 4;
+}
+// lines: which 8x8 block each 4-word line of the second transfer is from, a
+// dot for one that was not written.
+static void mdecSplit(uint32_t bcr1, int moved1, uint32_t bcr2, int moved2, const char *lines) {
+    mdecRef();
+    mdecSetup();
+    bigFill();
+    mdecCmd(0x38000020);
+    clearDicr();
+    DMA_CTRL[DMA_MDECIN].MADR = PHYS(s_stream);
+    DMA_CTRL[DMA_MDECIN].BCR = MDEC_IN_BCR;
+    DMA_CTRL[DMA_MDECIN].CHCR = 0x01000201;
+    s_partDone = 1;
+    int got1 = mdecPart(PHYS(s_big), bcr1);
+    int got2 = mdecPart(PHYS(s_big) + 0x4000, bcr2);
+    MDEC_CTRL = 0x80000000;
+    int wrong = 0;
+    for (int l = 0; lines[l]; l++) {
+        uint32_t got = RAM(PHYS(s_big) + 0x4000 + 16 * l);
+        int b = lines[l] - '0';
+        // A line that was not written is none of the blocks around it.
+        if (lines[l] == '.') {
+            if (got == s_ref[0] || got == s_ref[4] || got == s_ref[64]) wrong++;
+        } else if (got != s_ref[(b >> 2) * 128 + (b & 2) * 32 + (b & 1) * 4]) {
+            wrong++;
+        }
+    }
+    ramsyscall_printf("OBS mdec_split %08x then %08x: %d, %d words, %d lines wrong\n", bcr1, bcr2, got1, got2, wrong);
+    cester_assert_int_eq(1, s_partDone);
+    cester_assert_int_eq(moved1, got1);
+    cester_assert_int_eq(moved2, got2);
+    cester_assert_int_eq(0, wrong);
+}
+)
+CESTER_MAYBE_TEST(mdec_split_32_32, dma_ram_edge,
+    mdecSplit(0x00010020, 4, 0x000f0020, 508,
+              "1.1.1.1.1.1.1.1222222222222222245454545454545456");
+)
+CESTER_MAYBE_TEST(mdec_split_4_32, dma_ram_edge,
+    mdecSplit(0x00010004, 8, 0x000f0020, 452,
+              "010101010101011222222222222222244545454545454556");
+)
+CESTER_MAYBE_TEST(mdec_split_4_4, dma_ram_edge,
+    mdecSplit(0x00010004, 8, 0x007f0004, 504,
+              "010101010101012222222222222222454545454545454567");
+)
+CESTER_MAYBE_TEST(mdec_split_16_4, dma_ram_edge,
+    mdecSplit(0x00040004, 32, 0x007c0004, 480,
+              "010101012222222222222222454545454545454567676767");
+)
+CESTER_MAYBE_TEST(mdec_split_16_32, dma_ram_edge,
+    mdecSplit(0x00040004, 32, 0x000f0020, 452,
+              "010101012222222222222222454545454545454567676767");
+)
+CESTER_MAYBE_TEST(mdec_split_16_16, dma_ram_edge,
+    mdecSplit(0x00010010, 32, 0x001f0010, 480,
+              "010101012222222222222222454545454545454567676767");
+)
+CESTER_MAYBE_TEST(mdec_split_32_4, dma_ram_edge,
+    mdecSplit(0x00010020, 4, 0x00780004, 508,
+              "1.1.1.1.1.1.1.1222222222222222245454545454545456");
+)
+CESTER_MAYBE_TEST(mdec_split_132_32, dma_ram_edge,
+    mdecSplit(0x00210004, 136, 0x000b0020, 324,
+              "45454545454545566767676767676778898989898989899");
+)
+
+// In 24bpp a line is 6 words. Only MADR is looked at.
+CESTER_BODY(
+static void mdecSplit24(uint32_t bcr1, int moved1, uint32_t bcr2, int moved2) {
+    mdecSetup();
+    mdecCmd(0x30000020);
+    clearDicr();
+    DMA_CTRL[DMA_MDECIN].MADR = PHYS(s_stream);
+    DMA_CTRL[DMA_MDECIN].BCR = MDEC_IN_BCR;
+    DMA_CTRL[DMA_MDECIN].CHCR = 0x01000201;
+    s_partDone = 1;
+    int got1 = mdecPart(PHYS(s_big), bcr1);
+    int got2 = mdecPart(PHYS(s_big) + 0x4000, bcr2);
+    MDEC_CTRL = 0x80000000;
+    ramsyscall_printf("OBS mdec_split24 %08x then %08x: %d, %d words\n", bcr1, bcr2, got1, got2);
+    cester_assert_int_eq(1, s_partDone);
+    cester_assert_int_eq(moved1, got1);
+    cester_assert_int_eq(moved2, got2);
+}
+)
+CESTER_MAYBE_TEST(mdec_split24_32_32, dma_ram_edge,
+    mdecSplit24(0x00010020, 62, 0x00170020, 706);
+)
+CESTER_MAYBE_TEST(mdec_split24_4_32, dma_ram_edge,
+    mdecSplit24(0x00010004, 4, 0x00170020, 712);
+)
+CESTER_MAYBE_TEST(mdec_split24_8_8, dma_ram_edge,
+    mdecSplit24(0x00010008, 14, 0x005f0008, 754);
+)
+CESTER_MAYBE_TEST(mdec_split24_48_16, dma_ram_edge,
+    mdecSplit24(0x00030010, 6, 0x002d0010, 762);
+)
+CESTER_MAYBE_TEST(mdec_split24_64_32, dma_ram_edge,
+    mdecSplit24(0x00020020, 34, 0x00160020, 734);
+)
