@@ -8,12 +8,13 @@ every read and write). Every address read three times with the same value.
   BATT_xxx (0D800024h-0DFFFFFFh): zero at every offset read (up to the top of
   each range, power-of-two steps) while the block's real registers are
   non-zero. 5AA5C33Ch written to each range reads back zero, and no readable
-  register of the block changes (POCKETSTATION_WRITES=true build).
+  register of the block changes (from an earlier version of the write pass; the
+  one behind POCKETSTATION_WRITES=true has not run on a console).
 - LCD_xxx (0D000008h-0D0000FFh, 0D000180h-0D7FFFFFh): the last word read from
   LCD_VRAM, at every offset read. Bits 16-31 of LCD_MODE and LCD_CAL read the
   same way. Reads of BIOS ROM, F_xxx or BATT_xxx in between do not change it.
   5AA5C33Ch written to the range did not read back, and no readable register
-  of the block changed (same build).
+  of the block changed (same earlier version).
 - COM_xxx: during the transfer that reads it, 0C00001Ch-0C7FFFFFh reads
   00000002h at every offset, as does 0C00000Ch. COM_CTRL1 reads 3. COM_DATA is
   not read (it would pop the link's own RX byte), and the COM range is not
@@ -31,4 +32,6 @@ every read and write). Every address read three times with the same value.
   30Ch=0010h, 37Eh=5400h, 380h=0052h, 388h=0007h, 3FEh=5500h, all other
   halfwords zero. LCD_CAL holds the value at 308h.
 - Timer 2: a write to T2_RELOAD while the timer runs is ignored, also after the
-  timer is stopped. A write while it is stopped changes RELOAD and COUNT.
+  timer is stopped. A write while it is stopped changes RELOAD and COUNT. The
+  case is in the POCKETSTATION_TIMER=true build only, the default build does
+  not write.

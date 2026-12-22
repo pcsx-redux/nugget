@@ -32,8 +32,14 @@ SOFTWARE.
 //
 // THIS TEST WRITES TO THE CARD. It is for test cards, but it never calls format
 // and it leaves other saves alone: its file goes to a free block, and every
-// sector that changes is read first and put back at the end. A run that is cut
-// short leaves the file behind, and the next run takes it out.
+// sector that changes is read first and put back at the end. It refuses a
+// PocketStation, and a card that has replaced a broken sector, because sector
+// 24h then holds part of a save. A run that is cut short leaves the file
+// behind, and the next run takes it out. What the free block and sector 24h
+// held before, like a deleted save, is lost then, and a blank card may be left
+// with a directory.
+//
+// The expected values are those of the SCPH-5501's kernel.
 
 #include <stdint.h>
 
@@ -115,64 +121,95 @@ CESTER_BODY(
         return 1;
     }
 
-    static int writeFrame(int sector, uint8_t *frame) {
+    // A frame of the directory a formatted card has.
+    static void emptyFrame(int s) {
+        for (int i = 0; i < 128; i++) s_frame[i] = 0;
+        if (s == 0) {
+            s_frame[0] = 'M';
+            s_frame[1] = 'C';
+        } else if (s < 16) {
+            s_frame[0] = 0xa0;
+            s_frame[8] = s_frame[9] = 0xff;
+        } else {
+            for (int i = 0; i < 4; i++) s_frame[i] = 0xff;
+            s_frame[8] = s_frame[9] = 0xff;
+        }
         uint8_t x = 0;
-        for (int i = 0; i < 127; i++) x ^= frame[i];
-        frame[127] = x;
-        return sectorWrite(PORT, sector, frame) == DONE;
+        for (int i = 0; i < 127; i++) x ^= s_frame[i];
+        s_frame[127] = x;
     }
 
-    // A blank card gets the directory a formatted card has.
+    // A blank card gets that directory. Frame 0 is the last one, so a run that
+    // is cut short in here leaves a card that still counts as blank.
     static int writeEmptyDirectory(void) {
-        for (int s = 0; s < 36; s++) {
-            for (int i = 0; i < 128; i++) s_frame[i] = 0;
-            if (s == 0) {
-                s_frame[0] = 'M';
-                s_frame[1] = 'C';
-            } else if (s < 16) {
-                s_frame[0] = 0xa0;
-                s_frame[8] = s_frame[9] = 0xff;
-            } else {
-                for (int i = 0; i < 4; i++) s_frame[i] = 0xff;
-                s_frame[8] = s_frame[9] = 0xff;
-            }
-            if (!writeFrame(s, s_frame)) return 0;
+        for (int s = 35; s >= 0; s--) {
+            emptyFrame(s);
+            if (sectorWrite(PORT, s, s_frame) != DONE) return 0;
         }
         return 1;
+    }
+
+    // Frame 0 alone could be the one lost sector of a card full of saves.
+    static int isBlank(void) {
+        for (int s = 0; s < 36; s++) {
+            if (isAll(s_block0[s], 128, 0) || isAll(s_block0[s], 128, 0xff)) continue;
+            emptyFrame(s);
+            if (s == 0 || !same(s_block0[s], s_frame, 128)) return 0;
+        }
+        return 1;
+    }
+
+    static int hasReplacedSectors(void) {
+        for (int s = 16; s < 36; s++) {
+            if (!isAll(s_block0[s], 4, 0xff)) return 1;
+        }
+        return 0;
+    }
+
+    static int putBack(int sector, const uint8_t *old) {
+        for (int i = 0; i < 5; i++) {
+            if (sectorWrite(PORT, sector, old) != DONE) continue;
+            if (sectorRead(PORT, sector, s_frame) == DONE && same(s_frame, old, 128)) return 1;
+        }
+        return 0;
     }
 
     // Scanlines, counted by timer 1.
     static uint32_t lines(void) { return COUNTERS[1].value & 0xffff; }
     static void waitLines(uint32_t count) {
         uint32_t start = lines();
-        while (((lines() - start) & 0xffff) < count) asm volatile("");
+        for (uint32_t spin = 0; spin < 0x400000 && ((lines() - start) & 0xffff) < count; spin++) asm volatile("");
     }
 
     static int position(int fd) { return CU(lseek)(fd, 0, 1); }
 )
 
 CESTER_TEST(prepare_the_card, ti,
-    LOG("MCF port %d, slot %d\n", PORT, MEMCARD_PORT + 1);
+    int kind = whatIsInSlot(MEMCARD_PORT);
+    LOG("MCF port %d, slot %d: %s\n", PORT, MEMCARD_PORT + 1, kind == SLOT_EMPTY ? "empty" : kind == SLOT_CARD ? "a card" : "a PocketStation, REFUSED");
+    cester_assert_int_eq(SLOT_CARD, kind);
     CU(initCard)(0);
     CU(startCard)();
     CU(cardAuto)(0);
     openCardEvents();
     COUNTERS[1].mode = 0x100;
-    int bad = 0;
-    for (int s = 0; s < 64; s++) {
+    // Without the block read, nothing below writes.
+    int bad = kind == SLOT_CARD ? 0 : 64;
+    for (int s = 0; s < 64 && kind == SLOT_CARD; s++) {
         if (sectorRead(PORT, s, s_block0[s]) != DONE) bad++;
     }
     LOG("  block 0 read, %d sectors failed, frame 0 starts %02x %02x\n", bad, s_block0[0][0], s_block0[0][1]);
     cester_assert_int_eq(0, bad);
     int usable = 0;
     if (!bad) {
-        if (isAll(s_block0[0], 128, 0) || isAll(s_block0[0], 128, 0xff)) {
+        if (isBlank()) {
             LOG("  blank card\n");
             usable = 1;
             s_first = 1;
-        } else if (s_block0[0][0] == 'M' && s_block0[0][1] == 'C') {
+        } else if (s_block0[0][0] == 'M' && s_block0[0][1] == 'C' && !hasReplacedSectors()) {
             usable = 1;
-            // A 64 KB card repeats after block 7.
+            // The kernel takes the lowest free block. Only the first seven are
+            // looked at.
             for (int b = 7; b >= 1; b--) {
                 uint8_t *d = s_block0[b];
                 if (d[0] == 0x51 && same(d + 10, (const uint8_t *)"BIMEMTEST-FILES", 16)) {
@@ -185,7 +222,7 @@ CESTER_TEST(prepare_the_card, ti,
             }
         }
     }
-    if (!usable || !s_first) LOG("  REFUSED: neither blank nor formatted, or no free block\n");
+    if (!usable || !s_first) LOG("  REFUSED: neither blank nor formatted, a replaced sector, or no free block\n");
     cester_assert_int_eq(1, usable);
     cester_assert_int_gt(s_first, 0);
     if (usable && s_first) {
@@ -196,19 +233,27 @@ CESTER_TEST(prepare_the_card, ti,
         cester_assert_int_eq(0, bad);
         if (!bad) {
             s_saved = s_ready = 1;
-            if (s_block0[0][0] != 'M') cester_assert_int_eq(1, writeEmptyDirectory());
+            // The asserts evaluate their arguments more than once, so writes
+            // stay out of them.
+            if (s_block0[0][0] != 'M') s_ready = writeEmptyDirectory();
+            cester_assert_int_eq(1, s_ready);
         }
     }
     if (s_ready) {
         // A write is what ends the card's new state, and the directory load
         // needs that. The sector keeps its contents.
         for (int i = 0; i < 128; i++) s_frame[i] = 0xff;
-        cester_assert_int_eq(DONE, sectorWrite(PORT, 0x24, s_block0[0][0] == 'M' ? s_block0[0x24] : s_frame));
+        int woken = sectorWrite(PORT, 0x24, s_block0[0][0] == 'M' ? s_block0[0x24] : s_frame);
+        cester_assert_int_eq(DONE, woken);
         drain(s_bu);
         int started = CU(cardLoad)(PORT);
         int e = waitFor(s_bu);
-        CU(erase)(FILE_NAME);
-        int fd = syscall_open(FILE_NAME, PSXF_CREAT | (1 << 16));
+        // Without the card's directory in the kernel, no file calls.
+        int fd = -1;
+        if (woken == DONE && e == DONE) {
+            CU(erase)(FILE_NAME);
+            fd = syscall_open(FILE_NAME, PSXF_CREAT | (1 << 16));
+        }
         LOG("  _card_load %d, event %d, create %d\n", started, e, fd);
         if (fd >= 0) syscall_close(fd);
         cester_assert_int_eq(DONE, e);
@@ -216,7 +261,9 @@ CESTER_TEST(prepare_the_card, ti,
         int entry = sectorRead(PORT, s_first, s_frame) == DONE ? s_frame[0] : -1;
         LOG("  file block %d, directory entry %02x\n", s_first, entry);
         cester_assert_int_eq(0x51, entry);
-        if (entry != 0x51) s_ready = 0;
+        int named = same(s_frame + 10, (const uint8_t *)"BIMEMTEST-FILES", 16);
+        cester_assert_int_eq(1, named);
+        if (entry != 0x51 || !named) s_ready = 0;
     }
     if (s_ready) {
         int ok = 1;
@@ -368,14 +415,16 @@ CESTER_TEST(position_after_async_write, ti,
     }
 )
 
-// The kernel takes the F0000011h events back at every Vblank. The card status
+// By its code, the kernel takes the F0000011h events back at every Vblank. The
+// runs show that they are gone after more than a frame. The card status
 // says when the read is over without touching the events, so what the wait does
 // to the event is seen in the event alone. Read at once, or 40 scanlines later,
 // the event is there; after 600, more than a frame, it is gone.
 CESTER_TEST(sector_event_lasts_one_frame, ti,
     cester_assert_int_eq(1, s_ready);
     if (s_ready) {
-        cester_assert_int_eq(1, put(0x24, 500));
+        int written = put(0x24, 500);
+        cester_assert_int_eq(1, written);
         static const uint32_t waits[4] = {0, 40, 600, 0};
         for (int arm = 0; arm < 4; arm++) {
             clearBuffer();
@@ -412,8 +461,7 @@ CESTER_TEST(put_the_card_back, ti,
             uint8_t *old = s < 64 ? s_block0[s] : s_fileBlock[s - 64];
             if (sectorRead(PORT, sector, s_frame) == DONE && same(s_frame, old, 128)) continue;
             changed++;
-            if (sectorWrite(PORT, sector, old) != DONE) bad++;
-            if (sectorRead(PORT, sector, s_frame) != DONE || !same(s_frame, old, 128)) bad++;
+            if (!putBack(sector, old)) bad++;
         }
         LOG("MCF erase %d, %d sectors put back, %d failed\n", erased, changed, bad);
         cester_assert_int_eq(1, erased);

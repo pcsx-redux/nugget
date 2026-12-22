@@ -83,11 +83,13 @@ CESTER_BODY(
 )
 
 // Per byte, from the difference between 1000 and 2000 bytes: the call itself
-// drops out. Programs start with COM_DELAY at 00031125h or at 0000132xh, and
-// with the second one the ROM is a quarter slower.
+// drops out. COM_DELAY is set to both values that consoles were seen to start
+// programs with, 00031125h and 0000132xh. With the second one the ROM is a
+// quarter slower. The numbers are for the BIOS_DELAY that all of them had.
 CESTER_TEST(memcpy_and_bzero_cycles, ti,
     static const uint32_t delays[2] = {0x00031125, 0x00001325};
     LOG("ROM BIOS_DELAY=%08x COM_DELAY=%08x\n", BIOS_DELAY, COM_DELAY);
+    cester_assert_uint_eq(BIOS_DELAY, 0x0013243f);
     uint32_t tenths[2][2];
     for (int d = 0; d < 2; d++) {
         for (int m = 0; m < 2; m++) {
@@ -114,8 +116,9 @@ CESTER_TEST(memcpy_and_bzero_cycles, ti,
 )
 
 // Redirect 0 is the kernel's silent console, the control: no wait. Redirect 1
-// is the DUART. The calls come back, but after seconds: more than one each on
-// all consoles, and up to seven for a character.
+// is the DUART. The calls come back, but after seconds: measured on four models,
+// 227 to 279 frames for the redirect and 214 to 522 for a character. With
+// something at the DUART's address the case fails without the calls.
 CESTER_TEST(duart_console_without_a_duart, ti,
     uint32_t event = syscall_openEvent(0xf2000003, 2, 0x1000, onVblank);
     syscall_enableEvent(event);
@@ -129,9 +132,9 @@ CESTER_TEST(duart_console_without_a_duart, ti,
     for (int i = 0; i < DCB_WORDS; i++) s_dcbs[i] = dcbs[i];
     for (int i = 0; i < FCB_WORDS; i++) s_fcbs[i] = fcbs[i];
     uint32_t mask = IMASK;
-    uint32_t t[5];
-    int tty[2];
-    for (int mode = 0; mode < 2; mode++) {
+    uint32_t t[5] = {0};
+    int tty[2] = {-1, -1};
+    for (int mode = 0; mode < 2 && status == 0xff; mode++) {
         t[mode * 2] = s_frames;
         RS(kernelRedirect)(mode);
         t[mode * 2 + 1] = s_frames;
@@ -150,6 +153,6 @@ CESTER_TEST(duart_console_without_a_duart, ti,
     cester_assert_int_eq(0, tty[0]);
     cester_assert_int_eq(1, tty[1]);
     cester_assert_uint_le(t[2] - t[0], 1);
-    cester_assert_uint_gt(t[3] - t[2], 60);
-    cester_assert_uint_gt(t[4] - t[3], 60);
+    cester_assert_uint_gt(t[3] - t[2], 180);
+    cester_assert_uint_gt(t[4] - t[3], 180);
 )

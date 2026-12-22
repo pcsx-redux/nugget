@@ -28,6 +28,9 @@ SOFTWARE.
 
 #include <stdint.h>
 
+#include "common/hardware/hwregs.h"
+#include "common/hardware/irq.h"
+#include "common/hardware/sio.h"
 #include "common/syscalls/syscalls.h"
 
 // The kernel's memory card calls that syscalls.h has no wrapper for, and the
@@ -48,6 +51,58 @@ CARD_CALL(cardStatus, 0xb0, 0x5c, int, int slot)
 #define CU(name) __nugget_bios_cu_##name
 
 #define LOG(...) ramsyscall_printf(__VA_ARGS__)
+
+static void cardDelay(int count) {
+    for (; count >= 0; count--) __asm__ __volatile__("");
+}
+
+// One byte to the selected card. Returns 1 if the card acknowledged it.
+static int cardByte(uint8_t out, uint8_t* in) {
+    cardDelay(60);
+    SIOS[0].fifo = out;
+    cardDelay(60);
+    SIOS[0].ctrl |= SIO_CTRL_ERRRES;
+    IREG = ~IRQ_CONTROLLER;
+    int budget = 0x20000;
+    while (!(IREG & IRQ_CONTROLLER) && --budget) __asm__ __volatile__("");
+    IREG = ~IRQ_CONTROLLER;
+    cardDelay(40);
+    *in = SIOS[0].fifo;
+    return budget != 0;
+}
+
+// What is in a slot (0 or 1), without the kernel's card driver, so call it
+// before that one starts. Command 58h has a PocketStation answer 02 01 01 and
+// writes nothing. One that is asleep may miss the first selects, so a slot
+// counts as empty only after 20 of them over some seconds, and a card as an
+// ordinary one only after three answers.
+enum { SLOT_EMPTY, SLOT_CARD, SLOT_POCKETSTATION };
+static int whatIsInSlot(int slot) {
+    int answers = 0;
+    int found = SLOT_EMPTY;
+    int critical = enterCriticalSection();
+    SIOS[0].ctrl = SIO_CTRL_IR;
+    cardDelay(10);
+    SIOS[0].baudRate = 0x0088;
+    SIOS[0].mode = 13;
+    for (int i = 0; i < 20 && answers < 3 && found != SLOT_POCKETSTATION; i++) {
+        uint8_t in[5] = {0xff, 0xff, 0xff, 0xff, 0xff};
+        SIOS[0].ctrl = SIO_CTRL_TXEN | SIO_CTRL_DTR | SIO_CTRL_ACKIRQEN | (slot ? SIO_CTRL_PORTSEL : 0);
+        cardDelay(300);
+        (void)SIOS[0].fifo;
+        if (cardByte(0x81, &in[0])) {
+            answers++;
+            found = SLOT_CARD;
+            int acked = cardByte(0x58, &in[1]);
+            for (int j = 2; j < 5 && acked; j++) acked = cardByte(0, &in[j]);
+            if (in[2] == 0x02 && in[3] == 0x01 && in[4] == 0x01) found = SLOT_POCKETSTATION;
+        }
+        SIOS[0].ctrl = 0;
+        cardDelay(answers ? 2000 : 3000000);
+    }
+    if (critical) leaveCriticalSection();
+    return found;
+}
 
 // The low level calls report on class F0000011h, the "bu" device on F4000001h.
 enum { DONE, ERROR, TIMEOUT, NEWCARD, EVENTS };

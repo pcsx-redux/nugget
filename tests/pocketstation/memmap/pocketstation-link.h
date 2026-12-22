@@ -38,7 +38,9 @@ SOFTWARE.
 //
 // Every frame is checked: every exchange but the last must /ACK, LEN1 must
 // be 05, LEN2 must equal len, and the trailer must be FF. A frame failing any
-// of those is printed BAD and its data must not be read as a value.
+// of those is printed BAD and its data must not be read as a value. A frame
+// stops at the first missing /ACK, and nothing is sent before linkUp has found
+// a PocketStation.
 //
 // Access width on the PocketStation: the kernel reads a 5Bh block with one
 // 16bit load per byte sent, and stores a 5Ch block with 32bit stores where
@@ -92,7 +94,9 @@ static uint8_t exchange(uint8_t out, int* acked) {
 static uint8_t s_tx[MAXF];
 static uint8_t s_rx[MAXF];
 static uint8_t s_ack[MAXF];
-static int s_port;
+static int s_port = -1;
+// Set while reading the block with the serial number: keeps data out of dumps.
+static int s_hideData = 0;
 
 static uint16_t ctrlFor(int port) {
     uint16_t c = SIO_CTRL_TXEN | SIO_CTRL_DTR | SIO_CTRL_ACKIRQEN;
@@ -102,6 +106,11 @@ static uint16_t ctrlFor(int port) {
 
 // Clock out n bytes of s_tx with the card selected. Returns number acked.
 static int transact(int port, int n) {
+    for (int i = 0; i < n; i++) {
+        s_rx[i] = 0xff;
+        s_ack[i] = 0;
+    }
+    if (port < 0) return 0;
     uint32_t sr = irqDisable();
     SIOS[0].ctrl = ctrlFor(port);
     busyLoop(300);
@@ -111,6 +120,7 @@ static int transact(int port, int n) {
         s_rx[i] = exchange(s_tx[i], &a);
         s_ack[i] = a;
         acks += a;
+        if (!a) break;
     }
     SIOS[0].ctrl = 0;
     busyLoop(2000);
@@ -128,7 +138,13 @@ static int allAcked(int n) {
 
 static void dumpRaw(int n) {
     ramsyscall_printf("  RAW");
-    for (int i = 0; i < n; i++) ramsyscall_printf(" %02x%s", s_rx[i], s_ack[i] ? "" : "!");
+    for (int i = 0; i < n; i++) {
+        if (s_hideData && i >= 10) {
+            ramsyscall_printf(" (data not printed)");
+            break;
+        }
+        ramsyscall_printf(" %02x%s", s_rx[i], s_ack[i] ? "" : "!");
+    }
     ramsyscall_printf("\n");
 }
 
@@ -167,6 +183,7 @@ static int readBlock(uint32_t addr, int len, int quiet) {
     return ok;
 }
 
+#if POCKETSTATION_TIMER || POCKETSTATION_WRITES
 // 5Ch FUNC 01h, len bytes from buf. Returns 1 if the frame is well formed.
 static int writeBlock(uint32_t addr, const uint8_t* buf, int len) {
     int n = 0;
@@ -188,6 +205,12 @@ static int writeBlock(uint32_t addr, const uint8_t* buf, int len) {
     dumpRaw(n);
     return ok;
 }
+
+static int writeWord(uint32_t addr, uint32_t value) {
+    uint8_t b[4] = {value & 0xff, (value >> 8) & 0xff, (value >> 16) & 0xff, value >> 24};
+    return writeBlock(addr, b, 4);
+}
+#endif
 
 static uint32_t readWord(uint32_t addr, int* ok) {
     *ok = readBlock(addr, 4, 1);
@@ -220,11 +243,6 @@ static uint32_t stableWord(uint32_t addr, int* bad) {
         return 0xdeaddead;
     }
     return b[0] | (b[1] << 8) | (b[2] << 16) | ((uint32_t)b[3] << 24);
-}
-
-static int writeWord(uint32_t addr, uint32_t value) {
-    uint8_t b[4] = {value & 0xff, (value >> 8) & 0xff, (value >> 16) & 0xff, value >> 24};
-    return writeBlock(addr, b, 4);
 }
 
 // Set up SIO0 and look for the PocketStation. A card that is asleep or still

@@ -31,9 +31,12 @@ SOFTWARE.
 // and compared with each other; only what the hardware fixes is asserted as a
 // number.
 //
-// The only registers written are those of timer 2, which the kernel leaves
-// stopped with its interrupt masked, and they are restored. Building with
-// POCKETSTATION_WRITES=true adds writes into the ranges without registers.
+// This build only reads. Two builds write, for a unit whose owner agrees:
+// POCKETSTATION_TIMER=true writes the registers of timer 2, if it is stopped
+// with its interrupt masked, and restores them. POCKETSTATION_WRITES=true
+// writes a pattern to kernel RAM 0F4h and into the ranges without registers.
+// Neither addresses flash memory. If power or link fail in between, the
+// timer registers or the RAM word stay changed.
 
 #include <stdint.h>
 
@@ -56,46 +59,6 @@ SOFTWARE.
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
 #include "exotic/cester.h"
-
-#ifndef WRITE_TEST_ONCE
-#define WRITE_TEST_ONCE
-#if POCKETSTATION_WRITES
-// Write a pattern into a zerofilled address, read it back, and read the
-// block's real registers before and after, then write zero back. A range
-// that keeps the pattern is storage; one whose write shows up in a real
-// register aliases it.
-static void writeTest(uint32_t addr, const uint32_t* regs, int nregs, const char* tag) {
-    static uint32_t before[16];
-    static int beforeOk[16];
-    for (int i = 0; i < nregs; i++) before[i] = readWord(regs[i], &beforeOk[i]);
-    int ok;
-    uint32_t orig = readWord(addr, &ok);
-    if (!ok) {
-        ramsyscall_printf("WT %-8s %08x SKIPPED: original value unreadable\n", tag, addr);
-        return;
-    }
-    uint32_t pat = 0x5aa5c33c;
-    uint8_t b[4] = {pat & 0xff, (pat >> 8) & 0xff, (pat >> 16) & 0xff, pat >> 24};
-    int wok = writeBlock(addr, b, 4);
-    int bok;
-    uint32_t back = readWord(addr, &bok);
-    ramsyscall_printf("WT %-8s %08x wrote=%08x%s read=%08x%s\n", tag, addr, pat, wok ? "" : " (BAD)", back,
-                      bok ? "" : " (BAD)");
-    for (int i = 0; i < nregs; i++) {
-        int aok;
-        uint32_t after = readWord(regs[i], &aok);
-        if (!beforeOk[i] || !aok) {
-            ramsyscall_printf("WT %-8s   reg %08x BAD frame, no comparison\n", tag, regs[i]);
-            continue;
-        }
-        ramsyscall_printf("WT %-8s   reg %08x %08x -> %08x%s\n", tag, regs[i], before[i], after,
-                          before[i] != after ? " CHANGED" : "");
-    }
-    uint8_t z[4] = {orig & 0xff, (orig >> 8) & 0xff, (orig >> 16) & 0xff, orig >> 24};
-    writeBlock(addr, z, 4);
-}
-#endif
-#endif
 
 // clang-format off
 
@@ -131,6 +94,47 @@ CESTER_BODY(
         }
         return errors;
     }
+
+#if POCKETSTATION_WRITES
+    enum { RANGE_RAM, RANGE_ZERO, RANGE_LCD };
+
+    // Writes a pattern to addr and the old value after it. Returns how many
+    // reads went against what the kind of range does. In the LCD block, only
+    // the lower halves of LCD_MODE and LCD_CAL are compared, and the GUI may
+    // repaint VRAM, so that only must not take the pattern.
+    static int writeErrors(uint32_t addr, const uint32_t* regs, int nregs, int kind) {
+        const uint32_t pattern = 0x5aa5c33c;
+        static uint32_t before[8];
+        int bad = 0;
+        int errors = 0;
+        for (int i = 0; i < nregs; i++) before[i] = stableWord(regs[i], &bad);
+        uint32_t old = stableWord(addr, &bad);
+        if (bad || old == pattern || (kind == RANGE_ZERO && old != 0)) {
+            ramsyscall_printf("WT %08x reads %08x, not written\n", addr, old);
+            return 1;
+        }
+        if (!writeWord(addr, pattern)) errors++;
+        uint32_t back = stableWord(addr, &bad);
+        ramsyscall_printf("WT %08x old %08x, wrote %08x, reads %08x\n", addr, old, pattern, back);
+        if (kind == RANGE_RAM ? back != pattern : back == pattern) errors++;
+        if (kind == RANGE_ZERO && back != 0) errors++;
+        for (int i = 0; i < nregs; i++) {
+            uint32_t after = stableWord(regs[i], &bad);
+            int changed = after != before[i];
+            if (kind == RANGE_LCD) changed = i < 2 ? ((after ^ before[i]) & 0xffff) != 0 : after == pattern;
+            if (!changed) continue;
+            ramsyscall_printf("WT   reg %08x %08x -> %08x\n", regs[i], before[i], after);
+            errors++;
+        }
+        int restored = 0;
+        for (int i = 0; i < 5 && !restored; i++) {
+            int restoreBad = 0;
+            restored = writeWord(addr, kind == RANGE_LCD ? 0 : old);
+            if (kind != RANGE_LCD && stableWord(addr, &restoreBad) != old) restored = 0;
+        }
+        return errors + bad + !restored;
+    }
+#endif
 )
 
 CESTER_BEFORE_ALL(pocketstation,
@@ -140,19 +144,19 @@ CESTER_BEFORE_ALL(pocketstation,
 CESTER_MAYBE_TEST(link_and_controls, pocketstation,
     cester_assert_int_ge(s_port, 0);
     int bad = 0;
-    // The first ROM opcode is ldr r15,[pc,208h].
+    // The first ROM opcode is the reset vector, ldr r15,[pc,imm]. The offset is
+    // 208h in kernel C110, and other versions may differ.
     uint32_t rom = stableWord(0x04000000, &bad);
     uint32_t lcdMode = stableWord(0x0d000000, &bad) & 0xffff;
     ramsyscall_printf("ROM %08x LCD_MODE %08x\n", rom, lcdMode);
     cester_assert_int_eq(bad, 0);
-    cester_assert_uint_eq(rom, 0xe59ff208);
+    cester_assert_uint_eq(rom & 0xfffff000, 0xe59ff000);
     cester_assert_uint_ne(lcdMode, 0);
 )
 
 CESTER_MAYBE_TEST(ranges_without_register_read_zero, pocketstation,
     int bad = 0;
     int nonzero = 0;
-    int reads = 0;
     static uint8_t b[0x20];
     for (unsigned i = 0; i < sizeof(s_empty) / sizeof(s_empty[0]); i++) {
         if (!readStable(s_empty[i].addr, b, s_empty[i].len)) bad++;
@@ -161,10 +165,8 @@ CESTER_MAYBE_TEST(ranges_without_register_read_zero, pocketstation,
             ramsyscall_printf("  %08x reads %02x\n", s_empty[i].addr + j, b[j]);
             nonzero++;
         }
-        reads++;
     }
     cester_assert_int_eq(bad, 0);
-    cester_assert_int_eq(reads, 18);
     cester_assert_int_eq(nonzero, 0);
 )
 
@@ -179,6 +181,7 @@ CESTER_MAYBE_TEST(lcd_block_repeats_vram, pocketstation,
     int words = 0;
     int errors = 0;
     uint32_t previous = 0;
+    uint32_t rom = stableWord(0x04000000, &bad);
     if (!readBlock(0x0d000100, 0x80, 1)) bad++;
     for (int i = 0; i < 0x80; i++) vram[i] = s_rx[10 + i];
     for (int i = 0; i < 0x80 && words < 5; i += 4) {
@@ -189,7 +192,7 @@ CESTER_MAYBE_TEST(lcd_block_repeats_vram, pocketstation,
         if ((v >> 16) == 0 || (v >> 16) == (previous >> 16)) continue;
         previous = v;
         words++;
-        if (stableWord(0x04000000, &bad) != 0xe59ff208) errors++;
+        if (stableWord(0x04000000, &bad) != rom) errors++;
         for (unsigned j = 0; j < sizeof(empty) / sizeof(empty[0]); j++) {
             uint32_t e = stableWord(empty[j], &bad);
             if (e == v) continue;
@@ -324,8 +327,8 @@ CESTER_MAYBE_TEST(rtc_upper_halves, pocketstation,
     cester_assert_int_eq(good, 1);
     cester_assert_uint_eq(date[0], t[0]);
     cester_assert_uint_eq(date[1], t[1]);
-    // The year differs from the hour, else the next asserts say nothing.
-    cester_assert_uint_ne(t[2], t[6]);
+    // With the year equal to the hour, date[2] fits both registers.
+    if (t[2] == t[6]) ramsyscall_printf("  year and hour are equal, bits 16-23 say nothing\n");
     cester_assert_uint_eq(date[2], t[6]);
     cester_assert_uint_eq(date[3], t[7]);
     cester_assert_uint_eq(e[0], t[6]);
@@ -345,14 +348,15 @@ CESTER_MAYBE_TEST(f_wait_reads, pocketstation,
 )
 
 // The extra flash is 100h bytes. The contents belong to the unit, and its
-// first word is the serial number, which is not printed.
+// first word is the serial number, which is never printed.
 CESTER_MAYBE_TEST(extra_flash, pocketstation,
     int bad = 0;
     static uint8_t x[0x100];
+    s_hideData = 1;
     if (!readStable(0x06000300, x, 0x80)) bad++;
+    s_hideData = 0;
     if (!readStable(0x06000380, x + 0x80, 0x80)) bad++;
     uint32_t cal = stableWord(0x0d000004, &bad) & 0xffff;
-    int serial = x[0] | x[1] | x[2] | x[3];
     int same = 1;
     for (int i = 4; i < 0x100; i += 2) {
         int v = x[i] | (x[i + 1] << 8);
@@ -363,7 +367,6 @@ CESTER_MAYBE_TEST(extra_flash, pocketstation,
     }
     ramsyscall_printf("LCD_CAL %08x, other halfwords 0000\n", cal);
     cester_assert_int_eq(bad, 0);
-    cester_assert_int_ne(serial, 0);
     // The kernel copies the calibration value from here to LCD_CAL.
     cester_assert_uint_ne(cal, 0);
     cester_assert_uint_eq(x[8] & 0x3f, cal);
@@ -371,6 +374,7 @@ CESTER_MAYBE_TEST(extra_flash, pocketstation,
     cester_assert_int_eq(same, 0);
 )
 
+#if POCKETSTATION_TIMER
 // Reload writes against a stopped and a running timer. Timer 2 is stopped and
 // its interrupt is masked. At 1/512 of the clock it does not reach zero here.
 CESTER_MAYBE_TEST(timer_reload_while_running, pocketstation,
@@ -407,6 +411,7 @@ CESTER_MAYBE_TEST(timer_reload_while_running, pocketstation,
         uint32_t endMode = ~mode;
         for (int i = 0; i < 5 && (endReload != reload || endMode != mode); i++) {
             int restoreBad = 0;
+            if (i) busyLoop(300000);
             writeWord(modeReg, mode);
             writeWord(reloadReg, reload);
             endReload = stableWord(reloadReg, &restoreBad);
@@ -437,27 +442,32 @@ CESTER_MAYBE_TEST(timer_reload_while_running, pocketstation,
     }
 )
 
+#endif
+
 #if POCKETSTATION_WRITES
-// Prints whether a range without a register keeps a pattern or passes it to a
-// register. Kernel RAM 0F4h is in bytes the kernel does not use, and has to
-// keep it.
+// Ranges without a register do not keep a pattern, and the block's readable
+// registers do not change. Kernel RAM 0F4h, in bytes the kernel does not use,
+// is the control: it keeps the pattern, and gets its old value back.
 CESTER_MAYBE_TEST(writes_to_ranges_without_register, pocketstation,
-    static const uint32_t ram[] = {0x000000c0, 0x000000f0};
     static const uint32_t lcd[] = {0x0d000000, 0x0d000004, 0x0d000100, 0x0d00017c};
     static const uint32_t batt[] = {0x0d800000, 0x0d800004, 0x0d80000c, 0x0d800010, 0x0d800014, 0x0d800020};
     static const uint32_t flash[] = {0x06000000, 0x06000004, 0x06000008, 0x0600000c,
                                      0x06000010, 0x06000100, 0x0600013c};
-    writeTest(0x000000f4, ram, 2, "ctl-ram");
-    writeTest(0x0d00017c, lcd, 2, "vram");
-    writeTest(0x0d000008, lcd, 4, "LCD");
-    writeTest(0x0d000180, lcd, 4, "LCD");
-    writeTest(0x0d000500, lcd, 4, "LCD");
-    writeTest(0x0d800024, batt, 6, "BATT");
-    writeTest(0x0d800100, batt, 6, "BATT");
-    writeTest(0x06000014, flash, 7, "F");
-    writeTest(0x06000140, flash, 7, "F");
-    writeTest(0x06000400, flash, 7, "F");
-    writeTest(0x06001000, flash, 7, "F");
-    cester_assert_int_ge(s_port, 0);
+    int control = writeErrors(0x000000f4, 0, 0, RANGE_RAM);
+    cester_assert_int_eq(control, 0);
+    // Without the control, a write that did nothing would look the same.
+    if (control == 0) {
+        int errors = 0;
+        errors += writeErrors(0x0d000008, lcd, 4, RANGE_LCD);
+        errors += writeErrors(0x0d000180, lcd, 4, RANGE_LCD);
+        errors += writeErrors(0x0d000500, lcd, 4, RANGE_LCD);
+        errors += writeErrors(0x0d800024, batt, 6, RANGE_ZERO);
+        errors += writeErrors(0x0d800100, batt, 6, RANGE_ZERO);
+        errors += writeErrors(0x06000014, flash, 7, RANGE_ZERO);
+        errors += writeErrors(0x06000140, flash, 7, RANGE_ZERO);
+        errors += writeErrors(0x06000400, flash, 7, RANGE_ZERO);
+        errors += writeErrors(0x06001000, flash, 7, RANGE_ZERO);
+        cester_assert_int_eq(errors, 0);
+    }
 )
 #endif

@@ -24,9 +24,10 @@ SOFTWARE.
 
 */
 
-// format on a slot with no card in it. The slot is slot 2, and never slot 1. A
-// raw sector read runs first: format is called only when nothing answered it,
-// so a card that is in the slot is left alone and the case says so.
+// format on a slot with no card in it. The slot is slot 2, and never slot 1.
+// format is called only when nothing in the slot answered 20 selects over some
+// seconds and three sector reads, so a card or a PocketStation in the slot is
+// left alone, and the case fails without calling format.
 
 #include <stdint.h>
 
@@ -44,7 +45,7 @@ SOFTWARE.
 CESTER_BODY(
     static uint8_t s_sector[128];
 
-    // Three reads: a card that is there may miss one, not all of them.
+    // Three reads, all of which have to time out.
     static int slotIsEmpty(void) {
         int empty = 1;
         for (int i = 0; i < 3; i++) {
@@ -58,12 +59,13 @@ CESTER_BODY(
 
 // format returns 1 for success. Without a card it returns 1 too.
 CESTER_TEST(format_without_a_card, ti,
-    LOG("FMT format without a card\n");
+    int kind = whatIsInSlot(1);
+    LOG("FMT format without a card, slot 2 is %s\n", kind == SLOT_EMPTY ? "empty" : "NOT empty");
     CU(initCard)(0);
     CU(startCard)();
     CU(cardAuto)(0);
     openCardEvents();
-    int ran = slotIsEmpty();
+    int ran = kind == SLOT_EMPTY && slotIsEmpty();
     int bad = -1;
     int opened = -1;
     int good = -1;
@@ -76,10 +78,11 @@ CESTER_TEST(format_without_a_card, ti,
         LOG("  format(\"nodevice:\")=%d open(\"bu10:X\")=%d format(\"bu10:\")=%d\n", bad, opened, good);
         after = slotIsEmpty();
     } else {
-        LOG("  SKIPPED, something answered in slot 2\n");
+        LOG("  REFUSED, something answered in slot 2\n");
     }
     closeCardEvents();
     CU(stopCard)();
+    cester_assert_int_eq(1, ran);
     if (ran) {
         cester_assert_int_eq(0, bad);
         cester_assert_int_eq(-1, opened);

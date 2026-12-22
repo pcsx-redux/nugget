@@ -156,8 +156,8 @@ const TESTS = [
     'timers;timers/timers/timers',
     'timers-irq-modes;timers/irq-modes/timers-irq-modes',
     'sio1-ack;sio/sio1-ack/sio1-ack',
-    // Each card test erases the card in one fixed slot, so it only runs on a
-    // console whose card in that slot is a test card. Another console's slot 1
+    // Each card test writes to the card in one fixed slot, and most erase it, so
+    // it only runs on a console whose card in that slot is a test card. Another console's slot 1
     // holds a PocketStation.
     'memcard;sio/memcard/memcard;memcard-slot1',
     'memcard-slot2;sio/memcard-slot2/memcard-slot2;memcard-slot2',
@@ -165,8 +165,8 @@ const TESTS = [
     'memcard-bios-slot2;bios/memcard-bios-slot2/memcard-bios-slot2;memcard-slot2',
     'memcard-files;bios/memcard-files/memcard-files;memcard-slot1',
     'memcard-files-slot2;bios/memcard-files-slot2/memcard-files-slot2;memcard-slot2',
-    // It looks at slot 2 and does nothing when a card is there. The console with
-    // the test card in slot 1 has slot 2 empty.
+    // It needs slot 2 empty, and fails without calling format when something
+    // answers there. The feature keeps it off the consoles with a card in slot 2.
     'format-no-card;bios/format-no-card/format-no-card;memcard-slot1',
     'memcard-pad;sio/memcard-pad/memcard-pad;memcard-slot1',
     'memcard-pad-slot2;sio/memcard-pad-slot2/memcard-pad-slot2;memcard-slot2',
