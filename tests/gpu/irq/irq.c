@@ -90,14 +90,15 @@ CESTER_MAYBE_TEST(irq_gp0_1f_sets_istat, gpu_irq,
     waitGPU();
     GPU_DATA = 0;
     waitGPU();
-    cester_assert_uint_eq(0, IREG & IRQ_GPU);
+    ASSERT_STAT_EQ(0u, GPUSTAT_IRQ);
+    ASSERT_ISTAT_GPU(0);
     gpuIrqRequest();
-    cester_assert_uint_eq(IRQ_GPU, IREG & IRQ_GPU);
+    ASSERT_ISTAT_GPU(IRQ_GPU);
     gpuIrqAck();
     ASSERT_STAT_EQ(0u, GPUSTAT_IRQ);
-    cester_assert_uint_eq(IRQ_GPU, IREG & IRQ_GPU);
+    ASSERT_ISTAT_GPU(IRQ_GPU);
     IREG = ~IRQ_GPU;
-    cester_assert_uint_eq(0, IREG & IRQ_GPU);
+    ASSERT_ISTAT_GPU(0);
 )
 
 // --------------------------------------------------------------------------
@@ -109,14 +110,16 @@ CESTER_MAYBE_TEST(irq_needs_gp1_02_before_the_next, gpu_irq,
     gpuIrqAck();
     IREG = 0;
     gpuIrqRequest();
-    cester_assert_uint_eq(IRQ_GPU, IREG & IRQ_GPU);
+    ASSERT_ISTAT_GPU(IRQ_GPU);
     IREG = ~IRQ_GPU;
+    ASSERT_ISTAT_GPU(0);
     gpuIrqRequest();
     ASSERT_STAT_EQ(GPUSTAT_IRQ, GPUSTAT_IRQ);
-    cester_assert_uint_eq(0, IREG & IRQ_GPU);
+    ASSERT_ISTAT_GPU(0);
     gpuIrqAck();
+    ASSERT_ISTAT_GPU(0);  // the acknowledge itself raises nothing
     gpuIrqRequest();
-    cester_assert_uint_eq(IRQ_GPU, IREG & IRQ_GPU);
+    ASSERT_ISTAT_GPU(IRQ_GPU);
     gpuIrqAck();
     IREG = ~IRQ_GPU;
 )

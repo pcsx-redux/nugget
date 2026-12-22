@@ -88,6 +88,15 @@ static int s_interruptsWereEnabled;
                           (unsigned)(expected));                             \
         cester_assert_uint_eq((unsigned)(expected), (unsigned)_sv);          \
     } while (0)
+
+// The same for the GPU bit of I_STAT.
+#define ASSERT_ISTAT_GPU(expected)                                           \
+    do {                                                                     \
+        uint32_t _iv = IREG & IRQ_GPU;                                       \
+        ramsyscall_printf("OBS istat&2=%x expect=%x\n", (unsigned)_iv,       \
+                          (unsigned)(expected));                             \
+        cester_assert_uint_eq((unsigned)(expected), (unsigned)_iv);          \
+    } while (0)
 )
 
 CESTER_BEFORE_ALL(gpu_irq,

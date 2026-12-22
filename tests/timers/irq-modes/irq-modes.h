@@ -39,20 +39,25 @@ static inline volatile struct Counter* referenceFor(int n) { return &COUNTERS[n 
 struct Seen {
     uint32_t irqs;        /* rising edges of its I_STAT bit */
     uint32_t targets;     /* MODE reads with bit 11 set. A lower bound: a hit during the read is lost. */
+    uint32_t laps;        /* times COUNT went down, by a target reset or a wrap */
     uint32_t low, high;   /* MODE reads with bit 10 clear, set */
     uint32_t otherTimers; /* I_STAT bits 4-6 that belong to the other two timers */
+    uint32_t irqsLow;     /* interrupts with MODE bit 10 clear in the read right after */
+    uint32_t firstAt;     /* cycles from the start to the first interrupt, */
+    uint32_t lastAt;      /* and to the last one */
 };
 
 static struct Seen watchTimer(int n, uint32_t cycles) {
     volatile struct Counter *t = &COUNTERS[n], *ref = referenceFor(n);
-    struct Seen s = {0, 0, 0, 0, 0};
+    struct Seen s = {0, 0, 0, 0, 0, 0, 0, 0, 0};
     uint32_t bit = 0x10 << n, elapsed = 0;
-    uint16_t last = ref->value;
+    uint16_t last = ref->value, count = t->value;
     while (elapsed < cycles) {
         uint32_t stat = IREG;
         if (stat & bit) {
             IREG = ~bit;
-            s.irqs++;
+            if (s.irqs++ == 0) s.firstAt = elapsed;
+            s.lastAt = elapsed;
         }
         s.otherTimers |= stat & 0x70 & ~bit;
         uint16_t mode = t->mode;
@@ -61,8 +66,11 @@ static struct Seen watchTimer(int n, uint32_t cycles) {
             s.high++;
         } else {
             s.low++;
+            if (stat & bit) s.irqsLow++;
         }
-        uint16_t now = ref->value;
+        uint16_t c = t->value, now = ref->value;
+        if (c < count) s.laps++;
+        count = c;
         elapsed += (uint16_t)(now - last);
         last = now;
     }
@@ -80,10 +88,20 @@ static void startTimer(int n, uint16_t target, uint16_t mode) {
 static struct Seen runTimer(const char* name, int n, uint16_t target, uint16_t mode, uint32_t cycles) {
     startTimer(n, target, mode);
     struct Seen s = watchTimer(n, cycles);
-    ramsyscall_printf("OBS %s T%d mode=%02x irqs=%d targets=%d low=%d high=%d other=%02x\n", name, n, mode, s.irqs,
-                      s.targets, s.low, s.high, s.otherTimers);
+    ramsyscall_printf("OBS %s T%d mode=%02x irqs=%d targets=%d laps=%d low=%d high=%d other=%02x irqs-low=%d first=%d last=%d\n",
+                      name, n, mode, s.irqs, s.targets, s.laps, s.low, s.high, s.otherTimers, s.irqsLow, s.firstAt,
+                      s.lastAt);
     return s;
 }
+
+/* Cycles from one interrupt to the next, to the nearest cycle. The polling error is shared by all of them. */
+static uint32_t irqPeriod(const struct Seen* s) {
+    uint32_t gaps = s->irqs - 1;
+    return s->irqs < 2 ? 0 : (s->lastAt - s->firstAt + gaps / 2) / gaps;
+}
+
+/* One character per reading, for the OBS lines. */
+static char digit(uint32_t v) { return v < 16 ? "0123456789abcdef"[v] : '?'; }
 
 /*
  * Cycle-exact reads. The sequence is generated so the number of nops between
@@ -135,17 +153,27 @@ static uint16_t readAfter(int n, uint16_t target, uint16_t mode, int writeReg, u
 }
 
 /*
- * One blanking period of a gated timer (0 against the hblank tick of timer 1,
- * 1 against I_STAT bit 0), on the system clock. Times are cycles after the
- * start of blanking.
+ * A gated timer (0 against the hblank tick of timer 1, 1 against I_STAT bit 0),
+ * on the system clock: from the MODE write to the first blanking, through that
+ * blanking, and then over some whole periods from one start of blanking to the
+ * next. Times are cycles after the start of the first blanking.
  */
+#define PERIODS 4
 struct Gate {
+    uint32_t preTime;  /* cycles from the MODE write to the first start of blanking */
+    uint32_t preCount; /* how far the timer counted in that time */
+    uint32_t preStill; /* the same up to the last poll that is sure to be before blanking */
     uint32_t stillAt;  /* first time the count stood still */
     uint32_t resumeAt; /* first time after that it was counting */
     uint32_t dropAt;   /* first time the count went down */
     uint16_t early;    /* count just after the start of blanking */
     uint16_t before;   /* last count before the drop */
     uint16_t after;    /* largest count from the drop on */
+    struct {
+        uint32_t cycles;  /* length of the period */
+        uint32_t counted; /* how far the timer counted in it */
+        uint32_t drops;   /* how often the count went down, wraps not included */
+    } period[PERIODS];
 };
 
 #define NEVER 0xffffffffu
@@ -162,6 +190,8 @@ static int blankTick(int n, uint16_t* lastLine) {
     return ticked;
 }
 
+static int isDrop(uint16_t prev, uint16_t c) { return c < prev && !(prev > 0xff00 && c < 0x100); }
+
 static int waitBlank(int n, uint16_t* lastLine) {
     for (uint32_t spins = 0; spins < 1000000; spins++) {
         if (blankTick(n, lastLine)) return 1;
@@ -169,7 +199,48 @@ static int waitBlank(int n, uint16_t* lastLine) {
     return 0;
 }
 
-/* The mode is written outside blanking, then one blanking start is awaited. Returns 0 if none comes. */
+/* The last pair of readings, carried from one stretch to the next so that no cycle goes missing in between. */
+struct Reading {
+    uint16_t now;   /* system clock, timer 2 */
+    uint16_t count; /* the gated timer */
+};
+
+/*
+ * Counts up to the poll that sees the next start of blanking. COUNT is read
+ * before the tick, so every poll but the last one belongs to the time before
+ * blanking: *still is how far the timer got up to there. Returns 0 if no
+ * blanking comes.
+ */
+static int countToBlank(int n, uint16_t* lastLine, struct Reading* r, uint32_t* cycles, uint32_t* counted,
+                        uint32_t* drops, uint32_t* still) {
+    volatile struct Counter* t = &COUNTERS[n];
+    uint16_t last = r->now, prev = r->count;
+    uint32_t at = 0, sum = 0, down = 0, before = 0;
+    int ticked = 0;
+    while (!ticked && at < 2000000) {
+        before = sum;
+        uint16_t c = t->value, now = COUNTERS[2].value;
+        ticked = blankTick(n, lastLine);
+        at += (uint16_t)(now - last);
+        last = now;
+        if (isDrop(prev, c)) {
+            down++;
+            sum += c;
+        } else {
+            sum += (uint16_t)(c - prev);
+        }
+        prev = c;
+    }
+    r->now = last;
+    r->count = prev;
+    *cycles = at;
+    *counted = sum;
+    *drops = down;
+    *still = before;
+    return ticked;
+}
+
+/* The mode is written outside blanking. Returns 0 if blanking never comes. */
 static int watchGate(int n, uint16_t mode, uint32_t until, struct Gate* g) {
     volatile struct Counter* t = &COUNTERS[n];
     uint16_t line = 0;
@@ -201,17 +272,19 @@ static int watchGate(int n, uint16_t mode, uint32_t until, struct Gate* g) {
                 last = now;
             }
         }
-        t->mode = mode;
         blankTick(n, &line);
-        if (!waitBlank(n, &line)) return 0;
+        uint32_t drops, still;
+        struct Reading r = {COUNTERS[2].value, 0};
+        t->mode = mode;
+        if (!countToBlank(n, &line, &r, &g->preTime, &g->preCount, &drops, &g->preStill)) return 0;
         uint32_t at = 0;
-        uint16_t last = COUNTERS[2].value, prev = t->value;
+        uint16_t last = r.now, prev = t->value;
         g->early = g->before = prev;
         while (at < until) {
             uint16_t now = COUNTERS[2].value, c = t->value;
             at += (uint16_t)(now - last);
             last = now;
-            if (g->dropAt == NEVER && c < prev && !(prev > 0xff00 && c < 0x100)) {
+            if (g->dropAt == NEVER && isDrop(prev, c)) {
                 g->dropAt = at;
                 g->before = prev;
             } else if (c == prev && g->stillAt == NEVER) {
@@ -221,6 +294,15 @@ static int watchGate(int n, uint16_t mode, uint32_t until, struct Gate* g) {
             }
             if (g->dropAt != NEVER && c > g->after) g->after = c;
             prev = c;
+        }
+        uint32_t cycles, counted;
+        r.now = last;
+        r.count = prev;
+        if (!countToBlank(n, &line, &r, &cycles, &counted, &drops, &still)) return 0;
+        for (int i = 0; i < PERIODS; i++) {
+            if (!countToBlank(n, &line, &r, &g->period[i].cycles, &g->period[i].counted, &g->period[i].drops, &still)) {
+                return 0;
+            }
         }
     }
     t->mode = 0;
