@@ -9,6 +9,7 @@ test-soft-math.cpp \
 test-msf.cpp \
 test-adler32.cpp \
 test-bezier.cpp \
+test-helix.cpp \
 test-primitives.cpp \
 test-gte-math.cpp \
 test-kernel-callbacks.cpp \

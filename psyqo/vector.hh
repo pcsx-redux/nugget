@@ -70,6 +70,7 @@ struct Vector {
         }
     }
     constexpr FixedPointType& operator[](unsigned i) { return get(i); }
+    constexpr const FixedPointType& operator[](unsigned i) const { return get(i); }
     constexpr operator Vertex() const
         requires((N == 2) && std::is_signed<T>::value)
     {

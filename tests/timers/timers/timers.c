@@ -688,3 +688,117 @@ CESTER_TEST(timerNTSCFrameLength, timer_tests,
     cester_assert_cmp(lines, >=, 15779);
     cester_assert_cmp(lines, <=, 15781);
 )
+
+/* =================================================================
+ * Timer 1 on hblanks, with an interrupt at a target it does not reset
+ * at, and the target moved 7 lines on at every interrupt. Reaching a
+ * target must not cost the counter a tick: it still counts one per
+ * line, and the interrupts come every 7 lines.
+ * ================================================================= */
+CESTER_MAYBE_TEST(timerHblankMovingTarget, timer_tests,
+    GPU_STATUS = 0x08000001; /* NTSC, 320 wide, 240 lines */
+    GPU_STATUS = 0x03000000; /* display on */
+    COUNTERS[1].target = 0xFFFF;
+    COUNTERS[1].mode = TM_CLK_EXTERNAL;
+    BUSY_WAIT(200000);
+
+    IREG = ~1u;
+    while (!(IREG & 1)) {}
+    IREG = ~0x21u;
+    COUNTERS[1].mode = TM_CLK_EXTERNAL | TM_IRQ_TARGET | TM_IRQ_REPEAT;
+    COUNTERS[1].target = 7;
+    IREG = ~0x20u;
+    uint32_t target = 7;
+    uint32_t fields = 0;
+    uint32_t irqs = 0;
+    uint32_t offTarget = 0;
+    int offBy = 0;
+    while (fields < 60) {
+        uint32_t ireg = IREG;
+        if (ireg & 0x20) {
+            uint16_t seen = readHblankStable();
+            if (seen != target) {
+                offTarget++;
+                offBy = (int16_t)(seen - target);
+            }
+            target += 7;
+            COUNTERS[1].target = target;
+            IREG = ~0x20u;
+            irqs++;
+        }
+        if (ireg & 1) {
+            IREG = ~1u;
+            fields++;
+        }
+    }
+    uint32_t lines = readHblankStable();
+    COUNTERS[1].mode = 0;
+    ramsyscall_printf("OBS timerHblankMovingTarget fields=%d lines=%d irqs=%d offTarget=%d offBy=%d\n",
+                      (int)fields, (int)lines, (int)irqs, (int)offTarget, offBy);
+    /* 60 * 263 hblanks, an interrupt every 7. */
+    cester_assert_cmp(lines, >=, 15779);
+    cester_assert_cmp(lines, <=, 15781);
+    cester_assert_uint_eq(lines / 7, irqs);
+    /* Silicon reads another count at 0 to 3 of the 2254 interrupts. */
+    cester_assert_cmp(offTarget, <=, 16);
+)
+
+/* =================================================================
+ * Writing a target leaves the counter's prescaler alone: timer 2 on
+ * the system clock / 8 keeps step with timer 0 on the system clock
+ * through 4000 target writes.
+ * ================================================================= */
+CESTER_BODY(
+static int32_t targetWriteDrift(int writes) {
+    uint32_t cycles = 0;
+    uint32_t ticks = 0;
+    COUNTERS[0].target = 0xFFFF;
+    COUNTERS[0].mode = 0;
+    COUNTERS[2].target = 0xFFFF;
+    COUNTERS[2].mode = TM_CLK_DIV8;
+    uint16_t last0 = COUNTERS[0].value;
+    uint16_t last2 = COUNTERS[2].value;
+    for (int i = 0; i < 4000; i++) {
+        if (writes) COUNTERS[2].target = 0xF000 | (i & 0xff);
+        uint16_t v0 = COUNTERS[0].value;
+        uint16_t v2 = COUNTERS[2].value;
+        cycles += (uint16_t)(v0 - last0);
+        ticks += (uint16_t)(v2 - last2);
+        last0 = v0;
+        last2 = v2;
+    }
+    COUNTERS[2].mode = 0;
+    return (int32_t)(cycles - ticks * 8);
+}
+)
+
+CESTER_MAYBE_TEST(timerTargetWriteKeepsPhase, timer_tests,
+    int32_t without = targetWriteDrift(0);
+    int32_t with = targetWriteDrift(1);
+    ramsyscall_printf("OBS timerTargetWriteKeepsPhase drift without=%d with=%d\n", (int)without, (int)with);
+    cester_assert_cmp(without, >=, -16);
+    cester_assert_cmp(without, <=, 16);
+    cester_assert_cmp(with, >=, -16);
+    cester_assert_cmp(with, <=, 16);
+)
+
+/* A target moved below a running count is not a hit: the counter goes on from where it is. */
+CESTER_MAYBE_TEST(timerTargetMovedBelowCount, timer_tests,
+    COUNTERS[2].target = 0xF000;
+    COUNTERS[2].mode = TM_RESET_TARGET | TM_CLK_DIV8;
+    while (COUNTERS[2].value < 2000) {}
+    uint16_t mode0 = COUNTERS[2].mode;
+    uint16_t before = COUNTERS[2].value;
+    COUNTERS[2].target = 1500;
+    uint16_t after = COUNTERS[2].value;
+    BUSY_WAIT(2000);
+    uint16_t later = COUNTERS[2].value;
+    uint16_t mode = COUNTERS[2].mode;
+    COUNTERS[2].mode = 0;
+    ramsyscall_printf("OBS timerTargetMovedBelowCount before=%d after=%d later=%d mode0=%04x mode=%04x\n",
+                      (int)before, (int)after, (int)later, (int)mode0, (int)mode);
+    cester_assert_cmp(after, >=, before);
+    cester_assert_cmp(after, <=, before + 50);
+    cester_assert_cmp(later, >, after);
+    cester_assert_int_eq(0, (int)(mode & TM_HIT_TARGET));
+)

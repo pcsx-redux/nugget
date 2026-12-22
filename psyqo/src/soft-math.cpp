@@ -406,19 +406,41 @@ psyqo::FixedPoint<> psyqo::SoftMath::inverseSquareRoot(psyqo::FixedPoint<> x, ps
     return y;
 }
 
+namespace {
+
+// The sum of three squared components overflows 20.12 once a length passes about
+// 724, so reduce the vector first: shift every component right by the returned
+// amount, work with that, then scale the length back. The reduction keeps the
+// largest component at or below 256.0, where three squares still fit a signed
+// 32-bit value. An ordinary vector (largest component below 256.0) costs three
+// absolute values, two ors and one compare, and is left untouched.
+unsigned reductionShift(const psyqo::Vec3 &v) {
+    auto mag = [](int32_t r) -> uint32_t { return r < 0 ? (0u - uint32_t(r)) : uint32_t(r); };
+    uint32_t m = mag(v.x.raw()) | mag(v.y.raw()) | mag(v.z.raw());
+    constexpr uint32_t limit = 1u << 20;  // 256.0 in 20.12
+    if (m <= limit) return 0;
+    return floorLog2(m) - 19;
+}
+
+psyqo::Vec3 reducedVec3(const psyqo::Vec3 &v, unsigned shift) {
+    return {psyqo::FixedPoint<>(v.x.raw() >> shift, psyqo::FixedPoint<>::RAW),
+            psyqo::FixedPoint<>(v.y.raw() >> shift, psyqo::FixedPoint<>::RAW),
+            psyqo::FixedPoint<>(v.z.raw() >> shift, psyqo::FixedPoint<>::RAW)};
+}
+
+}  // namespace
+
 psyqo::FixedPoint<> psyqo::SoftMath::normOfVec3(const Vec3 &v) {
-    auto x = v.x;
-    auto y = v.y;
-    auto z = v.z;
-    auto s = x * x + y * y + z * z;
-    return squareRoot(s);
+    unsigned shift = reductionShift(v);
+    Vec3 r = reducedVec3(v, shift);
+    auto s = r.x * r.x + r.y * r.y + r.z * r.z;
+    return squareRoot(s) << shift;
 }
 
 void psyqo::SoftMath::normalizeVec3(Vec3 *v) {
-    auto x = v->x;
-    auto y = v->y;
-    auto z = v->z;
-    auto s = x * x + y * y + z * z;
+    unsigned shift = reductionShift(*v);
+    Vec3 r = reducedVec3(*v, shift);
+    auto s = r.x * r.x + r.y * r.y + r.z * r.z;
     // squareRoot returns 0 for a small enough argument, and dividing by that
     // traps rather than producing a number, so a short vector took the whole
     // program down. Short is not exotic input: the normalised difference of two
@@ -426,28 +448,31 @@ void psyqo::SoftMath::normalizeVec3(Vec3 *v) {
     // direction either, so leave it alone rather than inventing one.
     auto root = squareRoot(s);
     if (root.raw() == 0) return;
-    auto r = 1 / root;
-    x *= r;
-    y *= r;
-    z *= r;
-    v->x = x;
-    v->y = y;
-    v->z = z;
+    // The shift cancels, so the reduced components over the reduced length are
+    // the unit vector. One division gives the reciprocal with 32 bits, where a
+    // 20.12 one has only a few left for a long vector, and three more divisions
+    // would each go through the slow 64-bit path.
+    uint32_t reciprocal = 0xffffffffu / uint32_t(root.raw());
+    auto divide = [reciprocal](FixedPoint<> f) {
+        int32_t raw = f.raw();
+        uint32_t magnitude = raw < 0 ? (0u - uint32_t(raw)) : uint32_t(raw);
+        int32_t result = int32_t((uint64_t(magnitude) * reciprocal + (1u << 19)) >> 20);
+        return FixedPoint<>(raw < 0 ? -result : result, FixedPoint<>::RAW);
+    };
+    v->x = divide(r.x);
+    v->y = divide(r.y);
+    v->z = divide(r.z);
 }
 
 void psyqo::SoftMath::fastNormalizeVec3(Vec3 *v) {
-    auto x = v->x;
-    auto y = v->y;
-    auto z = v->z;
-    auto s = x * x + y * y + z * z;
+    unsigned shift = reductionShift(*v);
+    Vec3 r = reducedVec3(*v, shift);
+    auto s = r.x * r.x + r.y * r.y + r.z * r.z;
     if (s.raw() == 0) return;
-    auto r = inverseSquareRoot(s);
-    x *= r;
-    y *= r;
-    z *= r;
-    v->x = x;
-    v->y = y;
-    v->z = z;
+    auto ir = inverseSquareRoot(s);
+    v->x = r.x * ir;
+    v->y = r.y * ir;
+    v->z = r.z * ir;
 }
 
 void psyqo::SoftMath::project(const Vec3 *v, FixedPoint<> h, Vec2 *out) {

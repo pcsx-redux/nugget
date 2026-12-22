@@ -39,9 +39,16 @@ Weights weights(psyqo::FixedPoint<> t) {
 
     psyqo::FixedPoint<> mt = 1.0_fp - t;
     psyqo::FixedPoint<> mt2 = mt * mt;
-    psyqo::FixedPoint<> mt3 = mt2 * mt;
 
-    return {mt3, mt2 * t * 3, mt * t2 * 3, t3};
+    // The four Bernstein weights sum to one. Deriving the first from the other
+    // three makes the sum exact in fixed point, so a point on the curve does not
+    // drift toward the origin as t moves; summing four truncated weights did.
+    psyqo::FixedPoint<> f2 = mt2 * t * 3;
+    psyqo::FixedPoint<> f3 = mt * t2 * 3;
+    psyqo::FixedPoint<> f4 = t3;
+    psyqo::FixedPoint<> f1 = 1.0_fp - f2 - f3 - f4;
+
+    return {f1, f2, f3, f4};
 }
 
 }  // namespace

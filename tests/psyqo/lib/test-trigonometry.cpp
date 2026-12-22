@@ -27,6 +27,7 @@ SOFTWARE.
 #include <EASTL/array.h>
 #include <stdint.h>
 
+#include "psyqo/atan2.hh"
 #include "psyqo/trigonometry.hh"
 #include "snitch_all.hpp"
 
@@ -180,4 +181,31 @@ TEST_CASE("Angle literal _pi") {
     REQUIRE(b.raw() == 512);
     Angle c = 2.0_pi;
     REQUIRE(c.raw() == 2048);
+}
+
+// --- atan2 ---
+
+TEST_CASE("atan2 on the axes") {
+    REQUIRE(atan2(0, 10).raw() == 0);
+    REQUIRE(atan2(10, 0).raw() == 512);
+    REQUIRE(atan2(0, -10).raw() == 1024);
+    REQUIRE(atan2(-10, 0).raw() == -512);
+}
+
+TEST_CASE("atan2 stays in (-1.0_pi, 1.0_pi]") {
+    // The negative-x, small-negative-y seam is +pi, not -pi.
+    REQUIRE(atan2(-1, -10000).raw() == 1024);
+    REQUIRE(atan2(0, -10).raw() == 1024);
+}
+
+TEST_CASE("atan2 handles INT32_MIN without trapping") {
+    REQUIRE(atan2(INT32_MIN, 5).raw() == -512);
+    REQUIRE(atan2(0, INT32_MIN).raw() == 1024);
+    REQUIRE(atan2(INT32_MIN, 0).raw() == -512);
+    REQUIRE(atan2(5, INT32_MIN).raw() == 1024);
+}
+
+TEST_CASE("atan2 only the ratio matters") {
+    REQUIRE(atan2(5, 5).raw() == atan2(10, 10).raw());
+    REQUIRE(atan2(3, 4).raw() == atan2(30000, 40000).raw());
 }
