@@ -47,8 +47,9 @@ void *memset(void *s, int c, size_t n);
 
 static __inline__ const void *memchr(const void *s_, int c, size_t n) {
     const uint8_t *s = (const uint8_t *)s_;
+    const uint8_t ch = c;
     for (size_t i = 0; i < n; i++, s++) {
-        if (*s == c) return s;
+        if (*s == ch) return s;
     }
     return NULL;
 }
