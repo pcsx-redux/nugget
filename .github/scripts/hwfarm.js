@@ -38,6 +38,7 @@ const TESTS = [
     'kernel-printf-strcmp;bios/kernel-printf-strcmp/kernel-printf-strcmp',
     'tty-circ;bios/tty-circ/tty-circ',
     'kernel-lib;bios/kernel-lib/kernel-lib',
+    'rom-speed;bios/rom-speed/rom-speed',
     'cop0;cpu/cop0/cop0',
     'cpu;cpu/cpu/cpu',
     'crt0-cop2;cpu/crt0-cop2/crt0-cop2',
@@ -162,6 +163,11 @@ const TESTS = [
     'memcard-slot2;sio/memcard-slot2/memcard-slot2;memcard-slot2',
     'memcard-bios;bios/memcard-bios/memcard-bios;memcard-slot1',
     'memcard-bios-slot2;bios/memcard-bios-slot2/memcard-bios-slot2;memcard-slot2',
+    'memcard-files;bios/memcard-files/memcard-files;memcard-slot1',
+    'memcard-files-slot2;bios/memcard-files-slot2/memcard-files-slot2;memcard-slot2',
+    // It looks at slot 2 and does nothing when a card is there. The console with
+    // the test card in slot 1 has slot 2 empty.
+    'format-no-card;bios/format-no-card/format-no-card;memcard-slot1',
     'memcard-pad;sio/memcard-pad/memcard-pad;memcard-slot1',
     'memcard-pad-slot2;sio/memcard-pad-slot2/memcard-pad-slot2;memcard-slot2',
 ];
