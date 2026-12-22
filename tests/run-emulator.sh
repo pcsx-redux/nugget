@@ -81,6 +81,7 @@ TESTS=(
     "gte-latency-singles;gte/latency-singles/gte-latency-singles;interpreter;$CESTER;"
     "icache;cpu/icache/icache;interpreter;$CESTER;"
     "isc-const;cpu/isc-const/isc-const;interpreter;$CESTER;"
+    "store-ahead;cpu/store-ahead/store-ahead;interpreter;$CESTER;"
     "irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot;interpreter dynarec;$CESTER;"
     "libc;libc/libc/libc;interpreter dynarec;$CESTER;"
     "lwl-cases;cpu/lwl-cases/lwl-cases;interpreter dynarec;$CESTER;"
