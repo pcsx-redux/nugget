@@ -96,6 +96,61 @@ CESTER_BODY(
         return r;
     }
 
+#define GP0 0xbf801810
+#define SIDE 32
+#define WORDS (SIDE * SIDE / 2)
+    static uint32_t s_node[4] __attribute__((aligned(16)));
+    static uint32_t s_fake[256] __attribute__((aligned(16)));
+    static uint32_t s_vram[WORDS];
+    static struct End s_end;
+
+    static int waitFor(uint32_t bits) {
+        for (unsigned i = 0; i < 1000000; i++) if ((R32(GP1) & bits) == bits) return 1;
+        return 0;
+    }
+
+    // A node with the header of an upload of 32x32 pixels, linked to next. What the
+    // DMA gets there ends up in VRAM. The CPU then sends the words that are
+    // still missing, as many as it takes, and the picture is read back.
+    // Returns the number of words sent by the CPU, more than WORDS for a timeout.
+    static unsigned uploadList(uint32_t next) {
+        s_node[0] = 0x03000000 | (next & 0xffffff);
+        s_node[1] = 0xa0000000;
+        s_node[2] = 0;
+        s_node[3] = SIDE | (SIDE << 16);
+        for (unsigned i = 0; i < WORDS; i++) s_vram[i] = 0;
+        R32(GP1) = 0x01000000;
+        R32(GP1) = 0x04000002;
+        R32(A_DICR) = 0;
+        R32(A_MADR) = (uint32_t)s_node & 0xffffff;
+        R32(0xbf8010a4) = 0;
+        // The VBlank leaves the GPU the most time for a node this long.
+        R32(0xbf801070) = ~1;
+        for (unsigned i = 0; i < 1000000 && !(R32(0xbf801070) & 1); i++);
+        R32(A_CHCR) = 0x01000401;
+        unsigned polls = 0;
+        while ((R32(A_CHCR) & 0x01000000) && polls < 100000) polls++;
+        s_end.done = polls < 100000;
+        s_end.dicr = R32(A_DICR);
+        s_end.madr = R32(A_MADR);
+        R32(A_CHCR) = 0x401;
+        R32(A_DICR) = 0;
+        R32(GP1) = 0x04000001;
+        for (unsigned i = 0; i < 1000; i++) (void)R32(GP1);
+        unsigned sent = 0;
+        while (!(R32(GP1) & 0x04000000) && sent < WORDS) {
+            R32(GP0) = 0xc0de0000 | sent++;
+            for (unsigned i = 0; i < 100; i++) (void)R32(GP1);
+        }
+        if (!waitFor(0x04000000)) { R32(GP1) = 0x01000000; return 0xffff; }
+        R32(GP0) = 0xc0000000;
+        R32(GP0) = 0;
+        R32(GP0) = SIDE | (SIDE << 16);
+        if (!waitFor(0x08000000)) return 0xfffe;
+        for (unsigned i = 0; i < WORDS; i++) s_vram[i] = R32(GP0);
+        return sent;
+    }
+
     static int s_interruptsWereEnabled;
     static uint32_t s_oldDram;
     static uint32_t s_oldDPCR;
@@ -153,6 +208,7 @@ CESTER_MAYBE_TEST(high_address_with_the_16mb_window, list_end_window,
     R32(DRAM_CTRL) = s_oldDram;
     ramsyscall_printf("CPU load from 800000h: %08x\n", header);
     cester_assert_uint_eq(0x0f00, window);
+    cester_assert_int_eq(1, end.done);
     cester_assert_uint_eq(0, end.dicr);
     cester_assert_uint_eq(0xffffff, end.madr);
     cester_assert_uint_eq(1, end.texpage);
@@ -164,4 +220,44 @@ CESTER_MAYBE_TEST(high_address_with_the_16mb_window, list_end_window,
     cester_assert_uint_eq(0, b.dicr);
     cester_assert_uint_eq(0xffffff, b.madr);
     cester_assert_uint_eq(3, b.texpage);
+)
+
+// The missing bank reads as FFFFFFFFh. As a node that is a count of 255, 255 words
+// of ones and the end marker. A node of 255 words in RAM shows how many of them
+// get through: all on the v2 GPU, in VBlank, and 223 on the v0 GPU, as the DMA
+// doesn't wait for the GPU inside a node. Nothing drives the bus, so now and then
+// some bits read 0 and the list goes on somewhere else. Those runs are printed,
+// and must be the exception. The node in RAM has none.
+CESTER_MAYBE_TEST(words_from_the_missing_bank, list_end_window,
+#define PLACES 4
+#define REPEATS 100
+    static const uint32_t places[PLACES] = {0, 0x800000, 0x900000, 0x812340};
+    R32(GP1) = 0x10000007;
+    int v2 = (R32(GP0) & 0xffffff) == 2;
+    unsigned all = v2 ? 255 : 223;
+    for (unsigned i = 0; i < 256; i++) s_fake[i] = 0x12340000 | i;
+    s_fake[0] = 0xffffffff;
+    for (unsigned i = 0; i < PLACES; i++) {
+        unsigned normal = 0;
+        unsigned ended = 0;
+        unsigned printed = 0;
+        for (unsigned rep = 0; rep < REPEATS; rep++) {
+            R32(DRAM_CTRL) = (s_oldDram & ~0x0f00) | 0x0f00;
+            unsigned sent = uploadList(i ? places[i] : (uint32_t)s_fake);
+            R32(DRAM_CTRL) = s_oldDram;
+            int end = s_end.done && s_end.madr == 0xffffff && s_end.dicr == 0;
+            ended += end;
+            unsigned got = sent > WORDS ? 0xffff : WORDS - sent;
+            unsigned wrong = 0;
+            unsigned at = 0;
+            for (unsigned w = 0; w < WORDS && w < got; w++) {
+                if (i ? s_vram[w] != 0xffffffff : (s_vram[w] >> 16) != 0x1234) if (!wrong++) at = w;
+            }
+            if (end && got == all && !wrong) { normal++; continue; }
+            if (printed++ < 8) ramsyscall_printf("  odd one %d: words %d, ended %d, madr %08x dicr %08x, other than ones %d, from word %d: %08x %08x %08x %08x, last %08x\n",
+                rep, got, s_end.done, s_end.madr, s_end.dicr, wrong, at, s_vram[at], s_vram[(at + 1) % WORDS], s_vram[(at + 2) % WORDS], s_vram[(at + 3) % WORDS], s_vram[WORDS - 1]);
+        }
+        ramsyscall_printf("GPU v%d, node at %08x: %d lists, %d ended, %d with %d words of ones\n", v2 ? 2 : 0, places[i], REPEATS, ended, normal, all);
+        cester_assert_uint_ge(normal, i ? REPEATS * 3 / 4 : REPEATS);
+    }
 )
