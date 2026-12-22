@@ -27,12 +27,8 @@ SOFTWARE.
 #include "psyqo/cdrom-device.hh"
 
 psyqo::TaskQueue::Task psyqo::CDRom::scheduleReadSectors(uint32_t sector, uint32_t count, void *buffer) {
-    m_readRequest.LBA = sector;
-    m_readRequest.count = count;
-    m_readRequest.buffer = buffer;
-    return TaskQueue::Task([this](auto task) {
-        readSectors(m_readRequest.LBA, m_readRequest.count, m_readRequest.buffer,
-                    [task](bool success) { task->complete(success); });
+    return TaskQueue::Task([this, sector, count, buffer](auto task) {
+        readSectors(sector, count, buffer, [task](bool success) { task->complete(success); });
     });
 }
 
