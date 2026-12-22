@@ -46,7 +46,8 @@ SOFTWARE.
 //   the transfer does not begin and bit 28 stays set until bit 29 is cleared.
 //   Bit 29 has no effect on a DREQ-paced transfer.
 //   Stop in a list: clearing CHCR bit 24 stops at a node boundary, not inside a
-//   multi-word node.
+//   multi-word node. Writing 0 instead also flips the direction, and a unit
+//   that was about to begin then writes RAM.
 //   CD rate / CPU work: timing, so printed and asserted by threshold, and left
 //   to the hardware (CESTER_MAYBE_TEST) because the emulator does not model it.
 
@@ -105,8 +106,9 @@ static void ackDicr(uint32_t dicr) {
     DICR = dicr;
     ISTAT = ~8u;
 }
+// Only bits 24 and 28 are cleared: see "stop value" below for what a plain 0 does.
 static void kill(int ch) {
-    DMA_CTRL[ch].CHCR = 0;
+    DMA_CTRL[ch].CHCR &= ~(BUSY | TRIG);
     delay(2000);
 }
 static void gpuFlush(void) {
@@ -370,46 +372,47 @@ static int isBoundary(uint32_t last, int nodes) {
         if (last == s_nodeLast[k]) return 1;
     return 0;
 }
-static __attribute__((noinline)) void stopAfter(uint32_t n) {
+// Start channel 2 with `start`, wait n loops, write `stop` to CHCR.
+static __attribute__((noinline)) void stopAfter(uint32_t n, uint32_t start, uint32_t stop) {
     __asm__ volatile(".set push\n.set noreorder\n.set noat\n"
                      "lui   $t0, 0xbf80\n"
                      "ori   $t0, $t0, 0x10a8\n"
-                     "lui   $t1, 0x0100\n"
-                     "ori   $t1, $t1, 0x0401\n"
-                     "sw    $t1, 0($t0)\n"
+                     "sw    %1, 0($t0)\n"
                      "move  $t2, %0\n"
                      "1: bnez $t2, 1b\n"
                      "addiu $t2, $t2, -1\n"
-                     "sw    $zero, 0($t0)\n"
+                     "sw    %2, 0($t0)\n"
                      "nop\n"
                      ".set pop\n"
                      :
-                     : "r"(n)
-                     : "t0", "t1", "t2", "memory");
+                     : "r"(n), "r"(start), "r"(stop)
+                     : "t0", "t2", "memory");
 }
-static int stopBad, stopCut, stopMid;
+static int stopBad, stopCut, stopMid, stopEnd;
 static uint32_t stopLow, stopHigh;
 static void stopList(int nodes, int words, int step) {
     buildNodes(nodes, words, step);
     stopBad = 0;
     stopCut = 0;
     stopMid = 0;
+    stopEnd = 0;
     stopLow = 0xffffffffu;
     stopHigh = 0;
     GP0 = 0xe1000000;
-    for (uint32_t d = 0; d < 120; d++) {
+    for (uint32_t d = 0; d < 400; d++) {
         gpuFlush();
         GP0 = 0xe1000000;
         GP1 = 0x04000002;
         delay(200);
         DMA_CTRL[2].MADR = (uint32_t)s_buf;
         DMA_CTRL[2].BCR = 0;
-        stopAfter(d);
+        stopAfter(d, 0x01000401u, 0x00000401u);
         delay(20000);
         uint32_t last = GP1 & 0x7ff;
         if (last < stopLow) stopLow = last;
         if (last > stopHigh) stopHigh = last;
         if (last && last < s_nodeLast[nodes - 1]) stopMid++;
+        if (last == s_nodeLast[nodes - 1]) stopEnd++;
         if (!isBoundary(last, nodes)) {
             stopBad++;
             if ((last & (step - 1)) != (uint32_t)(words & (step - 1))) stopCut++;
@@ -419,6 +422,50 @@ static void stopList(int nodes, int words, int step) {
     }
     gpuFlush();
     GP0 = 0xe1000000;
+}
+
+// --- stop value ---
+// A stop that lands as the channel begins a node or block does not cancel that
+// unit: it runs under the CHCR value just written. 0 also clears bit 0 and bits
+// 9-10, so the unit becomes a device-to-RAM burst of BCR words at MADR.
+#define FILL 0xe1000000u
+#define SV_WORDS (0x10000u + 64) /* a full 10000h words from any node */
+static int svHits, svWrongLen, svWrongAt;
+static uint32_t svWords;
+static void stopValue(uint32_t start, uint32_t stop, uint32_t bcr, uint32_t scan, uint32_t delays) {
+    svHits = 0;
+    svWrongLen = 0;
+    svWrongAt = 0;
+    svWords = 0;
+    uint32_t want = (bcr & 0xffff) ? (bcr & 0xffff) : 0x10000u;
+    for (uint32_t i = 0; i < scan; i++) s_big[i] = FILL;
+    for (uint32_t d = 0; d < delays; d++) {
+        // five nodes of 15 words, 16 words apart
+        for (uint32_t k = 0; k < 5; k++) s_big[k * 16] = (15u << 24) | (k == 4 ? 0xffffffu : LO24(&s_big[k * 16 + 16]));
+        gpuFlush();
+        GP1 = 0x04000002;
+        delay(200);
+        DMA_CTRL[2].MADR = (uint32_t)s_big;
+        DMA_CTRL[2].BCR = bcr;
+        stopAfter(d, start, stop);
+        delay(200000);
+        uint32_t at = (DMA_CTRL[2].MADR - LO24(s_big)) / 4;
+        uint32_t n = 0;
+        uint32_t first = 0;
+        for (uint32_t i = 0; i < scan; i++) {
+            uint32_t was = (i < 80 && !(i & 15)) ? (15u << 24) | (i == 64 ? 0xffffffu : LO24(&s_big[i + 16])) : FILL;
+            if (s_big[i] == was) continue;
+            if (!n) first = i;
+            n++;
+            s_big[i] = FILL;
+        }
+        if (!n) continue;
+        svHits++;
+        svWords = n;
+        if (n != want) svWrongLen++;
+        if (first != at) svWrongAt++;
+    }
+    gpuFlush();
 }
 
 // --- CD-ROM rate ---
@@ -737,22 +784,59 @@ CESTER_TEST(forced_pause_dreq_noeffect, dma_edges,
 // ---- stopping a list never cuts a node ----
 
 // Over a sweep of stop delays, the last word GPUSTAT shows is always a node
-// boundary, never an interior word.
+// boundary, never an interior word. The sweep starts with stops inside the list
+// and ends with lists that had time to complete.
 CESTER_MAYBE_TEST(stop_at_node_boundary, dma_edges,
     stopList(5, 15, 16);
-    P("STOP chain15 bad=%d cut=%d mid=%d last=%u..%u\n", stopBad, stopCut, stopMid, stopLow, stopHigh);
+    P("STOP chain15 bad=%d cut=%d mid=%d end=%d last=%u..%u\n", stopBad, stopCut, stopMid, stopEnd, stopLow, stopHigh);
     cester_assert_int_eq(0, stopBad);
     cester_assert_uint_ne(0, stopLow); /* every run sent something */
-    cester_assert_int_ne(0, stopMid); /* some stops did land inside the list */
+    cester_assert_int_ne(0, stopMid);
+    cester_assert_int_ne(0, stopEnd);
 )
 
-// With 64-word nodes the SCPH-1000 always runs the list to its end, so whether a
-// stop lands inside the list is printed (mid) and not asserted.
 CESTER_MAYBE_TEST(stop_at_node_boundary_wide, dma_edges,
     stopList(5, 64, 128);
-    P("STOP long64 bad=%d cut=%d mid=%d last=%u..%u\n", stopBad, stopCut, stopMid, stopLow, stopHigh);
+    P("STOP long64 bad=%d cut=%d mid=%d end=%d last=%u..%u\n", stopBad, stopCut, stopMid, stopEnd, stopLow, stopHigh);
     cester_assert_int_eq(0, stopBad);
     cester_assert_uint_ne(0, stopLow); /* every run sent something */
+    cester_assert_int_ne(0, stopMid);
+    cester_assert_int_ne(0, stopEnd);
+)
+
+// Stopping with 0 overwrites RAM on some delays: BCR words for a list, 10000h
+// with BCR=0, one block in sync mode 1. Clearing only bit 24 never does.
+CESTER_MAYBE_TEST(stop_with_zero_writes_ram, dma_edges,
+    stopValue(0x01000401u, 0, 20, 256, 160);
+    P("STOPVAL 0 bcr=20 hits=%d wronglen=%d wrongat=%d words=%u\n", svHits, svWrongLen, svWrongAt, svWords);
+    cester_assert_int_ne(0, svHits);
+    cester_assert_int_eq(0, svWrongLen);
+    cester_assert_int_eq(0, svWrongAt);
+)
+
+CESTER_MAYBE_TEST(stop_with_zero_bcr_zero, dma_edges,
+    stopValue(0x01000401u, 0, 0, SV_WORDS, 48);
+    P("STOPVAL 0 bcr=0 hits=%d wronglen=%d wrongat=%d words=%u\n", svHits, svWrongLen, svWrongAt, svWords);
+    cester_assert_int_ne(0, svHits);
+    cester_assert_int_eq(0, svWrongLen);
+)
+
+// The blocks send GP0(E1h) and GP0(0Fh) words, both harmless.
+CESTER_MAYBE_TEST(stop_slice_with_zero, dma_edges,
+    stopValue(0x01000201u, 0, 0x000a0008u, 256, 160);
+    P("STOPVAL slice 0 hits=%d wronglen=%d wrongat=%d words=%u\n", svHits, svWrongLen, svWrongAt, svWords);
+    cester_assert_int_ne(0, svHits);
+    cester_assert_int_eq(0, svWrongLen);
+    cester_assert_int_eq(0, svWrongAt);
+    stopValue(0x01000201u, 0x201, 0x000a0008u, 256, 160);
+    P("STOPVAL slice 201 hits=%d\n", svHits);
+    cester_assert_int_eq(0, svHits);
+)
+
+CESTER_MAYBE_TEST(stop_keeping_mode_leaves_ram, dma_edges,
+    stopValue(0x01000401u, 0x401, 20, 256, 160);
+    P("STOPVAL 401 bcr=20 hits=%d words=%u\n", svHits, svWords);
+    cester_assert_int_eq(0, svHits);
 )
 
 // ---- CD-ROM transfer rate (timing; hardware only) ----
