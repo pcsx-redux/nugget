@@ -607,7 +607,7 @@ bool psyqo::paths::StrPlayer::finishDecode() {
     // first.
     const uint32_t status = MDEC1;
     const bool feeding = DMA_CTRL[DMA_MDECIN].CHCR & 0x01000000;
-    if (feeding) DMA_CTRL[DMA_MDECIN].CHCR = 0;
+    if (feeding) dmaStop(DMA_MDECIN);
     if (feeding || (status & 0x20000000) || (status & 0x70000) != 0x40000) m_needReset = true;
     return true;
 }
@@ -707,8 +707,8 @@ void psyqo::paths::StrPlayer::checkStall() {
 // from a slice buffer, so the buffers can be freed afterwards.
 void psyqo::paths::StrPlayer::abortDecode() {
     m_decoding = false;
-    DMA_CTRL[DMA_MDECOUT].CHCR = 0;
-    DMA_CTRL[DMA_MDECIN].CHCR = 0;
+    dmaStop(DMA_MDECOUT);
+    dmaStop(DMA_MDECIN);
     Kernel::fastEnterCriticalSection();
     m_dma1Busy = false;
     s_streamAction.servicePending();
