@@ -70,6 +70,7 @@ static const uint8_t s_reps[ARMS] = {4, 4, 24, 8};
 typedef struct {
     int dmaEnded;  // uploads whose CHCR bit 24 fell
     int vblanks;   // uploads that waited for a Vblank and saw it
+    int linesMissed;  // uploads that waited for scanline 60 in vain
     int gpuEnded;  // uploads the GPU had finished when bit 26 was polled
     int whole;     // uploads read back without a wrong word
     int leastWrong;  // wrong words in the best and in the worst upload
@@ -100,7 +101,9 @@ static void run(int arm, int rep) {
     a->vblanks += waitVblank();
     COUNTERS[1].mode = 0x0100;  // scanlines
     if (arm & 1) {
-        while (COUNTERS[1].value < 60);
+        int polls = 0;
+        while (COUNTERS[1].value < 60 && polls < 1000000) polls++;
+        a->linesMissed += polls == 1000000;
     }
     // Other start points within the first two scanlines.
     for (volatile int d = 0; d < rep * 6; d++);
@@ -115,7 +118,7 @@ static void run(int arm, int rep) {
     int ended = 0;
     for (int i = 0; i < 1000000 && !ended; i++) ended = !(DMA_CTRL[DMA_GPU].CHCR & 0x01000000);
     int lines = COUNTERS[1].value - start;
-    if (!ended) DMA_CTRL[DMA_GPU].CHCR = 0;
+    if (!ended) dmaStop(DMA_GPU);
     a->dmaEnded += ended;
     if (rep == 0 || lines < a->minLines) a->minLines = lines;
     if (rep == 0 || lines > a->maxLines) a->maxLines = lines;
@@ -172,6 +175,7 @@ CESTER_TEST(noTimeouts, hugeblock,
     cester_assert_uint_eq((4 + 4 + 24 + 8) * H / 2, g_gpuReads);
     for (int arm = 0; arm < ARMS; arm++) {
         cester_assert_int_eq(s_reps[arm], s_arm[arm].vblanks);
+        cester_assert_int_eq(0, s_arm[arm].linesMissed);
         cester_assert_int_eq(s_reps[arm], s_arm[arm].dmaEnded);
     }
 )
