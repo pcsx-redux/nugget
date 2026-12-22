@@ -49,8 +49,8 @@ SOFTWARE.
  * is outside the RAM window of DRAM_CTRL (1F801060h). With the usual 8MB window
  * the DMA stops there with an error. With bits 8-11 all set the window is 16MB:
  * 800000h is then a node like any other. Consoles have no RAM in that second
- * bank, it reads FFFFFFFFh, so the node there sends 255 words of FFFFFFFFh and
- * ends the list.
+ * bank. The DMA reads FFFFFFFFh there, so it sends 255 words of it and then
+ * finds the normal end marker. The CPU can read leftovers from the bus as well.
  */
 
 CESTER_BODY(
@@ -151,8 +151,8 @@ CESTER_MAYBE_TEST(high_address_with_the_16mb_window, list_end_window,
     struct End a = sendList(0x800000, 2);
     struct End b = sendList(0x900000, 3);
     R32(DRAM_CTRL) = s_oldDram;
+    ramsyscall_printf("CPU load from 800000h: %08x\n", header);
     cester_assert_uint_eq(0x0f00, window);
-    cester_assert_uint_eq(0xffffffff, header);
     cester_assert_uint_eq(0, end.dicr);
     cester_assert_uint_eq(0xffffff, end.madr);
     cester_assert_uint_eq(1, end.texpage);
