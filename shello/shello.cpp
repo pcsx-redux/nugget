@@ -41,6 +41,7 @@ SOFTWARE.
 #include "common/hardware/dma.h"
 #include "common/hardware/hwregs.h"
 #include "common/hardware/pcsxhw.h"
+#include "common/hardware/sio.h"
 #include "common/psxlibc/setjmp.h"
 #include "common/syscalls/syscalls.h"
 #include "psyqo/application.hh"
@@ -51,6 +52,9 @@ SOFTWARE.
 #include "psyqo/primitives/misc.hh"
 #include "psyqo/primitives/quads.hh"
 #include "psyqo/scene.hh"
+#ifdef SHELLO_CARDS
+#include "shello/cardscene.hh"
+#endif
 #include "shello/cdcheck.hh"
 #include "shello/fixedmath.hh"
 #include "shello/hull.hh"
@@ -224,6 +228,9 @@ class MainScene final : public psyqo::Scene {
 
 Shell g_shell;
 MainScene g_mainScene;
+#ifdef SHELLO_CARDS
+CardScene g_cardScene(g_shell.m_text, g_shell.m_checker);
+#endif
 
 struct Message {
     const char *title;
@@ -290,11 +297,17 @@ void Shell::prepare() {
     gpu().initialize(config);
 
     m_checker.prepare(gpu());
+#ifdef SHELLO_CARDS
+    g_cardScene.prepare(gpu());
+#endif
     m_sound.init(gpu());
 }
 
 void Shell::createScene() {
     m_text.init(gpu());
+#ifdef SHELLO_CARDS
+    g_cardScene.init();
+#endif
     pushScene(&g_mainScene);
     m_checker.start();
 }
@@ -314,12 +327,15 @@ void Shell::requestBoot() {
     // leaves it on FIFO).
     DICR = DICR & 0x00bf0000;
     GPU_STATUS = 0x04000000;
+    // The pads and the memory cards: a reset, which also takes the interrupt away.
+    SIOS[0].ctrl = SIO_CTRL_IR;
     // psyqo turns on the emulator's kernel checker; the game must not inherit it.
     pcsx_checkKernel(0);
     syscall_longjmp(&m_exitJmpBuf, 1);
 }
 
 void MainScene::start(StartReason reason) {
+    if (reason == StartReason::Resume) return;
     m_quarterSecLerpSpeed = 4 * ONE_I / g_shell.m_fps;
     m_bg = m_fg = m_blackCol = c_black;
     initLerps();
@@ -570,8 +586,8 @@ void MainScene::renderFailure() {
     const auto message = messageFor(m_failure);
     const auto color = lerp(m_bg, m_fg, m_layout * 256 / LAYOUT_TEXT);
     const auto title = lerp(m_bg, c_white, m_layout * 256 / LAYOUT_TEXT);
-    text.printCentred(message.title, 252, 4, title);
-    int y = 332;
+    text.printCentred(message.title, 236, 4, title);
+    int y = 308;
     for (auto line : message.lines) {
         if (line) text.printCentred(line, y, 2, color);
         y += 36;
@@ -582,12 +598,15 @@ void MainScene::renderFailure() {
         unsigned i = 0;
         for (; from[i] && (i < sizeof(path) - 1); i++) path[i] = from[i];
         path[i] = 0;
-        text.printCentred(path, 368, 2, title);
+        text.printCentred(path, 344, 2, title);
     }
     if ((m_failure != CDChecker::Failure::Drive) && (m_failure != CDChecker::Failure::LidOpen) &&
         (m_failure != CDChecker::Failure::NoDisc)) {
-        text.printCentred("Open the lid to change discs.", 420, 2, color);
+        text.printCentred("Open the lid to change discs.", 384, 2, color);
     }
+#ifdef SHELLO_CARDS
+    if (g_cardScene.padConnected()) text.printCentred("START: memory cards", 420, 2, color);
+#endif
 }
 
 void MainScene::frame() {
@@ -640,6 +659,10 @@ void MainScene::frame() {
     }
 
     render();
+
+#ifdef SHELLO_CARDS
+    if (g_cardScene.startPushed() && isError && (m_layout != 0)) pushScene(&g_cardScene);
+#endif
 }
 
 int main() {
