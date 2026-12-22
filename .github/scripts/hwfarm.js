@@ -89,6 +89,7 @@ const TESTS = [
     'memset;libc/memset/memset',
     'modplayer-state;spu/modplayer-state/modplayer-state',
     'spu-upload-exact;spu/upload-exact/spu-upload-exact',
+    'write-order;bus/write-order/write-order',
     'xmplayer-state;spu/xmplayer-state/xmplayer-state',
     // A job with no assets gets no PCDRV host.
     'pcdrv-probe-off;tooling/pcdrv-probe-off/pcdrv-probe-off',
