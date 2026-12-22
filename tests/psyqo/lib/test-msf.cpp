@@ -133,14 +133,19 @@ TEST_CASE("MSF equality") {
     REQUIRE(a == b);
 }
 
-TEST_CASE("MSF ordering via LBA") {
+TEST_CASE("MSF ordering") {
     MSF a(0, 0, 0);
     MSF b(0, 0, 1);
     MSF c(0, 1, 0);
     MSF d(1, 0, 0);
-    REQUIRE(a.toLBA() < b.toLBA());
-    REQUIRE(b.toLBA() < c.toLBA());
-    REQUIRE(c.toLBA() < d.toLBA());
+    REQUIRE(a < b);
+    REQUIRE(b < c);
+    REQUIRE(c < d);
+    REQUIRE(d > a);
+    REQUIRE(a <= a);
+    REQUIRE(a >= a);
+    REQUIRE((a <=> b) == std::strong_ordering::less);
+    REQUIRE((d <=> d) == std::strong_ordering::equal);
 }
 
 // --- Increment ---
