@@ -16,6 +16,7 @@ test-bump-allocator.cpp \
 test-heap-limit.cpp \
 test-tim.cpp \
 test-gpu.cpp \
+test-font.cpp \
 test-kernel-dma.cpp \
 test-realloc.cpp \
 
