@@ -110,6 +110,7 @@ TESTS=(
     "psyqo-reinit;psyqo/reinit/reinit;interpreter dynarec;^All reinitialize checks passed;"
     "str-player-alloc;cdrom/str-player-alloc/str-player-alloc;interpreter dynarec;^str-player-alloc: all checks passed;"
     "psyqo-spudma;psyqo/spudma/spudma;interpreter dynarec;^All SPU DMA checks passed;"
+    "psyqo-lua;psyqo/lua/psyqo-lua-tests;interpreter dynarec;^All tests passed!;"
     "psyqo-spuinit;psyqo/spuinit/spuinit;interpreter dynarec;^All SPU initialize checks passed;"
     "psyqo-spukeys;psyqo/spukeys/spukeys;interpreter dynarec;^All SPU key-on checks passed;"
     "rumble;sio/rumble/rumble;interpreter dynarec;$CESTER;-exec dofile('tests/sio/rumble/setup.lua')"
