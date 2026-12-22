@@ -45,16 +45,6 @@ SOFTWARE.
 // answers 2 on the v2 GPU and leaves GPUREAD untouched on v0. Every row is
 // printed as an OBS line, so a farm run re-captures the table.
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"
 #include "common/hardware/hwregs.h"
@@ -167,7 +157,7 @@ static int dsRun(int arm) {
     int textured = arm >= 4;
     int16_t x0 = (int16_t)(DS_ORIGIN_X + abr * 32);
     int16_t y0 = (int16_t)(DS_ORIGIN_Y + textured * 32);
-    const uint16_t* expect = s_isV2 ? DS_EXPECT_V2[arm] : DS_EXPECT_V0[arm];
+    const uint16_t* expect = (textured && !s_isV2) ? DS_EXPECT_V0_TEXTURED[abr] : DS_EXPECT_V2[arm];
     // Texpage: page X = DS_TEX_X / 64, Y = 0, ABR, 15-bit texels.
     uint32_t tpage = (uint32_t)(DS_TEX_X / 64) | ((uint32_t)abr << 5) | (2u << 7);
 
@@ -230,11 +220,11 @@ CESTER_AFTER_ALL(gpu_raster_dither_semi,
     if (s_interruptsWereEnabled) leaveCriticalSection();
 )
 
-DS_TEST_0(ds_abr0_half, gpu_raster_dither_semi, int mismatches = dsRun(0); cester_assert_int_eq(0, mismatches); )
-DS_TEST_1(ds_abr1_add, gpu_raster_dither_semi, int mismatches = dsRun(1); cester_assert_int_eq(0, mismatches); )
-DS_TEST_2(ds_abr2_sub, gpu_raster_dither_semi, int mismatches = dsRun(2); cester_assert_int_eq(0, mismatches); )
-DS_TEST_3(ds_abr3_quarter, gpu_raster_dither_semi, int mismatches = dsRun(3); cester_assert_int_eq(0, mismatches); )
-DS_TEST_4(ds_tex_abr0_half, gpu_raster_dither_semi, int mismatches = dsRun(4); cester_assert_int_eq(0, mismatches); )
-DS_TEST_5(ds_tex_abr1_add, gpu_raster_dither_semi, int mismatches = dsRun(5); cester_assert_int_eq(0, mismatches); )
-DS_TEST_6(ds_tex_abr2_sub, gpu_raster_dither_semi, int mismatches = dsRun(6); cester_assert_int_eq(0, mismatches); )
-DS_TEST_7(ds_tex_abr3_quarter, gpu_raster_dither_semi, int mismatches = dsRun(7); cester_assert_int_eq(0, mismatches); )
+CESTER_TEST(ds_abr0_half, gpu_raster_dither_semi, int mismatches = dsRun(0); cester_assert_int_eq(0, mismatches); )
+CESTER_TEST(ds_abr1_add, gpu_raster_dither_semi, int mismatches = dsRun(1); cester_assert_int_eq(0, mismatches); )
+CESTER_TEST(ds_abr2_sub, gpu_raster_dither_semi, int mismatches = dsRun(2); cester_assert_int_eq(0, mismatches); )
+CESTER_TEST(ds_abr3_quarter, gpu_raster_dither_semi, int mismatches = dsRun(3); cester_assert_int_eq(0, mismatches); )
+CESTER_TEST(ds_tex_abr0_half, gpu_raster_dither_semi, int mismatches = dsRun(4); cester_assert_int_eq(0, mismatches); )
+CESTER_TEST(ds_tex_abr1_add, gpu_raster_dither_semi, int mismatches = dsRun(5); cester_assert_int_eq(0, mismatches); )
+CESTER_TEST(ds_tex_abr2_sub, gpu_raster_dither_semi, int mismatches = dsRun(6); cester_assert_int_eq(0, mismatches); )
+CESTER_TEST(ds_tex_abr3_quarter, gpu_raster_dither_semi, int mismatches = dsRun(7); cester_assert_int_eq(0, mismatches); )
