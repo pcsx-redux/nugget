@@ -221,7 +221,7 @@ static const void *romA0table[0xc0] = {
     psxdummy, psxdummy, psxdummy, psxdummy, // 84
     psxdummy, psxdummy, psxdummy, psxdummy, // 88
     psxdummy, psxdummy, psxdummy, psxdummy, // 8c
-    cdromIOVerifier, cdromDMAVerifier, cdromIOHandler, cdromDMAVerifier, // 90
+    cdromIOVerifier, cdromDMAVerifier, cdromIOHandler, cdromDMAHandler, // 90
     getLastCDRomError, cdromInnerInit, addCDRomDevice, addMemoryCardDevice, // 94
     addConsoleDevice, addDummyConsoleDevice, unimplementedThunk, unimplementedThunk, // 98
     setConfiguration, getConfiguration, setCDRomIRQAutoAck, setMemSize, // 9c
