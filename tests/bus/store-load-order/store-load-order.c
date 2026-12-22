@@ -64,7 +64,7 @@ CESTER_BODY(
 
     enum { V0 = 2, V1 = 3, A0 = 4, A1 = 5, A3 = 7, SLOW = 8, STORE = 9, VALUE = 10, LOAD = 11, TIMER = 12 };
 
-    static uint32_t s_code[256] __attribute__((aligned(1024)));
+    static uint32_t s_code[512] __attribute__((aligned(2048)));
     static uint32_t s_dummy[64];
     static uint32_t s_ram[64] __attribute__((aligned(256)));
     static uint32_t * s_pc;
@@ -145,6 +145,8 @@ CESTER_BODY(
     static uint32_t fastest(uint32_t slow, uint32_t load) { return fastestWithStore(slow, 0, load); }
 
 #define SPU_REG 0x1f801c08
+#define DEV8_REG 0x1f802050
+    static uint32_t s_slow = SPU_REG;
 #define SEGMENTS 3
 #define KSEG1 2
     static const uint32_t s_segments[SEGMENTS] = {0x00000000, 0x80000000, 0xa0000000};
@@ -166,7 +168,7 @@ CESTER_BODY(
         for (unsigned i = 0; i < 4; i++) {
             R32(p->store | 0xa0000000) = p->before;
             (void)R32(p->store | 0xa0000000);
-            got = run(SPU_REG | storeSegment, p->store | storeSegment, p->after, p->load | loadSegment) & p->mask;
+            got = run(s_slow | storeSegment, p->store | storeSegment, p->after, p->load | loadSegment) & p->mask;
             R32(p->store | 0xa0000000) = p->before;
             unsigned which = got == p->seenBefore ? 0 : got == p->seenAfter ? 1 : 2;
             if (i == 3) return which;
@@ -177,14 +179,14 @@ CESTER_BODY(
     }
 
     // Store and load in blocks far from each other.
-    static void checkFarPair(const struct Pair * p, const char * name) {
+    static void checkFarPair(const struct Pair * p, const char * name, unsigned later) {
         for (unsigned s = 0; s < SEGMENTS; s++) {
             uint32_t segment = s_segments[s];
             unsigned alone = saw(p, 0, 0, segment, segment);
             unsigned behind = saw(p, 3, 0, segment, segment);
-            unsigned settled = saw(p, 3, 32, segment, segment);
+            unsigned settled = saw(p, 3, later, segment, segment);
             unsigned mixed = saw(p, 3, 0, 0, segment);
-            ramsyscall_printf("%s segment %08x: alone %d, behind 3 stores %d, 32 nops later %d, store through KUSEG %d\n", name, segment, alone, behind, settled, mixed);
+            ramsyscall_printf("%s segment %08x: alone %d, behind 3 stores %d, %d nops later %d, store through KUSEG %d\n", name, segment, alone, behind, later, settled, mixed);
             cester_assert_uint_eq(1, alone);
             cester_assert_uint_eq(1, settled);
             cester_assert_uint_eq(s == KSEG1, behind);
@@ -297,7 +299,7 @@ CESTER_MAYBE_TEST(cdrom_load_passes_delay_size_store, store_load_order,
     uint32_t mask = R8(0xbf801803) & 0xe0;
     cester_assert_uint_eq(0xe0, mask);
     struct Pair p = {0x1f801018, old & ~0x2000, old | 0x2000, 0x1f801800, 0xc0000000, 0, 0xc0000000};
-    checkFarPair(&p, "DEV5>CD-ROM");
+    checkFarPair(&p, "DEV5>CD-ROM", 32);
     R32(0xbf801018) = old;
 )
 
@@ -308,7 +310,7 @@ CESTER_MAYBE_TEST(rom_load_passes_delay_size_store, store_load_order,
     uint32_t word = R32(0xbfc00000);
     struct Pair p = {0x1f801010, old | 0x2000, old & ~0x2000, 0x1fc00000, 0xffffffff, word, (word & 0xff) * 0x01010101};
     cester_assert_uint_ne(p.seenBefore, p.seenAfter);
-    checkFarPair(&p, "DEV2>ROM");
+    checkFarPair(&p, "DEV2>ROM", 32);
     R32(0xbf801010) = old;
 )
 
@@ -319,8 +321,48 @@ CESTER_MAYBE_TEST(ram_load_passes_dram_ctrl_store, store_load_order,
     uint32_t phys = (uint32_t)s_ram & 0x1fffff;
     R32(0xa0000000 | phys) = 0x12345678;
     struct Pair p = {0x1f801060, old, (old & ~0xf00) | 0x700, 0x00400000 | phys, 0xffffffff, 0x12345678, 0xffffffff};
-    checkFarPair(&p, "DRAM_CTRL>RAM");
+    checkFarPair(&p, "DRAM_CTRL>RAM", 32);
     R32(0xbf801060) = old;
+)
+
+// Stores to 1F802050h, where no known hardware has a register. They are queued
+// like stores to the SPU. Five in a row cost one cycle each, as the first one
+// leaves the queue at once and four more fit in it. The sixth has to wait. The
+// queue takes 32 cycles for each, a halfword being two byte writes there.
+CESTER_MAYBE_TEST(expansion_2_stores_are_queued, store_load_order,
+    static const uint8_t drained[2][7] = {{12, 13, 15, 23, 31, 39, 47}, {12, 13, 39, 71, 103, 135, 167}};
+    cester_assert_uint_eq(0x0777, R32(0xbf80101c) & 0xffff);
+    for (unsigned dev = 0; dev < 2; dev++) for (unsigned s = 0; s < SEGMENTS; s++) {
+        uint32_t t[7];
+        uint32_t busy[7];
+        uint32_t reg = (dev ? DEV8_REG : SPU_REG) | s_segments[s];
+        for (unsigned n = 0; n < 7; n++) {
+            build(n, 0, 0, 0, 0);
+            t[n] = fastest(reg, (uint32_t)s_ram);
+            build(n, 0, 0, 0, 256);
+            busy[n] = fastest(reg, (uint32_t)s_ram);
+        }
+        ramsyscall_printf("stores to %08x: 0 to 6 take %d %d %d %d %d %d %d, with 256 nops %d %d %d %d %d %d %d\n", reg,
+            t[0], t[1], t[2], t[3], t[4], t[5], t[6], busy[0], busy[1], busy[2], busy[3], busy[4], busy[5], busy[6]);
+        for (unsigned n = 0; n < 7; n++) {
+            cester_assert_uint_eq(drained[dev][n], t[n]);
+            cester_assert_uint_eq(n < 6 ? 268 + n : dev ? 301 : 277, busy[n]);
+        }
+    }
+)
+
+// Loads treat them like any other store: ahead of them through KUSEG and KSEG0,
+// behind them through KSEG1.
+CESTER_MAYBE_TEST(cdrom_load_passes_expansion_2_stores, store_load_order,
+    uint32_t old = R32(0xbf801018);
+    R8(0xbf801800) = 0;
+    uint32_t mask = R8(0xbf801803) & 0xe0;
+    cester_assert_uint_eq(0xe0, mask);
+    struct Pair p = {0x1f801018, old & ~0x2000, old | 0x2000, 0x1f801800, 0xc0000000, 0, 0xc0000000};
+    s_slow = DEV8_REG;
+    checkFarPair(&p, "DEV8, DEV5>CD-ROM", 128);
+    s_slow = SPU_REG;
+    R32(0xbf801018) = old;
 )
 
 CESTER_TEST(load_waits_for_a_store_to_the_same_place, store_load_order,
