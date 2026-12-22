@@ -162,11 +162,12 @@ class AdvancedPad {
      * @brief Returns the state of an Analog Input.
      *
      * @details See the specific Analog Input functions for details.
-     * Indices greater than 3 will return 0.
+     * Indices greater than 7 will return 0.
      * index 0: For analog pads: RightJoyX (00h=Left, 80h=Center, FFh=Right), mouse: X-axis
      * index 1: For analog pads: RightJoyY (00h=Up, 80h=Center, FFh=Down), mouse: Y-axis
      * index 2: For analog pads: LeftJoyX (00h=Left, 80h=Center, FFh=Right)
      * index 3: For analog pads: LeftJoyY (00h=Up, 80h=Center, FFh=Down)
+     * indices 4 to 7: further device-specific samples, 0 on devices that do not report them
      *
      * @param pad The pad to query.
      * @param index The index of the Analog Input(adc#).
