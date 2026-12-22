@@ -255,3 +255,95 @@ TEST_CASE("FixedPoint precision conversion") {
     // 8->12 precision: shift left by 4
     REQUIRE(d.raw() == (c.raw() << 4));
 }
+
+using S = FixedPoint<12, int16_t>;
+
+// --- integer<U>() on negative values ---
+
+TEST_CASE("FixedPoint integer<U>() rounds negatives to nearest") {
+    REQUIRE(FixedPoint<>(-1.0).integer<int32_t>() == -1);
+    REQUIRE(FixedPoint<>(-1.0).integer<int16_t>() == -1);
+    REQUIRE(FixedPoint<>(-2.5).integer<int32_t>() == -3);
+    REQUIRE(FixedPoint<>(-2.4).integer<int32_t>() == -2);
+    REQUIRE(FixedPoint<>(100.5).integer<int32_t>() == 101);
+    REQUIRE(S(-7680, S::RAW).integer<int32_t>() == -2);  // -1.875
+}
+
+// --- rounding near the type limits ---
+
+TEST_CASE("FixedPoint int16 rounding does not wrap near the limits") {
+    REQUIRE(S(-30720, S::RAW).floor() == -8);  // -7.5
+    REQUIRE(S(30720, S::RAW).ceil() == 8);     // 7.5
+    REQUIRE(S(31000, S::RAW).integer() == 8);  // 7.57
+    using Q = FixedPoint<15, int16_t>;
+    REQUIRE(Q(29491, Q::RAW).integer() == 1);  // 0.9
+}
+
+TEST_CASE("FixedPoint floor()/ceil() into a narrower type") {
+    REQUIRE(FixedPoint<>(100.5).floor<int16_t>() == 100);
+    REQUIRE(FixedPoint<>(100.5).ceil<int16_t>() == 101);
+    REQUIRE(FixedPoint<>(-100.5).floor<int16_t>() == -101);
+    REQUIRE(FixedPoint<>(-100.5).ceil<int16_t>() == -100);
+}
+
+// --- division and multiplication fixes ---
+
+TEST_CASE("FixedPoint integer divided by fixed point") {
+    REQUIRE((1 / S(2.0)).raw() == 2048);
+    using D = FixedPoint<12, int32_t, 1000>;
+    REQUIRE((2 / D(-1001, D::RAW)).raw() == -1998);
+}
+
+TEST_CASE("FixedPoint divided by unsigned keeps the sign") {
+    REQUIRE((FixedPoint<>(-4.0) / 2u).raw() == -8192);
+    FixedPoint<> a = -4.0;
+    a /= 2u;
+    REQUIRE(a.raw() == -8192);
+}
+
+TEST_CASE("FixedPoint int8 compound divide") {
+    using B = FixedPoint<4, int8_t>;
+    B a = 4.0;
+    a /= B(2.0);
+    REQUIRE(a.raw() == 32);
+}
+
+TEST_CASE("FixedPoint int16 multiply with a decimal scale") {
+    using D = FixedPoint<8, int16_t, 100>;
+    REQUIRE((D(-250, D::RAW) * D(200, D::RAW)).raw() == -500);
+    REQUIRE((S(-1, S::RAW) * S(2048, S::RAW)).raw() == 0);
+}
+
+// --- constexpr-ness of the accessors ---
+
+TEST_CASE("FixedPoint is usable in constant expressions") {
+    constexpr auto h = 1 / 2.0_fp;
+    static_assert(h.raw() == 2048);
+    static_assert((1.0_fp).raw() == 4096);
+    constexpr FixedPoint<8> n(1.0_fp);
+    static_assert(n.raw() == 256);
+    REQUIRE(h.raw() == 2048);
+}
+
+// --- consteval float construction: negatives and the full range ---
+
+TEST_CASE("FixedPoint negative literals below half range") {
+    S a = -7.5;
+    REQUIRE(a.raw() == -30720);
+    FixedPoint<> b = -300000.0;
+    REQUIRE(b.raw() == -1228800000);
+    FixedPoint<30> c = -1.5;
+    REQUIRE(c.raw() == -1610612736);
+}
+
+TEST_CASE("FixedPoint literals at the edges of the range") {
+    S lo = -8.0;
+    REQUIRE(lo.raw() == -32768);
+    S hi = 7.9997;
+    REQUIRE(hi.raw() == 32767);
+    // A literal outside the range wraps.
+    S wrapped = 8.0;
+    REQUIRE(wrapped.raw() == -32768);
+    FixedPoint<> wrapped32 = 524288.0;
+    REQUIRE(wrapped32.raw() == INT32_MIN);
+}
