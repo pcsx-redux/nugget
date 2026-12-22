@@ -107,6 +107,7 @@ const TESTS = [
     'io-map;cpu/io-map/io-map',
     'irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot',
     'isc-const;cpu/isc-const/isc-const',
+    'store-ahead;cpu/store-ahead/store-ahead',
     'libc;libc/libc/libc',
     'lwl-cases;cpu/lwl-cases/lwl-cases',
     'load-timings;bus/load-timings/load-timings',
@@ -118,6 +119,7 @@ const TESTS = [
     'memset;libc/memset/memset',
     'modplayer-state;spu/modplayer-state/modplayer-state',
     'spu-upload-exact;spu/upload-exact/spu-upload-exact',
+    'write-order;bus/write-order/write-order',
     'xmplayer-state;spu/xmplayer-state/xmplayer-state',
     // A job with no assets gets no PCDRV host.
     'pcdrv-probe-off;tooling/pcdrv-probe-off/pcdrv-probe-off',
