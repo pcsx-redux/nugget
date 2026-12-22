@@ -416,6 +416,22 @@ CESTER_TEST(reallocHeapEnd, ti,
     cester_assert_ptr_not_equal(d, kl_realloc(d, 2048));
 )
 
+// A(38h) realloc does not tell malloc about the memory it took at the end of the
+// heap, so the next malloc that needs more of it writes into the grown block.
+CESTER_TEST(mallocAfterReallocHeapEnd, ti,
+    klHeap();
+    uint32_t *d = (uint32_t *)syscall_userMalloc(4);
+    cester_assert_ptr_equal(d, kl_realloc(d, 2044));
+    for (int i = 0; i < 256; i++) d[i] = 0x5a5a0000 + i;
+    uint32_t *m = (uint32_t *)syscall_userMalloc(4);
+    int changed = 0;
+    for (int i = 0; i < 256; i++) changed += d[i] != 0x5a5a0000 + i;
+    ramsyscall_printf("REALLOC end: malloc=d+%d, %d words of d changed\n", (int)((uint8_t *)m - (uint8_t *)d),
+                      changed);
+    cester_assert_int_ne(0, changed);
+    klHeap();
+)
+
 // A(38h) realloc into a free block behind the old one adds the two sizes, and
 // forgets the 4 bytes of the header between them. The heap is then broken: the
 // next header is looked for 4 bytes too low, in the last word of the block.
@@ -431,6 +447,16 @@ CESTER_TEST(reallocIntoFreeBlock, ti,
     cester_assert_ptr_equal(d, kl_realloc(d, 8));
     cester_assert_uint_eq(8, d[-1]);  // 12 bytes up to the header of h
     cester_assert_uint_eq(4, h[-1]);
+
+    // Not enough: the block moves, but its old size has already been changed.
+    klHeap();
+    d = (uint32_t *)syscall_userMalloc(4);
+    g = (uint32_t *)syscall_userMalloc(4);
+    h = (uint32_t *)syscall_userMalloc(4);
+    syscall_userFree(g);
+    g[0] = 1;
+    cester_assert_ptr_not_equal(d, kl_realloc(d, 64));
+    cester_assert_uint_eq(8 | 1, d[-1]);  // free
     klHeap();
 )
 
