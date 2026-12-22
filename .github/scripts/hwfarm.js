@@ -41,6 +41,7 @@ const TESTS = [
     'crt0-cop2;cpu/crt0-cop2/crt0-cop2',
     'dma;dma/dma/dma',
     'dma-rewrite2;dma/rewrite2/dma-rewrite2',
+    'dma-ram-edge;dma/ram-edge/dma-ram-edge',
     'gpu-command;gpu/command/gpu-command',
     'gpu-async-stress;gpu/async-stress/gpu-async-stress',
     'gpu-dfe-480i;gpu/dfe-480i/gpu-dfe-480i',

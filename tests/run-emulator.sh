@@ -37,6 +37,7 @@ TESTS=(
     "crt0-cop2;cpu/crt0-cop2/crt0-cop2;interpreter dynarec;$CESTER;"
     "dma;dma/dma/dma;interpreter dynarec;$CESTER;-debugger"
     "dma-rewrite2;dma/rewrite2/dma-rewrite2;interpreter dynarec;$CESTER;"
+    "dma-ram-edge;dma/ram-edge/dma-ram-edge;interpreter dynarec;$CESTER;"
     "gpu-command;gpu/command/gpu-command;interpreter;$CESTER;"
     "gpu-dma-dreq;gpu/dma-dreq/gpu-dma-dreq;interpreter dynarec;$CESTER;"
     "gpu-dma-loop;gpu/dma-loop/gpu-dma-loop;interpreter dynarec;$CESTER;"

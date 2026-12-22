@@ -284,6 +284,9 @@ int main(void) {
         ramsyscall_printf("FIFO OP=%02x busy=%d\n", op, burstTicks(op, 1));
     }
     ramsyscall_printf("FIFO OP=60 busy=%d (3-word rect, second control)\n", burstTicks(0x60, 1));
+    /* 64 words of a 3-word command leave the GPU one word into the next one, and waitGPU() would
+       wait forever for it to be idle. */
+    fullReset();
 
     ramsyscall_printf("--- vram sweep ---\n");
     paintVram();
