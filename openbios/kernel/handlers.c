@@ -130,7 +130,7 @@ static struct JmpBuf defaultExceptionJmpBuf = {
     .gp = 0,
 };
 
-static void setDefaultExceptionJmpBuf() { g_exceptionJmpBufPtr = &defaultExceptionJmpBuf; }
+static struct JmpBuf *setDefaultExceptionJmpBuf() { return g_exceptionJmpBufPtr = &defaultExceptionJmpBuf; }
 
 static void setExceptionJmpBuf(struct JmpBuf *jmpBup) { g_exceptionJmpBufPtr = jmpBup; }
 
