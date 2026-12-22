@@ -26,9 +26,13 @@ SOFTWARE.
 
 #include "shello/cdcheck.hh"
 
+#include "common/hardware/pcsxhw.h"
 #include "psyqo/gpu.hh"
+#include "shello/bootline.hh"
 
 namespace shello {
+
+using namespace psyqo::timer_literals;
 
 void CDChecker::prepare(psyqo::GPU &gpu) {
     m_gpu = &gpu;
@@ -41,41 +45,120 @@ void CDChecker::start() {
 }
 
 psyqo::Coroutine<> CDChecker::probe() {
-    using namespace psyqo::timer_literals;
-
-    // First pass shows "Checking"; once we've failed at least once the state is
-    // sticky-Error across all retries, so the scene sees a clean
-    // Checking -> Error -> Success progression rather than per-retry flicker.
     while (true) {
-        bool ok = true;
-
-        if (!co_await m_cdrom.reset()) {
-            ok = false;
-        } else if (!co_await m_isoParser.initialize()) {
-            ok = false;
-        } else {
-            psyqo::ISO9660Parser::DirEntry entry;
-            bool found = false;
-            if (co_await m_isoParser.getDirentry("SYSTEM.CNF;1", &entry) &&
-                (entry.type == psyqo::ISO9660Parser::DirEntry::FILE)) {
-                found = true;
-            } else if (co_await m_isoParser.getDirentry("PSX.EXE;1", &entry) &&
-                       (entry.type == psyqo::ISO9660Parser::DirEntry::FILE)) {
-                found = true;
+        // The first verdict goes up right away, and stays up while the drive gets
+        // two more chances: one that is still spinning up may not see its disc yet.
+        for (unsigned i = 0; i < 3; i++) {
+            if (i != 0) co_await m_gpu->delay(1_s);
+            auto failure = co_await examine();
+            if (failure == Failure::None) {
+                m_failure = failure;
+                m_state = State::Success;
+                co_return;
             }
-            if (!found) {
-                ok = false;
-            }
+            fail(failure);
+            if (failure == Failure::LidOpen) break;
         }
+        // A drive that does not answer cannot tell about its lid either.
+        if (m_failure == Failure::Drive) {
+            co_await m_gpu->delay(1_s);
+        } else {
+            co_await waitForLid();
+        }
+    }
+}
 
-        if (ok) {
-            m_state = State::Success;
+psyqo::Coroutine<> CDChecker::waitForLid() {
+    const bool inEmulator = pcsx_present();
+    unsigned polls = 0;
+    while (true) {
+        co_await m_gpu->delay(500_ms);
+        uint8_t status = 0;
+        if (!co_await m_cdrom.getStatus(&status)) continue;
+        if (status & 0x10) {
+            fail(Failure::LidOpen);
+        } else if (m_failure == Failure::LidOpen) {
+            // Just closed: this is a new disc, or the old one again.
+            m_failure = Failure::None;
+            m_state = State::Checking;
+            co_return;
+        } else if (inEmulator || ((m_failure == Failure::Unreadable) && (++polls == 20))) {
+            // A worn drive can still get there. It gets another go every 10 seconds.
             co_return;
         }
-
-        m_state = State::Error;
-        co_await m_gpu->delay(1_s);
     }
+}
+
+psyqo::Coroutine<bool> CDChecker::isLidOpen() {
+    // The first status after the lid was closed, or after power-on, still says open.
+    // A lid opening right now can answer in place of the status, with an error.
+    uint8_t status = 0;
+    for (unsigned i = 0; i < 3; i++) {
+        // Lets a reply to the previous command arrive, when an error came before it.
+        co_await m_gpu->delay(20_ms);
+        if (co_await m_cdrom.getStatus(&status) && ((status & 0x10) == 0)) co_return false;
+    }
+    co_return (status & 0x10) != 0;
+}
+
+psyqo::Coroutine<CDChecker::Failure> CDChecker::examine() {
+    using Kind = psyqo::CDRomDevice::DiscID::Kind;
+
+    if (co_await isLidOpen()) co_return Failure::LidOpen;
+    if (!co_await m_cdrom.reset()) {
+        if (co_await isLidOpen()) co_return Failure::LidOpen;
+        co_return Failure::Drive;
+    }
+
+    psyqo::CDRomDevice::DiscID id;
+    for (unsigned i = 0; i < 20; i++) {
+        co_await m_cdrom.getDiscID(&id);
+        if (id.kind != Kind::NOT_READY) break;
+        if (co_await isLidOpen()) co_return Failure::LidOpen;
+        co_await m_gpu->delay(250_ms);
+    }
+    if (id.kind == Kind::NO_DISC) co_return Failure::NoDisc;
+    if (id.kind == Kind::AUDIO) co_return Failure::Audio;
+
+    auto failure = co_await examineFiles();
+    if (failure != Failure::Unreadable) co_return eastl::move(failure);
+
+    // Something could not be read. What the drive said about the disc tells why.
+    uint8_t status = 0;
+    co_await m_cdrom.getStatus(&status);
+    if (status & 0x10) co_return Failure::LidOpen;
+    if (id.kind == Kind::NOT_READY) co_return Failure::Unreadable;
+    if (id.kind == Kind::UNLICENSED) co_return Failure::Unlicensed;
+    if ((id.kind == Kind::LICENSED) && (id.type == 0)) co_return Failure::Audio;
+    if ((status & 0x02) == 0) co_return Failure::NoDisc;
+    co_return Failure::Unreadable;
+}
+
+psyqo::Coroutine<CDChecker::Failure> CDChecker::examineFiles() {
+    using DirEntry = psyqo::ISO9660Parser::DirEntry;
+
+    if (!co_await m_isoParser.initialize()) {
+        // Either the sector cannot be read, or it holds something else.
+        if (co_await m_cdrom.readSectorsForCoroutine(16, 1, m_sector)) co_return Failure::NotAGame;
+        co_return Failure::Unreadable;
+    }
+
+    DirEntry entry;
+    if (!co_await m_isoParser.getDirentry("SYSTEM.CNF;1", &entry)) co_return Failure::Unreadable;
+    // The BIOS falls back to PSX.EXE without a SYSTEM.CNF, or with an empty one.
+    if ((entry.type != DirEntry::FILE) || (entry.size == 0)) {
+        if (!co_await m_isoParser.getDirentry("PSX.EXE;1", &entry)) co_return Failure::Unreadable;
+        co_return (entry.type == DirEntry::FILE) ? Failure::None : Failure::NotAGame;
+    }
+
+    const uint32_t size = entry.size < sizeof(m_sector) ? entry.size : sizeof(m_sector);
+    if (!co_await m_cdrom.readSectorsForCoroutine(entry.LBA, 1, m_sector)) co_return Failure::Unreadable;
+    auto line = parseBootLine(reinterpret_cast<const char *>(m_sector), size, m_bootPath, sizeof(m_bootPath));
+    if (line == BootLine::MISSING) co_return Failure::NoBootLine;
+    if (line == BootLine::UNKNOWN) co_return Failure::None;
+
+    if (!co_await m_isoParser.getDirentry(m_bootPath, &entry)) co_return Failure::Unreadable;
+    co_return (entry.type == DirEntry::FILE) ? Failure::None : Failure::MissingProgram;
 }
 
 }  // namespace shello
