@@ -35,6 +35,7 @@ const POLL_MS = 10000;
 // restricts the test to the consoles advertising it, through its own job file.
 const TESTS = [
     'kernel-printf-strcmp;bios/kernel-printf-strcmp/kernel-printf-strcmp',
+    'kernel-conformance;bios/kernel-conformance/kernel-conformance',
     'tty-circ;bios/tty-circ/tty-circ',
     'libc-conformance;bios/libc-conformance/libc-conformance',
     'cop0;cpu/cop0/cop0',
