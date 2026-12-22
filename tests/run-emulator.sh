@@ -73,6 +73,7 @@ TESTS=(
     "gte-latency-mvmva;gte/latency-mvmva/gte-latency-mvmva;interpreter;$CESTER;"
     "gte-latency-perspective;gte/latency-perspective/gte-latency-perspective;interpreter;$CESTER;"
     "gte-latency-singles;gte/latency-singles/gte-latency-singles;interpreter;$CESTER;"
+    "exception-state;cpu/exception-state/exception-state;interpreter;$CESTER;-debugger"
     "gte-read-delay;gte/read-delay/gte-read-delay;interpreter dynarec;$CESTER;"
     "icache;cpu/icache/icache;interpreter;$CESTER;"
     "irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot;interpreter dynarec;$CESTER;"
@@ -125,7 +126,6 @@ done
 
 # ps-exe|reason
 SKIPS=(
-    "cpu/exception-state/exception-state|passes only on the interpreter: the dynarec has no debug unit breaks, no mfc0 load delay and other coprocessor unusable state"
     "mdec/bsdec/bsdec|hardware rig: needs a captured bs-in.bin staged beside it"
     "cpu/bcc-bits/bcc-bits|hardware probe: the emulator does not model bus timing, prints timings, no verdict"
     "cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints CD command timings, no verdict"
