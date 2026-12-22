@@ -103,23 +103,33 @@ unsigned psyqo::HelixSelector::wrap(int32_t i) const {
     return unsigned(i);
 }
 
+static constexpr psyqo::FixedPoint<> c_cameraPlane = 4.0;
+
 void psyqo::HelixSelector::build(const Trig<>& trig) {
     m_slotCount = 0;
-    int32_t base = m_position.integer<int32_t>();
+    int32_t base = nearest();
     int32_t first = base - int32_t(m_config.nearSpan);
     int32_t last = base + int32_t(m_config.farSpan);
-    // Never ask for more slots than there is room for. Drop from the far end,
-    // which is drawn smallest, so the item under the cursor and the ones near it
-    // always keep their slots rather than being the ones that fall off.
-    if ((last - first + 1) > int32_t(c_maxSlots)) last = first + int32_t(c_maxSlots) - 1;
+    auto depth = [this](int32_t i) {
+        return m_config.cursorZ + (FixedPoint<>(i, int32_t(0)) - m_position) * m_config.pitch;
+    };
+    // Anything at or behind the camera plane is gone.
+    while ((first < base) && (depth(first) <= c_cameraPlane)) first++;
+    // Never ask for more slots than there is room for. Drop from the far end
+    // first, which is drawn smallest, then from the near end, but never the item
+    // under the cursor.
+    int32_t excess = last - first + 1 - int32_t(c_maxSlots);
+    if (excess > 0) {
+        last = (last - excess > base) ? last - excess : base;
+        first = (last - first < int32_t(c_maxSlots)) ? first : last - int32_t(c_maxSlots) + 1;
+    }
     // Furthest first, so the caller can draw straight down the list. `i` is a
     // position ON THE HELIX, which is unbounded; the item it shows is `i` wrapped.
     for (int32_t i = last; i >= first; i--) {
         if (m_slotCount >= c_maxSlots) break;
         FixedPoint<> d = FixedPoint<>(i, int32_t(0)) - m_position;
-        FixedPoint<> z = m_config.cursorZ + d * m_config.pitch;
-        // Anything at or behind the camera plane is gone.
-        if (z.raw() <= (FixedPoint<>(int32_t(4), int32_t(0))).raw()) continue;
+        FixedPoint<> z = depth(i);
+        if (z <= c_cameraPlane) continue;
         FixedPoint<> s = m_config.cameraDistance / z;
         // The spoke is the item's OWN and does not move: only `z` above depends
         // on the cursor. `i * angleStep` runs past a full turn and the cosine

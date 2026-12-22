@@ -172,7 +172,11 @@ class HelixSelector {
 
     unsigned wrap(int32_t i) const;
 
-    unsigned resolve() const { return wrap(m_position.integer<int32_t>()); }
+    unsigned resolve() const { return wrap(nearest()); }
+
+    // Halves round up, on both sides of zero, so that the item stays the same when
+    // the position moves by whole laps.
+    int32_t nearest() const { return (m_position + FixedPoint<>(0.5)).floor<int32_t>(); }
 
     // The angle of a helix position, exact at whole laps: an item and the one a
     // full turn away share a spoke, which a truncated per-item step did not keep.
