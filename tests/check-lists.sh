@@ -1,0 +1,33 @@
+#!/bin/bash
+# Every test directory has to be in both run lists, run-emulator.sh and
+# .github/scripts/hwfarm.js, as a test or as a skip. This compares them with
+# the Makefiles, so it needs no toolchain and no build.
+
+set -eu
+cd "$(dirname "$0")/.."
+
+wanted=$(for m in $(find tests -name Makefile ! -path tests/Makefile); do
+    target=$(sed -n 's/^TARGET *[:?]*= *//p' "$m")
+    [ -n "$target" ] || { echo "$m has no TARGET" >&2; exit 1; }
+    d=${m%/Makefile}
+    echo "${d#tests/}/$target"
+done | sort)
+[ -n "$wanted" ] || { echo "no test found under tests/" >&2; exit 1; }
+
+fail=0
+compare() {
+    local list=$1 have
+    have=$(sort -u)
+    while read -r t; do echo "tests/$t.ps-exe is not listed in $list"; fail=1; done \
+        < <(comm -23 <(echo "$wanted") <(echo "$have"))
+    while read -r t; do echo "$list lists tests/$t.ps-exe, which no Makefile builds"; fail=1; done \
+        < <(comm -13 <(echo "$wanted") <(echo "$have"))
+}
+
+emulator=$(tests/run-emulator.sh --list)
+farm=$(node .github/scripts/hwfarm.js list)
+compare tests/run-emulator.sh <<< "$emulator"
+compare .github/scripts/hwfarm.js <<< "$farm"
+
+[ $fail -eq 0 ] && echo "$(echo "$wanted" | wc -l) tests, all in both lists"
+exit $fail
