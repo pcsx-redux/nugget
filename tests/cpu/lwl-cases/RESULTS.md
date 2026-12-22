@@ -1,6 +1,6 @@
 # lwl-cases results
 
-SCPH-1001 (two runs), SCPH-5501 and SCPH-7001 print the same 48 lines, and RAM
+SCPH-1001 (two runs), SCPH-5501 and SCPH-7001 read the same values, and RAM
 and the scratchpad agree. Every LWL/LWR/SWL/SWR case moves the bytes the
 little-endian MIPS-I definition says, with rt starting at AABBCCDDh and the
 word at 44332211h:

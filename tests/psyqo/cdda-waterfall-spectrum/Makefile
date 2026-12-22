@@ -2,7 +2,6 @@ TARGET = cdda-waterfall-spectrum
 TYPE = ps-exe
 
 SRCS = \
-main.cpp \
 ../../../psyqo/examples/cdda-waterfall/spectrum.cpp \
 test-spectrum.cpp \
 
