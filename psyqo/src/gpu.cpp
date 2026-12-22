@@ -67,6 +67,10 @@ constexpr uint32_t vDisplayRange(unsigned midScanline, unsigned lines) {
     return 0x07000000 | (midScanline - lines / 2) | ((midScanline + lines / 2) << 10);
 }
 
+// GP0(A0h) takes a width or height of 0 as the maximum, so an area without
+// pixels must not be sent.
+constexpr bool hasNoPixels(const psyqo::Rect &rect) { return (rect.size.w == 0) || (rect.size.h == 0); }
+
 }  // namespace
 
 void psyqo::GPU::reinitialize(const psyqo::GPU::Configuration &config) {
@@ -395,7 +399,7 @@ void psyqo::GPU::getNextClear(Prim::FastFill &ff, Color bg) const {
 }
 
 void psyqo::GPU::uploadToVRAM(const uint16_t *data, Rect rect) {
-    if (rect.isEmpty()) return;
+    if (hasNoPixels(rect)) return;
     bool done = false;
     uploadToVRAM(
         data, rect,
@@ -413,7 +417,7 @@ void psyqo::GPU::uploadToVRAM(const uint16_t *data, Rect rect) {
 
 void psyqo::GPU::uploadToVRAM(const uint16_t *data, Rect region, eastl::function<void()> &&callback,
                               DMA::DmaCallback dmaCallback) {
-    if (region.isEmpty()) {
+    if (hasNoPixels(region)) {
         Kernel::assert(dmaCallback == DMA::FROM_MAIN_LOOP, "Empty DMA transfer with ISR callback aren't supported");
         Kernel::queueCallback(eastl::move(callback));
         return;

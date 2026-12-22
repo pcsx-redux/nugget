@@ -212,3 +212,16 @@ TEST_CASE("changeTimerPeriod applies to a paused timer", "[timers]") {
     REQUIRE(s_shorter == 1u);
     REQUIRE(s_same == 0u);
 }
+
+// Nothing may reach the GPU: the callback comes from the main loop queue.
+TEST_CASE("uploading an area without pixels only runs the callback", "[upload]") {
+    static unsigned s_done;
+    s_done = 0;
+    static const uint16_t s_pixels[2] = {0, 0};
+    for (Vertex size : {Vertex{{.w = 0, .h = 5}}, Vertex{{.w = 5, .h = 0}}}) {
+        Rect area = {.pos = {{.x = 0, .y = 0}}, .size = size};
+        gpu().uploadToVRAM(s_pixels, area, []() { s_done++; }, DMA::FROM_MAIN_LOOP);
+    }
+    gpu().pumpCallbacks();
+    REQUIRE(s_done == 2u);
+}
