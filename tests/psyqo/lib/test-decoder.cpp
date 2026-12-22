@@ -123,3 +123,72 @@ TEST_CASE("Decoder reads register AND, OR and XOR", "[decoder]") {
     CHECK(I(0x012a4026).mnemonic() == I::XOR);
     CHECK(I(0x012a4027).mnemonic() == I::NOR);
 }
+
+namespace {
+// Runs the real unaligned instructions at p. The nop covers the load delay.
+uint32_t runLoad(bool left, const uint8_t* p, uint32_t reg) {
+    if (left) {
+        __asm__ volatile("lwl %0, 0(%1)\nnop" : "+r"(reg) : "r"(p) : "memory");
+    } else {
+        __asm__ volatile("lwr %0, 0(%1)\nnop" : "+r"(reg) : "r"(p) : "memory");
+    }
+    return reg;
+}
+
+void runStore(bool left, uint8_t* p, uint32_t reg) {
+    if (left) {
+        __asm__ volatile("swl %0, 0(%1)" : : "r"(reg), "r"(p) : "memory");
+    } else {
+        __asm__ volatile("swr %0, 0(%1)" : : "r"(reg), "r"(p) : "memory");
+    }
+}
+}  // namespace
+
+TEST_CASE("Decoder predicts what SWL and SWR write", "[decoder]") {
+    constexpr uint32_t old = 0x11223344;
+    constexpr uint32_t value = 0xa1b2c3d4;
+    for (unsigned left = 0; left < 2; left++) {
+        for (unsigned offset = 0; offset < 4; offset++) {
+            volatile uint32_t words[3] = {old, old, old};
+            uint8_t* p = reinterpret_cast<uint8_t*>(const_cast<uint32_t*>(&words[1])) + offset;
+            runStore(left, p, value);
+
+            // A negative displacement, so that the offset comes from the sum.
+            Mips::GPRRegs gpr = {};
+            gpr.n.t0 = value;
+            gpr.n.t1 = reinterpret_cast<uint32_t>(p) + 5;
+            const I insn(left ? swl(R::T0, -5, R::T1) : swr(R::T0, -5, R::T1));
+            const uint32_t mask = insn.getStoreMask(gpr);
+            const uint32_t stored = insn.getValueToStore(gpr, nullptr);
+
+            INFO(left ? "swl " : "swr ", offset);
+            CHECK(insn.getStoreAddress(gpr) == reinterpret_cast<uint32_t>(p));
+            CHECK(((old & ~mask) | (stored & mask)) == words[1]);
+            CHECK((stored & ~mask) == 0u);
+            CHECK(words[0] == old);
+            CHECK(words[2] == old);
+        }
+    }
+}
+
+TEST_CASE("Decoder knows which bytes LWL and LWR read", "[decoder]") {
+    for (unsigned left = 0; left < 2; left++) {
+        for (unsigned offset = 0; offset < 4; offset++) {
+            // A byte is read if changing it changes the register.
+            uint32_t readMask = 0;
+            for (unsigned byte = 0; byte < 4; byte++) {
+                volatile uint32_t word = 0;
+                const uint8_t* p = reinterpret_cast<const uint8_t*>(const_cast<uint32_t*>(&word)) + offset;
+                const uint32_t before = runLoad(left, p, 0x11223344);
+                word = 0xffu << (byte * 8);
+                if (runLoad(left, p, 0x11223344) != before) readMask |= 0xffu << (byte * 8);
+            }
+
+            Mips::GPRRegs gpr = {};
+            gpr.n.t1 = 0x80010000 + offset + 5;
+            const I insn(left ? lwl(R::T0, -5, R::T1) : lwr(R::T0, -5, R::T1));
+            INFO(left ? "lwl " : "lwr ", offset);
+            CHECK(insn.getLoadMask(gpr) == readMask);
+        }
+    }
+}

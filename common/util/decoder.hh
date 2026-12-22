@@ -308,6 +308,9 @@ struct Instruction {
         }
     }
 
+    // For LWL, LWR, SWL and SWR, the masks and the value to store are laid out
+    // on the aligned word holding the address, which has to be rounded down to
+    // a multiple of 4 to use them. For the others, they start at the address.
     uint32_t getLoadMask(GPRRegs& gpr) const {
         switch (mnemonic()) {
             case LB:
@@ -359,11 +362,11 @@ struct Instruction {
                 uint32_t address = gpr.r[rs()] + imm();
                 switch (address & 0x3) {
                     case 0:
-                        return gpr.r[rt()] << 24;
+                        return gpr.r[rt()] >> 24;
                     case 1:
-                        return gpr.r[rt()] << 16;
+                        return gpr.r[rt()] >> 16;
                     case 2:
-                        return gpr.r[rt()] << 8;
+                        return gpr.r[rt()] >> 8;
                     case 3:
                         return gpr.r[rt()];
                 }
@@ -375,11 +378,11 @@ struct Instruction {
                     case 0:
                         return gpr.r[rt()];
                     case 1:
-                        return gpr.r[rt()] >> 8;
+                        return gpr.r[rt()] << 8;
                     case 2:
-                        return gpr.r[rt()] >> 16;
+                        return gpr.r[rt()] << 16;
                     case 3:
-                        return gpr.r[rt()] >> 24;
+                        return gpr.r[rt()] << 24;
                 }
                 return gpr.r[rt()];
             }
@@ -400,11 +403,11 @@ struct Instruction {
                 uint32_t address = gpr.r[rs()] + imm();
                 switch (address & 0x3) {
                     case 0:
-                        return 0xff000000;
+                        return 0x000000ff;
                     case 1:
-                        return 0xffff0000;
+                        return 0x0000ffff;
                     case 2:
-                        return 0xffffff00;
+                        return 0x00ffffff;
                     case 3:
                         return 0xffffffff;
                 }
@@ -414,13 +417,13 @@ struct Instruction {
                 uint32_t address = gpr.r[rs()] + imm();
                 switch (address & 0x3) {
                     case 0:
-                        return 0x000000ff;
-                    case 1:
-                        return 0x0000ffff;
-                    case 2:
-                        return 0x00ffffff;
-                    case 3:
                         return 0xffffffff;
+                    case 1:
+                        return 0xffffff00;
+                    case 2:
+                        return 0xffff0000;
+                    case 3:
+                        return 0xff000000;
                 }
                 return 0xffffffff;
             }
