@@ -247,18 +247,14 @@ class FixedPoint {
      */
     template <std::integral U = T>
     constexpr U floor() const {
-        // Divide before narrowing to U, in signed arithmetic no wider than T,
-        // so a 16-bit value near its limits does not wrap and a narrower U does
-        // not divide by a truncated scale.
-        using A = std::conditional_t<sizeof(T) == 4, T, int32_t>;
-        A v = value;
-        A s = A(scale);
+        // Divide the unsigned magnitude and put the sign back, before narrowing
+        // to U. Nothing wraps this way, even next to the limits of T.
         if constexpr (std::is_signed<T>::value) {
-            if (v < 0) {
-                return U((v - s + 1) / s);
+            if (value < 0) {
+                return U(-int32_t(((0u - uint32_t(value)) + (scale - 1)) / scale));
             }
         }
-        return U(v / s);
+        return U(uint32_t(value) / scale);
     }
 
     /**
@@ -274,15 +270,12 @@ class FixedPoint {
      */
     template <std::integral U = T>
     constexpr U ceil() const {
-        using A = std::conditional_t<sizeof(T) == 4, T, int32_t>;
-        A v = value;
-        A s = A(scale);
         if constexpr (std::is_signed<T>::value) {
-            if (v < 0) {
-                return U(v / s);
+            if (value < 0) {
+                return U(-int32_t((0u - uint32_t(value)) / scale));
             }
         }
-        return U((v + s - 1) / s);
+        return U(uint32_t(value) / scale + ((uint32_t(value) % scale) != 0));
     }
 
     /**
@@ -381,9 +374,9 @@ class FixedPoint {
     constexpr FixedPoint operator/(U other) const {
         FixedPoint ret = *this;
         if constexpr (std::is_signed<T>::value && !std::is_signed<U>::value && (sizeof(U) <= 4)) {
-            // Dividing a signed value by an unsigned one would convert it to
-            // unsigned first and turn negatives into huge positives.
-            ret.value /= static_cast<int32_t>(other);
+            // A signed value divided by an unsigned one converts to unsigned
+            // first, so divide the magnitude and put the sign back.
+            ret.value = value < 0 ? T(-int32_t((0u - uint32_t(value)) / other)) : T(uint32_t(value) / other);
         } else {
             ret.value /= other;
         }
@@ -451,7 +444,7 @@ class FixedPoint {
     template <std::integral U>
     constexpr FixedPoint& operator/=(U other) {
         if constexpr (std::is_signed<T>::value && !std::is_signed<U>::value && (sizeof(U) <= 4)) {
-            value /= static_cast<int32_t>(other);
+            value = (*this / other).value;
         } else {
             value /= other;
         }
