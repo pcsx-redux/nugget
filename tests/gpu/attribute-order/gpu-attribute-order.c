@@ -180,7 +180,7 @@ static void run(int kind, int arm, int size, int rep) {
         int polls = 0;
         while ((DMA_CTRL[DMA_GPU].CHCR & 0x01000000) && polls < 1000000) polls++;
         if (polls == 1000000) {
-            DMA_CTRL[DMA_GPU].CHCR = 0;
+            dmaStop(DMA_GPU);
             g_gpuTimeouts++;
         }
     } else {
