@@ -174,3 +174,31 @@ TEST_CASE("Bezier cubic of four equal points is that point") {
         REQUIRE(dy <= 16);
     }
 }
+
+TEST_CASE("Bezier weights are the nearest values that add up to one") {
+    int32_t worst = 0;
+    bool sums = true;
+    auto far = [](int32_t raw, uint64_t exact) {
+        int64_t distance = (int64_t(raw) << 24) - int64_t(exact);
+        return int32_t((distance < 0 ? -distance : distance) >> 23);
+    };
+    for (uint32_t u = 0; u <= 4096; u++) {
+        uint64_t v = 4096 - u;
+        auto w = Bezier::weights(FixedPoint<>(int32_t(u), FixedPoint<>::RAW));
+        sums = sums && ((w.a + w.b + w.c + w.d).raw() == 4096);
+        for (int32_t f : {far(w.a.raw(), v * v * v), far(w.b.raw(), 3 * v * v * u), far(w.c.raw(), 3 * v * u * u),
+                          far(w.d.raw(), uint64_t(u) * u * u)}) {
+            if (f > worst) worst = f;
+        }
+    }
+    REQUIRE(sums);
+    // In halves of the last bit.
+    REQUIRE(worst <= 3);
+}
+
+TEST_CASE("Bezier cubic does not jump next to its end") {
+    Vec2 a{FixedPoint<>(1000.0), FixedPoint<>(0.0)};
+    Vec2 zero{FixedPoint<>(0.0), FixedPoint<>(0.0)};
+    REQUIRE(Bezier::cubic(a, zero, zero, zero, FixedPoint<>(4095, FixedPoint<>::RAW)).x.raw() == 0);
+    REQUIRE(Bezier::cubic(zero, zero, zero, a, FixedPoint<>(1, FixedPoint<>::RAW)).x.raw() == 0);
+}
