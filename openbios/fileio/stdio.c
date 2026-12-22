@@ -253,12 +253,16 @@ void psxputchar(int c) {
         do {
             psxputchar(' ');
         } while (s_currentTabulationColumn & 7);
-    } else if (c == '\n') {
-        psxputchar('\r');
-        s_currentTabulationColumn = 0;
     } else {
-        s_currentTabulationColumn++;
         char ch = c;
+        if (ch == '\n') {
+            psxputchar('\r');
+            s_currentTabulationColumn = 0;
+        } else if ((ch >= ' ') && (ch <= '~')) {
+            // Control characters, the carriage return included, leave the
+            // column where it is.
+            s_currentTabulationColumn++;
+        }
         psxwrite(1, &ch, 1);
     }
 }
