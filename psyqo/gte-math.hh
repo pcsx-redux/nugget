@@ -42,6 +42,12 @@ SOFTWARE.
  * re-derive anything. multiplyMatrix33 in particular computes out = m2 * m1,
  * matching SoftMath.
  *
+ * INPUT RANGE. Every matrix and vector component passed in is loaded through the
+ * GTE's 16-bit 1.3.12 registers, so each one must be in [-8.0, 8.0); a component
+ * at or past 8.0 wraps and changes sign. The results come from the 32-bit MAC
+ * accumulators rather than the saturating IR registers, so a result past 8.0 is
+ * returned in full instead of clamped, matching SoftMath.
+ *
  * WHY THESE ARE FREE FUNCTIONS AND NOT A SCOPED, REGISTER-OWNING OBJECT.
  * Measured on hardware with a GTE-versus-SoftMath throughput benchmark,
  * cycles per element,
@@ -56,7 +62,8 @@ SOFTWARE.
  *     multiplyMatrix33 1144.06  209.38 127.63       5.46x
  *
  * There is no crossover: the GTE wins at a batch of one for everything
- * measured, so the simple form never loses and needs no caveats. Hoisting the
+ * measured, so the simple form never loses on throughput (the one caveat is the
+ * input range noted above, not speed). Hoisting the
  * setup is still worth about 2.7x on top, which is what the batching helpers
  * further down are for - but that is an optimisation, not the architecture.
  *
@@ -101,7 +108,7 @@ PSYQO_GTE_MATH_INLINE void matrixVecMul3(const Matrix33 &m, const Vec3 &v, Vec3 
     GTE::writeUnsafe<GTE::PseudoRegister::Rotation>(m);
     GTE::writeSafe<GTE::PseudoRegister::V0>(v);
     GTE::Kernels::mvmva<GTE::Kernels::MX::RT, GTE::Kernels::MV::V0>();
-    *out = Vec3(GTE::readSafe<GTE::PseudoRegister::SV>());
+    GTE::read<GTE::PseudoRegister::LV>(*out);
 }
 
 /**
@@ -113,7 +120,8 @@ PSYQO_GTE_MATH_INLINE void matrixVecMul3xy(const Matrix33 &m, const Vec3 &v, Vec
     GTE::writeUnsafe<GTE::PseudoRegister::Rotation>(m);
     GTE::writeSafe<GTE::PseudoRegister::V0>(v);
     GTE::Kernels::mvmva<GTE::Kernels::MX::RT, GTE::Kernels::MV::V0>();
-    Vec3 r = Vec3(GTE::readSafe<GTE::PseudoRegister::SV>());
+    Vec3 r;
+    GTE::read<GTE::PseudoRegister::LV>(r);
     out->x = r.x;
     out->y = r.y;
 }
@@ -127,7 +135,9 @@ PSYQO_GTE_MATH_INLINE FixedPoint<> matrixVecMul3z(const Matrix33 &m, const Vec3 
     GTE::writeUnsafe<GTE::PseudoRegister::Rotation>(m);
     GTE::writeSafe<GTE::PseudoRegister::V0>(v);
     GTE::Kernels::mvmva<GTE::Kernels::MX::RT, GTE::Kernels::MV::V0>();
-    return Vec3(GTE::readSafe<GTE::PseudoRegister::SV>()).z;
+    Vec3 r;
+    GTE::read<GTE::PseudoRegister::LV>(r);
+    return r.z;
 }
 
 /**
@@ -170,7 +180,7 @@ PSYQO_GTE_MATH_INLINE void multiplyMatrix33(const Matrix33 &m1, const Matrix33 &
     for (unsigned j = 0; j < 3; j++) {
         GTE::writeSafe<GTE::PseudoRegister::V0>(cols[j]);
         GTE::Kernels::mvmva<GTE::Kernels::MX::RT, GTE::Kernels::MV::V0>();
-        res[j] = Vec3(GTE::readSafe<GTE::PseudoRegister::SV>());
+        GTE::read<GTE::PseudoRegister::LV>(res[j]);
     }
     out->vs[0] = {res[0].x, res[1].x, res[2].x};
     out->vs[1] = {res[0].y, res[1].y, res[2].y};
@@ -229,16 +239,15 @@ PSYQO_GTE_MATH_INLINE FixedPoint<> inverseSquareRootSeed(FixedPoint<> x) {
 /**
  * @brief Normalises a vector in place.
  *
- * @details Drop-in for SoftMath::normalizeVec3, which takes squareRoot and
- * then divides by it. This keeps
- * the squared length on the CPU - three multiplies - and takes only the seed
- * from the GTE, then uses the existing Newton refinement. Measured against the
- * exact version over 800 vectors, worst component deviation is 10 raw out of
- * 4096, i.e. 0.24%.
+ * @details Drop-in for SoftMath::normalizeVec3. This keeps the squared length on
+ * the CPU - three multiplies - and takes only the seed from the GTE, then uses
+ * the existing Newton refinement. Measured against the exact version over 800
+ * vectors, worst component deviation is 10 raw out of 4096, i.e. 0.24%.
  *
- * A zero-length vector is left as (0, 0, 1) rather than dividing by zero:
- * SoftMath::squareRoot returns 0 for x.raw() <= 1 and normalizeVec3 then
- * divides by it.
+ * The vector is scaled to a sane magnitude before squaring, so a short vector
+ * normalises along its own direction instead of snapping to an axis, and a long
+ * one does not overflow. Only a vector of exactly zero, which has no direction,
+ * is returned as (0, 0, 1).
  *
  * CLOBBERS: LZCS and LZCR only.
  */
@@ -248,9 +257,8 @@ void normalizeVec3(Vec3 *v);
  * @brief Normalises a vector in place, without the exact square root.
  *
  * @details Same as normalizeVec3 here. SoftMath draws a distinction between an
- * exact normalize and a fast one; on this path there is no reason for two, and
- * the "fast" one in SoftMath seeds inverseSquareRoot with x * 2, which moves
- * the wrong way as the vector shrinks.
+ * exact normalize and a fast one; on this path there is no reason for two, since
+ * both start from the same GTE seed and the same Newton refinement.
  *
  * CLOBBERS: LZCS and LZCR only.
  */
@@ -285,7 +293,9 @@ PSYQO_GTE_MATH_INLINE Vec3 cubic(const Vec3 &a, const Vec3 &b, const Vec3 &c, co
     GTE::writeUnsafe<GTE::PseudoRegister::Translation>(Vec3{d.x * f4, d.y * f4, d.z * f4});
     GTE::writeSafe<GTE::PseudoRegister::V0>(Vec3{mt2 * mt, mt2 * t * 3, mt * t2 * 3});
     GTE::Kernels::mvmva<GTE::Kernels::MX::RT, GTE::Kernels::MV::V0, GTE::Kernels::TV::TR>();
-    return Vec3(GTE::readSafe<GTE::PseudoRegister::SV>());
+    Vec3 r;
+    GTE::read<GTE::PseudoRegister::LV>(r);
+    return r;
 }
 
 /**
@@ -310,7 +320,9 @@ PSYQO_GTE_MATH_INLINE Vec3 cubicDerivative(const Vec3 &a, const Vec3 &b, const V
     GTE::writeUnsafe<GTE::PseudoRegister::Rotation>(fromColumns(ab, bc, cd));
     GTE::writeSafe<GTE::PseudoRegister::V0>(Vec3{mt * mt, mt * t * 2, t * t});
     GTE::Kernels::mvmva<GTE::Kernels::MX::RT, GTE::Kernels::MV::V0>();
-    return Vec3(GTE::readSafe<GTE::PseudoRegister::SV>());
+    Vec3 r;
+    GTE::read<GTE::PseudoRegister::LV>(r);
+    return r;
 }
 
 #undef PSYQO_GTE_MATH_INLINE
