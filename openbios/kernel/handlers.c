@@ -156,8 +156,28 @@ static void *getC0table();
 
 static __attribute__((section(".ramtext"))) void *wrapper_calloc(size_t nitems, size_t size) {
     uint8_t *ptr = user_malloc(nitems * size);
+    if (!ptr) return NULL;
     syscall_memset(ptr, 0, nitems * size);
+    return ptr;
 }
+
+// A0-table variants that reproduce the retail C library, kept apart from the
+// clean string.h/crt0 versions used elsewhere. Defined in libcmisc.c.
+int psxatoi(const char *s);
+long psxatol(const char *s);
+unsigned long strtoul(const char *nptr, char **endptr, int base);
+int psxstrcmp(const char *s1, const char *s2);
+int psxstrncmp(const char *s1, const char *s2, int n);
+char *psxstrcat(char *dst, const char *src);
+char *psxstrncat(char *dst, const char *src, int n);
+char *psxstrcpy(char *dst, const char *src);
+char *psxstrncpy(char *dst, const char *src, int n);
+int psxstrlen(const char *s);
+char *psxstrstr(const char *haystack, const char *needle);
+void *psxmemcpy(void *dst, const void *src, int n);
+void *psxmemset(void *ptr, int c, int n);
+const void *psxmemchr(const void *s, int c, int n);
+void psxqsort(char *base, int nmemb, size_t size, int (*compar)(const char *, const char *));
 
 // clang-format off
 
@@ -165,16 +185,16 @@ static const void *romA0table[0xc0] = {
     unimplementedThunk, unimplementedThunk, unimplementedThunk, unimplementedThunk, // 00
     unimplementedThunk, unimplementedThunk, unimplementedThunk, unimplementedThunk, // 04
     unimplementedThunk, unimplementedThunk, psxtodigit, OBHandler /*atof*/, // 08
-    strtol, strtol, psxabs, psxabs, // 0c
-    atoi, atol, psxatob, psxsetjmp, // 10
-    psxlongjmp, strcat, strncat, strcmp, // 14
-    strncmp, strcpy, strncpy, strlen, // 18
+    strtoul, strtol, psxabs, psxabs, // 0c
+    psxatoi, psxatol, psxatob, psxsetjmp, // 10
+    psxlongjmp, psxstrcat, psxstrncat, psxstrcmp, // 14
+    psxstrncmp, psxstrcpy, psxstrncpy, psxstrlen, // 18
     strchr, strrchr, strchr, strrchr, // 1c
     psxstrpbrk, psxstrspn, psxstrcspn, psxstrtok, // 20
-    strstr, toupper, tolower, psxbcopy, // 24
-    psxbzero, psxbcmp, memcpy, memset, // 28
-    memmove, psxbcmp, memchr, psxrand, // 2c
-    psxsrand, qsort, unimplementedThunk /*atof*/, user_malloc, // 30
+    psxstrstr, toupper, tolower, psxbcopy, // 24
+    psxbzero, psxbcmp, psxmemcpy, psxmemset, // 28
+    memmove, psxbcmp, psxmemchr, psxrand, // 2c
+    psxsrand, psxqsort, unimplementedThunk /*atof*/, user_malloc, // 30
     user_free, psxlsearch, psxbsearch, wrapper_calloc, // 34
     user_realloc, user_initheap, unimplementedThunk /*abort*/, unimplementedThunk, // 38
     unimplementedThunk, unimplementedThunk, unimplementedThunk, psxprintf, // 3c
@@ -190,7 +210,7 @@ static const void *romA0table[0xc0] = {
     dev_cd_chdir, dev_bu_open, dev_bu_read, dev_bu_write, // 64
     dev_bu_close, dev_bu_firstFile, dev_bu_nextFile, dev_bu_erase, // 68
     dev_bu_undelete, dev_bu_format, dev_bu_rename, clearFileError, // 6c
-    initBackupUnit, initCDRom, deinitCDRom, unimplementedThunk, // 70
+    initBackupUnit, initCDRom, deinitCDRom, psxdummy, // 70
     psxdummy, psxdummy, psxdummy, psxdummy, // 74
     cdromSeekL, psxdummy, psxdummy, psxdummy, // 78
     cdromGetStatus, psxdummy, cdromRead, psxdummy, // 7c
@@ -206,7 +226,7 @@ static const void *romA0table[0xc0] = {
     unimplementedThunk, cdromBlockReading, cdromBlockGetStatus, buLowLevelOpCompleted, // a4
     buLowLevelOpError1, buLowLevelOpError2, buLowLevelOpError3, cardInfo, // a8
     buReadTOC, buSetAutoFormat, unimplementedThunk, unimplementedThunk, // ac
-    unimplementedThunk, unimplementedThunk, ioabortraw, unimplementedThunk, // b0
+    psxdummy, psxdummy, ioabortraw, psxdummy, // b0
     getSystemInfo, unimplementedThunk, unimplementedThunk, unimplementedThunk, // b4
     unimplementedThunk, unimplementedThunk, unimplementedThunk, unimplementedThunk, // b8
     unimplementedThunk, unimplementedThunk, unimplementedThunk, unimplementedThunk, // bc
