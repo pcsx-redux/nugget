@@ -18,6 +18,7 @@ test-tim.cpp \
 test-gpu.cpp \
 test-font.cpp \
 test-hwregs.cpp \
+test-gte-registers.cpp \
 test-kernel-dma.cpp \
 test-realloc.cpp \
 
