@@ -172,9 +172,13 @@ class HelixSelector {
 
     unsigned wrap(int32_t i) const;
 
-    unsigned resolve() const {
-        FixedPoint<> half(int32_t(0), int32_t(FixedPoint<>::scale / 2));
-        return wrap((m_position + half).integer<int32_t>());
+    unsigned resolve() const { return wrap(m_position.integer<int32_t>()); }
+
+    // The angle of a helix position, exact at whole laps: an item and the one a
+    // full turn away share a spoke, which a truncated per-item step did not keep.
+    Angle spokeAngle(FixedPoint<> pos) const {
+        int32_t n = int32_t(m_config.itemsPerTurn ? m_config.itemsPerTurn : 1);
+        return Angle(int32_t(pos.raw() / (2 * n)), Angle::RAW);
     }
 
     void emit(Event e) {
