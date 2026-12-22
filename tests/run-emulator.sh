@@ -32,7 +32,7 @@ TESTS=(
     "kernel-printf-strcmp;bios/kernel-printf-strcmp/kernel-printf-strcmp;interpreter dynarec;$CESTER;"
     "kernel-conformance;bios/kernel-conformance/kernel-conformance;interpreter dynarec;$CESTER;"
     "kernel-heap;bios/kernel-heap/kernel-heap;interpreter dynarec;$CESTER;"
-    "kernel-objects;bios/kernel-objects/kernel-objects;interpreter dynarec;$CESTER;"
+    "kernel-setconf;bios/kernel-setconf/kernel-setconf;interpreter dynarec;$CESTER;"
     "kernel-files;bios/kernel-files/kernel-files;interpreter dynarec;$CESTER;"
     "tty-circ;bios/tty-circ/tty-circ;interpreter dynarec;$CESTER;"
     "libc-conformance;bios/libc-conformance/libc-conformance;interpreter dynarec;$CESTER;"

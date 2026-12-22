@@ -1,9 +1,9 @@
-TARGET = kernel-objects
+TARGET = kernel-setconf
 
 include ../../common.mk
 
 SRCS += \
-kernel-objects.c \
+kernel-setconf.c \
 bioscall.s \
 
 include ../../../common.mk
