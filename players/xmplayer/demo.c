@@ -25,7 +25,7 @@ SOFTWARE.
 */
 
 #include "common/hardware/hwregs.h"
-#include "common/hardware/irq.h"
+#include "common/hardware/waitvsync.h"
 #include "common/syscalls/syscalls.h"
 #include "players/xmplayer/xmplayer.h"
 
@@ -41,18 +41,6 @@ static void checkMusic() {
         XM_Poll();
         s_nextCounter += XM_hblanks;
     }
-}
-
-static void waitVSync() {
-    int wasLocked = enterCriticalSection();
-    uint32_t imask = IMASK;
-
-    IMASK = imask | IRQ_VBLANK;
-
-    while ((IREG & IRQ_VBLANK) == 0) checkMusic();
-    IREG &= ~IRQ_VBLANK;
-    IMASK = imask;
-    if (!wasLocked) leaveCriticalSection();
 }
 
 void main() {
@@ -73,6 +61,6 @@ void main() {
             order = XM_CurrentOrder;
             printf("XMROW %d %d %d\n", order, XM_CurrentPattern, row);
         }
-        waitVSync();
+        waitVSync(checkMusic);
     }
 }

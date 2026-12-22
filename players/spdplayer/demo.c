@@ -25,7 +25,7 @@ SOFTWARE.
 */
 
 #include "common/hardware/hwregs.h"
-#include "common/hardware/irq.h"
+#include "common/hardware/waitvsync.h"
 #include "common/syscalls/syscalls.h"
 #include "players/spdplayer/spdplayer.h"
 
@@ -44,20 +44,6 @@ static void checkMusic() {
         SPD_Poll();
         s_nextCounter += SPD_hblanksFP;
     }
-}
-
-static void waitVSync() {
-    int wasLocked = enterCriticalSection();
-    uint32_t imask = IMASK;
-
-    IMASK = imask | IRQ_VBLANK;
-
-    while ((IREG & IRQ_VBLANK) == 0) {
-        checkMusic();
-    }
-    IREG &= ~IRQ_VBLANK;
-    IMASK = imask;
-    if (!wasLocked) leaveCriticalSection();
 }
 
 void main() {
@@ -83,6 +69,6 @@ void main() {
             order = SPD_CurrentOrder;
             printf("Order: %02d\n", order);
         }
-        waitVSync();
+        waitVSync(checkMusic);
     }
 }
