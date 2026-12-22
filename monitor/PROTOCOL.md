@@ -967,9 +967,9 @@ Finding the slot:
 - Otherwise, retail and cart loaders: the handler address comes from B0 `0x56`
   (GetC0Table), entry 6, on a retail kernel. On OpenBIOS it is decoded from
   the `0x80` vector (`lui k0, hi / addiu k0, k0, lo / jr k0`) instead,
-  because OpenBIOS's GetC0Table checks the code at its caller against known
-  patch hashes and halts the machine on an unknown one ("Couldn't find C0
-  patch hash ... Stopping."). If the vector is not that sequence, no slot.
+  because GetC0Table in older OpenBIOS images halts the machine on a caller
+  whose code it does not know ("Couldn't find C0 patch hash ... Stopping.").
+  If the vector is not that sequence, no slot.
 - The slot is used only if the handler is word-aligned in main RAM, the word
   at handler + `0x6C` is `0xAF430080` (`sw v1, 0x80(k0)`), the word at
   handler + `0xB0` is `0xAF440010` (`sw a0, 0x10(k0)`), and the four words
