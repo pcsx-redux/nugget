@@ -39,21 +39,12 @@ SOFTWARE.
 // the current MADR; clearing bit 0 makes them write RAM with what GPUREAD
 // returns. DMA4 follows a rewritten MADR and BCR like DMA2 does. The c_* arms
 // assert that the forced block clears CHCR bit 28 and the transfer completes;
-// the walk and BUF lines carry the rest. Redux runs a DMA4 transfer to
-// completion when it starts, so the s_* arms only run on hardware.
+// the walk and BUF lines carry the rest. The block forced while the SPU is
+// stopped advances MADR but its words do not land, so s_pause and s_bcr start
+// at A4. The s_* arms assert every word read back from SPU RAM.
 // p8 and s_plain are the controls.
 
 #include <stdint.h>
-
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
 
 #include "common/hardware/dma.h"
 #include "common/hardware/hwregs.h"
@@ -122,6 +113,9 @@ static void chcrArm(uint32_t newChcr, const char *name) {
 #define SPU_ADDR (*(volatile uint16_t *)0x1f801da6)
 #define SPU_TCTRL (*(volatile uint16_t *)0x1f801dac)
 #define SPU_BASE 0x10000u
+// DMA from the SPU needs bits 24-27 of the DEV4 Delay/Size register non-zero.
+// With the BIOS value 200931E1h the words arrive one halfword late.
+#define SPU_DELAY (*(volatile uint32_t *)0x1f801014)
 static uint32_t s_sA[16] __attribute__((aligned(4)));
 static uint32_t s_sB[16] __attribute__((aligned(4)));
 static uint32_t s_sFill[32] __attribute__((aligned(4)));
@@ -132,9 +126,13 @@ static int spuMode(unsigned mode) {
     while ((SPUSTAT & 0x0030u) != (mode << 4) && n < 100000) n++;
     return n < 100000;
 }
+// Going back to stop as soon as CHCR says a write is done drops its last
+// halfwords, and SPUSTAT bit 10 does not cover it, hence the spin. See
+// tests/psyqo/spudma.
 static void spuWait(void) {
     int n = 0;
     while ((SPUSTAT & 0x0400u) && n < 100000) n++;
+    for (n = 0; n < 20000; n++) __asm__ volatile("");
 }
 static int spuDma(uint32_t madr, uint32_t bcr, uint32_t chcr) {
     DMA_CTRL[DMA_SPU].MADR = madr;
@@ -183,7 +181,7 @@ static void spuArm(int mode, const char *name) {
         spuMode(2);
         int n = 0;
         while (n < LIMIT && (DMA_CTRL[DMA_SPU].CHCR & 0x01000000)) n++;
-        s_spuOk = n < LIMIT;
+        s_spuOk &= n < LIMIT;
         if (!s_spuOk) DMA_CTRL[DMA_SPU].CHCR = 0;
     }
     spuWait();
@@ -192,10 +190,13 @@ static void spuArm(int mode, const char *name) {
     spuMode(0);
     for (int i = 0; i < 32; i++) s_sOut[i] = 0;
     SPU_ADDR = SPU_BASE >> 3;
+    uint32_t delay = SPU_DELAY;
+    SPU_DELAY = (delay & 0xf0ffffffu) | 0x02000000u;
     spuMode(3);
-    spuDma((uintptr_t)s_sOut, (8 << 16) | 4, 0x01000200);
+    s_spuOk &= spuDma((uintptr_t)s_sOut, (8 << 16) | 4, 0x01000200);
     spuWait();
     spuMode(0);
+    SPU_DELAY = delay;
     ramsyscall_printf("SPU %s", name);
     for (int i = 0; i < 32; i++) {
         uint32_t w = s_sOut[i];
@@ -205,6 +206,14 @@ static void spuArm(int mode, const char *name) {
         else ramsyscall_printf(" ?%08x", w);
     }
     ramsyscall_printf("\n");
+}
+
+// SPU RAM holds count words of src from index first, then the fill pattern.
+static int spuMismatches(const uint32_t *src, int first, int count) {
+    int bad = 0;
+    for (int i = 0; i < 32; i++)
+        if (s_sOut[i] != (i < count ? src[first + i] : s_sFill[i])) bad++;
+    return bad;
 }
 
 static int s_interruptsWereEnabled;
@@ -222,7 +231,7 @@ CESTER_AFTER_ALL(dma_rewrite2,
 
 // Positive controls.
 CESTER_TEST(p8, dma_rewrite2, oneBlock(8, 1, "p8"); cester_assert_int_eq(8, s_dmaN);)
-CESTER_TEST(s_plain, dma_rewrite2, spuArm(0, "s_plain"); cester_assert_int_eq(1, s_spuOk);)
+CESTER_TEST(s_plain, dma_rewrite2, spuArm(0, "s_plain"); cester_assert_int_eq(1, s_spuOk); cester_assert_int_eq(0, spuMismatches(s_sA, 0, 16));)
 // GPU: CHCR rewritten between blocks.
 CESTER_TEST(c_none, dma_rewrite2, chcrArm(0, "c_none"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(1, s_done);)
 CESTER_TEST(c_same, dma_rewrite2, chcrArm(0x01000201, "c_same"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(1, s_done);)
@@ -230,7 +239,7 @@ CESTER_TEST(c_step, dma_rewrite2, chcrArm(0x01000203, "c_step"); cester_assert_i
 CESTER_TEST(c_dir, dma_rewrite2, chcrArm(0x01000200, "c_dir"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(1, s_done);)
 CESTER_TEST(c_dirstep, dma_rewrite2, chcrArm(0x01000202, "c_dirstep"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(1, s_done);)
 // SPU: MADR/BCR rewritten between blocks.
-CESTER_MAYBE_TEST(s_pause, dma_rewrite2, spuArm(1, "s_pause"); cester_assert_int_eq(1, s_spuOk);)
-CESTER_MAYBE_TEST(s_madr, dma_rewrite2, spuArm(2, "s_madr"); cester_assert_int_eq(1, s_spuOk);)
-CESTER_MAYBE_TEST(s_bcr, dma_rewrite2, spuArm(3, "s_bcr"); cester_assert_int_eq(1, s_spuOk);)
-CESTER_MAYBE_TEST(s_both, dma_rewrite2, spuArm(4, "s_both"); cester_assert_int_eq(1, s_spuOk);)
+CESTER_TEST(s_pause, dma_rewrite2, spuArm(1, "s_pause"); cester_assert_int_eq(1, s_spuOk); cester_assert_int_eq(0, spuMismatches(s_sA, 4, 12));)
+CESTER_TEST(s_madr, dma_rewrite2, spuArm(2, "s_madr"); cester_assert_int_eq(1, s_spuOk); cester_assert_int_eq(0, spuMismatches(s_sB, 0, 12));)
+CESTER_TEST(s_bcr, dma_rewrite2, spuArm(3, "s_bcr"); cester_assert_int_eq(1, s_spuOk); cester_assert_int_eq(0, spuMismatches(s_sA, 4, 4));)
+CESTER_TEST(s_both, dma_rewrite2, spuArm(4, "s_both"); cester_assert_int_eq(1, s_spuOk); cester_assert_int_eq(0, spuMismatches(s_sB, 0, 4));)
