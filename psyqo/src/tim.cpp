@@ -41,6 +41,9 @@ uint32_t readU32(const uint8_t* p) {
 
 constexpr uint32_t c_fileHeaderSize = 8;
 constexpr uint32_t c_sectionHeaderSize = 12;
+// In halfwords and in lines.
+constexpr uint32_t c_vramWidth = 1024;
+constexpr uint32_t c_vramHeight = 512;
 
 }  // namespace
 
@@ -89,12 +92,10 @@ bool psyqo::TIM::parse(const uint8_t* data, uint32_t size) {
     uint32_t cursor = c_fileHeaderSize;
 
     auto readSection = [&](Section& out) {
-#ifdef DEBUG_TIM
         if (size < cursor || size - cursor < c_sectionHeaderSize) {
             m_error = Error::Truncated;
             return false;
         }
-#endif
         uint32_t declared = readU32(data + cursor);
         uint32_t coord = readU32(data + cursor + 4);
         uint32_t dimensions = readU32(data + cursor + 8);
@@ -102,28 +103,27 @@ bool psyqo::TIM::parse(const uint8_t* data, uint32_t size) {
         uint32_t width = dimensions & 0xffff;
         uint32_t height = dimensions >> 16;
 
-        // The one check that is not debug-only, and the reason is the failure
+        // The section checks are not debug-only, and the reason is the failure
         // mode rather than distrust. Everything else guarded above fails
         // visibly: no picture, or an obviously wrong one, on the first run.
-        // This catches a bad *width*, and the width is what the upload size is
-        // computed from, so without it a malformed section does not draw wrong,
-        // it transfers past the end of the buffer. That surfaces later,
-        // somewhere unrelated, as memory corruption with nothing pointing back
-        // here.
+        // The dimensions are what the upload size is computed from, so with bad
+        // ones, or with a file cut short, the upload transfers past the end of
+        // the buffer. Dimensions larger than VRAM do not survive the GPU's 10
+        // and 9 bit size fields: it would stop taking pixels early, and read
+        // the rest of them as commands.
         //
         // Compared in halfwords: width * height always fits 32 bits, while
         // width * 2 * height can wrap and match a bogus declared size.
         uint32_t bytes = declared - c_sectionHeaderSize;
-        if (declared < c_sectionHeaderSize || (bytes & 1) || (bytes >> 1) != width * height) {
+        if (declared < c_sectionHeaderSize || (bytes & 1) || (bytes >> 1) != width * height || width > c_vramWidth ||
+            height > c_vramHeight) {
             m_error = Error::BadSectionSize;
             return false;
         }
-#ifdef DEBUG_TIM
-        if (declared < c_sectionHeaderSize || size - cursor < declared) {
+        if (size - cursor < declared) {
             m_error = Error::Truncated;
             return false;
         }
-#endif
 
         const uint8_t* payload = data + cursor + c_sectionHeaderSize;
         out.data = reinterpret_cast<const uint16_t*>(payload);

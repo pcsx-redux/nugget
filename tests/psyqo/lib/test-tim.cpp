@@ -132,6 +132,40 @@ TEST_CASE("TIM section size check does not wrap") {
     REQUIRE(tim.error() == TIM::Error::BadSectionSize);
 }
 
+TEST_CASE("TIM section running past the buffer is rejected", "[tim]") {
+    alignas(4) uint8_t buffer[64];
+    TIM tim;
+    // Only the headers of a 100 by 100 image.
+    uint32_t size = buildTIM(buffer, 0x02, 0, 0, 1, 1) - 2;
+    uint32_t declared = 12 + 100 * 100 * 2;
+    for (unsigned i = 0; i < 4; i++) buffer[8 + i] = uint8_t(declared >> (i * 8));
+    buffer[8 + 8] = 100;
+    buffer[8 + 10] = 100;
+    CHECK(!tim.parse(buffer, size));
+    CHECK(tim.error() == TIM::Error::Truncated);
+
+    size = buildTIM(buffer, 0x09, 2, 1, 1, 1);
+    REQUIRE(tim.parse(buffer, size));
+    // Short of the pixels, the pixel header, the CLUT and the CLUT header.
+    for (uint32_t cut : {size - 1, size - 3, uint32_t(23), uint32_t(19), uint32_t(8)}) {
+        CHECK(!tim.parse(buffer, cut));
+        CHECK(tim.error() == TIM::Error::Truncated);
+    }
+    CHECK(!tim.parse(buffer, 7));
+    CHECK(!tim.parse(buffer, 0));
+}
+
+TEST_CASE("TIM section larger than VRAM is rejected", "[tim]") {
+    alignas(4) static uint8_t buffer[8 + 12 + 1040 * 2];
+    TIM tim;
+    CHECK(tim.parse(buffer, buildTIM(buffer, 0x02, 0, 0, 1024, 1)));
+    CHECK(tim.parse(buffer, buildTIM(buffer, 0x02, 0, 0, 1, 512)));
+    CHECK(!tim.parse(buffer, buildTIM(buffer, 0x02, 0, 0, 1040, 1)));
+    CHECK(tim.error() == TIM::Error::BadSectionSize);
+    CHECK(!tim.parse(buffer, buildTIM(buffer, 0x02, 0, 0, 1, 513)));
+    CHECK(tim.error() == TIM::Error::BadSectionSize);
+}
+
 #ifdef DEBUG_TIM
 TEST_CASE("TIM debug checks reject malformed files") {
     alignas(4) uint8_t buffer[64];
