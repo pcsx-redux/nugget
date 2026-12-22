@@ -766,6 +766,38 @@ CESTER_TEST(enqueue_and_dequeue_anywhere, test_instance,
     }
 )
 
+// A(A2h) puts two elements at the head of priority 0, and A(A3h) takes them out,
+// also when another element was added in front of them.
+CESTER_MAYBE_TEST(cd_handlers_enqueue_and_dequeue, test_instance,
+    static struct HandlerInfo n;
+    uint32_t sr = getSR();
+    enterCriticalSection();
+    struct Chain before = walkChain(0);
+    syscall_dequeueCDRomHandlers();
+    struct Chain none = walkChain(0);
+    syscall_enqueueCDRomHandlers();
+    struct Chain with = walkChain(0);
+    n.next = 0;
+    n.handler = 0;
+    n.verifier = 0;
+    syscall_sysEnqIntRP(0, &n);
+    syscall_dequeueCDRomHandlers();
+    struct Chain front = walkChain(0);
+    syscall_sysDeqIntRP(0, &n);
+    struct Chain gone = walkChain(0);
+    // put the original chain back
+    chainHead(0)->first = before.count ? (struct HandlerInfo *)before.nodes[0] : 0;
+    for (uint32_t i = 0; i < before.count; i++) before.nodes[i]->next = i + 1 < before.count ? (struct HandlerInfo *)before.nodes[i + 1] : 0;
+    setSR(sr);
+    LOG("KOBJ CD handlers: %d at start, %d without, %d with, %d after a removal behind a newer element, %d at the end\n",
+        before.count, none.count, with.count, front.count, gone.count);
+    cester_assert_uint_eq(none.count + 2, with.count);
+    cester_assert_uint_eq(none.count + 1, front.count);
+    cester_assert_ptr_equal((void *)&n, (void *)front.nodes[0]);
+    cester_assert_uint_eq(none.count, gone.count);
+    for (uint32_t i = 0; i < none.count; i++) cester_assert_ptr_equal((void *)none.nodes[i], (void *)gone.nodes[i]);
+)
+
 // The word at +8 is called first; the word at +4 only if that returned
 // nonzero, with the value in a0. A syscall is enough to run priority 0.
 CESTER_TEST(handler_calling_order, test_instance,
