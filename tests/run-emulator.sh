@@ -91,6 +91,7 @@ TESTS=(
     "sio0-txen-latch;sio/txen-latch/sio0-txen-latch;interpreter dynarec;$CESTER;"
     "setmem;bios/setmem/setmem;interpreter dynarec;$CESTER;"
     "cd-host-ports;cdrom/host-ports/cd-host-ports;interpreter dynarec;$CESTER;"
+    "cd-command-overlap;cdrom/command-overlap/cd-command-overlap;interpreter dynarec;$CESTER;"
     "alloc-tracker;tooling/alloc-tracker/alloc-tracker;interpreter;^alloc-tracker: all [0-9]+ checks passed;-debugger"
     "get-random;tooling/get-random/get-random;interpreter dynarec;^get-random: PASS$;"
     "report-scratchpad;tooling/report-scratchpad/report-scratchpad;interpreter dynarec;$CESTER;"
