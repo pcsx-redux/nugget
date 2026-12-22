@@ -102,7 +102,9 @@ struct DCB {
 #define CURRENT_TCB (((volatile struct Process*)TABLES[T_PCB].base)->thread)
 #define FCBS ((volatile struct FCB*)TABLES[T_FCB].base)
 #define DCBS ((volatile struct DCB*)TABLES[T_DCB].base)
-#define DCB_COUNT (TABLES[T_DCB].size / sizeof(struct DCB))
+// The retail table has 10 entries, see table_of_tables. OpenBIOS keeps the end
+// address of its 10 where the retail kernel has the size.
+#define DCB_COUNT 10u
 
 static uint32_t s_zeroAtStart[4];
 
