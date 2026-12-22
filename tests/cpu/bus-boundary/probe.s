@@ -145,6 +145,7 @@ bus_op:
 13:
     addiu $t1, $t0, 14f - 2b
     sw    $t1, 36($a0)
+    sw    $t5, 4($a0)            /* unchanged; leaves value on the bus */
 14:
     lw    $v0, 0($t4)
     nop

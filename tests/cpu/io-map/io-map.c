@@ -72,7 +72,7 @@ static struct BusOp s_op;
 // One lw. Returns 1 when it raised a data bus error, 2 for any other exception.
 static int load(uint32_t addr) {
     s_op.addr = addr;
-    s_op.value = 0;
+    s_op.value = 0x5a000000u | (addr & 0xffffffu) >> 2;
     s_op.kind = 1;
     s_op.ramsize = 0xffffffffu;
     s_op.count = 0;
@@ -105,7 +105,11 @@ static void scan(uint32_t start, uint32_t end, const struct Range *gaps, int nga
     s_oks = 0;
     P("SCAN %08x-%08x:", start, end - 1);
     for (uint32_t a = start; a < end; a += 4) {
-        if (inside(skip, nskip, a)) continue;
+        if (inside(skip, nskip, a)) {
+            if (last > 0) P(" fault%d %08x-%08x", last, runStart, a - 1);
+            last = -1;
+            continue;
+        }
         int f = load(a);
         if (f) s_faults++;
         else s_oks++;
@@ -165,7 +169,7 @@ CESTER_MAYBE_TEST(io_area, io_map,
     cester_assert_int_ne(0, s_oks);
 )
 
-// FFFE0000h-FFFE01FFh, and samples of the rest of KSEG2.
+// FFFE0000h-FFFE03FFh, and samples of the rest of KSEG2.
 CESTER_MAYBE_TEST(control_area, io_map,
     static const struct Range gaps[] = {{0xfffe0020u, 0xfffe0100u}, {0xfffe0140u, 0xfffe0400u}};
     scan(0xfffe0000u, 0xfffe0400u, gaps, 2, gaps, 0);
@@ -189,19 +193,20 @@ CESTER_MAYBE_TEST(high_kuseg, io_map,
 )
 
 // The unused words of the control area return what was last on the internal
-// data bus: here the address that bus_op stores right before the load. The ones
-// after timer 2 read 0.
+// data bus: here the pattern that bus_op stores right before the load, another
+// one for each address. The ones after timer 2 read 0.
 CESTER_MAYBE_TEST(unused_words, io_map,
     static const struct Range r[] = {{0xfffe0000u, 0xfffe0020u}, {0xfffe0100u, 0xfffe0130u}, {0xfffe0134u, 0xfffe0140u}};
     for (int i = 0; i < 3; i++)
         for (uint32_t a = r[i].start; a < r[i].end; a += 4) {
             int f = load(a);
-            if (s_op.v != s_op.pc) P("UNUSED %08x %08x, last stored %08x\n", a, s_op.v, s_op.pc);
+            if (s_op.v != s_op.value) P("UNUSED %08x %08x, last stored %08x\n", a, s_op.v, s_op.value);
             cester_assert_int_eq(0, f);
-            cester_assert_uint_eq(s_op.pc, s_op.v);
+            cester_assert_uint_eq(s_op.value, s_op.v);
         }
     for (uint32_t a = 0x1f801130u; a < 0x1f801140u; a += 4) {
-        load(a);
+        int f = load(a);
+        cester_assert_int_eq(0, f);
         cester_assert_uint_eq(0, s_op.v);
     }
 )
@@ -217,8 +222,8 @@ CESTER_MAYBE_TEST(dev1_default_end, io_map,
     }
 )
 
-// The largest size of each window. The last word faults at the default size and
-// answers at the large one.
+// The largest size of each window. The last word faults at the size found at
+// startup and answers at the large one.
 CESTER_MAYBE_TEST(window_sizes, io_map,
     static const struct { int reg; uint32_t size; uint32_t base; uint32_t len; } w[] = {
         {2, 0x17, 0x1f000000u, 0x800000u}, {3, 0x15, 0x1fa00000u, 0x200000u},

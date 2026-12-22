@@ -28,8 +28,7 @@ SOFTWARE.
  *
  * These tests probe the PS1's 4KB direct-mapped i-cache from real hardware.
  * All cache manipulation runs from KSEG1 (uncached) to avoid Heisenberg
- * effects. All seventeen pass on SCPH-7001 and SCPH-1001; the first twelve
- * also pass on SCPH-5501.
+ * effects.
  *
  * The i-cache has 256 lines of 4 words (16 bytes) each. Each line stores:
  *   - 4 code words (32 bits each)
@@ -228,8 +227,11 @@ CESTER_BODY(
         out[3] = KSEG0_FN(first)();
     }
 
-    /* out: tag of the line before and after running a jr $ra in the ROM. */
+    /* out: tag of the line before and after running a jr $ra in the ROM, then
+       the code words, which hold another pattern before the run. */
     static __attribute__((noinline)) void rom_seq(uint32_t addr, uint32_t *out) {
+        icache_flush_all_tags();
+        for (int i = 0; i < 4; i++) icache_write_code_word(CACHE_LINE_INDEX(addr) * 4 + i, 0xdead0000 | i);
         icache_read_tag_line(addr, s_tagbuf);
         out[0] = s_tagbuf[0];
         KSEG0_FN(addr)();
@@ -609,7 +611,6 @@ CESTER_MAYBE_TEST(rom_is_cached, icache_tests,
     ramsyscall_printf("jr $ra at %08lx\n", addr);
     cester_assert_uint_ne(0, addr);
     if (addr) {
-        icache_flush_all_tags();
         UNCACHED(rom_seq)(addr, s_results);
         ramsyscall_printf("before %08lx after %08lx code %08lx %08lx %08lx %08lx rom %08lx %08lx %08lx %08lx\n", s_results[0],
                           s_results[1], s_results[2], s_results[3], s_results[4], s_results[5], HW_U32(addr + 0x20000000),
@@ -618,6 +619,7 @@ CESTER_MAYBE_TEST(rom_is_cached, icache_tests,
         cester_assert_uint_eq(0x3, TAG_VALID(s_results[1]));
         cester_assert_uint_eq(1, TAG_MATCH(s_results[1]));
         for (int i = 0; i < 2; i++) cester_assert_uint_eq(HW_U32(addr + 0x20000000 + i * 4), s_results[2 + i]);
+        for (int i = 2; i < 4; i++) cester_assert_uint_eq(0xdead0000 | i, s_results[2 + i]);
     }
 )
 
