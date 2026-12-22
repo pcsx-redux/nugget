@@ -1263,3 +1263,88 @@ CESTER_TEST(cdlReadN1xNextSectorAfterReadingPartWithDataRequestHeld, test_instan
     cester_assert_uint_eq(0x58, ctrl2);
     ramsyscall_printf("ReadN, read %u bytes of sector 1 with BFRD held: ctrl after read 0x%02x, ctrl after sector 2 data ready 0x%02x\n", count, ctrl1, ctrl2);
 )
+
+CESTER_BODY(
+    static uint8_t s_mode10Buffer[0x930];
+
+    // Reads the bytes the drive offers for the pending sector, up to the size of the buffer.
+    static unsigned mode10ReadSector() {
+        CDROM_REG0 = 0;
+        CDROM_REG3 = 0x80;
+        initializeTime();
+        while (!(CDROM_REG0 & 0x40) && (updateTime() < 5000));
+        unsigned n = 0;
+        while ((CDROM_REG0 & 0x40) && (n < sizeof(s_mode10Buffer))) s_mode10Buffer[n++] = CDROM_REG2;
+        CDROM_REG3 = 0;
+        return n;
+    }
+
+    // Reads one sector with the given mode. Returns the cause that came for it.
+    static uint8_t mode10Read(uint8_t mode, uint8_t m, uint8_t s, uint8_t f, uint8_t* stat, unsigned* size) {
+        *stat = 0xff;
+        *size = 0;
+        __builtin_memset(s_mode10Buffer, 0xee, sizeof(s_mode10Buffer));
+        if (!resetCDRom()) return 0xff;
+        if (!setMode(mode)) return 0xfe;
+        if (!setLoc(m, s, f)) return 0xfd;
+        initializeTime();
+        CDROM_REG0 = 0;
+        CDROM_REG1 = CDL_READN;
+        waitCDRomIRQ();
+        if (ackCDRomCause() != 3) return 0xfc;
+        discardResponse();
+        waitCDRomIRQ();
+        *size = mode10ReadSector();
+        uint8_t response[16];
+        uint8_t cause = ackCDRomCause();
+        if (readResponse(response)) *stat = response[0];
+        resetCDRom();
+        return cause;
+    }
+)
+
+CESTER_MAYBE_TEST(cdlReadNMode10Form2, test_instances,
+    // Bit 4 of Setmode asks for the 918h bytes of a Form 2 sector after its subheader, with or
+    // without bit 5. 33:58:48 holds a Form 2 data sector that starts with its LBA and a 44h.
+    static const uint8_t modes[] = {0x10, 0x30};
+    uint8_t stat;
+    unsigned size;
+    uint8_t cause = mode10Read(0x20, 0x33, 0x58, 0x48, &stat, &size);
+    ramsyscall_printf("Form 2 sector, mode 20: cause %i stat %02x size %x, subheader %02x\n", cause, stat, size, s_mode10Buffer[6]);
+    cester_assert_uint_eq(1, cause);
+    cester_assert_uint_eq(0x22, stat);
+    cester_assert_uint_eq(0x924, size);
+    cester_assert_uint_eq(0x28, s_mode10Buffer[6]);
+    for (unsigned i = 0; i < 2; i++) {
+        cause = mode10Read(modes[i], 0x33, 0x58, 0x48, &stat, &size);
+        ramsyscall_printf("Form 2 sector, mode %02x: cause %i stat %02x size %x, data %02x %02x %02x %02x\n", modes[i], cause,
+                          stat, size, s_mode10Buffer[0], s_mode10Buffer[1], s_mode10Buffer[2], s_mode10Buffer[3]);
+        cester_assert_uint_eq(1, cause);
+        cester_assert_uint_eq(0x22, stat);
+        cester_assert_uint_eq(0x918, size);
+        cester_assert_uint_eq(0xac, s_mode10Buffer[0]);
+        cester_assert_uint_eq(0x54, s_mode10Buffer[1]);
+        cester_assert_uint_eq(0x02, s_mode10Buffer[2]);
+        cester_assert_uint_eq(0x44, s_mode10Buffer[3]);
+    }
+)
+
+CESTER_MAYBE_TEST(cdlReadNMode10Form1, test_instances,
+    // On a Form 1 sector the same bit only sets bit 3 of stat. The data ready still comes, but
+    // the sector is not set up for transfer, so what can be read is left over from before.
+    static const uint8_t modes[] = {0x10, 0x30};
+    uint8_t stat;
+    unsigned size;
+    uint8_t cause = mode10Read(0x00, 0x22, 0x15, 0x25, &stat, &size);
+    ramsyscall_printf("Form 1 sector, mode 00: cause %i stat %02x size %x\n", cause, stat, size);
+    cester_assert_uint_eq(1, cause);
+    cester_assert_uint_eq(0x22, stat);
+    cester_assert_uint_eq(0x800, size);
+    for (unsigned i = 0; i < 2; i++) {
+        cause = mode10Read(modes[i], 0x22, 0x15, 0x25, &stat, &size);
+        ramsyscall_printf("Form 1 sector, mode %02x: cause %i stat %02x size %x\n", modes[i], cause, stat, size);
+        cester_assert_uint_eq(1, cause);
+        cester_assert_uint_eq(0x2a, stat);
+        cester_assert_uint_ne(0x918, size);
+    }
+)

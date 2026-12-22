@@ -25,4 +25,5 @@ SOFTWARE.
 */
 
 #include "cdrom-prelude.h"
+#include "cancel.c"
 #include "race.c"
