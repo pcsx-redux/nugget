@@ -44,6 +44,11 @@ const TESTS = [
     'gpu-command;gpu/command/gpu-command',
     'gpu-async-stress;gpu/async-stress/gpu-async-stress',
     'gpu-dfe-480i;gpu/dfe-480i/gpu-dfe-480i',
+    'gpu-dfe-modes;gpu/dfe-modes/gpu-dfe-modes',
+    'gpu-fill-width;gpu/fill-width/gpu-fill-width',
+    'gpu-cache-flush;gpu/cache-flush/gpu-cache-flush',
+    'gpu-rect-flip;gpu/rect-flip/gpu-rect-flip',
+    'gpu-gpustat-mirror;gpu/gpustat-mirror/gpu-gpustat-mirror',
     'gpu-dma-dreq;gpu/dma-dreq/gpu-dma-dreq',
     'gpu-dma-loop;gpu/dma-loop/gpu-dma-loop',
     'gpu-dma-ring;gpu/dma-ring/gpu-dma-ring',
@@ -124,7 +129,7 @@ for (const s of ['edges-clipping', 'line-endpoints-mask-bit', 'edge-walker-stres
                  'edge-walker-precision', 'gouraud-color', 'quad-flat', 'texture-window-8-15', 'lines', 'dither', 'abr-matrix',
                  'tex-rect', 'cull-thresholds', 'tex-window-exhaustive', 'uv-boundary', 'affine', 'stride-sweep',
                  'stride-sign-cross', 'row-walk-drift', 'uv-overflow', 'slanted-gouraud', 'cull-disambiguation',
-                 'dither-semi'])
+                 'dither-semi', 'dither-classes', 'tex-depth-3', 'semi-gate'])
     TESTS.push(`gpu-raster-${s};gpu/raster/${s}/gpu-raster-${s}`);
 
 // ps-exe|reason. As in run-emulator.sh, a ps-exe in neither list fails the

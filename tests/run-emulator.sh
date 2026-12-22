@@ -48,6 +48,11 @@ TESTS=(
     "gpu-async-stress;gpu/async-stress/gpu-async-stress;interpreter;$CESTER;"
     "gpu-timing;gpu/timing/gpu-timing;interpreter dynarec;$CESTER;;120"
     "gpu-dfe-480i;gpu/dfe-480i/gpu-dfe-480i;interpreter dynarec;$CESTER;"
+    "gpu-dfe-modes;gpu/dfe-modes/gpu-dfe-modes;interpreter dynarec;$CESTER;"
+    "gpu-fill-width;gpu/fill-width/gpu-fill-width;interpreter dynarec;$CESTER;"
+    "gpu-cache-flush;gpu/cache-flush/gpu-cache-flush;interpreter dynarec;$CESTER;"
+    "gpu-rect-flip;gpu/rect-flip/gpu-rect-flip;interpreter dynarec;$CESTER;"
+    "gpu-gpustat-mirror;gpu/gpustat-mirror/gpu-gpustat-mirror;interpreter dynarec;$CESTER;"
     "gpustat-texpage-bits;gpu/gpustat-texpage-bits/gpustat-texpage-bits;interpreter dynarec;$CESTER;"
     "gpuread-latch;gpu/gpuread-latch/gpuread-latch;interpreter dynarec;$CESTER;"
     "gpustat-480i;gpu/gpustat-480i/gpustat-480i;interpreter dynarec;$CESTER;"
@@ -115,7 +120,7 @@ TESTS=(
 for s in edges-clipping line-endpoints-mask-bit edge-walker-stress texture-basic cross-primitive-mask \
          edge-walker-precision gouraud-color quad-flat texture-window-8-15 lines dither abr-matrix tex-rect \
          cull-thresholds tex-window-exhaustive uv-boundary affine stride-sweep stride-sign-cross row-walk-drift \
-         uv-overflow slanted-gouraud dither-semi; do
+         uv-overflow slanted-gouraud dither-semi dither-classes tex-depth-3 semi-gate; do
     TESTS+=("gpu-raster-$s;gpu/raster/$s/gpu-raster-$s;interpreter;$CESTER;")
 done
 PROBE='^SUMMARY name=[^ ]+ passed=[1-9][0-9]* failed=0'
