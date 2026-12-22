@@ -44,6 +44,7 @@ TESTS=(
     "gpu-dma-node;gpu/dma-node/gpu-dma-node;interpreter;$CESTER;"
     "gpu-dma-forced;gpu/dma-forced/gpu-dma-forced;interpreter dynarec;$CESTER;"
     "dev-wide;bus/dev-wide/dev-wide;interpreter dynarec;$CESTER;"
+    "write-order;bus/write-order/write-order;interpreter dynarec;$CESTER;"
     "gpu-fbrect;gpu/fbrect/gpu-fbrect;interpreter;$CESTER;"
     "gpu-irq;gpu/irq/gpu-irq;interpreter;$CESTER;"
     "gpu-polyline;gpu/polyline/gpu-polyline;interpreter;$CESTER;"
