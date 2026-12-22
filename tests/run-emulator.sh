@@ -100,6 +100,7 @@ TESTS=(
     "psyqo-480i-clear;psyqo/480i-clear/clear480i;interpreter;^All 480i clear checks passed;"
     "psyqo-480i-flip;psyqo/480i-flip/flip480i;interpreter dynarec;^All 480i flip checks passed;"
     "psyqo-reinit;psyqo/reinit/reinit;interpreter dynarec;^All reinitialize checks passed;"
+    "psyqo-cdrom;psyqo/cdrom/cdrom;interpreter dynarec;^All CDRom checks passed;-exec dofile('tests/psyqo/cdrom/make-disc.lua');120"
     "str-player-alloc;cdrom/str-player-alloc/str-player-alloc;interpreter dynarec;^str-player-alloc: all checks passed;"
     "psyqo-takeover-break;psyqo/takeover-break/takeover-break;interpreter dynarec;^takeover-break: all checks passed;"
     "psyqo-spudma;psyqo/spudma/spudma;interpreter dynarec;^All SPU DMA checks passed;"
