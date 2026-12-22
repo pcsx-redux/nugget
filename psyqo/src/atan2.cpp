@@ -75,22 +75,25 @@ inline constexpr Atan2Table c_atan2Table{};
 
 psyqo::Angle psyqo::atan2(int32_t y, int32_t x) {
     if ((x == 0) && (y == 0)) return Angle(int32_t(0), Angle::RAW);
-    int32_t ax = x < 0 ? -x : x;
-    int32_t ay = y < 0 ? -y : y;
+    // Take the magnitudes as unsigned, so INT32_MIN negates correctly rather than
+    // staying negative and feeding the octant test, and the quadrant below, the
+    // wrong operand. Nothing else on the common path changes.
+    uint32_t ax = x < 0 ? (0u - uint32_t(x)) : uint32_t(x);
+    uint32_t ay = y < 0 ? (0u - uint32_t(y)) : uint32_t(y);
     // Octant reduction: always divide the smaller by the larger, so the ratio is
     // in [0, 1] and the denominator can never be zero once both are not.
     bool steep = ay > ax;
-    int32_t num = steep ? ax : ay;
-    int32_t den = steep ? ay : ax;
+    uint32_t num = steep ? ax : ay;
+    uint32_t den = steep ? ay : ax;
     // Only the ratio matters, so shift both down until the numerator can carry 13
     // extra bits inside an int32_t. This keeps the whole thing off __divdi3, which
     // we don't want to depend upon, and costs nothing in accuracy: what we drop is
     // below the table's own resolution long before it is below Angle's.
-    while (den >= (1 << 18)) {
+    while (den >= (1u << 18)) {
         den >>= 1;
         num >>= 1;
     }
-    int32_t scaled = (num << 13) / den;  // 32 steps, 8 fractional bits
+    int32_t scaled = int32_t((num << 13) / den);  // 32 steps, 8 fractional bits
     int32_t idx = scaled >> 8;
     int32_t frac = scaled & 0xff;
     int32_t a;
@@ -105,5 +108,8 @@ psyqo::Angle psyqo::atan2(int32_t y, int32_t x) {
     if (steep) a = 512 - a;  // 0.5_pi in Angle raw units
     if (x < 0) a = 1024 - a;
     if (y < 0) a = -a;
+    // Keep the result in the documented (-1.0_pi, 1.0_pi]: the third quadrant
+    // seam lands on -1024, which is the same direction as 1024.
+    if (a == -1024) a = 1024;
     return Angle(a, Angle::RAW);
 }
