@@ -30,7 +30,8 @@ SOFTWARE.
 
 using namespace Mips::Encoder;
 
-static uint32_t s_stack[4096];
+static constexpr unsigned STACK_WORDS = 4096;
+static uint32_t s_stack[STACK_WORDS] __attribute__((aligned(8)));
 static uint32_t s_regs[32];
 
 extern uint32_t HandlerAsm;
@@ -68,6 +69,8 @@ static Handler<0x40> s_handler40;
 static Handler<0x80> s_handler80;
 
 extern "C" void installExceptionHandlers(uint32_t (*handler)(uint32_t *regs, uint32_t from)) {
+    // A function may store its four arguments above the stack pointer it gets.
+    uint32_t *stackTop = s_stack + STACK_WORDS - 4;
     uint32_t (*wrapper)(uint32_t *regs, uint32_t from, uint32_t (*handler)(uint32_t *regs, uint32_t from)) =
         [](uint32_t *regs, uint32_t from, uint32_t (*handler)(uint32_t *regs, uint32_t from)) -> uint32_t {
         return handler(regs, from);
@@ -180,7 +183,7 @@ wrapperPointer:
 skipMe:
     )"
         :
-        : "r"(s_stack + sizeof(s_stack)), "r"(s_regs), "r"(handler), "r"(wrapper));
+        : "r"(stackTop), "r"(s_regs), "r"(handler), "r"(wrapper));
 
     s_handler40.install();
     s_handler80.install();
