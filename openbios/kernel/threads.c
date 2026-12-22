@@ -39,13 +39,13 @@ int initThreads(int processCount, int threadCount) {
     __globals.processBlockSize = processBlockSize;
 
     struct Process *process = syscall_kmalloc(processBlockSize);
-    if (!process) return 0;
+    if (!process || (process == (struct Process *)-1)) return 0;
 
     int threadBlockSize = threadCount * sizeof(struct Thread);
     __globals.threadBlockSize = threadBlockSize;
 
     struct Thread *threads = syscall_kmalloc(threadBlockSize);
-    if (!threads) return 0;
+    if (!threads || (threads == (struct Thread *)-1)) return 0;
 
     for (int i = 0; i < processCount; i++) {
         process[i].thread = 0;

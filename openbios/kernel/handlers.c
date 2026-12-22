@@ -156,7 +156,8 @@ static void *getC0table();
 
 static __attribute__((section(".ramtext"))) void *wrapper_calloc(size_t nitems, size_t size) {
     uint8_t *ptr = user_malloc(nitems * size);
-    if (!ptr) return NULL;
+    // malloc has two ways to fail.
+    if (!ptr || (ptr == (uint8_t *)-1)) return NULL;
     syscall_memset(ptr, 0, nitems * size);
     return ptr;
 }

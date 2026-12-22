@@ -43,7 +43,7 @@ int initEvents(int count) {
     psxprintf("\nConfiguration : EvCB\t0x%02x\t\t", count);
     int size = count * sizeof(struct EventInfo);
     struct EventInfo *array = syscall_kmalloc(size);
-    if (!array) {
+    if (!array || (array == (struct EventInfo *)-1)) {
         // SetConf has already given the old table's memory back.
         __globals.eventsSize = 0;
         return 0;

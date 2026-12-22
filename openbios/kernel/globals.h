@@ -59,7 +59,7 @@ extern struct {
     /* 148 */ uint32_t xxx_12;
     /* 14c */ uint32_t xxx_13;
     /* 150 */ struct Device* devices;
-    /* 154 */ struct Device* devicesEnd;
+    /* 154 */ uint32_t devicesSize;
     /* 158 */ uint32_t xxx_16;
     /* 15c */ uint32_t xxx_17;
     /* 160 */ uint32_t xxx_18;

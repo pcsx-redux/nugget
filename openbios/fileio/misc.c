@@ -50,7 +50,7 @@ void setupFileIO(int installTTY) {
     __globals.files = s_files;
     __globals.filesSize = sizeof(s_files);
     __globals.devices = s_devices;
-    __globals.devicesEnd = s_devices + sizeof(s_devices) / sizeof(s_devices[0]);
+    __globals.devicesSize = sizeof(s_devices);
     g_cachedInstallTTY = installTTY;
     safeMemZero((uint8_t *)s_files, sizeof(s_files));
     // the retail bios doesn't do this, but it's easier this way

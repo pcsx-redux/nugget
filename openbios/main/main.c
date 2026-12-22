@@ -121,7 +121,7 @@ extern const struct Configuration g_defaultConfiguration;
 static void initHandlersArray(int priorities) {
     unsigned size = priorities * sizeof(struct HandlersStorage);
     struct HandlersStorage *ptr = syscall_kmalloc(size);
-    if (!ptr) return;
+    if (!ptr || (ptr == (struct HandlersStorage *)-1)) return;
     psxbzero(ptr, size);
     __globals.handlersArray = ptr;
     __globals.handlersArraySize = size;
@@ -259,13 +259,15 @@ static void loadSystemCnf(const char *systemCnf, struct Configuration *configura
 }
 #endif
 
+// The memory the retail kernel uses for this, so that its tables end up at the
+// same addresses. Nothing is linked there: see kseg0 in psx-bios.ld.
 #define HEAP_SIZE 0x2000
-static uint8_t s_heap[HEAP_SIZE];
+#define HEAP_BASE ((void *)0xa000e000)
 
 // Returns 0 if the tables did not fit.
 static int kernelSetup() {
     psxprintf("KERNEL SETUP!\n");
-    syscall_kernInitheap(s_heap, HEAP_SIZE);
+    syscall_kernInitheap(HEAP_BASE, HEAP_SIZE);
 
     initHandlersArray(4);
     syscall_enqueueSyscallHandler(0);
@@ -433,7 +435,7 @@ static void boot(char *systemCnfPath, char *binaryPath) {
     muteSpu();
     s_configuration = g_defaultConfiguration;
     psxprintf("KERNEL SETUP!\n");
-    syscall_kernInitheap(s_heap, HEAP_SIZE);
+    syscall_kernInitheap(HEAP_BASE, HEAP_SIZE);
     initHandlersArray(4);
     syscall_enqueueSyscallHandler(0);
     syscall_enqueueIrqHandler(3);
