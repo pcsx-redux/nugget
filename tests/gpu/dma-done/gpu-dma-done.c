@@ -30,7 +30,7 @@ SOFTWARE.
  * throws away what is still queued. Then the whole rectangle is read back. Start
  * times differ from one upload to the next.
  * GP0 commands queue behind the image data and need no wait. The last block can
- * still be in the FIFO, so GP1(01h) needs one for GPUSTAT bit 26.
+ * still be in the FIFO, so GP1(01h) and GP1(00h) need one for GPUSTAT bit 26.
  */
 
 #ifndef PCSX_TESTS
@@ -78,6 +78,7 @@ typedef struct {
     int early;     // wrong words before the last block
 } Arm;
 static Arm s_arm[2][MODES];
+static int s_shotReads;
 static uint32_t s_src[WORDS];
 static uint16_t s_buf[W * 8];
 static int s_interruptsWereEnabled;
@@ -97,7 +98,7 @@ static int waitChcr(void) {
     for (int i = 0; i < 1000000; i++) {
         if (!(DMA_CTRL[DMA_GPU].CHCR & 0x01000000)) return 1;
     }
-    DMA_CTRL[DMA_GPU].CHCR = 0;
+    dmaStop(DMA_GPU);
     return 0;
 }
 
@@ -115,7 +116,7 @@ static void once(Arm *a, int mode, int blockSize, int rep) {
     if (mode == CUT) {
         // Half way through, so that the loss a GP1(01h) can cause is seen.
         for (int i = 0; i < 1000000 && (DMA_CTRL[DMA_GPU].BCR >> 16) > WORDS / blockSize / 2; i++);
-        DMA_CTRL[DMA_GPU].CHCR = 0;
+        dmaStop(DMA_GPU);
         GPU_STATUS = 0x01000000;
         a->finished++;
     } else {
@@ -167,6 +168,143 @@ CESTER_BEFORE_ALL(dmadone,
             ramsyscall_printf("RESULT %s block %d: finished %d rows %d badRow %d lost %d in %d uploads, %d before the last block\n", s_names[mode],
                               blockSize, a->finished, a->rows, a->badRow, a->lost, a->cutShort, a->early);
         }
+    }
+)
+
+// Many short uploads with a reset right behind them, from a loop of a few cycles
+// that waits for CHCR bit 24.
+CESTER_BODY(
+#define SHAPES 2
+#define SIZES 5
+#define CHECKED 128  // words at the end of the picture that are read back
+#define SHOT_WORDS 512
+enum { WAIT_CLEAR, WAIT_FULL, CLEAR, FULL, SHOTS };
+static const char *const s_shotNames[SHOTS] = {"wait+GP1(01h)", "wait+GP1(00h)", "GP1(01h)", "GP1(00h)"};
+static const int s_shotReps[SHOTS] = {1000, 1000, 6000, 6000};
+static const uint8_t s_blocks[SIZES] = {1, 2, 4, 8, 16};
+typedef struct {
+    int finished;
+    int late;   // GPUSTAT bit 26 still 0 right after CHCR bit 24 reads 0
+    int cut;    // uploads with a wrong word at the end
+    int lost;   // wrong words
+    int most;   // in one upload
+} Shot;
+static Shot s_shot[SHAPES][SIZES][SHOTS];
+static uint32_t s_picture[2][SHOT_WORDS];
+
+#define NOTHING 0xffffffff
+// Starts the DMA, waits for its end and writes command to GP1, unless it is
+// NOTHING. Returns GPUSTAT as read next, or 0 if the DMA did not end.
+static uint32_t __attribute__((noinline)) shoot(uint32_t chcr, uint32_t command) {
+    uint32_t mask = 0x01000000;
+    uint32_t polls = 100000;
+    uint32_t stat = 0;
+    uint32_t t = 0;
+    __asm__ volatile(
+        ".set push\n.set noreorder\n"
+        "sw %6, 0x10a8(%5)\n"
+        "nop\n"
+        "1: lw %0, 0x10a8(%5)\n"
+        "addiu %1, %1, -1\n"
+        "beqz %1, 3f\n"
+        "and %0, %0, %4\n"
+        "bnez %0, 1b\n"
+        "nop\n"
+        "beq %3, %7, 2f\n"
+        "nop\n"
+        "sw %3, 0x1814(%5)\n"
+        "2: lw %2, 0x1814(%5)\n"
+        "nop\n"
+        "3:\n.set pop\n"
+        : "+r"(t), "+r"(polls), "+r"(stat) : "r"(command), "r"(mask), "r"(0x1f800000), "r"(chcr), "r"(NOTHING) : "memory");
+    if (!polls) dmaStop(DMA_GPU);
+    return polls ? stat | 1 : 0;
+}
+
+static unsigned s_random = 1;
+static void shot(Shot *r, int shape, int blockSize, int mode, int rep) {
+    static uint32_t got[CHECKED];
+    const uint32_t *src = s_picture[rep & 1];
+    int w = shape ? 512 : 64;
+    int h = shape ? 2 : 16;
+    gpuWaitIdle();
+    GPU_STATUS = 0x04000002;
+    GPU_DATA = 0xa0000000;
+    GPU_DATA = gpuXY(OX, OY);
+    GPU_DATA = gpuXY(w, h);
+    DMA_CTRL[DMA_GPU].MADR = (uintptr_t)src;
+    DMA_CTRL[DMA_GPU].BCR = ((SHOT_WORDS / blockSize) << 16) | blockSize;
+    s_random = s_random * 1103515245 + 12345;
+    // GP1(00h) restarts the video timing, so the start is spread over a few scanlines.
+    for (volatile unsigned d = 0; d < ((s_random >> 16) & 511); d++);
+    for (unsigned d = (s_random >> 25) & 15; d; d--) __asm__ volatile("");
+    if (mode == WAIT_CLEAR || mode == WAIT_FULL) {
+        uint32_t stat = shoot(0x01000201, NOTHING);
+        r->finished += stat != 0;
+        r->late += !(stat & 0x04000000);
+        gpuWaitFor(0x04000000);
+        GPU_STATUS = mode == WAIT_FULL ? 0x00000000 : 0x01000000;
+    } else {
+        r->finished += shoot(0x01000201, mode == FULL ? 0x00000000 : 0x01000000) != 0;
+    }
+    GPU_STATUS = 0x04000001;
+    if (!gpuWaitFor(0x14000000)) GPU_STATUS = 0x01000000;
+    GPU_DATA = 0xc0000000;
+    GPU_DATA = shape ? gpuXY(OX + 256, OY + 1) : gpuXY(OX, OY + 12);
+    GPU_DATA = shape ? gpuXY(256, 1) : gpuXY(64, 4);
+    if (!gpuWaitFor(0x08000000)) return;
+    for (int i = 0; i < CHECKED; i++) got[i] = GPU_DATA;
+    s_shotReads++;
+    int lost = 0;
+    for (int i = 0; i < CHECKED; i++) lost += got[i] != src[SHOT_WORDS - CHECKED + i];
+    r->lost += lost;
+    r->cut += lost != 0;
+    if (lost > r->most) r->most = lost;
+}
+
+static void shots(void) {
+    for (int i = 0; i < SHOT_WORDS; i++) {
+        s_picture[0][i] = 0x00010000 * (2 * i + 1) + 2 * i;
+        s_picture[1][i] = s_picture[0][i] ^ 0x55aaaa55;
+    }
+    for (int shape = 0; shape < SHAPES; shape++) for (int b = 0; b < SIZES; b++) for (int mode = 0; mode < SHOTS; mode++) {
+        Shot *r = &s_shot[shape][b][mode];
+        // The first one only puts the other picture there.
+        shot(r, shape, s_blocks[b], WAIT_CLEAR, 1);
+        r->finished = r->late = r->cut = r->lost = r->most = 0;
+        for (int rep = 0; rep < s_shotReps[mode]; rep++) shot(r, shape, s_blocks[b], mode, rep);
+        ramsyscall_printf("SHOT %s block %d %s: finished %d late %d, lost %d in %d uploads, at most %d\n", shape ? "512x2" : "64x16", s_blocks[b],
+                          s_shotNames[mode], r->finished, r->late, r->lost, r->cut, r->most);
+    }
+}
+)
+
+// GP1(01h) and GP1(00h) in the first cycles after the end of the DMA lose words
+// now and then, in 1 to 8 of 100 uploads, up to 32 words. With a wait for
+// GPUSTAT bit 26 in between they never do. On the v2 GPU GP1(01h) only does
+// it after blocks of 10h words. There the bit is 0 after every DMA.
+CESTER_MAYBE_TEST(resetInTheFirstCyclesAfterTheDma, dmadone,
+    GPU_STATUS = 0x10000007;
+    int v2 = (GPU_DATA & 0xffffff) == 2;
+    ramsyscall_printf("GPU v%d\n", v2 ? 2 : 0);
+    unsigned timeouts = g_gpuTimeouts;
+    shots();
+    int expectedReads = 0;
+    for (int mode = 0; mode < SHOTS; mode++) expectedReads += SHAPES * SIZES * (1 + s_shotReps[mode]);
+    cester_assert_uint_eq(timeouts, g_gpuTimeouts);
+    cester_assert_int_eq(expectedReads, s_shotReads);
+    for (int shape = 0; shape < SHAPES; shape++) for (int b = 0; b < SIZES; b++) {
+        Shot *r = s_shot[shape][b];
+        for (int mode = 0; mode < SHOTS; mode++) {
+            cester_assert_int_eq(s_shotReps[mode], r[mode].finished);
+            cester_assert_int_le(r[mode].most, 32);
+        }
+        for (int mode = WAIT_CLEAR; mode <= WAIT_FULL; mode++) {
+            cester_assert_int_eq(0, r[mode].cut);
+            if (v2) cester_assert_int_eq(s_shotReps[mode], r[mode].late); else cester_assert_int_gt(r[mode].late, 0);
+        }
+        cester_assert_int_gt(r[FULL].cut, 0);
+        if (v2 && s_blocks[b] < 16) cester_assert_int_eq(0, r[CLEAR].cut); else cester_assert_int_gt(r[CLEAR].cut, 0);
     }
 )
 
