@@ -63,6 +63,7 @@ SOFTWARE.
 void unimplementedThunk() __attribute__((long_call));
 void breakVector();
 void exceptionVector();
+extern volatile uint32_t __vector_00;
 void exceptionHandler();
 void A0Vector();
 void B0Vector();
@@ -107,7 +108,13 @@ void unimplemented(uint32_t table, uint32_t call, uint32_t ra) {
     while (1);
 }
 
-static void installExceptionHandler() { installHandler((uint32_t *)exceptionVector, (uint32_t *)0x80); }
+// The vector also goes to address 0, where a program that follows a NULL
+// pointer reads it.
+static void installExceptionHandler() {
+    installHandler((uint32_t *)exceptionVector, (uint32_t *)0x80);
+    volatile uint32_t *zero = &__vector_00;
+    for (unsigned i = 0; i < 4; i++) zero[i] = ((uint32_t *)exceptionVector)[i];
+}
 
 #define EXCEPTION_STACK_SIZE 0x800
 
