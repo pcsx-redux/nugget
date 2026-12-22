@@ -181,7 +181,7 @@ static void spuArm(int mode, const char *name) {
         spuMode(2);
         int n = 0;
         while (n < LIMIT && (DMA_CTRL[DMA_SPU].CHCR & 0x01000000)) n++;
-        s_spuOk = n < LIMIT;
+        s_spuOk &= n < LIMIT;
         if (!s_spuOk) DMA_CTRL[DMA_SPU].CHCR = 0;
     }
     spuWait();
