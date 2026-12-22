@@ -739,7 +739,9 @@ CESTER_TEST(mdec_control, dma_ram_edge,
     int changes = refIsPicture();
     ramsyscall_printf("OBS mdec_control changes %d first %08x %08x\n", changes, s_ref[0], s_ref[MDEC_OUT - 1]);
     cester_assert_int_eq(1, s_finished);
+    cester_assert_int_eq(1, s_finished1);
     cester_assert_uint_eq(0u, s_dicr);
+    cester_assert_uint_eq(0u, s_out1[3]);
     cester_assert_int_eq(MDEC_OUT, s_good);
     cester_assert_cmp(changes, >, 16);
 )
