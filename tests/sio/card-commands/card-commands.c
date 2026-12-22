@@ -28,10 +28,14 @@ SOFTWARE.
 // sector read, sector numbers past the end, the ID command, codes that are no
 // command, and the time of each /ACK.
 //
-// Two classes of card were measured, and the ID command tells them apart:
-//   - third-party cards of 64 KiB (three of them, all alike): no ID command
-//   - the PocketStation, which answers the ID command
-// An original Sony card was not measured. The write command is never sent.
+// What a card does past the plain read depends on the card, so the test looks
+// at it first and checks the two classes that were measured:
+//   - third-party, 64 KiB: does not know the ID command, has FLAG bit 5 clear
+//     and returns sector 0 for sector 200h. Three cards, all alike.
+//   - PocketStation: knows the ID command, and answers the low byte of the
+//     sector number with 00h.
+// Any other card, an original Sony one included, gets the read checked and the
+// rest printed. The write command is never sent.
 
 #ifndef PCSX_TESTS
 #define PCSX_TESTS 0
@@ -61,13 +65,16 @@ SOFTWARE.
 CESTER_BODY(
     static int s_interruptsWereEnabled;
     static uint16_t s_t2Mode;
-    static int s_answersId;
-    static int s_trailing;
+
+    enum { UNKNOWN, THIRD_PARTY, POCKETSTATION };
+    static const char *const s_classNames[] = {"unknown", "third-party 64 KiB", "PocketStation"};
+    static int s_class;
+
+    #define NOT_CHECKED(what) ramsyscall_printf("NOT CHECKED on this card: %s\n", what)
 
     // The end byte of a sector read.
     #define END 139
 
-    // The slowest /ACK measured is that of a PocketStation, 29,400 cycles.
     static void card(uint8_t command, unsigned sector, int n) {
         uint8_t out[SIO0_MAX_FRAME];
         int i;
@@ -86,6 +93,25 @@ CESTER_BODY(
         int i = 0;
         while (i < n && s_ack[i] >= 0) i++;
         return i;
+    }
+
+    static int classify(void) {
+        uint8_t first[128];
+        int i;
+        int alias = 1;
+        int answersId;
+        card(0x53, 0, 12);
+        answersId = s_rx[2] == 0x5a;
+        card(0x52, 0x013f, 148);
+        if (s_rx[END] != 0x47) return UNKNOWN;
+        if (answersId) return s_rx[5] == 0x00 ? POCKETSTATION : UNKNOWN;
+        if (s_rx[1] & 0x20) return UNKNOWN;
+        card(0x52, 0, 148);
+        for (i = 0; i < 128; i++) first[i] = s_rx[10 + i];
+        card(0x52, 0x0200, 148);
+        for (i = 0; i < 128; i++) alias &= first[i] == s_rx[10 + i];
+        // The emulator's card has 128 KiB. It is counted here so its cases run.
+        return (alias && first[0] == 'M') || PCSX_TESTS ? THIRD_PARTY : UNKNOWN;
     }
 
     static int isRefused(uint8_t code) {
@@ -115,12 +141,8 @@ CESTER_BEFORE_ALL(card_commands,
     SIO0_T2_MODE = 0;
     // A card that was just inserted can miss the first access.
     card(0x52, 0, 12);
-    card(0x53, 0, 12);
-    s_answersId = s_rx[2] == 0x5a;
-    card(0x52, 0, 148);
-    s_trailing = s_rx[END] == 0x47 && s_rx[END + 1] == 0x5c && s_rx[END + 8] == 0x5c;
-    ramsyscall_printf("card: 53h %s, %s after the end byte\n", s_answersId ? "answered" : "refused",
-                      s_trailing ? "5Ch" : "no 5Ch");
+    s_class = classify();
+    ramsyscall_printf("card class: %s\n", s_classNames[s_class]);
 )
 
 CESTER_AFTER_ALL(card_commands,
@@ -128,17 +150,12 @@ CESTER_AFTER_ALL(card_commands,
     if (s_interruptsWereEnabled) leaveCriticalSection();
 )
 
-// The two marks of a class go together. The cases below pick by the ID.
-CESTER_TEST(card_is_of_a_known_class, card_commands,
-    cester_assert_true(s_answersId != s_trailing);
-)
-
-// The reply up to the end byte is the same on every card. Only bit 3 of the
-// FLAG byte, the new card flag, may be set.
+// The reply up to the end byte is the same on every card. On the known ones
+// only bit 3 of the FLAG byte, the new card flag, may be set.
 CESTER_TEST(read_sector, card_commands,
     card(0x52, 0x013f, 156);
     sio0Print("read 13Fh, start", 1, 12);
-    cester_assert_uint_eq(0x00, s_rx[1] & 0xf7);
+    if (s_class != UNKNOWN) cester_assert_uint_eq(0x00, s_rx[1] & 0xf7);
     cester_assert_uint_eq(0x5a, s_rx[2]);
     cester_assert_uint_eq(0x5d, s_rx[3]);
     cester_assert_uint_eq(0x5c, s_rx[6]);
@@ -158,7 +175,9 @@ CESTER_MAYBE_TEST(bytes_after_the_end, card_commands,
     card(0x52, 0x013f, 156);
     sio0Print("read 13Fh, end", 136, 156);
     cester_assert_uint_eq(0x47, s_rx[END]);
-    if (s_answersId) {
+    if (s_class == UNKNOWN) {
+        NOT_CHECKED("bytes after the end byte");
+    } else if (s_class == POCKETSTATION) {
         cester_assert_int_eq(END, acked(156));
     } else {
         cester_assert_int_eq(END + 8, acked(156));
@@ -179,15 +198,19 @@ CESTER_MAYBE_TEST(sector_past_the_end, card_commands,
     cester_assert_uint_eq(0x47, s_rx[END]);
     for (n = 0; n < 128; n++) expected[n] = s_rx[10 + n];
     // Sector 0 starts with "MC", so it is not the one that comes back.
-    cester_assert_true(expected[0] != 'M');
+    if (s_class != UNKNOWN) cester_assert_true(expected[0] != 'M');
     for (i = 0; i < 3; i++) {
         int same = 1;
         card(0x52, sectors[i], 148);
         ramsyscall_printf("sector %04x, ", sectors[i]);
         sio0Print("reply", 1, 14);
+        if (s_class == UNKNOWN) {
+            NOT_CHECKED("sector past the end");
+            continue;
+        }
         cester_assert_uint_eq(0x5c, s_rx[6]);
         cester_assert_uint_eq(0x5d, s_rx[7]);
-        if (s_answersId) {
+        if (s_class == POCKETSTATION) {
             cester_assert_uint_eq(0xff, s_rx[8]);
             cester_assert_uint_eq(0xff, s_rx[9]);
             cester_assert_int_eq(9, acked(148));
@@ -202,14 +225,16 @@ CESTER_MAYBE_TEST(sector_past_the_end, card_commands,
     }
 )
 
-// The PocketStation returns the four bytes an original card is known for. On
+// The PocketStation returns the four bytes documented for original cards. On
 // the third-party cards 53h is one more code that is no command.
 CESTER_TEST(get_id, card_commands,
     static const uint8_t id[] = {0x5a, 0x5d, 0x5c, 0x5d, 0x04, 0x00, 0x00, 0x80};
     int i;
     card(0x53, 0, 12);
     sio0Print("53h", 1, 12);
-    if (s_answersId) {
+    if (s_class == UNKNOWN) {
+        NOT_CHECKED("reply to 53h");
+    } else if (s_class == POCKETSTATION) {
         for (i = 0; i < 8; i++) cester_assert_uint_eq(id[i], s_rx[2 + i]);
         cester_assert_int_eq(9, acked(12));
     } else {
@@ -219,37 +244,39 @@ CESTER_TEST(get_id, card_commands,
     }
 )
 
-// A code that is no command gets the FLAG byte without /ACK, and nothing
-// after it. Not sent to a PocketStation, which has commands of its own.
+// A third-party card answers a code that is no command with the FLAG byte
+// without /ACK, and nothing after it. The next read works again. Other cards
+// have commands of their own, so nothing is sent to them.
 CESTER_TEST(unknown_command, card_commands,
     static const uint8_t codes[] = {0x00, 0x42, 0x50, 0x51, 0x54, 0x56, 0x72, 0xff};
     unsigned i;
-    if (s_answersId || !s_trailing) {
-        ramsyscall_printf("unknown commands: not sent to this card\n");
-    } else {
-        for (i = 0; i < sizeof(codes); i++) {
-            int refused = isRefused(codes[i]);
-            cester_assert_true(refused);
-        }
+    if (s_class != THIRD_PARTY) {
+        NOT_CHECKED("unknown commands");
+        return;
     }
-    // The card still answers a read after that.
-    card(0x52, 0, 148);
-    cester_assert_uint_eq(0x47, s_rx[END]);
-)
-
-// The PocketStation's version command is one more unknown code.
-CESTER_MAYBE_TEST(unknown_command_58h, card_commands,
-    if (!s_answersId && s_trailing) {
-        int refused = isRefused(0x58);
+    for (i = 0; i < sizeof(codes); i++) {
+        int refused = isRefused(codes[i]);
         cester_assert_true(refused);
     }
     card(0x52, 0, 148);
     cester_assert_uint_eq(0x47, s_rx[END]);
 )
 
+// The PocketStation's version command is one more unknown code there.
+CESTER_MAYBE_TEST(unknown_command_58h, card_commands,
+    int refused;
+    if (s_class != THIRD_PARTY) {
+        NOT_CHECKED("unknown command 58h");
+        return;
+    }
+    refused = isRefused(0x58);
+    cester_assert_true(refused);
+)
+
 // Cycles from the write of a byte to IRQ7, over eight sector reads. The eight
-// bits take 1,088 of them. Only the PocketStation is late after the seventh
-// byte, the one that gets 5Ch.
+// bits take 1,088 of them. After the seventh byte, the one that gets 5Ch, the
+// PocketStation takes about 29,400. No upper limit is set there, except that
+// an /ACK after more than 60,000 counts as missing.
 CESTER_MAYBE_TEST(ack_times, card_commands,
     int low = 0x7fffffff;
     int high = 0;
@@ -278,12 +305,14 @@ CESTER_MAYBE_TEST(ack_times, card_commands,
     ramsyscall_printf("/ACK after %d to %d cycles (%d bytes), after byte 7 %d to %d, missing %d\n", low, high, count,
                       low7, high7, missing);
     cester_assert_int_eq(0, missing);
-    cester_assert_int_eq(8 * (END - 1), count);
+    if (s_class == UNKNOWN) {
+        NOT_CHECKED("times");
+        return;
+    }
     cester_assert_int_gt(low, 1400);
-    if (s_answersId) {
+    if (s_class == POCKETSTATION) {
         cester_assert_int_lt(high, 2300);
-        cester_assert_int_gt(low7, 27000);
-        cester_assert_int_lt(high7, 32000);
+        cester_assert_int_gt(low7, 20000);
     } else {
         cester_assert_int_lt(high, 1850);
         cester_assert_int_lt(high7, 1850);

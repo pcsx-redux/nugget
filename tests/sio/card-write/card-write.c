@@ -29,9 +29,13 @@ SOFTWARE.
 // each of them leaves in the sector, and the FLAG byte afterwards.
 //
 // THIS TEST WRITES TO THE CARD IN SLOT 2, sector 3Fh, which no file uses, and
-// puts its contents back. The values are those of one third-party 64 KiB
-// card. Original cards and the PocketStation answer a wrong checksum with an
-// end byte, so a card that knows the ID command 53h is left alone.
+// puts its contents back. A card that knows the ID command 53h, which is an
+// original one or a PocketStation, is left alone.
+//
+// Only the good write is checked on any other card. The rest was measured on
+// one third-party 64 KiB card, and is checked on a card of that kind: one that
+// has FLAG bit 5 clear, returns sector 0 for sector 200h, and acknowledges the
+// end byte of a read. Other cards are known to send 4Eh for a wrong checksum.
 
 #ifndef PCSX_TESTS
 #define PCSX_TESTS 0
@@ -58,9 +62,13 @@ CESTER_BODY(
     static int s_interruptsWereEnabled;
     static uint16_t s_t2Mode;
     static int s_ready;
+    static int s_known;
     static uint8_t s_original[128];
     static uint8_t s_data[128];
     static uint8_t s_out[SIO0_MAX_FRAME];
+
+    #define NOT_CHECKED(why) ramsyscall_printf("NOT CHECKED: %s\n", why)
+    #define OTHER_CARD "not the kind of card this was measured on"
 
     #define SECTOR 0x3f
     // Where the checksum goes in a write, and the end byte of a read.
@@ -79,22 +87,48 @@ CESTER_BODY(
     }
 
     // Reads the sector into s_data. Returns the FLAG byte, or -1.
-    static int readBack(void) {
+    static int readSector(unsigned sector) {
         int i;
         int x = 0;
         for (i = 6; i < SIO0_MAX_FRAME; i++) s_out[i] = 0;
-        card(0x52, SECTOR, 148);
+        card(0x52, sector, 148);
         for (i = 8; i < END; i++) x ^= s_rx[i];
         if (x != 0 || s_rx[END] != 0x47) return -1;
         for (i = 0; i < 128; i++) s_data[i] = s_rx[10 + i];
         return s_rx[1];
     }
 
+    static int readBack(void) { return readSector(SECTOR); }
+
     // Bytes in which s_data differs from the original contents.
     static int changed(void) {
         int n = 0;
         int i;
         for (i = 0; i < 128; i++) n += s_data[i] != s_original[i];
+        return n;
+    }
+
+    static uint8_t s_pattern[128];
+
+    // A good write of a pattern without a byte of 80h or FFh.
+    static void writePattern(void) {
+        int i;
+        int x = SECTOR;
+        for (i = 0; i < 128; i++) {
+            s_pattern[i] = (i * 37 + 11) & 0x7f;
+            s_out[6 + i] = s_pattern[i];
+            x ^= s_pattern[i];
+        }
+        s_out[CHECKSUM] = x;
+        for (i = CHECKSUM + 1; i < SIO0_MAX_FRAME; i++) s_out[i] = 0;
+        card(0x57, SECTOR, 148);
+    }
+
+    // Bytes in which s_data differs from the pattern.
+    static int offPattern(void) {
+        int n = 0;
+        int i;
+        for (i = 0; i < 128; i++) n += s_data[i] != s_pattern[i];
         return n;
     }
 
@@ -136,11 +170,16 @@ CESTER_BEFORE_ALL(card_write,
     card(0x52, 0, 12);
     card(0x53, 0, 12);
     if (s_rx[2] != 0x5a) {
-        // The bytes of 5Ch after the end byte are the mark of these cards.
-        s_ready = readBack() >= 0 && s_rx[END + 1] == 0x5c && s_rx[END + 8] == 0x5c;
+        int flag = readSector(0);
+        int alias = flag >= 0 && !(flag & 0x20) && s_data[0] == 'M' && s_ack[END] >= 0;
+        for (i = 0; i < 128; i++) s_original[i] = s_data[i];
+        flag = readSector(0x200);
+        s_known = alias && flag >= 0 && changed() == 0;
+        s_ready = readBack() >= 0;
         for (i = 0; i < 128; i++) s_original[i] = s_data[i];
     }
-    if (!s_ready) ramsyscall_printf("no third-party card in slot 2, nothing written\n");
+    ramsyscall_printf("card: %s, %s\n", s_ready ? "ready" : "none to write to, nothing written",
+                      s_known ? "the measured kind" : "another kind");
 )
 
 CESTER_AFTER_ALL(card_write,
@@ -152,19 +191,27 @@ CESTER_TEST(card_is_ready, card_write,
     cester_assert_true(s_ready);
 )
 
-// The new card flag, bit 3, stays through reads. Two bytes of a write command
-// clear it, without a sector being touched.
+// The new card flag, bit 3, is set at power-up and stays through reads. Two
+// bytes of a write command clear it, without a sector being touched.
 CESTER_MAYBE_TEST(write_code_clears_new_card_flag, card_write,
     cester_assert_true(s_ready);
     if (!s_ready) return;
+    if (!s_known) {
+        NOT_CHECKED(OTHER_CARD);
+        return;
+    }
     int first = readBack();
+    if (!(first & 0x08)) {
+        NOT_CHECKED("the new card flag was clear already, the card needs a power cycle");
+        return;
+    }
     int second = readBack();
     card(0x57, SECTOR, 2);
     int ack = s_ack[1];
     int after = readBack();
     ramsyscall_printf("FLAG %02x, %02x, after 81h 57h %02x\n", first, second, after);
-    cester_assert_int_eq(first, second);
-    cester_assert_int_eq(0x00, first & 0xf7);
+    cester_assert_int_eq(0x08, first);
+    cester_assert_int_eq(0x08, second);
     cester_assert_true(ack >= 0);
     cester_assert_int_eq(0x00, after);
     cester_assert_int_eq(0, changed());
@@ -177,12 +224,12 @@ CESTER_TEST(good_write, card_write,
     writeSector("good write", SECTOR, SECTOR, 0, 1);
     cester_assert_true(wasGood());
     flag = readBack();
-    cester_assert_int_eq(0x00, flag);
+    cester_assert_int_ge(flag, 0);
     cester_assert_int_eq(1, changed());
     writeSector("good write", SECTOR, SECTOR, 0, 0);
     cester_assert_true(wasGood());
     flag = readBack();
-    cester_assert_int_eq(0x00, flag);
+    cester_assert_int_ge(flag, 0);
     cester_assert_int_eq(0, changed());
 )
 
@@ -191,6 +238,10 @@ CESTER_MAYBE_TEST(bytes_after_a_good_write, card_write,
     int i;
     cester_assert_true(s_ready);
     if (!s_ready) return;
+    if (!s_known) {
+        NOT_CHECKED(OTHER_CARD);
+        return;
+    }
     writeSector("good write", SECTOR, SECTOR, 0, 0);
     cester_assert_true(wasGood());
     cester_assert_int_eq(CHECKSUM + 10, acked());
@@ -206,6 +257,10 @@ CESTER_MAYBE_TEST(wrong_checksum_is_stored, card_write,
     int i;
     cester_assert_true(s_ready);
     if (!s_ready) return;
+    if (!s_known) {
+        NOT_CHECKED(OTHER_CARD);
+        return;
+    }
     writeSector("wrong checksum", SECTOR, SECTOR, 0xff, 1);
     cester_assert_int_eq(CHECKSUM, acked());
     for (i = CHECKSUM + 1; i < 148; i++) cester_assert_uint_eq(0xff, s_rx[i]);
@@ -225,6 +280,10 @@ CESTER_MAYBE_TEST(sector_past_the_end_wraps, card_write,
     int flag;
     cester_assert_true(s_ready);
     if (!s_ready) return;
+    if (!s_known) {
+        NOT_CHECKED(OTHER_CARD);
+        return;
+    }
     writeSector("sector 43Fh", 0x043f, 0x043f, 0, 1);
     cester_assert_int_eq(CHECKSUM, acked());
     flag = readBack();
@@ -245,6 +304,14 @@ CESTER_MAYBE_TEST(abandoned_write_erases, card_write,
     int erased = 0;
     cester_assert_true(s_ready);
     if (!s_ready) return;
+    if (!s_known) {
+        NOT_CHECKED(OTHER_CARD);
+        return;
+    }
+    writePattern();
+    flag = readBack();
+    cester_assert_int_eq(0x00, flag);
+    cester_assert_int_eq(0, offPattern());
     card(0x57, SECTOR, 6);
     flag = readBack();
     cester_assert_int_eq(0x00, flag);
@@ -252,7 +319,7 @@ CESTER_MAYBE_TEST(abandoned_write_erases, card_write,
     ramsyscall_printf("after six bytes of a write: %02x %02x %02x %02x, %d bytes of FFh\n", s_data[0], s_data[1],
                       s_data[2], s_data[3], erased);
     cester_assert_int_eq(127, erased);
-    cester_assert_int_eq(128, changed());
+    cester_assert_int_eq(128, offPattern());
     writeSector("good write", SECTOR, SECTOR, 0, 0);
     cester_assert_true(wasGood());
     flag = readBack();
