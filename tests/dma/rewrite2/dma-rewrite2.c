@@ -33,6 +33,11 @@ SOFTWARE.
 //     rectangle before the readback.
 //   s_* arms: DMA4, 4 blocks of 4 into SPU RAM, block 0 forced with the SPUCNT
 //     transfer mode at stop, then MADR and/or BCR written, then mode 2.
+//   *_cancel arms: bit 24 cleared during the same pause, then the request comes
+//     on with the channel stopped, then bit 24 is set again. s_cancelnew gives
+//     the second start a new MADR and BCR.
+//     On an SCPH-1000, 1001, 5501 and 7001 the stopped channel moves nothing,
+//     and the second start goes on from the MADR and BCR it finds.
 //
 // On an SCPH-1000, 5501 and 7001: CHCR reads back as written and bits 0 and 1
 // apply from the next block. Bit 1 makes the remaining blocks step down from
@@ -67,6 +72,17 @@ CESTER_BODY(
 // GP1(04h)=2. 8 filler words before the readback so no partial row is held.
 static uint32_t s_cw, s_cr, s_cEnd, s_mEnd, s_bEnd;
 static int s_bufChanged;
+// 1 if a stopped channel left MADR and BCR where the pause had them.
+static int s_held;
+static uint32_t s_mStop, s_bStop, s_cStop;
+// Gives a stopped channel, its request on, the time to move if it is going to.
+static void checkHeld(int channel, uint32_t madr, uint32_t bcr) {
+    for (int i = 0; i < 20000; i++) __asm__ volatile("");
+    s_mStop = DMA_CTRL[channel].MADR;
+    s_bStop = DMA_CTRL[channel].BCR;
+    s_cStop = DMA_CTRL[channel].CHCR;
+    s_held = s_mStop == madr && s_bStop == bcr;
+}
 static void chcrArm(uint32_t newChcr, const char *name) {
     ramsyscall_printf("STEP %s begin\n", name);
     start(16, 4);
@@ -82,7 +98,15 @@ static void chcrArm(uint32_t newChcr, const char *name) {
     s_cw = newChcr;
     if (newChcr) DMA_CTRL[DMA_GPU].CHCR = newChcr;
     s_cr = DMA_CTRL[DMA_GPU].CHCR;
-    GP1 = 0x04000002;
+    s_held = 0;
+    if (newChcr == 0x00000201) {
+        GP1 = 0x04000002;
+        checkHeld(DMA_GPU, m1, (3 << 16) | 8);
+        ramsyscall_printf("OBS %s stopped MADR %08x BCR %08x CHCR %08x held %d\n", name, s_mStop, s_bStop, s_cStop, s_held);
+        DMA_CTRL[DMA_GPU].CHCR = 0x01000201;
+    } else {
+        GP1 = 0x04000002;
+    }
     waitDone();
     for (i = 0; i < 2000; i++) __asm__ volatile("");
     s_cEnd = DMA_CTRL[DMA_GPU].CHCR;
@@ -145,7 +169,8 @@ static int spuDma(uint32_t madr, uint32_t bcr, uint32_t chcr) {
 }
 static int s_spuOk;
 // mode: 0 plain (request on, no pause), 1 pause nothing written,
-//       2 MADR <- B, 3 BCR <- 1 block, 4 both.
+//       2 MADR <- B, 3 BCR <- 1 block, 4 both,
+//       5 cancel then restart, 6 cancel then restart with MADR and BCR of 4.
 static void spuArm(int mode, const char *name) {
     ramsyscall_printf("STEP %s begin\n", name);
     SPUCNT = 0xc000;
@@ -178,7 +203,19 @@ static void spuArm(int mode, const char *name) {
         ramsyscall_printf("OBS %s paused MADR %08x BCR %08x CHCR %08x written MADR %08x BCR %08x A %08x B %08x\n", name,
                           m1, b1, c1, DMA_CTRL[DMA_SPU].MADR, DMA_CTRL[DMA_SPU].BCR,
                           (uint32_t)(uintptr_t)s_sA & 0xffffff, (uint32_t)(uintptr_t)s_sB & 0xffffff);
-        spuMode(2);
+        if (mode >= 5) {
+            DMA_CTRL[DMA_SPU].CHCR = 0x00000201;
+            spuMode(2);
+            checkHeld(DMA_SPU, m1, b1);
+            ramsyscall_printf("OBS %s stopped MADR %08x BCR %08x CHCR %08x held %d\n", name, s_mStop, s_bStop, s_cStop, s_held);
+            if (mode == 6) {
+                DMA_CTRL[DMA_SPU].MADR = (uintptr_t)s_sB;
+                DMA_CTRL[DMA_SPU].BCR = (1 << 16) | 4;
+            }
+            DMA_CTRL[DMA_SPU].CHCR = 0x01000201;
+        } else {
+            spuMode(2);
+        }
         int n = 0;
         while (n < LIMIT && (DMA_CTRL[DMA_SPU].CHCR & 0x01000000)) n++;
         s_spuOk &= n < LIMIT;
@@ -243,3 +280,28 @@ CESTER_TEST(s_pause, dma_rewrite2, spuArm(1, "s_pause"); cester_assert_int_eq(1,
 CESTER_TEST(s_madr, dma_rewrite2, spuArm(2, "s_madr"); cester_assert_int_eq(1, s_spuOk); cester_assert_int_eq(0, spuMismatches(s_sB, 0, 12));)
 CESTER_TEST(s_bcr, dma_rewrite2, spuArm(3, "s_bcr"); cester_assert_int_eq(1, s_spuOk); cester_assert_int_eq(0, spuMismatches(s_sA, 4, 4));)
 CESTER_TEST(s_both, dma_rewrite2, spuArm(4, "s_both"); cester_assert_int_eq(1, s_spuOk); cester_assert_int_eq(0, spuMismatches(s_sB, 0, 4));)
+// Stopped between blocks, then started again.
+CESTER_TEST(c_cancel, dma_rewrite2,
+    chcrArm(0x00000201, "c_cancel");
+    cester_assert_int_eq(1, s_stepOk);
+    cester_assert_uint_eq(0x00000201, s_cStop);
+    cester_assert_int_eq(1, s_held);
+    cester_assert_int_eq(1, s_done);
+    cester_assert_int_eq(0, s_bufChanged);
+    cester_assert_int_eq(28, s_dmaN);
+    cester_assert_uint_eq(((uint32_t)(uintptr_t)bufA & 0xffffff) + 32 * 4, s_mEnd & 0xffffff);
+)
+CESTER_TEST(s_cancel, dma_rewrite2,
+    spuArm(5, "s_cancel");
+    cester_assert_int_eq(1, s_spuOk);
+    cester_assert_uint_eq(0x00000201, s_cStop);
+    cester_assert_int_eq(1, s_held);
+    cester_assert_int_eq(0, spuMismatches(s_sA, 4, 12));
+)
+CESTER_TEST(s_cancelnew, dma_rewrite2,
+    spuArm(6, "s_cancelnew");
+    cester_assert_int_eq(1, s_spuOk);
+    cester_assert_uint_eq(0x00000201, s_cStop);
+    cester_assert_int_eq(1, s_held);
+    cester_assert_int_eq(0, spuMismatches(s_sB, 0, 4));
+)

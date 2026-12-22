@@ -1,0 +1,2010 @@
+{
+"nop": [
+533,
+true
+],
+"alu": [
+277,
+true
+],
+"branch-taken": [
+85,
+true
+],
+"branch-not": [
+149,
+true
+],
+"branch-taken-next": [
+149,
+true
+],
+"jalr": [
+85,
+true
+],
+"fill-line-n4": [
+81,
+true
+],
+"fill-line-n16": [
+189,
+true
+],
+"fill-line-n64": [
+629,
+true
+],
+"fill-line-n128": [
+1213,
+true
+],
+"fill-line-n200": [
+1873,
+true
+],
+"fill-line-off1": [
+621,
+true
+],
+"fill-line-off2": [
+629,
+true
+],
+"fill-line-off3": [
+629,
+true
+],
+"fill-w0-use2": [
+691,
+true
+],
+"fill-w0-use3": [
+691,
+true
+],
+"fill-w1": [
+187,
+true
+],
+"fill-enter-w0": [
+691,
+true
+],
+"fill-enter-w1": [
+619,
+true
+],
+"fill-enter-w2": [
+498,
+true
+],
+"fill-enter-w3": [
+1082,
+false
+],
+"fill-enter2-w0": [
+691,
+true
+],
+"fill-enter2-w1": [
+557,
+true
+],
+"fill-enter2-w2": [
+1145,
+false
+],
+"fill-skip-1": [
+1338,
+false
+],
+"fill-skip-2": [
+1279,
+false
+],
+"fill-skip-3": [
+1213,
+false
+],
+"fill-mult": [
+1005,
+true
+],
+"unc-nop-n16": [
+210,
+true
+],
+"unc-nop-n64": [
+506,
+true
+],
+"unc-nop-n255": [
+1668,
+true
+],
+"unc-nop-off1": [
+502,
+1
+],
+"unc-branch": [
+506,
+true
+],
+"unc-mult": [
+536,
+true
+],
+"unc-lw-ram-s0": [
+501,
+false
+],
+"unc-sw-ram-s0": [
+422,
+false
+],
+"unc-lw-ram-s1": [
+694,
+false
+],
+"unc-sw-ram-s1": [
+667,
+false
+],
+"unc-lw-ram-s2": [
+831,
+false
+],
+"unc-sw-ram-s2": [
+862,
+false
+],
+"unc-lw-ram-s3": [
+1026,
+true
+],
+"unc-sw-ram-s3": [
+1060,
+true
+],
+"unc-lw-ram-s4": [
+1220,
+false
+],
+"unc-sw-ram-s4": [
+1252,
+false
+],
+"unc-lw-ram-s5": [
+1415,
+true
+],
+"unc-sw-ram-s5": [
+1446,
+false
+],
+"unc-lw-ram-use-s0": [
+893,
+false
+],
+"unc-lw-io-s0": [
+400,
+true
+],
+"unc-sw-io-s0": [
+310,
+true
+],
+"unc-lw-spad-s0": [
+310,
+true
+],
+"unc-sw-spad-s0": [
+310,
+true
+],
+"unc-lw-ram-use-s1": [
+1026,
+true
+],
+"unc-lw-io-s1": [
+593,
+true
+],
+"unc-sw-io-s1": [
+502,
+false
+],
+"unc-lw-spad-s1": [
+502,
+false
+],
+"unc-sw-spad-s1": [
+506,
+false
+],
+"unc-lw-ram-use-s2": [
+1220,
+false
+],
+"unc-lw-io-s2": [
+698,
+true
+],
+"unc-sw-io-s2": [
+698,
+true
+],
+"unc-lw-spad-s2": [
+698,
+true
+],
+"unc-sw-spad-s2": [
+699,
+false
+],
+"unc-lw-ram-use-s3": [
+1415,
+true
+],
+"unc-lw-io-s3": [
+894,
+true
+],
+"unc-sw-io-s3": [
+894,
+true
+],
+"unc-lw-spad-s3": [
+894,
+true
+],
+"unc-sw-spad-s3": [
+894,
+true
+],
+"unc-lw-rom": [
+703,
+true
+],
+"unc-lbu-ram": [
+694,
+false
+],
+"ld-ram-s0": [
+129,
+true
+],
+"ld-ram-s1": [
+145,
+true
+],
+"ld-ram-s2": [
+161,
+true
+],
+"ld-ram-s3": [
+162,
+true
+],
+"ld-ram-s4": [
+163,
+true
+],
+"ld-ram-s5": [
+164,
+true
+],
+"ld-ram-s6": [
+165,
+true
+],
+"ld-ram-s8": [
+197,
+true
+],
+"ld-ram-use1": [
+237,
+true
+],
+"ld-ram-use2": [
+269,
+true
+],
+"ld-ram-use3": [
+269,
+true
+],
+"ld-ram-use4": [
+261,
+true
+],
+"ld-ram-use5": [
+253,
+true
+],
+"ld-ram-use6": [
+245,
+true
+],
+"ld-ram-use7": [
+237,
+true
+],
+"ld-ram-use8": [
+237,
+true
+],
+"ld-io-s0": [
+99,
+true
+],
+"ld-io-s1": [
+115,
+true
+],
+"ld-io-s2": [
+131,
+true
+],
+"ld-io-s3": [
+132,
+true
+],
+"ld-io-s4": [
+133,
+true
+],
+"ld-io-s5": [
+149,
+true
+],
+"ld-io-s6": [
+165,
+true
+],
+"ld-io-s8": [
+197,
+true
+],
+"ld-io-use1": [
+237,
+true
+],
+"ld-io-use2": [
+253,
+true
+],
+"ld-io-use3": [
+253,
+true
+],
+"ld-io-use4": [
+245,
+true
+],
+"ld-io-use5": [
+237,
+true
+],
+"ld-io-use6": [
+237,
+true
+],
+"ld-io-use7": [
+237,
+true
+],
+"ld-io-use8": [
+237,
+true
+],
+"ld-spad-s0": [
+37,
+true
+],
+"ld-spad-s1": [
+53,
+true
+],
+"ld-spad-s2": [
+69,
+true
+],
+"ld-spad-s3": [
+85,
+true
+],
+"ld-spad-s4": [
+101,
+true
+],
+"ld-spad-s5": [
+117,
+true
+],
+"ld-spad-s6": [
+133,
+true
+],
+"ld-spad-s8": [
+165,
+true
+],
+"ld-spad-use1": [
+221,
+true
+],
+"ld-spad-use2": [
+221,
+true
+],
+"ld-spad-use3": [
+221,
+true
+],
+"ld-spad-use4": [
+221,
+true
+],
+"ld-spad-use5": [
+221,
+true
+],
+"ld-spad-use6": [
+221,
+true
+],
+"ld-spad-use7": [
+221,
+true
+],
+"ld-spad-use8": [
+221,
+true
+],
+"ld-rom-s0": [
+446,
+true
+],
+"ld-rom-s1": [
+461,
+true
+],
+"ld-rom-s2": [
+476,
+true
+],
+"ld-rom-s3": [
+476,
+true
+],
+"ld-rom-s4": [
+476,
+true
+],
+"ld-rom-s5": [
+476,
+true
+],
+"ld-rom-s6": [
+476,
+true
+],
+"ld-rom-s8": [
+476,
+true
+],
+"ld-rom-use1": [
+251,
+true
+],
+"ld-rom-use2": [
+429,
+true
+],
+"ld-rom-use3": [
+429,
+true
+],
+"ld-rom-use4": [
+421,
+true
+],
+"ld-rom-use5": [
+413,
+true
+],
+"ld-rom-use6": [
+405,
+true
+],
+"ld-rom-use7": [
+397,
+true
+],
+"ld-rom-use8": [
+389,
+true
+],
+"ld-ram-lbu-s0": [
+129,
+true
+],
+"ld-ram-lbu-s24": [
+237,
+true
+],
+"ld-ram-lhu-s0": [
+129,
+true
+],
+"ld-ram-lhu-s24": [
+237,
+true
+],
+"ld-rom-lbu-s0": [
+159,
+true
+],
+"ld-rom-lbu-s24": [
+237,
+true
+],
+"ld-rom-lhu-s0": [
+254,
+true
+],
+"ld-rom-lhu-s24": [
+237,
+true
+],
+"ld-io-lhu-s0": [
+99,
+true
+],
+"ld-io-lhu-s24": [
+237,
+true
+],
+"ld-kuseg-io-s0": [
+99,
+true
+],
+"ld-kuseg-io-s24": [
+237,
+true
+],
+"ld-gpustat-s0": [
+99,
+true
+],
+"ld-gpustat-s24": [
+237,
+true
+],
+"ld-spu-lhu-s0": [
+349,
+true
+],
+"ld-spu-lhu-s24": [
+237,
+true
+],
+"ld-spu-lw-s0": [
+669,
+true
+],
+"ld-spu-lw-s24": [
+348,
+true
+],
+"ld-cd-lbu-s0": [
+174,
+true
+],
+"ld-cd-lbu-s24": [
+237,
+true
+],
+"ld-ram-lwl-s0": [
+129,
+true
+],
+"ld-ram-lwl-s24": [
+237,
+true
+],
+"ld-ram-lwr-s0": [
+129,
+true
+],
+"ld-ram-lwr-s24": [
+237,
+true
+],
+"ld-ram-lwc2-s0": [
+133,
+true
+],
+"ld-ram-lwc2-s24": [
+269,
+true
+],
+"ld-spad-lwc2-s0": [
+37,
+true
+],
+"ld-spad-lwc2-s24": [
+221,
+true
+],
+"ld-ram-lbu-use2": [
+413,
+true
+],
+"ld-rom-lhu-use2": [
+477,
+true
+],
+"ld-spu-lhu-use2": [
+517,
+true
+],
+"ld-spu-lw-use2": [
+677,
+true
+],
+"ld-ram-pair-lwlr": [
+437,
+true
+],
+"ld-ram-pair-lwlr-use": [
+533,
+true
+],
+"ld-ram-seq4": [
+549,
+true
+],
+"ld-ram-chase": [
+357,
+true
+],
+"ld-ram-then-io-s0": [
+421,
+true
+],
+"ld-ram-then-io-s1": [
+453,
+true
+],
+"ld-ram-then-io-s2": [
+453,
+true
+],
+"ld-ram-then-io-s3": [
+453,
+true
+],
+"ld-ram-then-io-s4": [
+453,
+true
+],
+"ld-ram-then-io-s6": [
+469,
+true
+],
+"ld-ram-then-spad-s0": [
+389,
+true
+],
+"ld-ram-then-spad-s1": [
+421,
+true
+],
+"ld-ram-then-spad-s2": [
+421,
+true
+],
+"ld-ram-then-spad-s3": [
+421,
+true
+],
+"ld-ram-then-spad-s4": [
+421,
+true
+],
+"ld-ram-then-spad-s6": [
+437,
+true
+],
+"ld-io-then-ram-s0": [
+389,
+true
+],
+"ld-io-then-ram-s1": [
+421,
+true
+],
+"ld-io-then-ram-s2": [
+421,
+true
+],
+"ld-io-then-ram-s3": [
+421,
+true
+],
+"ld-io-then-ram-s4": [
+437,
+true
+],
+"ld-io-then-ram-s6": [
+469,
+true
+],
+"ld-io-then-spad-s0": [
+357,
+true
+],
+"ld-io-then-spad-s1": [
+389,
+true
+],
+"ld-io-then-spad-s2": [
+389,
+true
+],
+"ld-io-then-spad-s3": [
+389,
+true
+],
+"ld-io-then-spad-s4": [
+405,
+true
+],
+"ld-io-then-spad-s6": [
+437,
+true
+],
+"ld-ram-then-swspad-s0": [
+389,
+true
+],
+"ld-ram-then-swram-s0": [
+389,
+true
+],
+"ld-ram-then-swspad-s1": [
+421,
+true
+],
+"ld-ram-then-swram-s1": [
+421,
+true
+],
+"ld-ram-then-swspad-s2": [
+421,
+true
+],
+"ld-ram-then-swram-s2": [
+421,
+true
+],
+"ld-ram-then-swspad-s3": [
+421,
+true
+],
+"ld-ram-then-swram-s3": [
+421,
+true
+],
+"ld-ram-then-swspad-s4": [
+421,
+true
+],
+"ld-ram-then-swram-s4": [
+421,
+true
+],
+"ld-ram-then-swspad-s5": [
+421,
+true
+],
+"ld-ram-then-swram-s5": [
+421,
+true
+],
+"ld-ram-then-swspad-s6": [
+437,
+true
+],
+"ld-ram-then-swram-s6": [
+437,
+true
+],
+"ld-ram-then-swspad-s7": [
+453,
+true
+],
+"ld-ram-then-swram-s7": [
+453,
+true
+],
+"ld-ram-then-swspad-s8": [
+469,
+true
+],
+"ld-ram-then-swram-s8": [
+469,
+true
+],
+"ld-ram-store-it": [
+421,
+true
+],
+"ld-ram-store-it-spad": [
+421,
+true
+],
+"ld-ram-mflo-use-n0": [
+437,
+true
+],
+"ld-ram-mflo-use-n1": [
+469,
+true
+],
+"ld-ram-mflo-use-n2": [
+485,
+true
+],
+"ld-ram-mflo-use-n3": [
+501,
+true
+],
+"ld-ram-mflo-use-n4": [
+517,
+true
+],
+"mflo-only": [
+437,
+true
+],
+"ld-ram-branch": [
+325,
+true
+],
+"ld-ram-branch-on": [
+405,
+true
+],
+"ld-ram-same-reg": [
+437,
+true
+],
+"ld-ram-overwrite": [
+421,
+true
+],
+"ld-ram-overwrite2": [
+437,
+true
+],
+"ld-zero-use": [
+357,
+true
+],
+"mfc2-use": [
+133,
+true
+],
+"mfc0-use": [
+133,
+true
+],
+"st-ram-n1": [
+221,
+true
+],
+"st-ram-n2": [
+229,
+true
+],
+"st-ram-n3": [
+237,
+true
+],
+"st-ram-n4": [
+245,
+true
+],
+"st-ram-n5": [
+253,
+true
+],
+"st-ram-n6": [
+277,
+true
+],
+"st-ram-n7": [
+285,
+true
+],
+"st-ram-n8": [
+309,
+true
+],
+"st-ram-stream": [
+145,
+true
+],
+"st-ram-sp1": [
+85,
+true
+],
+"st-ram-sp2": [
+117,
+true
+],
+"st-ram-sp3": [
+149,
+true
+],
+"st-ram-sp4": [
+181,
+true
+],
+"st-ramu-n1": [
+221,
+true
+],
+"st-ramu-n2": [
+229,
+true
+],
+"st-ramu-n3": [
+237,
+true
+],
+"st-ramu-n4": [
+245,
+true
+],
+"st-ramu-n5": [
+253,
+true
+],
+"st-ramu-n6": [
+277,
+true
+],
+"st-ramu-n7": [
+285,
+true
+],
+"st-ramu-n8": [
+309,
+true
+],
+"st-ramu-stream": [
+145,
+true
+],
+"st-ramu-sp1": [
+85,
+true
+],
+"st-ramu-sp2": [
+117,
+true
+],
+"st-ramu-sp3": [
+149,
+true
+],
+"st-ramu-sp4": [
+181,
+true
+],
+"st-spad-n1": [
+221,
+true
+],
+"st-spad-n2": [
+229,
+true
+],
+"st-spad-n3": [
+237,
+true
+],
+"st-spad-n4": [
+245,
+true
+],
+"st-spad-n5": [
+253,
+true
+],
+"st-spad-n6": [
+261,
+true
+],
+"st-spad-n7": [
+269,
+true
+],
+"st-spad-n8": [
+277,
+true
+],
+"st-spad-stream": [
+85,
+true
+],
+"st-spad-sp1": [
+85,
+true
+],
+"st-spad-sp2": [
+117,
+true
+],
+"st-spad-sp3": [
+149,
+true
+],
+"st-spad-sp4": [
+181,
+true
+],
+"st-io-n1": [
+221,
+true
+],
+"st-io-n2": [
+229,
+true
+],
+"st-io-n3": [
+237,
+true
+],
+"st-io-n4": [
+245,
+true
+],
+"st-io-n5": [
+253,
+true
+],
+"st-io-n6": [
+261,
+true
+],
+"st-io-n7": [
+285,
+true
+],
+"st-io-n8": [
+293,
+true
+],
+"st-io-stream": [
+143,
+true
+],
+"st-io-sp1": [
+85,
+true
+],
+"st-io-sp2": [
+117,
+true
+],
+"st-io-sp3": [
+149,
+true
+],
+"st-io-sp4": [
+181,
+true
+],
+"st-kio-n1": [
+221,
+true
+],
+"st-kio-n2": [
+229,
+true
+],
+"st-kio-n3": [
+237,
+true
+],
+"st-kio-n4": [
+245,
+true
+],
+"st-kio-n5": [
+253,
+true
+],
+"st-kio-n6": [
+261,
+true
+],
+"st-kio-n7": [
+285,
+true
+],
+"st-kio-n8": [
+293,
+true
+],
+"st-kio-stream": [
+143,
+true
+],
+"st-kio-sp1": [
+85,
+true
+],
+"st-kio-sp2": [
+117,
+true
+],
+"st-kio-sp3": [
+149,
+true
+],
+"st-kio-sp4": [
+181,
+true
+],
+"st-gp0-n1": [
+221,
+true
+],
+"st-gp0-n2": [
+229,
+true
+],
+"st-gp0-n3": [
+237,
+true
+],
+"st-gp0-n4": [
+245,
+true
+],
+"st-gp0-n5": [
+253,
+true
+],
+"st-gp0-n6": [
+261,
+true
+],
+"st-gp0-n7": [
+285,
+true
+],
+"st-gp0-n8": [
+293,
+true
+],
+"st-gp0-stream": [
+143,
+true
+],
+"st-gp0-sp1": [
+85,
+true
+],
+"st-gp0-sp2": [
+117,
+true
+],
+"st-gp0-sp3": [
+149,
+true
+],
+"st-gp0-sp4": [
+181,
+true
+],
+"st-kgp0-n1": [
+221,
+true
+],
+"st-kgp0-n2": [
+229,
+true
+],
+"st-kgp0-n3": [
+237,
+true
+],
+"st-kgp0-n4": [
+245,
+true
+],
+"st-kgp0-n5": [
+253,
+true
+],
+"st-kgp0-n6": [
+261,
+true
+],
+"st-kgp0-n7": [
+285,
+true
+],
+"st-kgp0-n8": [
+293,
+true
+],
+"st-kgp0-stream": [
+143,
+true
+],
+"st-kgp0-sp1": [
+85,
+true
+],
+"st-kgp0-sp2": [
+117,
+true
+],
+"st-kgp0-sp3": [
+149,
+true
+],
+"st-kgp0-sp4": [
+181,
+true
+],
+"st-spu16-n1": [
+413,
+true
+],
+"st-spu16-n2": [
+421,
+true
+],
+"st-spu16-n3": [
+429,
+true
+],
+"st-spu16-n4": [
+437,
+true
+],
+"st-spu16-n5": [
+445,
+true
+],
+"st-spu16-n6": [
+477,
+true
+],
+"st-spu16-n7": [
+541,
+true
+],
+"st-spu16-n8": [
+605,
+true
+],
+"st-spu16-stream": [
+515,
+true
+],
+"st-spu16-sp1": [
+259,
+true
+],
+"st-spu16-sp2": [
+259,
+true
+],
+"st-spu16-sp3": [
+259,
+true
+],
+"st-spu16-sp4": [
+259,
+true
+],
+"st-spu32-n1": [
+413,
+true
+],
+"st-spu32-n2": [
+421,
+true
+],
+"st-spu32-n3": [
+429,
+true
+],
+"st-spu32-n4": [
+476,
+true
+],
+"st-spu32-n5": [
+596,
+true
+],
+"st-spu32-n6": [
+716,
+true
+],
+"st-spu32-n7": [
+836,
+true
+],
+"st-spu32-n8": [
+956,
+true
+],
+"st-spu32-stream": [
+956,
+true
+],
+"st-spu32-sp1": [
+476,
+true
+],
+"st-spu32-sp2": [
+476,
+true
+],
+"st-spu32-sp3": [
+476,
+true
+],
+"st-spu32-sp4": [
+476,
+true
+],
+"st-kspu16-n1": [
+413,
+true
+],
+"st-kspu16-n2": [
+421,
+true
+],
+"st-kspu16-n3": [
+429,
+true
+],
+"st-kspu16-n4": [
+437,
+true
+],
+"st-kspu16-n5": [
+445,
+true
+],
+"st-kspu16-n6": [
+477,
+true
+],
+"st-kspu16-n7": [
+541,
+true
+],
+"st-kspu16-n8": [
+605,
+true
+],
+"st-kspu16-stream": [
+515,
+true
+],
+"st-kspu16-sp1": [
+259,
+true
+],
+"st-kspu16-sp2": [
+259,
+true
+],
+"st-kspu16-sp3": [
+259,
+true
+],
+"st-kspu16-sp4": [
+259,
+true
+],
+"st-cd8-n1": [
+413,
+true
+],
+"st-cd8-n2": [
+421,
+true
+],
+"st-cd8-n3": [
+429,
+true
+],
+"st-cd8-n4": [
+437,
+true
+],
+"st-cd8-n5": [
+445,
+true
+],
+"st-cd8-n6": [
+493,
+true
+],
+"st-cd8-n7": [
+541,
+true
+],
+"st-cd8-n8": [
+589,
+true
+],
+"st-cd8-stream": [
+393,
+true
+],
+"st-cd8-sp1": [
+201,
+true
+],
+"st-cd8-sp2": [
+201,
+true
+],
+"st-cd8-sp3": [
+201,
+true
+],
+"st-cd8-sp4": [
+201,
+true
+],
+"st-kcd8-n1": [
+413,
+true
+],
+"st-kcd8-n2": [
+421,
+true
+],
+"st-kcd8-n3": [
+429,
+true
+],
+"st-kcd8-n4": [
+437,
+true
+],
+"st-kcd8-n5": [
+445,
+true
+],
+"st-kcd8-n6": [
+493,
+true
+],
+"st-kcd8-n7": [
+541,
+true
+],
+"st-kcd8-n8": [
+589,
+true
+],
+"st-kcd8-stream": [
+393,
+true
+],
+"st-kcd8-sp1": [
+201,
+true
+],
+"st-kcd8-sp2": [
+201,
+true
+],
+"st-kcd8-sp3": [
+201,
+true
+],
+"st-kcd8-sp4": [
+201,
+true
+],
+"st-ram-sb": [
+81,
+true
+],
+"st-ram-sh": [
+81,
+true
+],
+"st-ram-rows": [
+202,
+true
+],
+"st-ram-swl": [
+81,
+true
+],
+"st-ram-swc2": [
+49,
+true
+],
+"st1-ld-same": [
+333,
+true
+],
+"st1-ld-near": [
+333,
+true
+],
+"st1-ld-far": [
+333,
+true
+],
+"st1-ld-io": [
+293,
+true
+],
+"st1-ld-spad": [
+245,
+true
+],
+"st1-ld-rom": [
+469,
+true
+],
+"st1-ld-faru": [
+333,
+true
+],
+"st2-ld-same": [
+349,
+true
+],
+"st2-ld-near": [
+349,
+true
+],
+"st2-ld-far": [
+349,
+true
+],
+"st2-ld-io": [
+309,
+true
+],
+"st2-ld-spad": [
+253,
+true
+],
+"st2-ld-rom": [
+485,
+true
+],
+"st2-ld-faru": [
+349,
+true
+],
+"st3-ld-same": [
+365,
+true
+],
+"st3-ld-near": [
+365,
+true
+],
+"st3-ld-far": [
+365,
+true
+],
+"st3-ld-io": [
+325,
+true
+],
+"st3-ld-spad": [
+261,
+true
+],
+"st3-ld-rom": [
+501,
+true
+],
+"st3-ld-faru": [
+365,
+true
+],
+"st4-ld-same": [
+381,
+true
+],
+"st4-ld-near": [
+381,
+true
+],
+"st4-ld-far": [
+381,
+true
+],
+"st4-ld-io": [
+341,
+true
+],
+"st4-ld-spad": [
+269,
+true
+],
+"st4-ld-rom": [
+517,
+true
+],
+"st4-ld-faru": [
+381,
+true
+],
+"st5-ld-same": [
+397,
+true
+],
+"st5-ld-near": [
+397,
+true
+],
+"st5-ld-far": [
+397,
+true
+],
+"st5-ld-io": [
+357,
+true
+],
+"st5-ld-spad": [
+277,
+true
+],
+"st5-ld-rom": [
+533,
+true
+],
+"st5-ld-faru": [
+397,
+true
+],
+"st6-ld-same": [
+413,
+true
+],
+"st6-ld-near": [
+413,
+true
+],
+"st6-ld-far": [
+413,
+true
+],
+"st6-ld-io": [
+373,
+true
+],
+"st6-ld-spad": [
+301,
+true
+],
+"st6-ld-rom": [
+549,
+true
+],
+"st6-ld-faru": [
+413,
+true
+],
+"st-s0-ld-far": [
+519,
+false
+],
+"st-s0-ld-same": [
+517,
+true
+],
+"st-s1-ld-far": [
+517,
+true
+],
+"st-s1-ld-same": [
+517,
+true
+],
+"st-s2-ld-far": [
+517,
+true
+],
+"st-s2-ld-same": [
+517,
+true
+],
+"st-s3-ld-far": [
+517,
+true
+],
+"st-s3-ld-same": [
+517,
+true
+],
+"st-s4-ld-far": [
+517,
+true
+],
+"st-s4-ld-same": [
+517,
+true
+],
+"st-s5-ld-far": [
+517,
+true
+],
+"st-s5-ld-same": [
+517,
+true
+],
+"st-s6-ld-far": [
+533,
+true
+],
+"st-s6-ld-same": [
+533,
+true
+],
+"st-kspu16-ld-ram": [
+493,
+true
+],
+"st-kspu16-ld-io": [
+477,
+true
+],
+"st-kspu16-ld-spad": [
+437,
+true
+],
+"st-spu16-ld-ram": [
+493,
+true
+],
+"st-spu16-ld-io": [
+477,
+true
+],
+"st-spu16-ld-spad": [
+437,
+true
+],
+"st-kio-ld-ram": [
+493,
+true
+],
+"st-kio-ld-io": [
+477,
+true
+],
+"st-kio-ld-spad": [
+437,
+true
+],
+"st-kgp0-ld-ram": [
+493,
+true
+],
+"st-kgp0-ld-io": [
+477,
+true
+],
+"st-kgp0-ld-spad": [
+437,
+true
+],
+"copy-1": [
+468,
+false
+],
+"copy-4": [
+1181,
+false
+],
+"rmw": [
+498,
+false
+],
+"cold-ld-w0": [
+892,
+true
+],
+"cold-ldio-w0": [
+629,
+true
+],
+"cold-ldspad-w0": [
+629,
+true
+],
+"cold-st-w0": [
+956,
+true
+],
+"cold-stspad-w0": [
+629,
+true
+],
+"cold-stio-w0": [
+629,
+true
+],
+"cold-ld-w1": [
+892,
+true
+],
+"cold-ldio-w1": [
+691,
+true
+],
+"cold-ldspad-w1": [
+629,
+true
+],
+"cold-st-w1": [
+956,
+false
+],
+"cold-stspad-w1": [
+629,
+true
+],
+"cold-stio-w1": [
+691,
+true
+],
+"cold-ld-w2": [
+1133,
+true
+],
+"cold-ldio-w2": [
+938,
+false
+],
+"cold-ldspad-w2": [
+629,
+true
+],
+"cold-st-w2": [
+857,
+true
+],
+"cold-stspad-w2": [
+629,
+true
+],
+"cold-stio-w2": [
+629,
+true
+],
+"cold-ld-w3": [
+1080,
+true
+],
+"cold-ldio-w3": [
+877,
+false
+],
+"cold-ldspad-w3": [
+629,
+true
+],
+"cold-st-w3": [
+956,
+true
+],
+"cold-stspad-w3": [
+629,
+true
+],
+"cold-stio-w3": [
+629,
+true
+],
+"cold-ld-use": [
+1083,
+false
+],
+"cold-ld2": [
+1284,
+false
+],
+"cold-ld4": [
+2130,
+false
+],
+"cold-st2": [
+1089,
+true
+],
+"cold-st4": [
+1359,
+true
+],
+"cold-copy": [
+1284,
+false
+],
+"cold-ldrom": [
+1037,
+true
+],
+"cold-ld-fillw3": [
+892,
+true
+],
+"rom-unc-w0": [
+75,
+true
+],
+"rom-cached-w0": [
+109,
+true
+],
+"rom-resident-w0": [
+25,
+true
+],
+"rom-unc-w1": [
+75,
+true
+],
+"rom-cached-w1": [
+109,
+true
+],
+"rom-resident-w1": [
+25,
+true
+],
+"rom-unc-w2": [
+75,
+true
+],
+"rom-cached-w2": [
+109,
+true
+],
+"rom-resident-w2": [
+25,
+true
+],
+"rom-unc-w3": [
+75,
+true
+],
+"rom-cached-w3": [
+109,
+true
+],
+"rom-resident-w3": [
+25,
+true
+]
+}

@@ -56,7 +56,7 @@ CESTER_TEST(pcdrv, test_instance,
     fd = PCopen("testfile", 0, 0);
     cester_assert_cmp(fd, >=, 0);
 
-    char buf[16];
+    char buf[sizeof(data)];
     r = PCread(fd, buf, sizeof(data));
     cester_assert_int_eq(sizeof(data), r);
 

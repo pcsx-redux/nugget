@@ -35,6 +35,7 @@ SOFTWARE.
 #include "cdlgettn.c"
 #include "cdlid.c"
 #include "cdlinit.c"
+#include "cdlinitmode.c"
 #include "cdlmask.c"
 #include "cdlnop.c"
 #include "cdlreadn.c"
