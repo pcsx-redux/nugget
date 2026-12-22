@@ -177,6 +177,7 @@ SKIPS=(
     "dma/f8fc/dma-f8fc|hardware probe: prints 1F8010F8h/1F8010FCh around DMA transfers, no verdict"
     "bus/exp2-width/exp2-width|hardware probe: prints every access width to the EXP2 region, no verdict"
     "gpu/info8/gpu-info8|hardware probe: prints GP1(10h) index 08h readings, no verdict"
+    "mdec/status/mdec-status|no case passes in the emulator yet: MDEC1 always reads 0 there"
     "mdec/roundtrip/mdec-roundtrip|rig: needs a job file over pcdrv, writes the decoded output back, no verdict"
     "gpu/scanline-timing/scanline-timing|hardware probe: prints scanline and frame lengths, loops forever, no verdict"
     "spu/capring/spu-capring|hardware probe: prints capture ring readings, no verdict"

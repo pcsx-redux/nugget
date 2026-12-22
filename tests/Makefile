@@ -159,6 +159,7 @@ all:
 	$(MAKE) -C sio/sio1-misc all
 	$(MAKE) -C gpu/info8 all
 	$(MAKE) -C mdec/roundtrip all
+	$(MAKE) -C mdec/status all
 	$(MAKE) -C gpu/scanline-timing all
 	$(MAKE) -C spu/capring all
 	$(MAKE) -C spu/upload-tail all
@@ -332,6 +333,7 @@ clean:
 	$(MAKE) -C sio/sio1-misc clean
 	$(MAKE) -C gpu/info8 clean
 	$(MAKE) -C mdec/roundtrip clean
+	$(MAKE) -C mdec/status clean
 	$(MAKE) -C gpu/scanline-timing clean
 	$(MAKE) -C spu/capring clean
 	$(MAKE) -C spu/upload-tail clean
