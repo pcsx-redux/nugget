@@ -96,6 +96,7 @@ const TESTS = [
     'psyqo-spudma;psyqo/spudma/spudma',
     'psyqo-spuinit;psyqo/spuinit/spuinit',
     'spu;spu/spu/spu',
+    'spu-adpcm-decode;spu/adpcm-decode/spu-adpcm-decode',
     'spu-endmute;spu/endmute/spu-endmute',
     'spu-endredirect;spu/endredirect/spu-endredirect',
     'spu-endx;spu/endx/spu-endx',
