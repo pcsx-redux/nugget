@@ -191,6 +191,8 @@ static const void *romA0table[0xc0] = {
     psxstrncmp, psxstrcpy, psxstrncpy, psxstrlen, // 18
     strchr, strrchr, strchr, strrchr, // 1c
     psxstrpbrk, psxstrspn, psxstrcspn, psxstrtok, // 20
+    // toupper/tolower (and isspace) keep the clean ASCII behaviour for 0x80..0xFF;
+    // retail returns garbage read from around a table there, which is not a contract.
     psxstrstr, toupper, tolower, psxbcopy, // 24
     psxbzero, psxbcmp, psxmemcpy, psxmemset, // 28
     memmove, psxbcmp, psxmemchr, psxrand, // 2c
