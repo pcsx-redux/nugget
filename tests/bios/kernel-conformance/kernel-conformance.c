@@ -24,7 +24,9 @@ SOFTWARE.
 
 */
 
+#include "common/hardware/cdrom.h"
 #include "common/hardware/hwregs.h"
+#include "common/hardware/irq.h"
 #include "common/syscalls/syscalls.h"
 
 #undef unix
@@ -73,6 +75,8 @@ static int lastError(void) { return B0(0x54, 0); }
 static char s_buffer[128];
 static uint32_t s_stack[64];
 static void threadEntry(void) { while (1); }
+static uint32_t marker(void) { return 0x1234567; }
+#define LOW ((volatile uint32_t *)0x80000000)
 )
 
 CESTER_TEST(event_is_silent_until_enabled, test_instance,
@@ -322,4 +326,68 @@ CESTER_TEST(card_find_mode, test_instance,
     cester_assert_int_eq(1, C0(0x1d, 0));
     C0(0x1a, 0);
     cester_assert_int_eq(0, C0(0x1d, 0));
+)
+
+// Address 0 holds a copy of the exception vector, which is what a program that
+// follows a NULL pointer reads. InstallExceptionHandlers writes both.
+CESTER_TEST(exception_vector_is_also_at_zero, test_instance,
+    uint32_t saved[4];
+    uint32_t written[4];
+    for (int i = 0; i < 4; i++) {
+        saved[i] = LOW[i];
+        LOW[i] = 0x5a5a5a5a;
+    }
+    C0(0x07, 0);
+    for (int i = 0; i < 4; i++) {
+        written[i] = LOW[i];
+        LOW[i] = saved[i];
+    }
+    // The first word is lost to the CD-ROM code, see the next case.
+    for (int i = 1; i < 4; i++) cester_assert_uint_eq(LOW[32 + i], saved[i]);
+    for (int i = 0; i < 4; i++) cester_assert_uint_eq(LOW[32 + i], written[i]);
+)
+
+// The kernel's CD-ROM interrupt code counts from 0 to 3 in the word at
+// address 0 when it has acknowledged one.
+CESTER_TEST(cd_interrupt_writes_to_zero, test_instance,
+    uint32_t mask = IMASK;
+    enterCriticalSection();
+    uint32_t saved = LOW[0];
+    A0(0xa2, 0);
+    int autoAck = A0(0x9e, 0, 1);
+    CDROM_REG0 = 1;
+    CDROM_REG3 = 0x1f;
+    CDROM_REG2 = 0x1f;
+    IREG = ~IRQ_CDROM;
+    IMASK = IRQ_CDROM;
+    LOW[0] = 0x5a5a5a5a;
+    CDROM_REG0 = 0;
+    CDROM_REG1 = CDL_NOP;
+    leaveCriticalSection();
+    for (volatile int i = 0; (i < 1000000) && (LOW[0] == 0x5a5a5a5a); i++);
+    enterCriticalSection();
+    uint32_t written = LOW[0];
+    LOW[0] = saved;
+    IMASK = mask;
+    A0(0x9e, 0, autoAck);
+    A0(0xa3, 0);
+    leaveCriticalSection();
+    cester_assert_uint_eq(3, written);
+)
+
+// GetC0Table and GetB0Table give any caller the tables the calls go through.
+CESTER_TEST(tables_can_be_changed, test_instance,
+    volatile uint32_t * c0 = (volatile uint32_t *)B0(0x56, 0);
+    volatile uint32_t * b0 = (volatile uint32_t *)B0(0x57, 0);
+    uint32_t savedB = b0[0x54];
+    uint32_t savedC = c0[0x0e];
+    b0[0x54] = (uint32_t)marker;
+    c0[0x0e] = (uint32_t)marker;
+    uint32_t fromB = B0(0x54, 0);
+    uint32_t fromC = C0(0x0e, 0);
+    b0[0x54] = savedB;
+    c0[0x0e] = savedC;
+    cester_assert_uint_eq(0x1234567, fromB);
+    cester_assert_uint_eq(0x1234567, fromC);
+    cester_assert_uint_eq(0, C0(0x0e, 0));
 )

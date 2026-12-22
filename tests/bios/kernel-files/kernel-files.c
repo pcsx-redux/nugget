@@ -57,6 +57,7 @@ static uint32_t s_flags;
 static uint32_t s_unit;
 static uint32_t s_count;
 static uint32_t s_offset;
+static uint32_t s_number;
 static int s_action;
 static int s_args[2];
 static char s_name[32];
@@ -67,6 +68,7 @@ static int answer(struct File * file, int good) {
     s_calls++;
     s_flags = file->flags;
     s_unit = file->deviceId;
+    s_number = file->fd;
     if (!s_answer) return good;
     file->errno = s_errno;
     return s_answer;
@@ -175,6 +177,23 @@ static int opens(const char * path, const char * device, uint32_t unit, const ch
 }
 
 static char s_buffer[256];
+
+#define A0TABLE ((volatile uint32_t *)0x200)
+// The kernel's file table is at the address in the word at 0x140.
+static volatile struct File * fileBlock(int fd) { return *(struct File * volatile *)0x140 + fd; }
+static int s_aborts;
+static uint32_t s_abortCode;
+static void countAbort(uint32_t code) {
+    s_aborts++;
+    s_abortCode = code;
+}
+static int sameText(const char * a, const char * b) {
+    while (*a && (*a == *b)) {
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
 )
 
 CESTER_TEST(console_line_feed_is_two_bytes, test_instance,
@@ -309,6 +328,34 @@ CESTER_TEST(open_and_close, test_instance,
     cester_assert_int_eq(-1, closeFailed);
     cester_assert_int_eq(8, closeError);
     cester_assert_int_eq(-1, closeFailedAgain);
+)
+
+// The number in the file's block is written once the device has agreed; the
+// device sees what was there, and nothing else writes it.
+CESTER_TEST(file_number, test_instance,
+    volatile struct File * file = fileBlock(2);
+    uint32_t saved = file->fd;
+    addDevice("rzz", PSXDTTYPE_CHAR, 1);
+    file->fd = 0x1234;
+    B0(0x45, "rzz:q");
+    uint32_t erased = file->fd;
+    answerWith(-1, 11);
+    B0(0x32, "rzz:q", 1);
+    uint32_t failed = file->fd;
+    answerWith(0, 0);
+    int fd = B0(0x32, "rzz:q", 1);
+    uint32_t seen = s_number;
+    uint32_t opened = file->fd;
+    file->fd = 0x1234;
+    int closed = B0(0x36, 2);
+    file->fd = saved;
+    removeDevice("rzz");
+    cester_assert_int_eq(2, fd);
+    cester_assert_uint_eq(0x1234, erased);
+    cester_assert_uint_eq(0x1234, failed);
+    cester_assert_uint_eq(0x1234, seen);
+    cester_assert_uint_eq(2, opened);
+    cester_assert_int_eq(2, closed);
 )
 
 // The device is asked first, and with an open mode of 0 the file still counts
@@ -538,6 +585,26 @@ CESTER_TEST(path_calls, test_instance,
     cester_assert_int_eq(25, renameError);
 )
 
+// A second name on another device and one on no device at all give the same
+// error. A first name on no device gives another one.
+CESTER_TEST(rename_across_devices, test_instance,
+    B0(0x36, -1);
+    int unknownNew = B0(0x44, "tty:a", "nodevice:b");
+    int unknownNewError = lastError();
+    B0(0x36, -1);
+    int unknownOld = B0(0x44, "nodevice:a", "tty:b");
+    int unknownOldError = lastError();
+    B0(0x36, -1);
+    int across = B0(0x44, "tty:a", "cdrom:b");
+    int acrossError = lastError();
+    cester_assert_int_eq(0, unknownNew);
+    cester_assert_int_eq(18, unknownNewError);
+    cester_assert_int_eq(0, unknownOld);
+    cester_assert_int_eq(19, unknownOldError);
+    cester_assert_int_eq(0, across);
+    cester_assert_int_eq(18, acrossError);
+)
+
 CESTER_TEST(first_and_next_file, test_instance,
     addDevice("rzz", PSXDTTYPE_CHAR, 1);
     uint32_t first = B0(0x42, "rzz4:f*", s_buffer);
@@ -571,6 +638,42 @@ CESTER_TEST(fourteen_files, test_instance,
     for (int i = 0; i < 14; i++) B0(0x36, fds[i]);
     removeDevice("rzz");
     for (int i = 0; i < 14; i++) cester_assert_int_eq(i + 2, fds[i]);
+)
+
+// With the I/O abort made to return, open fails with error 24.
+CESTER_TEST(one_file_too_many, test_instance,
+    // _ioabort_raw, or longjmp in the first kernel, which has no A(B4h).
+    int slot = A0TABLE[0xb4] ? 0xb2 : 0x14;
+    captureStart();
+    for (int i = 0; i < 14; i++) B0(0x32, "rzz:q", 1);
+    uint32_t saved = A0TABLE[slot];
+    s_aborts = 0;
+    s_logged = 0;
+    A0TABLE[slot] = (uint32_t)countAbort;
+    int fd = B0(0x32, "rzz:q", 1);
+    int error = lastError();
+    A0TABLE[slot] = saved;
+    int logged = s_logged;
+    for (int i = 0; i < 14; i++) B0(0x36, i + 2);
+    s_logged = logged;
+    captureStop();
+    cester_assert_int_eq(-1, fd);
+    cester_assert_int_eq(24, error);
+    cester_assert_int_eq(1, s_aborts);
+    // The first kernel passes longjmp's buffer first, and prints another text.
+    if (slot == 0x14) return;
+    cester_assert_uint_eq(1, s_abortCode);
+    cester_assert_true(sameText("ioabort exit:out of file descriptors \r\n", s_log));
+)
+
+// The number PAD_init2 prints for a type it does not know is its second
+// argument.
+CESTER_TEST(pad_init2_unknown_type, test_instance,
+    captureStart();
+    int result = B0(0x15, 5, 1234, 0, 0);
+    captureStop();
+    cester_assert_int_eq(0, result);
+    cester_assert_true(sameText("TYPE : Unknown (1234)  ->  not supported!\r\n", s_log));
 )
 
 // Ten devices, the console, the CD-ROM and the memory cards are three.
