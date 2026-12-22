@@ -11,6 +11,7 @@ $(TESTS_DIR)/runtime/memory-c.c \
 $(TESTS_DIR)/runtime/memory-s.s \
 $(TESTS_DIR)/runtime/runtime.c \
 $(TESTS_DIR)/runtime/xprintf.c \
+$(TESTS_DIR)/../common/crt0/args.c \
 $(TESTS_DIR)/../common/syscalls/printf.s \
 
 CPPFLAGS = -I.
