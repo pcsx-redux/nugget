@@ -107,6 +107,7 @@ CESTER_MAYBE_TEST(cdlGetQNotFound, test_instance,
     cester_assert_uint_lt(s_getqTime[0], 9000000);
     cester_assert_uint_eq(5, s_getqCause[1]);
     cester_assert_uint_eq(2, s_getqSize[1]);
+    cester_assert_uint_eq(0x04, s_getqResponse[1][0]);
     cester_assert_uint_eq(0x40, s_getqResponse[1][1]);
     cester_assert_uint_ge(s_getqTime[1], 9500000);
     cester_assert_uint_lt(s_getqTime[1], 11500000);

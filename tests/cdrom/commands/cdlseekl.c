@@ -333,7 +333,7 @@ CESTER_TEST(cdlSeekL2to85, test_instance,
 
 CESTER_MAYBE_TEST(cdlSeekLIntoAudioWithCDDA, test_instance,
     // With the CDDA bit of Setmode, SeekL finds its target in an audio track. Without it, it
-    // ends in an error and stops the motor (cdlSeekL2to71 above).
+    // ends in an error (cdlSeekL2to71 above).
     int resetDone = resetCDRom();
     if (!resetDone) {
         cester_assert_true(resetDone);

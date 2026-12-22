@@ -26,7 +26,7 @@ SOFTWARE.
 
 // What the drive's controller does with a command that is written while another
 // one is still being taken, or still owes its second response, and what
-// survives Init and Reset. Each case starts with a Reset, so a drive without a
+// survives Init and Reset. The cases start with a Reset, so a drive without a
 // disc can run them as well: for a short time after it the controller looks
 // for a disc, and an Init sent then stays unfinished.
 
@@ -118,7 +118,8 @@ CESTER_AFTER_ALL(cd_command_overlap,
 // A second Init is acknowledged while the first one is unfinished. With the
 // lid open every Init finishes at once, so there each one gets both responses.
 CESTER_MAYBE_TEST(second_init_is_acknowledged, cd_command_overlap,
-    static const int gaps[] = {0, 20, 100};
+    // ovNext looks once per millisecond, so 1 is the shortest gap that looks at all.
+    static const int gaps[] = {1, 20, 100};
     for (int i = 0; i < 3; i++) {
         cester_assert_int_eq(3, ovReset());
         ovWrite(OV_INIT);
@@ -147,15 +148,23 @@ CESTER_MAYBE_TEST(init_loses_a_command_before_its_acknowledge, cd_command_overla
     int early = 0;
     int lost = 0;
     int control = 0;
+    uint32_t shortest = 0xffff;
+    uint32_t longest = 0;
     for (int i = 0; i < 8; i++) {
         cester_assert_int_eq(3, ovReset());
         ovWrite(OV_INIT);
         cdpBank(1);
         uint16_t start = CDP_T2_VALUE;
         while ((CDP_REG(0) & 0x80) && ((uint16_t)(CDP_T2_VALUE - start) < 40000));
+        uint16_t ready = CDP_T2_VALUE;
         ovDelayUs(100);
         if ((CDP_REG(3) & 7) == 0) early++;
         ovWrite(OV_GETPARAM);
+        cdpBank(1);
+        while (((CDP_REG(3) & 7) == 0) && ((uint16_t)(CDP_T2_VALUE - ready) < 40000));
+        uint32_t gap = (uint16_t)(CDP_T2_VALUE - ready) * 4 / 17;
+        if (gap < shortest) shortest = gap;
+        if (gap > longest) longest = gap;
         int first = ovNext(50);
         int firstSize = s_cdpRespSize;
         int second = ovNext(50);
@@ -165,7 +174,7 @@ CESTER_MAYBE_TEST(init_loses_a_command_before_its_acknowledge, cd_command_overla
         ovWrite(OV_GETPARAM);
         if ((ovNext(50) == 3) && (s_cdpRespSize == 5)) control++;
     }
-    ramsyscall_printf("CDOVER Init then GetParam at not busy: no cause yet %d, lost %d, control %d of 8\n", early, lost, control);
+    ramsyscall_printf("CDOVER Init then GetParam at not busy: no cause yet %d, lost %d, control %d of 8, acknowledge %d to %d us after not busy\n", early, lost, control, shortest, longest);
     cester_assert_int_eq(8, early);
     cester_assert_int_eq(8, lost);
     cester_assert_int_eq(8, control);
@@ -183,6 +192,7 @@ CESTER_MAYBE_TEST(busy_flag_decides, cd_command_overlap,
     int other = 0;
     int answers = 0;
     int runs = 0;
+    cester_assert_int_eq(3, ovReset());
     for (uint32_t delay = 0; delay <= 1500; delay += 50) {
         for (int i = 0; i < 6; i++) {
             ovDelayUs(500 + 137 * i);
@@ -249,7 +259,13 @@ CESTER_MAYBE_TEST(mute_survives_init_not_reset, cd_command_overlap,
     cester_assert_int_eq(3, ovReset());
     int afterReset = ovReadMemory(0x40);
     ramsyscall_printf("CDOVER [40h]: reset %02x, mute %02x, Init %02x, Demute %02x, Mute %02x, Reset %02x\n", atReset, muted, afterInit, demuted, mutedAgain, afterReset);
+    // A failed read gives -1, which has bit 1 set.
     cester_assert_int_ge(atReset, 0);
+    cester_assert_int_ge(muted, 0);
+    cester_assert_int_ge(afterInit, 0);
+    cester_assert_int_ge(demuted, 0);
+    cester_assert_int_ge(mutedAgain, 0);
+    cester_assert_int_ge(afterReset, 0);
     cester_assert_int_eq(0, atReset & 2);
     cester_assert_int_eq(3, initCause);
     if (s_ovLidOpen) {
@@ -279,6 +295,7 @@ CESTER_MAYBE_TEST(transfer_info_is_the_reply_buffer, cd_command_overlap,
     // Reading a byte leaves it at 1F0h, so that address comes first.
     for (int i = 0; i < 4; i++) memory[i] = ovReadMemory(0x1f0 + i);
     ramsyscall_printf("CDOVER 75h: %02x %02x %02x %02x, memory %02x %02x %02x %02x\n", info[0], info[1], info[2], info[3], memory[0], memory[1], memory[2], memory[3]);
+    // Not known for vC0, so only the later versions are checked.
     if (s_ovVersion == 0xc0) return;
     cester_assert_int_eq(3, cause);
     cester_assert_int_eq(4, size);

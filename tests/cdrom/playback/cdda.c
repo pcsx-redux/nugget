@@ -374,7 +374,7 @@ CESTER_BODY(
 
 CESTER_MAYBE_TEST(cddaReadPlaysTheTrack, test_instances,
     // With the CDDA bit of Setmode, ReadN and ReadS in an audio track play it, with the read
-    // bit in stat, and send no data ready. Same level and tone as Play.
+    // bit in stat, and send no data ready. Same peak as Play.
     static const uint8_t commands[] = {CDL_READN, CDL_READS};
     for (unsigned i = 0; i < 2; i++) {
         unsigned counts[8];

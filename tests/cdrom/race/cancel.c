@@ -33,9 +33,11 @@ SOFTWARE.
 
 CESTER_BODY(
     // Sends `command`, then a Nop after its acknowledge if `nop` is set. Returns the first
-    // cause within `timeout` us that is not one of the acknowledges, 0 if none came.
+    // cause that is not one of the acknowledges, 0 if none came for `timeout` us, and 0xff for an
+    // interrupt without a cause or for sectors that never stop.
     static uint8_t cancelRun(uint8_t command, int hasParam, uint8_t param, int nop, uint32_t timeout, unsigned* acks) {
         uint8_t response[16];
+        unsigned sectors = 0;
         *acks = 0;
         initializeTime();
         CDROM_REG0 = 0;
@@ -47,7 +49,8 @@ CESTER_BODY(
             uint8_t cause = ackCDRomCause();
             readResponse(response);
             // A sector that was already on its way does not count.
-            if ((cause == 1) && (command == CDL_PAUSE)) continue;
+            if ((cause == 1) && (command == CDL_PAUSE) && (++sectors < 10)) continue;
+            if ((cause == 0) || (sectors >= 10)) return 0xff;
             if (cause != 3) return cause;
             (*acks)++;
             if (nop && (*acks == 1)) {
