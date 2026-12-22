@@ -26,9 +26,12 @@ SOFTWARE.
 
 #include "psyqo/spu.hh"
 
+#include "common/hardware/counters.h"
 #include "common/hardware/dma.h"
 #include "common/hardware/spu.h"
 #include "psyqo/kernel.hh"
+
+extern "C" uint32_t psyqoFrameCounter;
 
 constexpr uint16_t DUMMY_SAMPLE_POSITION = 0x1000;
 alignas(4) constexpr uint8_t DUMMY_SAMPLE[] = {0x00, 0b101, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -112,6 +115,72 @@ void psyqo::SPU::dmaWrite(const uint32_t spuAddress, const void* ramAddress, con
     DMA_CTRL[DMA_SPU].CHCR = 1 | 1 << 9 | 1 << 24;
 }
 
+namespace {
+
+// The SPU looks at the key-on registers once every two samples, 1536 CPU cycles, and a second write
+// to one before that replaces the first. It also ignores key-ons for a voice until the fourth sample
+// after its last one, and ENVX still reads 0 for up to 7 samples. Root counter 1 counts scanlines of
+// about 2150 cycles, started by GPU::initialize(). A key-on can be written again below until it is
+// KEY_ON_TAKEN lines old, and start the voice over then.
+constexpr uint16_t KEY_ON_TAKEN = 2;
+constexpr uint16_t VOICE_STARTED = KEY_ON_TAKEN + 4;
+
+uint32_t s_keyed = 0;     // the channels keyed on within the last VOICE_STARTED lines
+uint32_t s_starting = 0;  // the ones of them that playADPCM started
+uint16_t s_keyOnLine[24];
+uint32_t s_lastKeyOnFrame = 0;
+
+// One read of the counter can return a wrong value. Bounded, since the counter changes at every
+// read as long as GPU::initialize() hasn't set it to count lines.
+uint16_t currentLine() {
+    uint16_t line = COUNTERS[1].value;
+    for (unsigned i = 0; i < 4; i++) {
+        const uint16_t again = COUNTERS[1].value;
+        if (again == line) break;
+        line = again;
+    }
+    return line;
+}
+
+// The channels keyed on less than that many lines ago, up to VOICE_STARTED.
+uint32_t keyedWithin(uint16_t lines) {
+    // The line counter wraps every 4 seconds, the frame counter doesn't.
+    if (psyqoFrameCounter - s_lastKeyOnFrame > 1) s_keyed = 0;
+    uint32_t recent = 0;
+    if (s_keyed) {
+        const uint16_t now = currentLine();
+        for (unsigned channel = 0; (s_keyed >> channel) != 0; channel++) {
+            const uint32_t bit = 1 << channel;
+            if (!(s_keyed & bit)) continue;
+            const uint16_t age = now - s_keyOnLine[channel];
+            if (age >= VOICE_STARTED) s_keyed &= ~bit;
+            if (age < lines) recent |= bit;
+        }
+    }
+    s_starting &= s_keyed;
+    return recent;
+}
+
+void keyOn(uint32_t mask, bool starting) {
+    // Any of these voices that was keyed on just now would not see it. The bound is for a counter
+    // that is stopped.
+    for (unsigned i = 0; (i < 512) && (keyedWithin(VOICE_STARTED) & mask); i++);
+    // The last key-ons may not have been taken yet: write them again with these. If they were, those
+    // notes start over, a tenth of a millisecond in at the most.
+    const uint32_t write = mask | keyedWithin(KEY_ON_TAKEN);
+    if (mask & 0xffff) SPU_KEY_ON_LOW = write & 0xffff;
+    if (mask >> 16) SPU_KEY_ON_HIGH = write >> 16;
+    const uint16_t now = currentLine();
+    for (unsigned channel = 0; (mask >> channel) != 0; channel++) {
+        if ((mask >> channel) & 1) s_keyOnLine[channel] = now;
+    }
+    s_lastKeyOnFrame = psyqoFrameCounter;
+    s_keyed |= mask;
+    s_starting = starting ? s_starting | mask : s_starting & ~mask;
+}
+
+}  // namespace
+
 void psyqo::SPU::silenceChannels(const uint32_t channelMask) {
     SPU_KEY_OFF_LOW = channelMask & 0xffff;
     SPU_KEY_OFF_HIGH = (channelMask >> 16) & 0xffff;
@@ -127,8 +196,7 @@ void psyqo::SPU::silenceChannels(const uint32_t channelMask) {
         SPU_VOICES[channel].sampleRepeatAddr = DUMMY_SAMPLE_POSITION / 8;
     }
 
-    SPU_KEY_ON_LOW = channelMask & 0xffff;
-    SPU_KEY_ON_HIGH = (channelMask >> 16) & 0xffff;
+    keyOn(channelMask & 0xffffff, false);
 }
 
 void psyqo::SPU::initialize() {
@@ -211,16 +279,13 @@ void psyqo::SPU::playADPCM(const uint8_t channelId, const uint32_t spuRamAddress
     SPU_VOICES[channelId].adsrLo = config.adsr & 0xffff;
     SPU_VOICES[channelId].adsrHi = (config.adsr >> 16) & 0xffff;
 
-    if (channelId > 15) {
-        SPU_KEY_ON_HIGH = 1 << (channelId - 16);
-    } else {
-        SPU_KEY_ON_LOW = 1 << (channelId);
-    }
+    keyOn(1 << channelId, true);
 }
 
 uint32_t psyqo::SPU::getNextFreeChannel() {
+    keyedWithin(0);
     for (uint8_t channel = 0; channel < 24; channel++) {
-        if (SPU_VOICES[channel].currentVolume == 0) {
+        if (((s_starting >> channel) & 1) == 0 && SPU_VOICES[channel].currentVolume == 0) {
             return channel;
         }
     }
