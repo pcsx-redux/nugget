@@ -2,7 +2,6 @@ TARGET = report-fixture
 TYPE = ps-exe
 
 SRCS = \
-report-fixture-main.cpp \
 report-fixture.cpp \
 
 CXXFLAGS = -std=c++20
