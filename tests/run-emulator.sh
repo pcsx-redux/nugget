@@ -88,6 +88,7 @@ TESTS=(
     "memcpy;libc/memcpy/memcpy;interpreter dynarec;$CESTER;"
     "lz4;libc/lz4/lz4;interpreter dynarec;$CESTER;"
     "modplayer-state;spu/modplayer-state/modplayer-state;interpreter dynarec;$CESTER;"
+    "spdplayer-state;spu/spdplayer-state/spdplayer-state;interpreter dynarec;$CESTER;"
     "spu-upload-exact;spu/upload-exact/spu-upload-exact;interpreter dynarec;^SPU upload exact: PASS$;"
     "xmplayer-state;spu/xmplayer-state/xmplayer-state;interpreter dynarec;$CESTER;"
     "memops-unroll;libc/memops-unroll/memops-unroll;interpreter;$CESTER;"

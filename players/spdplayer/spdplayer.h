@@ -101,6 +101,7 @@ void SPD_SetMasterVolume(uint32_t volume);
 // Play a sound effect on a spare voice (above SPD_VoiceCount).
 // The pitch is a raw SPU sample rate register value (0x1000 = 44100 Hz).
 // Volume is 0-16383. The voice must be >= SPD_VoiceCount.
+// Takes about 0.3 ms, most of it waiting for the SPU to see the key-on.
 void SPD_PlaySoundEffect(unsigned voice, unsigned sampleID, uint16_t pitch, int16_t volume);
 
 // Stop all playback and reset the SPU.

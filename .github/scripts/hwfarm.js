@@ -88,6 +88,7 @@ const TESTS = [
     'memops-unroll;libc/memops-unroll/memops-unroll',
     'memset;libc/memset/memset',
     'modplayer-state;spu/modplayer-state/modplayer-state',
+    'spdplayer-state;spu/spdplayer-state/spdplayer-state',
     'spu-upload-exact;spu/upload-exact/spu-upload-exact',
     'xmplayer-state;spu/xmplayer-state/xmplayer-state',
     // A job with no assets gets no PCDRV host.

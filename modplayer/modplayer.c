@@ -132,12 +132,6 @@ static void SPUSetVoiceVolume(int voiceID, uint32_t left, uint32_t right) {
 
 static void SPUSetStartAddress(int voiceID, uint32_t spuAddr) { SPU_VOICES[voiceID].sampleStartAddr = spuAddr >> 3; }
 
-static void SPUWaitIdle() {
-    do {
-        for (unsigned c = 0; c < 2045; c++) __asm__ volatile("");
-    } while ((SPU_STATUS & 0x07ff) != 0);
-}
-
 static void SPUKeyOn(uint32_t voiceBits) {
     SPU_KEY_ON_LOW = voiceBits;
     SPU_KEY_ON_HIGH = voiceBits >> 16;
@@ -151,6 +145,9 @@ static void SPUKeyOff(uint32_t voiceBits) {
 // An empty instrument has no SPU data of its own, and its address is the next instrument's.
 // Play silence for it instead, like pt2-clone does, by stopping the voice rather than keying it on.
 static void SPUKeyOnInstrument(int voiceID, unsigned sampleID) {
+    // The SPU looks at the key registers once every two samples, and only finds the last write in them.
+    // Wait for it to see the previous channel's first.
+    spuWaitKeys();
     if (s_spuInstrumentData[sampleID].length == 0) {
         SPUKeyOff(1 << voiceID);
     } else {
@@ -674,7 +671,6 @@ static void MOD_UpdateRow() {
                 channelData->fx[0] = 0;
             }
             if ((effectNibble1 != 3) && (effectNibble1 != 5)) {
-                SPUWaitIdle();
                 SPUKeyOnInstrument(channel, channelData->sampleID);
                 channelData->keyOns++;
                 channelData->period = MOD_PeriodTable[channelData->note];
@@ -857,7 +853,6 @@ void MOD_PlayNote(unsigned channel, unsigned sampleID, unsigned note, int16_t vo
     channelData->samplePos = 0;
     SPUSetVoiceVolume(channel, volume << 8, volume << 8);
     SPUSetStartAddress(channel, SPUInstrumentAddress(sampleID, channelData->samplePos));
-    SPUWaitIdle();
     SPUKeyOnInstrument(channel, sampleID);
     channelData->note = note = note + s_spuInstrumentData[sampleID].finetune * 36;
     int32_t newPeriod = channelData->period = MOD_PeriodTable[note];
