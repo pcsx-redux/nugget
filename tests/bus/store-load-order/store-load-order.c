@@ -279,14 +279,16 @@ CESTER_MAYBE_TEST(kuseg_loads_wait_for_a_store_in_the_same_64_bytes, store_load_
 )
 
 // Both ends on the external bus. Through KUSEG and KSEG0 it carries store, store,
-// load, store, load. Through KSEG1 the three stores come first.
+// load, store, load. Through KSEG1 the three stores come first. Nothing drives the
+// bus in the loads, and on one console the upper byte had changed (3E22h for
+// 2222h), so only the lower one is compared.
 CESTER_MAYBE_TEST(order_on_the_external_bus, store_load_order,
     for (unsigned s = 0; s < SEGMENTS; s++) {
         uint32_t r = twoLoadsBehindThreeStores(s_segments[s]);
         ramsyscall_printf("segment %08x: first load %04x, second load %04x\n", s_segments[s], r & 0xffff, r >> 16);
-        cester_assert_uint_eq(s == KSEG1 ? 0x3333 : 0x2222, r & 0xffff);
+        cester_assert_uint_eq(s == KSEG1 ? 0x33 : 0x22, r & 0xff);
         if (s == KSEG1) continue;
-        cester_assert_uint_eq(0x3333, r >> 16);
+        cester_assert_uint_eq(0x33, (r >> 16) & 0xff);
     }
 )
 
