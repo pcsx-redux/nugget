@@ -269,6 +269,9 @@ CESTER_TEST(calloc_fail_returns_null_without_touching_low_ram, test_instance,
 
 CESTER_TEST(no_function_entries_return_zero, test_instance,
     cester_assert_int_eq((int)A(0x73, 0x1234), 0);
+    // The SCPH-1000's table ends at AEh, and calling a later entry jumps to
+    // address zero. GetSystemInfo, B4h, tells the two kinds of kernel apart.
+    if (((volatile uint32_t *)0x200)[0xb4] == 0) return;
     cester_assert_int_eq((int)A(0xb0, 0x1234), 0);
     cester_assert_int_eq((int)A(0xb1, 0x1234), 0);
     cester_assert_int_eq((int)A(0xb3, 0x1234), 0);
