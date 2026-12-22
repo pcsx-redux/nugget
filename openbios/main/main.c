@@ -522,10 +522,18 @@ static void boot(char *systemCnfPath, char *binaryPath) {
     fatal(0x38c);
 }
 
+// Rebuilds the kernel's tables with the new sizes. Everything allocated from
+// the kernel's memory is gone: events, threads other than the caller, which
+// becomes thread 0, and handlers. The stack pointer is only recorded.
 void setConfiguration(int eventsCount, int taskCount, void *stackBase) {
     s_configuration.taskCount = taskCount;
     s_configuration.eventsCount = eventsCount;
     s_configuration.stackBase = stackBase;
+    // The exception handler saves the registers in the memory that is being
+    // handed out again. initializeCDRomHandlersAndEvents(), the last step,
+    // turns interrupts back on, whatever they were on entry.
+    enterCriticalSection();
+    kernelSetup();
 }
 
 void getConfiguration(int *eventsCount, int *taskCount, void **stackBase) {
