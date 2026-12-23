@@ -51,7 +51,10 @@ SOFTWARE.
 #define SENT 0x0e0eu
 #define SENTW ((SENT << 16) | SENT)
 
-static uint32_t bufA[64] __attribute__((aligned(4)));
+// The source words. A forced block's outcome depends on where they sit in
+// memory, so the start is fixed here and not left to the linker.
+static uint32_t s_bufStore[68] __attribute__((aligned(16)));
+static uint32_t *bufA = s_bufStore + 1;
 static uint32_t rb[GW * GH / 2];
 static int s_rw, s_rh;
 
@@ -146,15 +149,16 @@ static void checkGuard(void) {
 
 // Walk the rectangle: DMA words (source index), then filler, then sentinel.
 // s_dmaN = DMA words before anything else, s_ordered = they are 0..n-1 in
-// order, s_even = they are 0, 2, 4... in order, s_fillAt = position of the
-// first filler word (-1 none),
+// order, s_odd8 = they are, in order, the ones at addresses with bit 2 set,
+// s_fillAt = position of the first filler word (-1 none),
 // s_fillN = filler words, s_sentN = sentinel words, s_junk = anything else.
-static int s_dmaN, s_ordered, s_even, s_fillAt, s_fillN, s_sentN, s_junk;
+static int s_dmaN, s_ordered, s_odd8, s_fillAt, s_fillN, s_sentN, s_junk;
 static void walk(const char *name) {
     int words = s_rw * s_rh / 2;
     s_dmaN = 0;
     s_ordered = 1;
-    s_even = 1;
+    s_odd8 = 1;
+    int first = ((uintptr_t)bufA & 4) ? 0 : 1;
     s_fillAt = -1;
     s_fillN = s_sentN = s_junk = 0;
     ramsyscall_printf("IDX %s", name);
@@ -168,7 +172,7 @@ static void walk(const char *name) {
             ramsyscall_printf(" %d", idx);
             if (s_fillN == 0 && s_sentN == 0) {
                 if (idx != s_dmaN) s_ordered = 0;
-                if (idx != 2 * s_dmaN) s_even = 0;
+                if (idx != first + 2 * s_dmaN) s_odd8 = 0;
                 s_dmaN++;
             } else {
                 s_junk++;

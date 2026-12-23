@@ -29,12 +29,12 @@ SOFTWARE.
 // about words missing from the end of a transfer that leaves its VRAM
 // rectangle short.
 //
-//   F/P arms: one block of N = 1, 2, 4, 8, 16 words into a 16x8 rectangle,
-//     forced (F) or DREQ-paced with GP1(04h)=2 (P). The CPU then writes 64
-//     filler words with GP1(04h)=1, polling GPUSTAT.25, so the rectangle
-//     always completes; filler past its end decodes as GP0(00h). The report
-//     is the source index of every DMA word that landed before the first
-//     filler word. P arms are the positive control: all N must land.
+//   F/P arms: one block of N words into a 16x8 rectangle, forced (F) or
+//     DREQ-paced with GP1(04h)=2 (P). The CPU then writes 64 filler words
+//     with GP1(04h)=1, polling GPUSTAT.25, so the rectangle always completes;
+//     filler past its end decodes as GP0(00h). The report is the source index
+//     of every DMA word that landed before the first filler word. P arms are
+//     the positive control: all N must land.
 //   T arms: 4 blocks of 8 into a 16x4 rectangle, block 0 forced, then
 //     resumed with GP1(04h)=2. Then: nothing (t_none), 4 or 8 CPU filler
 //     words (t_flush4, t_flush8), or a long wait (t_wait), before the
@@ -44,14 +44,18 @@ SOFTWARE.
 //   H arms: as T with blocks of 4 and 16 words.
 //   S arms: one paced block of k words into a w x h rectangle, nothing after.
 //
-// On an SCPH-1000, 1001, 5501 and 7001 a forced block writes words 0, 2, 4...
-// only, packed, at every size, and MADR still advances by the whole block. On
-// the v2 GPUs (1001, 5501, 7001) CPU-to-VRAM data is written one complete
-// rectangle row at a time and GP1(00h) discards a partial last row; the
-// SCPH-1000 writes every word. GP1(10h) index 7 tells them apart: 2 on a v2
-// GPU, the previous GPUREAD value on a v0 one. The f* arms assert the even-word
-// pattern above; the t_*, u_*, h_* and s* arms assert how many words reached
-// VRAM, with the v2 or the v0 count picked from that query.
+// On an SCPH-1000, 1001, 5501 and 7001 a forced block writes only the words at
+// addresses with bit 2 set, packed, at every size, and MADR still advances by
+// the whole block. On the v2 GPUs (1001, 5501, 7001) CPU-to-VRAM data is
+// written one complete rectangle row at a time and GP1(00h) discards a partial
+// last row; the SCPH-1000 writes every word. GP1(10h) index 7 tells them
+// apart: 2 on a v2 GPU, the previous GPUREAD value on a v0 one. The f* arms
+// assert which words of a forced block land; the t_*, u_*, h_* and s* arms
+// assert how many words reached VRAM, with the v2 or the v0 count picked from that query.
+
+#ifndef PCSX_TESTS
+#define PCSX_TESTS 0
+#endif
 
 #include <stdint.h>
 
@@ -109,22 +113,38 @@ CESTER_TEST(p2, gpu_dma_forced, oneBlock(2, 1, "p2"); cester_assert_int_eq(2, s_
 CESTER_TEST(p4, gpu_dma_forced, oneBlock(4, 1, "p4"); cester_assert_int_eq(4, s_dmaN); cester_assert_int_eq(1, s_ordered); cester_assert_int_eq(0, s_junk);)
 CESTER_TEST(p8, gpu_dma_forced, oneBlock(8, 1, "p8"); cester_assert_int_eq(8, s_dmaN); cester_assert_int_eq(1, s_ordered); cester_assert_int_eq(0, s_junk);)
 CESTER_TEST(p16, gpu_dma_forced, oneBlock(16, 1, "p16"); cester_assert_int_eq(16, s_dmaN); cester_assert_int_eq(1, s_ordered); cester_assert_int_eq(0, s_junk); cester_assert_int_eq(0, s_guardBad);)
-// Forced block of N words: words 0, 2, 4... land, (N+1)/2 of them, then the filler.
-CESTER_TEST(f1, gpu_dma_forced, oneBlock(1, 0, "f1"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(1, s_dmaN);
-    cester_assert_int_eq(1, s_even); cester_assert_int_eq(1, s_fillAt); cester_assert_int_eq(0, s_junk);
-    cester_assert_int_eq(1, s_done);)
-CESTER_TEST(f2, gpu_dma_forced, oneBlock(2, 0, "f2"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(1, s_dmaN);
-    cester_assert_int_eq(1, s_even); cester_assert_int_eq(1, s_fillAt); cester_assert_int_eq(0, s_junk);
-    cester_assert_int_eq(1, s_done);)
-CESTER_TEST(f4, gpu_dma_forced, oneBlock(4, 0, "f4"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(2, s_dmaN);
-    cester_assert_int_eq(1, s_even); cester_assert_int_eq(2, s_fillAt); cester_assert_int_eq(0, s_junk);
-    cester_assert_int_eq(1, s_done);)
-CESTER_TEST(f8, gpu_dma_forced, oneBlock(8, 0, "f8"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(4, s_dmaN);
-    cester_assert_int_eq(1, s_even); cester_assert_int_eq(4, s_fillAt); cester_assert_int_eq(0, s_junk);
-    cester_assert_int_eq(1, s_done);)
-CESTER_TEST(f16, gpu_dma_forced, oneBlock(16, 0, "f16"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(8, s_dmaN);
-    cester_assert_int_eq(1, s_even); cester_assert_int_eq(8, s_fillAt); cester_assert_int_eq(0, s_junk);
-    cester_assert_int_eq(1, s_done);)
+// Forced block of N words, from four places in a 16 byte line: the words at
+// addresses with bit 2 set land, in order, then the filler.
+CESTER_BODY(
+static void forced(int n) {
+    for (int off = 0; off < 4; off++) {
+        // PCSX-Redux keeps words 0, 2, 4... whatever their address.
+        if (PCSX_TESTS && !(off & 1)) continue;
+        bufA = s_bufStore + off;
+        char name[4];
+        name[0] = 'f';
+        name[1] = n >= 10 ? '1' : '0';
+        name[2] = '0' + n % 10;
+        name[3] = 0;
+        ramsyscall_printf("FORCED n=%d offset=%d\n", n, off * 4);
+        oneBlock(n, 0, name);
+        int count = (off & 1) ? (n + 1) / 2 : n / 2;
+        cester_assert_int_eq(1, s_stepOk);
+        cester_assert_int_eq(count, s_dmaN);
+        cester_assert_int_eq(1, s_odd8);
+        cester_assert_int_eq(count, s_fillAt);
+        cester_assert_int_eq(0, s_junk);
+        cester_assert_int_eq(1, s_done);
+    }
+    bufA = s_bufStore + 1;
+}
+)
+CESTER_TEST(f1, gpu_dma_forced, forced(1);)
+CESTER_TEST(f2, gpu_dma_forced, forced(2);)
+CESTER_TEST(f3, gpu_dma_forced, forced(3);)
+CESTER_TEST(f4, gpu_dma_forced, forced(4);)
+CESTER_TEST(f8, gpu_dma_forced, forced(8);)
+CESTER_TEST(f16, gpu_dma_forced, forced(16);)
 CESTER_TEST(t_none, gpu_dma_forced, tail(1, 0, "t_none"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(1, s_done);
     cester_assert_int_eq(expectN(24, 28), s_dmaN); cester_assert_int_eq(-1, s_fillAt); cester_assert_int_eq(0, s_junk);)
 CESTER_TEST(t_flush4, gpu_dma_forced, tail(1, 1, "t_flush4"); cester_assert_int_eq(1, s_stepOk); cester_assert_int_eq(1, s_done);
