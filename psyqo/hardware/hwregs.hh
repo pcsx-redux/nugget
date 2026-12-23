@@ -37,8 +37,9 @@ enum class WriteQueue {
 
 template <uint32_t offset, uint32_t BaseAddress, typename T>
 struct BasicAccess {
-    static volatile T& access(int index = 0) { return *reinterpret_cast<volatile T*>(BaseAddress + offset + index); }
-    static volatile T* accessPtr(int index = 0) { return reinterpret_cast<volatile T*>(BaseAddress + offset + index); }
+    // The index counts registers of type T, not bytes.
+    static volatile T& access(int index = 0) { return *accessPtr(index); }
+    static volatile T* accessPtr(int index = 0) { return reinterpret_cast<volatile T*>(BaseAddress + offset) + index; }
 };
 
 template <uint32_t offset, typename T = uint32_t, WriteQueue writeQueue = WriteQueue::Use,

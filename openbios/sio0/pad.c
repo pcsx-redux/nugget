@@ -56,7 +56,8 @@ int __attribute__((section(".ramtext"))) initPadHighLevel(uint32_t padType, uint
             return 2;
             break;
         default:
-            ramsyscall_printf("TYPE : Unknown (%d)  ->  not supported!\n", padType);
+            // The retail kernel prints the buffer's address, not the type.
+            ramsyscall_printf("TYPE : Unknown (%d)  ->  not supported!\n", buffer);
             break;
     }
 

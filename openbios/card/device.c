@@ -504,6 +504,8 @@ void dev_bu_undelete() {
     dev_bu_unimplemented("mcUndelete", ra);
 }
 
+static int dev_bu_unsupported() { return -1; }
+
 struct DirEntry *dev_bu_firstFile(struct File *file, const char *filename, struct DirEntry *entry) {
     file->errno = PSXEBUSY;
 
@@ -642,10 +644,10 @@ static const struct Device s_cardDevice = {
     .firstFile = dev_bu_firstFile,
     .nextFile = dev_bu_nextFile,
     .format = dev_bu_format,
-    .chdir = psxdummy,
+    .chdir = dev_bu_unsupported,
     .rename = dev_bu_rename,
     .deinit = dev_bu_deinit,
-    .check = psxdummy,
+    .check = dev_bu_unsupported,
 };
 
 int addMemoryCardDevice() { return syscall_addDevice(&s_cardDevice); }

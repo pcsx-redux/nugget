@@ -40,6 +40,8 @@ SOFTWARE.
 #define PCSX_TESTS 0
 #endif
 
+// OpenBIOS has its own ROM header, and its handler and jump tables are at other
+// addresses.
 #if PCSX_TESTS
 #define CESTER_MAYBE_TEST CESTER_SKIP_TEST
 #else
@@ -87,7 +89,7 @@ CESTER_MAYBE_TEST(state_at_start, test_instance,
     cester_assert_uint_eq(0, s_zeroAtStart[3]);
 )
 
-CESTER_MAYBE_TEST(table_of_tables, test_instance,
+CESTER_TEST(table_of_tables, test_instance,
     uint32_t ev = 0;
     uint32_t th = 0;
     uint32_t stack = 0;
@@ -192,7 +194,7 @@ CESTER_TEST(open_and_close_fill_the_fcb, test_instance,
 // Handles 0 and 1 are the console, which leaves 14. The 15th open does not
 // return: the kernel goes through _ioabort, so longjmp(ioabortbuffer, 1).
 // With that call hooked to return, open gives -1 and error 18h.
-CESTER_MAYBE_TEST(open_handles_run_out, test_instance,
+CESTER_TEST(open_handles_run_out, test_instance,
     int fds[17];
     int n = 0;
     uint32_t slot = hasGetSystemInfo() ? 0xb2 : 0x14;
@@ -278,7 +280,7 @@ CESTER_TEST(isatty_reads_device_flag, test_instance,
 
 // The error word is set to another value before every call, so each of these
 // had to be written by the call itself.
-CESTER_MAYBE_TEST(errno_bad_handle, test_instance,
+CESTER_TEST(errno_bad_handle, test_instance,
     char buf[4];
     int r[7];
     int e[7];
@@ -303,7 +305,7 @@ CESTER_MAYBE_TEST(errno_bad_handle, test_instance,
     cester_assert_int_eq(0x13, kept);
 )
 
-CESTER_MAYBE_TEST(errno_unknown_device, test_instance,
+CESTER_TEST(errno_unknown_device, test_instance,
     int r[7];
     int e[7];
     LOG("KOBJ errno, unknown device\n");
@@ -340,7 +342,7 @@ CESTER_MAYBE_TEST(errno_unknown_device, test_instance,
     cester_assert_int_eq(0x12, unknown2Err);
 )
 
-CESTER_MAYBE_TEST(errno_position_and_alignment, test_instance,
+CESTER_TEST(errno_position_and_alignment, test_instance,
     static uint8_t buf[0x800];
     int fd = freeHandle();
     struct FCB saved;
@@ -768,7 +770,7 @@ CESTER_TEST(enqueue_and_dequeue_anywhere, test_instance,
 
 // A(A2h) puts two elements at the head of priority 0, and A(A3h) takes them out,
 // also when another element was added in front of them.
-CESTER_MAYBE_TEST(cd_handlers_enqueue_and_dequeue, test_instance,
+CESTER_TEST(cd_handlers_enqueue_and_dequeue, test_instance,
     static struct HandlerInfo n;
     uint32_t sr = getSR();
     enterCriticalSection();
@@ -875,7 +877,7 @@ CESTER_TEST(change_clear_rcnt_returns_old, test_instance,
 )
 
 // Only flag bits 0, 4 and 12 matter, and only the low 16 bits of t.
-CESTER_MAYBE_TEST(init_timer, test_instance,
+CESTER_TEST(init_timer, test_instance,
     static const uint16_t flags[20] = {0, 0x0001, 0x0010, 0x1000, 0x0011, 0x1001, 0x1010, 0x1011, 0x0002, 0x0004, 0x0008, 0x0020, 0x0040, 0x0080, 0x0100, 0x0200, 0x0400, 0x0800, 0x2000, 0xffff};
     uint32_t sr = getSR();
     enterCriticalSection();
@@ -917,7 +919,7 @@ CESTER_MAYBE_TEST(init_timer, test_instance,
     cester_assert_uint_eq(0x1234, reload);
 )
 
-CESTER_MAYBE_TEST(get_and_restart_timer, test_instance,
+CESTER_TEST(get_and_restart_timer, test_instance,
     LOG("KOBJ get_timer and restart_timer\n");
     for (uint32_t t = 0; t < 3; t++) {
         volatile uint16_t *count = &HW_U16(0x1f801100 + t * 16);
@@ -1105,7 +1107,7 @@ CESTER_TEST(pad_init2_types, test_instance,
 // SetConf frees every event, thread and chain element and builds the kernel's
 // own set again, so this is the state without any loader's traces. Every case
 // from here on runs after it.
-CESTER_MAYBE_TEST(set_conf, test_instance,
+CESTER_TEST(set_conf, test_instance,
     uint32_t ev = 0;
     uint32_t th = 0;
     uint32_t stack = 0;
@@ -1212,7 +1214,7 @@ CESTER_MAYBE_TEST(set_conf, test_instance,
 
 // Priority 2 is empty until StartPAD2 or StartCARD2 fills it, and the card's
 // own element is in priority 1 only while a card is being accessed.
-CESTER_MAYBE_TEST(pad_and_card_elements, test_instance,
+CESTER_TEST(pad_and_card_elements, test_instance,
     static uint8_t pads[2][0x22];
     uint32_t mask = getMask();
     uint32_t sr = getSR();
@@ -1278,7 +1280,7 @@ CESTER_MAYBE_TEST(pad_and_card_elements, test_instance,
 // The kernel's CD code has a delay loop that stores its counter, 0 to 3, at
 // address 0, so the vector copy there loses its first word to a 3. Last, and
 // after SetConf: it needs the kernel's CD handlers in chain 0.
-CESTER_MAYBE_TEST(cd_init_overwrites_address_0, test_instance,
+CESTER_TEST(cd_init_overwrites_address_0, test_instance,
     uint32_t mask = getMask();
     uint32_t sr = getSR();
     uint32_t before[4];

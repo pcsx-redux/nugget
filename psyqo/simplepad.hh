@@ -37,9 +37,9 @@ namespace psyqo {
  * @details This class is meant to be used as a singleton, probably in
  * the `Application` derived class. It is a simple thunk to the BIOS'
  * PAD interface, and has the same caveats, namely that it should be
- * initialized prior using the BIOS' memory card functions, and that
- * polling will alternate between the two pads at each frame when two
- * pads are connected, which can introduce input lags. This class
+ * initialized prior using the BIOS' memory card functions. The BIOS
+ * polls both pads at every frame. Polling one port per frame is what
+ * `AdvancedPad` does in its default `PollingMode::Normal`. This class
  * will not be able to be used if the kernel is taken over. See the
  * `Kernel` namespace for more information.
  */

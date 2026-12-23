@@ -33,6 +33,43 @@ namespace psyqo {
 namespace Bezier {
 
 /**
+ * @brief The weights of the four points of a cubic Bezier curve.
+ */
+struct Weights {
+    FixedPoint<> a, b, c, d;
+};
+
+/**
+ * @brief Computes the weights of the four points of a cubic Bezier curve.
+ *
+ * @details The weights add up to exactly one, so a curve far from the origin does
+ * not drift toward it. Three are rounded to nearest, and the one of the end point
+ * that `t` is closest to is what remains.
+ *
+ * @param t The point on the curve to sample, from 0.0 to 1.0.
+ * @return Weights The weights of the start, the two control points, and the end.
+ */
+constexpr Weights weights(FixedPoint<> t) {
+    constexpr int32_t one = FixedPoint<>::scale;
+    int32_t u = t.raw();
+    int32_t v = one - u;
+    // 36 fractional bits down to 12.
+    auto round = [](int64_t w) { return int32_t((w + (1 << 23)) >> 24); };
+    int32_t b = round(int64_t(v * v) * (3 * u));
+    int32_t c = round(int64_t(u * u) * (3 * v));
+    int32_t a, d;
+    if (u < v) {
+        d = round(int64_t(u * u) * u);
+        a = one - b - c - d;
+    } else {
+        a = round(int64_t(v * v) * v);
+        d = one - a - b - c;
+    }
+    return {FixedPoint<>(a, FixedPoint<>::RAW), FixedPoint<>(b, FixedPoint<>::RAW), FixedPoint<>(c, FixedPoint<>::RAW),
+            FixedPoint<>(d, FixedPoint<>::RAW)};
+}
+
+/**
  * @brief Cubic Bezier curve helper function.
  *
  * @param a Start of the Bezier curve.

@@ -113,6 +113,62 @@ uint16_t psyqo::MemoryCardFileSystem::reachableBlocks(const Frame *dir15) {
     return inUse;
 }
 
+void psyqo::MemoryCardFileSystem::deleteChain(int head) {
+    uint16_t inUse = 0;
+    uint16_t visited = 0;
+    int block = head;
+    while (block >= 1 && block <= 15 && !(visited & (1 << block))) {
+        visited |= 1 << block;
+        uint8_t *entry = m_dir[block - 1].bytes;
+        if (!(inUse & (1 << block)) && (entry[c_offAlloc] & 0xf0) != 0xa0) {
+            entry[c_offAlloc] = deletedState(entry[c_offAlloc]);
+            finishDirEntry(entry);
+            m_writeOrder[m_writeOrderLen++] = static_cast<uint8_t>(block - 1);
+        }
+        // With the head gone, what is still reachable belongs to other files.
+        if (block == head) inUse = reachableBlocks(m_dir);
+        block = get16(entry + c_offNext) + 1;
+    }
+}
+
+void psyqo::MemoryCardFileSystem::deleteByName(const char *name, int keep) {
+    for (int block = 15; block >= 1; block--) {
+        const uint8_t *entry = m_dir[block - 1].bytes;
+        if (block != keep && entry[c_offAlloc] == c_stateFirst && nameMatches(entry, name)) deleteChain(block);
+    }
+}
+
+void psyqo::MemoryCardFileSystem::collectBlocks() {
+    uint16_t taken = reachableBlocks(m_dir);
+    for (uint32_t bi = 0; bi < m_chainLen; bi++) taken |= 1 << m_chain[bi];
+    // Choose blocks by preference: never-allocated first, so that existing
+    // deletions stay recoverable, then the heads of deleted files, then their
+    // other blocks. Blocks at or past m_cardBlocks alias lower blocks, the
+    // directory included, so they are never handed out.
+    for (unsigned pass = 0; pass < 3; pass++) {
+        for (unsigned block = 1; block < m_cardBlocks && m_chainLen < m_blocksNeeded; block++) {
+            uint8_t state = m_dir[block - 1].bytes[c_offAlloc];
+            unsigned rank = state == c_stateFree ? 0 : state == c_stateDeletedFirst ? 1 : 2;
+            if (rank == pass && !(taken & (1 << block))) m_chain[m_chainLen++] = static_cast<uint8_t>(block);
+        }
+    }
+    // Chain the chosen blocks low to high, the way the kernel and the retail
+    // BIOS always lay a file out. The file's head is then its lowest block, so
+    // once the file is deleted and the kernel later hands that block back out,
+    // the reused block is the deleted head itself, overwritten whole, not a
+    // tail still named by a surviving link out of the deleted head. Insertion
+    // sort over at most 15 blocks.
+    for (uint32_t i = 1; i < m_chainLen; i++) {
+        uint8_t v = m_chain[i];
+        uint32_t j = i;
+        while (j > 0 && m_chain[j - 1] > v) {
+            m_chain[j] = m_chain[j - 1];
+            j--;
+        }
+        m_chain[j] = v;
+    }
+}
+
 // -- Asynchronous engine ----------------------------------------------------
 
 void psyqo::MemoryCardFileSystem::begin(Op op, Port port, eastl::function<void(Error)> &&callback) {
@@ -261,9 +317,10 @@ void psyqo::MemoryCardFileSystem::issueOrFinish() {
             return;
         }
 
+        case Phase::FreeDir:
         case Phase::WriteDir: {
-            // Commit the directory entries in m_writeOrder (head last for a
-            // create, head first for a delete); finish when all are written.
+            // Commit the directory entries in m_writeOrder; finish when all are
+            // written. FreeDir moves on to the data before that.
             if (m_idx >= m_writeOrderLen) {
                 finish(m_result);
                 return;
@@ -450,13 +507,9 @@ void psyqo::MemoryCardFileSystem::onSectorDone(Error error) {
             }
             if (m_blockIdx >= m_blocksNeeded) {
                 // All data written. Build the new file's directory entries in
-                // memory, then commit them with the head (the 0x51 first block)
-                // written LAST, so a power loss can only orphan tail blocks and
-                // never publishes a half-formed file.
+                // memory, then commit them.
                 uint32_t nameLen = 0;
                 while (m_name[nameLen] != '\0') nameLen++;
-                uint16_t inNewChain = 0;
-                for (uint32_t bi = 0; bi < m_blocksNeeded; bi++) inNewChain |= 1 << m_chain[bi];
                 for (uint32_t bi = 0; bi < m_blocksNeeded; bi++) {
                     uint8_t *entry = m_dir[m_chain[bi] - 1].bytes;
                     __builtin_memset(entry, 0, sizeof(Frame));
@@ -479,23 +532,23 @@ void psyqo::MemoryCardFileSystem::onSectorDone(Error error) {
                     put16(entry + c_offNext, next);
                     finishDirEntry(entry);
                 }
-                // Commit order: any blocks of a replaced file that are not reused
-                // (now marked deleted) first, then the new chain from its tail up
-                // to its head, so the 0x51 head lands last.
+                // Commit order: the new chain from its tail up to its head, so
+                // that the 0x51 head publishes a finished file, then the file
+                // it replaces, if that is still there, from its head down.
                 m_writeOrderLen = 0;
-                for (unsigned s = 0; s < 15; s++) {
-                    if (m_dirty[s] && !(inNewChain & (1 << (s + 1)))) {
-                        m_writeOrder[m_writeOrderLen++] = static_cast<uint8_t>(s);
-                    }
-                }
                 for (uint32_t bi = m_blocksNeeded; bi-- > 0;) {
                     m_writeOrder[m_writeOrderLen++] = static_cast<uint8_t>(m_chain[bi] - 1);
                 }
+                if (m_replacedHead) deleteChain(m_replacedHead);
                 m_phase = Phase::WriteDir;
                 m_idx = 0;
             }
             break;
         }
+
+        case Phase::FreeDir:
+            if (++m_idx >= m_writeOrderLen) m_phase = Phase::WriteData;
+            break;
 
         case Phase::WriteDir:
             m_idx++;  // advance to the next entry in the write order
@@ -598,42 +651,24 @@ psyqo::MemoryCardFileSystem::StepResult psyqo::MemoryCardFileSystem::afterReadDi
         }
 
         case Op::WriteFile: {
-            for (unsigned i = 0; i < 15; i++) m_dirty[i] = false;
-            // Delete any existing file with the same name so its blocks can be
-            // reused. Mark the chain deleted in place (keep links and name), the
-            // same as deleteFile, rather than wiping it.
+            m_writeOrderLen = 0;
+            m_chainLen = 0;
+            m_replacedHead = 0;
             int existing = -1;
             findFirstBlock(m_dir, m_name, &existing);
+            // Another entry of this name is what an interrupted replacement
+            // left. It goes before anything else, so that it cannot be found
+            // in place of the file being replaced.
+            deleteByName(m_name, existing);
+            collectBlocks();
             if (existing != -1) {
-                uint16_t visited = 0;
-                int block = existing;
-                while (block >= 1 && block <= 15) {
-                    if (visited & (1 << block)) break;
-                    visited |= (1 << block);
-                    uint8_t *entry = m_dir[block - 1].bytes;
-                    uint16_t next = get16(entry + c_offNext);
-                    entry[c_offAlloc] = deletedState(entry[c_offAlloc]);
-                    finishDirEntry(entry);
-                    m_dirty[block - 1] = true;
-                    if (next == 0xffff) break;
-                    block = next + 1;
-                }
-            }
-            // Collect the blocks the new file will occupy, preferring
-            // never-allocated blocks over deleted ones (so deletions stay
-            // recoverable) and ignoring blocks any valid file still references.
-            uint16_t inUse = reachableBlocks(m_dir);
-            m_chainLen = 0;
-            // Blocks at or past m_cardBlocks alias lower blocks, the directory
-            // included, so they are never handed out.
-            for (unsigned i = 0; i + 1 < m_cardBlocks && m_chainLen < m_blocksNeeded; i++) {
-                if (!(inUse & (1 << (i + 1))) && m_dir[i].bytes[c_offAlloc] == c_stateFree) {
-                    m_chain[m_chainLen++] = static_cast<uint8_t>(i + 1);
-                }
-            }
-            for (unsigned i = 0; i + 1 < m_cardBlocks && m_chainLen < m_blocksNeeded; i++) {
-                if (!(inUse & (1 << (i + 1))) && m_dir[i].bytes[c_offAlloc] != c_stateFree) {
-                    m_chain[m_chainLen++] = static_cast<uint8_t>(i + 1);
+                if (m_chainLen < m_blocksNeeded) {
+                    // Only the old file's own blocks can make up the rest, so
+                    // it is deleted on the card before its data is touched.
+                    deleteChain(existing);
+                    collectBlocks();
+                } else {
+                    m_replacedHead = static_cast<uint8_t>(existing);
                 }
             }
             if (m_chainLen < m_blocksNeeded) {
@@ -643,7 +678,8 @@ psyqo::MemoryCardFileSystem::StepResult psyqo::MemoryCardFileSystem::afterReadDi
             m_blockIdx = 0;
             m_frameInBlock = 0;
             m_dataOffset = 0;
-            m_phase = Phase::WriteData;
+            m_phase = m_writeOrderLen ? Phase::FreeDir : Phase::WriteData;
+            m_idx = 0;
             return StepResult::Continue;
         }
 
@@ -654,24 +690,8 @@ psyqo::MemoryCardFileSystem::StepResult psyqo::MemoryCardFileSystem::afterReadDi
                 m_result = Error::FileNotFound;
                 return StepResult::Done;
             }
-            // Mark the chain deleted in place (keep links and name so it stays
-            // recoverable), recording the write order head-first: cutting the
-            // 0x51 head to 0xa1 is the first commit, so a power loss leaves only
-            // orphaned tail blocks, which read as free.
             m_writeOrderLen = 0;
-            uint16_t visited = 0;
-            int block = first;
-            while (block >= 1 && block <= 15) {
-                if (visited & (1 << block)) break;
-                visited |= (1 << block);
-                uint8_t *entry = m_dir[block - 1].bytes;
-                uint16_t next = get16(entry + c_offNext);
-                entry[c_offAlloc] = deletedState(entry[c_offAlloc]);
-                finishDirEntry(entry);
-                m_writeOrder[m_writeOrderLen++] = static_cast<uint8_t>(block - 1);
-                if (next == 0xffff) break;
-                block = next + 1;
-            }
+            deleteByName(m_name, -1);
             m_phase = Phase::WriteDir;
             m_idx = 0;
             return StepResult::Continue;

@@ -347,3 +347,60 @@ TEST_CASE("FixedPoint literals at the edges of the range") {
     FixedPoint<> wrapped32 = 524288.0;
     REQUIRE(wrapped32.raw() == INT32_MIN);
 }
+
+TEST_CASE("FixedPoint floor() and ceil() at the ends of the range") {
+    REQUIRE(FixedPoint<>(INT32_MAX, FixedPoint<>::RAW).ceil<int64_t>() == 524288);
+    REQUIRE(FixedPoint<>(INT32_MAX, FixedPoint<>::RAW).floor() == 524287);
+    REQUIRE(FixedPoint<>(INT32_MIN, FixedPoint<>::RAW).ceil() == -524288);
+    REQUIRE(FixedPoint<>(INT32_MIN, FixedPoint<>::RAW).floor() == -524288);
+    using One = FixedPoint<31>;
+    REQUIRE(One(INT32_MIN, One::RAW).ceil<int64_t>() == -1);
+    REQUIRE(One(INT32_MIN, One::RAW).floor<int64_t>() == -1);
+    REQUIRE(One(INT32_MAX, One::RAW).ceil<int64_t>() == 1);
+    REQUIRE(One(INT32_MAX, One::RAW).floor<int64_t>() == 0);
+    REQUIRE(One(-1, One::RAW).floor<int64_t>() == -1);
+    REQUIRE(One(-1, One::RAW).ceil<int64_t>() == 0);
+    static_assert(FixedPoint<>(INT32_MAX, FixedPoint<>::RAW).ceil<int64_t>() == 524288);
+    using U = FixedPoint<12, uint32_t>;
+    REQUIRE(U(UINT32_MAX, U::RAW).ceil() == 1048576u);
+}
+
+TEST_CASE("FixedPoint divided by a large unsigned number") {
+    FixedPoint<> one = 1.0;
+    REQUIRE((one / UINT32_MAX).raw() == 0);
+    REQUIRE((-one / UINT32_MAX).raw() == 0);
+    REQUIRE((FixedPoint<>(INT32_MIN, FixedPoint<>::RAW) / 0x80000000u).raw() == -1);
+    REQUIRE((-one / 2u).raw() == -2048);
+    static_assert((FixedPoint<>(INT32_MIN, FixedPoint<>::RAW) / 1u).raw() == INT32_MIN);
+    FixedPoint<> v = -1.0;
+    v /= 3u;
+    REQUIRE(v.raw() == -1365);
+    v = 1.0;
+    v /= UINT32_MAX;
+    REQUIRE(v.raw() == 0);
+}
+
+TEST_CASE("FixedPoint integer() over the whole range") {
+    REQUIRE(FixedPoint<>(INT32_MIN, FixedPoint<>::RAW).integer() == -524288);
+    REQUIRE(FixedPoint<>(INT32_MIN, FixedPoint<>::RAW).integer<int64_t>() == -524288);
+    REQUIRE(FixedPoint<>(INT32_MAX, FixedPoint<>::RAW).integer() == 524288);
+    REQUIRE(FixedPoint<>(-6144, FixedPoint<>::RAW).integer() == -2);
+    REQUIRE(FixedPoint<>(-6143, FixedPoint<>::RAW).integer() == -1);
+    REQUIRE(FixedPoint<>(-1.25).integer<4>() == -5);
+    REQUIRE(FixedPoint<>(1.375).integer<4>() == 6);
+    using U = FixedPoint<12, uint32_t>;
+    REQUIRE(U(UINT32_MAX, U::RAW).integer() == 1048576u);
+    REQUIRE(U(UINT32_MAX, U::RAW).integer<uint32_t>() == 1048576u);
+    REQUIRE(U(6143, U::RAW).integer() == 1u);
+    REQUIRE(U(6144, U::RAW).integer() == 2u);
+    using One = FixedPoint<31>;
+    REQUIRE(One(INT32_MIN, One::RAW).integer() == -1);
+}
+
+TEST_CASE("FixedPoint divided by a 64-bit unsigned number") {
+    FixedPoint<> v = -3.0;
+    REQUIRE((v / uint64_t(3)).raw() == -4096);
+    REQUIRE((v / (uint64_t(1) << 32)).raw() == 0);
+    v /= uint64_t(2);
+    REQUIRE(v.raw() == -6144);
+}

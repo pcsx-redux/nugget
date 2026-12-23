@@ -37,10 +37,13 @@ enum class GetStatusActionState : uint8_t {
     GETSTATUS,
 };
 
+// Any command with a single answer, which is what the status is too.
 class GetStatusAction : public psyqo::CDRomDevice::Action<GetStatusActionState> {
   public:
     GetStatusAction() : Action("GetStatusAction") {}
-    void start(psyqo::CDRomDevice *device, uint8_t *status, eastl::function<void(bool)> &&callback) {
+    void start(psyqo::CDRomDevice *device, psyqo::Hardware::CDRom::CDL command,
+               const psyqo::Hardware::CDRom::CDRomCommandBuffer &arguments, uint8_t *status,
+               eastl::function<void(bool)> &&callback) {
         psyqo::Kernel::assert(device->isIdle(), "CDRomDevice::getStatus() called while another action is in progress");
         registerMe(device);
         setCallback(eastl::move(callback));
@@ -49,7 +52,7 @@ class GetStatusAction : public psyqo::CDRomDevice::Action<GetStatusActionState> 
         eastl::atomic_signal_fence(eastl::memory_order_release);
         psyqo::Hardware::CDRom::Cause = 0x1f;
         psyqo::Hardware::CDRom::CauseMask = 0x1f;
-        psyqo::Hardware::CDRom::Command.send(psyqo::Hardware::CDRom::CDL::NOP);
+        psyqo::Hardware::CDRom::Command.send(command, arguments);
     }
     bool acknowledge(const psyqo::CDRomDevice::Response &response) override {
         *m_status = response.empty() ? 0 : response[0];
@@ -130,7 +133,13 @@ GetDiscIDAction s_getDiscIDAction;
 
 void psyqo::CDRomDevice::getStatus(uint8_t *status, eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::getStatus called with pending action");
-    s_getStatusAction.start(this, status, eastl::move(callback));
+    s_getStatusAction.start(this, Hardware::CDRom::CDL::NOP, {}, status, eastl::move(callback));
+}
+
+void psyqo::CDRomDevice::command(uint8_t command, const Hardware::CDRom::CDRomCommandBuffer &arguments, uint8_t *status,
+                                 eastl::function<void(bool)> &&callback) {
+    Kernel::assert(m_callback == nullptr, "CDRomDevice::command called with pending action");
+    s_getStatusAction.start(this, static_cast<Hardware::CDRom::CDL>(command), arguments, status, eastl::move(callback));
 }
 
 psyqo::TaskQueue::Task psyqo::CDRomDevice::scheduleGetStatus(uint8_t *status) {
@@ -143,7 +152,8 @@ bool psyqo::CDRomDevice::getStatusBlocking(uint8_t *status, GPU &gpu) {
     bool success = false;
     {
         BlockingAction blocking(this, gpu);
-        s_getStatusAction.start(this, status, [&success](bool success_) { success = success_; });
+        s_getStatusAction.start(this, Hardware::CDRom::CDL::NOP, {}, status,
+                                [&success](bool success_) { success = success_; });
     }
     return success;
 }

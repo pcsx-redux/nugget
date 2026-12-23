@@ -29,9 +29,14 @@ SOFTWARE.
 #define CESTER_NO_TIME
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
+// clang-format off
 #include "exotic/cester.h"
+// cester.h first: it defines the macros the suite files below use. The rest
+// are source files, not headers, so their order is fixed here.
+#include "ctype.c"
 #include "heap.c"
 #include "longjmp.c"
 #include "printf.c"
 #include "qsort.c"
 #include "string.c"
+// clang-format on

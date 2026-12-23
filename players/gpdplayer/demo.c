@@ -25,7 +25,7 @@ SOFTWARE.
 */
 
 #include "common/hardware/hwregs.h"
-#include "common/hardware/irq.h"
+#include "common/hardware/waitvsync.h"
 #include "common/syscalls/syscalls.h"
 #include "players/gpdplayer/gpdplayer.h"
 
@@ -61,18 +61,6 @@ static int openStream() {
 #endif
 }
 
-static void waitVSync() {
-    int wasLocked = enterCriticalSection();
-    uint32_t imask = IMASK;
-
-    IMASK = imask | IRQ_VBLANK;
-
-    while ((IREG & IRQ_VBLANK) == 0);
-    IREG &= ~IRQ_VBLANK;
-    IMASK = imask;
-    if (!wasLocked) leaveCriticalSection();
-}
-
 void main() {
     unsigned loops = 0;
     while (1) {
@@ -80,7 +68,7 @@ void main() {
             printf("Invalid GPUDUMP stream.\n");
             return;
         }
-        while (GPD_PlayFrame()) waitVSync();
+        while (GPD_PlayFrame()) waitVSync(NULL);
         printf("GPUDUMP loop %u done, GPU version %lu, %lu frames\n", loops++, GPD_GPUVersion, GPD_Frame);
     }
 }

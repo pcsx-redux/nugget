@@ -29,337 +29,223 @@ SOFTWARE.
 #include <stddef.h>
 #include <stdint.h>
 
-#include "common/psxlibc/string.h"
-
 /*
 
-The retail BIOS allocation code is confusing, and I've spotted a few bugs
-while trying to reverse it. I'm going to reuse a memory allocator of my
-own for the time being, and if it causes troubles, we'll see about
-redoing it in a way that's closer to the retail code.
+This allocator gives the same addresses, the same failures and the same heap
+contents as the retail kernel's, which were recorded over random sequences of
+calls. The same code serves the user heap, A(33h) to A(39h), and the kernel
+heap, B(00h), B(01h) and C(08h).
 
-The retail code is duplicated to distinguish between user and kernel heaps.
-The only difference are the few globals being used. The user versions are
-located in the ROM, while the kernel versions are located in RAM.
+A block is a one-word header followed by its data. The header holds the size
+of the data in bytes, and bit 0 is set when the block is free. Blocks follow
+each other from the base of the heap to a word holding END_OF_BLOCKS. The
+memory above that word is not in any block. Freeing a block only sets its bit:
+free neighbours get merged by the searches of malloc and realloc.
 
-Our version here will be completely located in RAM, and has a single
-implementation, with a parameter to switch between kernel and user heaps.
+The retail behaviour below looks wrong, and programs can see all of it:
+
+ - malloc fails with -1 if the last block it saw is in use, and 0 if it is
+   free. If there is no block yet it fails with 0, and the heap loses its first
+   word.
+ - InitHeap's size does not count END_OF_BLOCKS, which can land right after
+   the heap. Once it does, a malloc that needs more room gets it there, past
+   the end: as much as the size of the heap, or what it asked for if that is
+   more. The heap then ends after that.
+ - realloc merges the free blocks behind the one it grows without counting
+   their headers, so the header after them is no longer where the sizes say.
+ - realloc can take memory from above END_OF_BLOCKS, but malloc keeps adding
+   blocks where it would have before that, inside the block that grew. With
+   less than three words left there, it takes all it needs, past the end of
+   the heap.
+ - A heap whose size is not a multiple of 4 can break by itself once it grows
+   past its end.
+
+Where the retail kernel walks out of memory or never returns, malloc and
+realloc fail with 0. They also return 0 where retail returns a leftover value:
+malloc before any InitHeap, and realloc to a size of 0. InitHeap rounds its
+address up to a multiple of 4, where retail crashes.
 
 */
 
-// See alloc.c in the psyqo project for more details on this allocator.
+#define END_OF_BLOCKS 0xfffffffe
+#define FREE_BIT 1
+#define FAILED_IN_USE ((void *)-1)
 
-#define ALIGN_MASK ((2 * sizeof(void *)) - 1)
-#define ALIGN_TO(x) (((uintptr_t)(x) + ALIGN_MASK) & ~ALIGN_MASK)
+#if defined(OPENBIOS_BOARD_ZN1) || defined(OPENBIOS_BOARD_ZN2)
+#define RAM_WINDOW 0x01000000
+#else
+#define RAM_WINDOW 0x00800000
+#endif
 
-typedef struct empty_block_ {
-    struct empty_block_ *next;
+struct Heap {
+    uint32_t *base;
+    // Where malloc adds blocks, and how far it can go.
+    uint32_t *top, *limit;
+    // Where the next search starts.
+    uint32_t *rover;
     size_t size;
-} empty_block;
+};
 
-typedef struct allocated_block_ {
-    uintptr_t dummy;
-    size_t size;
-} allocated_block;
+static struct Heap s_userHeap;
+static struct Heap s_kernHeap;
 
-_Static_assert(sizeof(empty_block) == (2 * sizeof(void *)), "empty_block is of the wrong size");
-_Static_assert(sizeof(allocated_block) == (2 * sizeof(void *)), "allocated_block is of the wrong size");
-
-static empty_block *user_heap_head = NULL;
-static empty_block *kern_heap_head = NULL;
-
-static empty_block marker = {.next = NULL, .size = 0};
-
-enum heap { HEAP_USER, HEAP_KERNEL };
-
-static __attribute__((section(".ramtext"))) void *multi_malloc(size_t size_, const enum heap heap) {
-    empty_block *curr = heap == HEAP_USER ? user_heap_head : kern_heap_head;
-    empty_block *prev = NULL;
-    empty_block *best_fit = NULL;
-    empty_block *best_fit_prev = NULL;
-
-    size_t size = ALIGN_TO(size_ + sizeof(allocated_block));
-
-    size_t curr_size = 0;
-    while ((curr_size != size) && (curr != &marker)) {
-        curr_size = curr->size;
-        if (curr_size >= size) {
-            if ((best_fit == NULL) || (curr_size < best_fit->size)) {
-                best_fit = curr;
-                best_fit_prev = prev;
-            }
-        }
-        prev = curr;
-        curr = curr->next;
-        // The free list is sorted by address. A link going backwards means the
-        // caller wrote over a free block, so stop at the blocks seen so far.
-        if ((curr != &marker) && (curr <= prev)) break;
-    }
-
-    if (best_fit == NULL) {
-        return NULL;
-    }
-
-    size_t best_fit_size = best_fit->size;
-    allocated_block *ptr = (allocated_block *)best_fit;
-
-    if (best_fit_size == size) {
-        if (best_fit_prev == NULL) {
-            if (heap == HEAP_USER) {
-                user_heap_head = best_fit->next;
-            } else {
-                kern_heap_head = best_fit->next;
-            }
-        } else {
-            best_fit_prev->next = best_fit->next;
-        }
-    } else {
-        empty_block *new_block = (empty_block *)((char *)best_fit + size);
-        new_block->next = best_fit->next;
-        new_block->size = best_fit_size - size;
-        if (best_fit_prev == NULL) {
-            if (heap == HEAP_USER) {
-                user_heap_head = new_block;
-            } else {
-                kern_heap_head = new_block;
-            }
-        } else {
-            best_fit_prev->next = new_block;
-        }
-    }
-
-    ptr->size = size;
-    ptr++;
-    return ptr;
+// The header after a block with this header. NULL if the heap is damaged so
+// that there is none: going there would leave memory, or go around in circles.
+static __attribute__((section(".ramtext"))) uint32_t *nextBlock(uint32_t *block, uint32_t header) {
+    uint32_t *next = block + 1 + (header >> 2);
+    uintptr_t address = (uintptr_t)next & 0x1fffffff;
+    int inMemory = (address < RAM_WINDOW) || ((address >= 0x1f800000) && (address < 0x1f800400));
+    return (inMemory && (next > block)) ? next : NULL;
 }
 
-static __attribute__((section(".ramtext"))) void multi_free(void *ptr_, const enum heap heap) {
-    if (ptr_ == NULL) {
-        return;
+static __attribute__((section(".ramtext"))) void heapInit(struct Heap *heap, void *base, size_t size) {
+    heap->base = (uint32_t *)(((uintptr_t)base + 3) & ~3);
+    heap->top = NULL;
+    heap->limit = heap->base + size / 4;
+    heap->size = size;
+    *heap->base = 0;
+}
+
+static __attribute__((section(".ramtext"))) void *heapMalloc(struct Heap *heap, size_t size) {
+    size = (size + 3) & ~3;
+    if (!heap->base) return NULL;
+    int empty = !heap->top;
+    if (empty) {
+        if (heap->base > heap->limit) return NULL;
+        *heap->base = END_OF_BLOCKS;
     }
+    uint32_t *top = empty ? heap->base : heap->top;
 
-    empty_block *block = (empty_block *)ptr_;
-    block--;
-    size_t size = block->size;
-    empty_block *const head = heap == HEAP_USER ? user_heap_head : kern_heap_head;
-
-    if (head == &marker) {
-        if (heap == HEAP_USER) {
-            user_heap_head = block;
-        } else {
-            kern_heap_head = block;
-        }
-        block->next = &marker;
-        return;
-    }
-
-    if (head == NULL) {
-        return;
-    }
-
-    if (head > block) {
-        if (((char *)block + size) == (char *)head) {
-            block->size = head->size + size;
-            block->next = head->next;
-        } else {
-            block->next = head;
-        }
-        if (heap == HEAP_USER) {
-            user_heap_head = block;
-        } else {
-            kern_heap_head = block;
-        }
-        return;
-    }
-
-    empty_block *curr = head;
-    empty_block *next = NULL;
-    while ((next = curr->next) != &marker) {
-        // Same as in multi_malloc: a backward link means a free block was
-        // overwritten. WipEout (USA) does that and still frees memory, so leak
-        // the block instead of walking the damaged list forever.
-        if (next <= curr) return;
-        if (next <= block) {
-            curr = next;
+    uint32_t *block = empty ? heap->base : heap->rover;
+    uint32_t *lastFree = NULL;
+    int wrapped = 0;
+    while (1) {
+        uint32_t header = *block;
+        if (header == END_OF_BLOCKS) {
+            if (!wrapped) {
+                wrapped = 1;
+                lastFree = NULL;
+                block = heap->base;
+                continue;
+            }
+            // Add a free block at the top, and look again. If realloc moved the
+            // end of the blocks, this is not the block that was found, and the
+            // loop goes on until the heap is full.
+            uint32_t added = size;
+            if ((top == heap->limit) && size) {
+                // The search would never get to what is added here.
+                if (block != top) return NULL;
+                if (heap->size > added) added = heap->size;
+                uint32_t *limit = nextBlock(top, added);
+                if (!limit) return NULL;
+                heap->limit = limit;
+            }
+            uint32_t words = added / 4;
+            if ((top >= heap->limit) || (words >= (uint32_t)(heap->limit - top))) {
+                if (empty) {
+                    heap->base++;
+                    return NULL;
+                }
+                heap->rover = lastFree ? lastFree : block;
+                return lastFree ? NULL : FAILED_IN_USE;
+            }
+            *top = added | FREE_BIT;
+            top += 1 + words;
+            *top = END_OF_BLOCKS;
+            heap->top = top;
+            empty = 0;
+            if (lastFree) block = lastFree;
             continue;
         }
-        if (((char *)curr + curr->size) == (char *)block) {
-            curr->size += size;
-            if (((char *)curr + curr->size) == (char *)next) {
-                curr->size += next->size;
-                curr->next = next->next;
+        uint32_t available = header & ~FREE_BIT;
+        if ((header & FREE_BIT) && (available >= size)) {
+            if (available > size) block[1 + size / 4] = (available - size - 4) | FREE_BIT;
+            *block = size;
+            heap->rover = block;
+            return block + 1;
+        }
+        uint32_t *next = nextBlock(block, header);
+        if (!next) return NULL;
+        if (header & FREE_BIT) {
+            // END_OF_BLOCKS does not have the bit.
+            if (*next & FREE_BIT) {
+                uint32_t merged = available + 4 + (*next & ~FREE_BIT);
+                // A damaged size: the retail kernel can merge it forever.
+                if (merged <= available) return NULL;
+                *block = merged | FREE_BIT;
+                continue;
             }
-        } else if (((char *)block + size) == (char *)next) {
-            block->next = next->next;
-            block->size = size + next->size;
-            curr->next = block;
+            lastFree = block;
         } else {
-            block->next = next;
-            curr->next = block;
+            lastFree = NULL;
         }
-        return;
-    }
-
-    if (((char *)curr + curr->size) == (char *)block) {
-        curr->size += size;
-    } else {
-        block->next = &marker;
-        curr->next = block;
+        block = next;
     }
 }
 
-static __attribute__((section(".ramtext"))) void *multi_realloc(void *ptr_, size_t size_, const enum heap heap) {
-    if (ptr_ == NULL) {
-        return multi_malloc(size_, heap);
-    }
-
-    if (size_ == 0) {
-        multi_free(ptr_, heap);
-        return NULL;
-    }
-
-    size_t size = ALIGN_TO(size_ + sizeof(empty_block));
-    empty_block *block = (empty_block *)ptr_;
-    size_t old_size = (--block)->size;
-
-    if (size == old_size) {
-        return ptr_;
-    }
-
-    empty_block *const head = heap == HEAP_USER ? user_heap_head : kern_heap_head;
-    if (head == &marker) {
-        if (size < old_size) {
-            empty_block *new_block = (empty_block *)((char *)block + size);
-            new_block->next = &marker;
-            new_block->size = old_size - size;
-            if (heap == HEAP_USER) {
-                user_heap_head = new_block;
-            } else {
-                kern_heap_head = new_block;
-            }
-            block->size = size;
-            return ptr_;
-        }
-        return NULL;
-    }
-
-    if (block < head) {
-        if (size < old_size) {
-            empty_block *new_block = (empty_block *)((char *)block + size);
-            if (head == (empty_block *)((char *)block + old_size)) {
-                new_block->next = head->next;
-                new_block->size = head->size + (old_size - size);
-            } else {
-                new_block->next = head;
-                new_block->size = old_size - size;
-            }
-            if (heap == HEAP_USER) {
-                user_heap_head = new_block;
-            } else {
-                kern_heap_head = new_block;
-            }
-            block->size = size;
-            return ptr_;
-        }
-        if (((char *)block + old_size) == (char *)head) {
-            size_t delta = size - old_size;
-            if (head->size >= delta) {
-                // If it has exactly the right amount of space, we can just remove
-                // the first block from the list.
-                if (head->size == delta) {
-                    if (heap == HEAP_USER) {
-                        user_heap_head = head->next;
-                    } else {
-                        kern_heap_head = head->next;
-                    }
-                } else {
-                    // Otherwise, we need to create a new empty block after what we are re-allocating.
-                    empty_block *new_block = (empty_block *)((char *)block + size);
-                    new_block->next = head->next;
-                    new_block->size = head->size - delta;
-                    if (heap == HEAP_USER) {
-                        user_heap_head = new_block;
-                    } else {
-                        kern_heap_head = new_block;
-                    }
-                }
-                block->size = size;
-                return ptr_;
-            }
-        }
-    } else {
-        empty_block *curr = head;
-        empty_block *next = NULL;
-        while ((next = curr->next) != NULL) {
-            if ((next <= block) && (next != &marker)) {
-                curr = next;
-            } else {
-                break;
-            }
-        }
-
-        if (size < old_size) {
-            empty_block *new_block = (empty_block *)((char *)block + size);
-            if ((next != &marker) && (((char *)block + old_size) == (char *)next)) {
-                new_block->next = next->next;
-                new_block->size = old_size - size + next->size;
-            } else {
-                new_block->next = next;
-                new_block->size = old_size - size;
-            }
-            curr->next = new_block;
-            block->size = size;
-            return ptr_;
-        }
-
-        size_t delta = size - old_size;
-        if ((next != &marker) && (((char *)block + old_size) == (char *)next) && (next->size >= delta)) {
-            if (next->size == delta) {
-                curr->next = next->next;
-            } else {
-                empty_block *new_block = (empty_block *)((char *)block + size);
-                new_block->next = next->next;
-                new_block->size = next->size - delta;
-                curr->next = new_block;
-            }
-            block->size = size;
-            return ptr_;
-        }
-    }
-
-    void *new_ptr = multi_malloc(size_, heap);
-    if (new_ptr == NULL) {
-        return NULL;
-    }
-    uint32_t *src = (uint32_t *)ptr_;
-    uint32_t *dst = (uint32_t *)new_ptr;
-    uint32_t size_to_copy = old_size - sizeof(empty_block);
-    while (size_to_copy > 0) {
-        *dst++ = *src++;
-        size_to_copy -= sizeof(uint32_t);
-    }
-    multi_free(ptr_, heap);
-    return new_ptr;
+static __attribute__((section(".ramtext"))) void heapFree(void *ptr) {
+    if (ptr) ((uint32_t *)ptr)[-1] |= FREE_BIT;
 }
 
-__attribute__((section(".ramtext"))) void *user_malloc(size_t size) { return multi_malloc(size, HEAP_USER); }
-__attribute__((section(".ramtext"))) void user_free(void *ptr) { multi_free(ptr, HEAP_USER); }
+static __attribute__((section(".ramtext"))) void *heapRealloc(struct Heap *heap, void *ptr, size_t size) {
+    if (!ptr) return heapMalloc(heap, size);
+    if (size == 0) {
+        heapFree(ptr);
+        return NULL;
+    }
+
+    size_t rounded = (size + 3) & ~3;
+    uint32_t *block = (uint32_t *)ptr - 1;
+    // Set only if the caller had freed the block already. It stays so.
+    uint32_t wasFree = *block & FREE_BIT;
+    uint32_t have = *block & ~FREE_BIT;
+    uint32_t *next = nextBlock(block, have);
+    while (next && (have < rounded)) {
+        uint32_t header = *next;
+        if (header == END_OF_BLOCKS) {
+            uint32_t added = rounded - have;
+            // Words on one side, bytes on the other, and less than nothing is a lot.
+            uint32_t room = heap->limit - next - 3;
+            uint32_t *end = nextBlock(next - 1, added);
+            if ((room >= added) && end) {
+                *next = added | FREE_BIT;
+                *end = END_OF_BLOCKS;
+                have = rounded;
+            }
+            break;
+        }
+        if (!(header & FREE_BIT)) break;
+        have += header & ~FREE_BIT;
+        next = nextBlock(next, header);
+    }
+    *block = have | wasFree;
+    if (have >= rounded) {
+        if (have > rounded) block[1 + rounded / 4] = (have - rounded - 4) | FREE_BIT;
+        *block = rounded | wasFree;
+        return ptr;
+    }
+
+    uint8_t *moved = heapMalloc(heap, size);
+    // The retail kernel only checks for 0: it copies the block to address -1,
+    // and crashes.
+    if (!moved || (moved == FAILED_IN_USE)) return NULL;
+    // This is the new size, so it reads past the end of the old block.
+    const uint8_t *from = ptr;
+    for (size_t i = 0; i < size; i++) moved[i] = from[i];
+    heapFree(ptr);
+    return moved;
+}
+
+__attribute__((section(".ramtext"))) void *user_malloc(size_t size) { return heapMalloc(&s_userHeap, size); }
+__attribute__((section(".ramtext"))) void user_free(void *ptr) { heapFree(ptr); }
 __attribute__((section(".ramtext"))) void *user_realloc(void *ptr, size_t size) {
-    return multi_realloc(ptr, size, HEAP_USER);
+    return heapRealloc(&s_userHeap, ptr, size);
 }
-__attribute__((section(".ramtext"))) void user_initheap(void *base, size_t size) {
-    user_heap_head = (empty_block *)ALIGN_TO(base);
-    user_heap_head->next = &marker;
-    user_heap_head->size = ALIGN_TO(size - sizeof(empty_block));
-}
+__attribute__((section(".ramtext"))) void user_initheap(void *base, size_t size) { heapInit(&s_userHeap, base, size); }
 
-__attribute__((section(".ramtext"))) void *kern_malloc(size_t size) { return multi_malloc(size, HEAP_KERNEL); }
-__attribute__((section(".ramtext"))) void kern_free(void *ptr) { multi_free(ptr, HEAP_KERNEL); }
+__attribute__((section(".ramtext"))) void *kern_malloc(size_t size) { return heapMalloc(&s_kernHeap, size); }
+__attribute__((section(".ramtext"))) void kern_free(void *ptr) { heapFree(ptr); }
 __attribute__((section(".ramtext"))) void *kern_realloc(void *ptr, size_t size) {
-    return multi_realloc(ptr, size, HEAP_KERNEL);
+    return heapRealloc(&s_kernHeap, ptr, size);
 }
-__attribute__((section(".ramtext"))) void kern_initheap(void *base, size_t size) {
-    kern_heap_head = (empty_block *)ALIGN_TO(base);
-    kern_heap_head->next = &marker;
-    kern_heap_head->size = ALIGN_TO(size - sizeof(empty_block));
-}
+__attribute__((section(".ramtext"))) void kern_initheap(void *base, size_t size) { heapInit(&s_kernHeap, base, size); }

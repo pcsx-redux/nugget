@@ -76,6 +76,8 @@ DECL_LD(pair_nd0);
 DECL_LD(pair_nd1);
 DECL_LD(pair_nd2);
 DECL_LD(pair_nd3);
+uint32_t decoder_merge(uint32_t code, uint32_t base, uint32_t value, uint32_t old);
+
 DECL_LD(lw_lwl1);
 DECL_LD(lw_lwr1);
 DECL_LD(lw_lwl2);
@@ -238,4 +240,19 @@ CESTER_TEST(after_lw_scratchpad, test_instance,
     cester_assert_uint_eq(0x0f443322, load(lw_lwr1, s_scratchpad));
     cester_assert_uint_eq(0x3322113c, load(lw_lwl2, s_scratchpad));
     cester_assert_uint_eq(0x0f1e4433, load(lw_lwr2, s_scratchpad));
+)
+
+// The same stores through common/util/decoder.hh: swl and swr of $a1 at k($a0).
+CESTER_TEST(decoder_swl, test_instance,
+    cester_assert_uint_eq(0x443322aa, decoder_merge(0xa8850000, 0x80100000, INIT, 0x44332211));
+    cester_assert_uint_eq(0x4433aabb, decoder_merge(0xa8850001, 0x80100000, INIT, 0x44332211));
+    cester_assert_uint_eq(0x44aabbcc, decoder_merge(0xa8850002, 0x80100000, INIT, 0x44332211));
+    cester_assert_uint_eq(0xaabbccdd, decoder_merge(0xa8850003, 0x80100000, INIT, 0x44332211));
+)
+
+CESTER_TEST(decoder_swr, test_instance,
+    cester_assert_uint_eq(0xaabbccdd, decoder_merge(0xb8850000, 0x80100000, INIT, 0x44332211));
+    cester_assert_uint_eq(0xbbccdd11, decoder_merge(0xb8850001, 0x80100000, INIT, 0x44332211));
+    cester_assert_uint_eq(0xccdd2211, decoder_merge(0xb8850002, 0x80100000, INIT, 0x44332211));
+    cester_assert_uint_eq(0xdd332211, decoder_merge(0xb8850003, 0x80100000, INIT, 0x44332211));
 )

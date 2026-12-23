@@ -166,7 +166,7 @@ int dev_tty_action(struct File *file, enum FileAction action) {
             if ((file->flags & PSXF_WRITE) != 0) {
                 while (count > 0) {
                     ttyPutChar(*file->buffer++);
-                    count = file->count--;
+                    count = --file->count;
                 }
                 break;
             }

@@ -67,6 +67,10 @@ constexpr uint32_t vDisplayRange(unsigned midScanline, unsigned lines) {
     return 0x07000000 | (midScanline - lines / 2) | ((midScanline + lines / 2) << 10);
 }
 
+// GP0(A0h) takes a width or height of 0 as the maximum, so an area without
+// pixels must not be sent.
+constexpr bool hasNoPixels(const psyqo::Rect &rect) { return (rect.size.w == 0) || (rect.size.h == 0); }
+
 }  // namespace
 
 void psyqo::GPU::reinitialize(const psyqo::GPU::Configuration &config) {
@@ -395,7 +399,7 @@ void psyqo::GPU::getNextClear(Prim::FastFill &ff, Color bg) const {
 }
 
 void psyqo::GPU::uploadToVRAM(const uint16_t *data, Rect rect) {
-    if (rect.isEmpty()) return;
+    if (hasNoPixels(rect)) return;
     bool done = false;
     uploadToVRAM(
         data, rect,
@@ -413,7 +417,7 @@ void psyqo::GPU::uploadToVRAM(const uint16_t *data, Rect rect) {
 
 void psyqo::GPU::uploadToVRAM(const uint16_t *data, Rect region, eastl::function<void()> &&callback,
                               DMA::DmaCallback dmaCallback) {
-    if (region.isEmpty()) {
+    if (hasNoPixels(region)) {
         Kernel::assert(dmaCallback == DMA::FROM_MAIN_LOOP, "Empty DMA transfer with ISR callback aren't supported");
         Kernel::queueCallback(eastl::move(callback));
         return;
@@ -607,13 +611,16 @@ uintptr_t psyqo::GPU::armPeriodicTimer(uint32_t interval, eastl::function<void(u
 void psyqo::GPU::changeTimerPeriod(uintptr_t id, uint32_t period, bool reset) {
     for (auto &timer : m_timers) {
         if (reinterpret_cast<uintptr_t>(&timer) != id) continue;
-        if (timer.period == period) continue;
-        if (!timer.periodic) continue;
+        if (!timer.periodic) return;
         if (reset) {
             timer.deadline = m_currentTime + period;
+            timer.pausedRemaining = period;
         } else {
+            // Of the two, resumeTimer() replaces the deadline of a paused
+            // timer, and pauseTimer() the remainder of a running one.
             int32_t diff = period - timer.period;
             timer.deadline += diff;
+            timer.pausedRemaining += diff;
         }
         timer.period = period;
         return;
@@ -643,7 +650,11 @@ void psyqo::GPU::resumeTimer(uintptr_t id) {
 void psyqo::GPU::cancelTimer(uintptr_t id) {
     for (auto it = m_timers.begin(); it != m_timers.end(); ++it) {
         if (reinterpret_cast<uintptr_t>(&*it) != id) continue;
-        m_timers.erase(it);
+        if (it->running) {
+            it->cancelled = true;
+        } else {
+            m_timers.erase(it);
+        }
         return;
     }
 }
@@ -660,27 +671,36 @@ void psyqo::GPU::pumpCallbacks() {
     if (hsyncCounter < lastHSyncCounter) {
         hsyncCounter += 0x10000;
     }
+    // Both advance before any callback runs: one that pumps must not count these hblanks again.
     uint32_t currentTime = m_currentTime = m_currentTime + (hsyncCounter - lastHSyncCounter) * US_PER_HBLANK;
+    m_lastHSyncCounter = hsyncCounter;
     bool done = false;
     while (!done) {
         done = true;
         for (auto it = m_timers.begin(); it != m_timers.end(); it++) {
             auto &timer = *it;
-            if (timer.paused) continue;
-            if ((int32_t)(timer.deadline - currentTime) <= 0) {
-                if (timer.periodic) {
-                    timer.deadline += timer.period;
-                }
+            if (timer.paused || timer.cancelled) continue;
+            if ((int32_t)(timer.deadline - currentTime) > 0) continue;
+            // The callback may arm timers, cancel any of them, its own included, or pump.
+            if (timer.periodic) {
+                timer.deadline += timer.period;
+                // The callback lives in the timer, so cancelTimer() only marks one that is running.
+                timer.running++;
                 timer.callback(currentTime);
-                if (timer.periodic) continue;
+                timer.running--;
+                if (!timer.cancelled || timer.running) continue;
                 m_timers.erase(it);
-                done = false;
-                break;
+            } else {
+                auto callback = eastl::move(timer.callback);
+                m_timers.erase(it);
+                callback(currentTime);
             }
+            // The timers after this one may be gone, so start over.
+            done = false;
+            break;
         }
     }
     Kernel::Internal::pumpCallbacks();
-    m_lastHSyncCounter = hsyncCounter;
     if (m_interlaced) {
         // Frame count first: a GPUSTAT.31 read of 1 is taken before the vblank that ends the
         // field, so before that vblank's IRQ moves psyqoFrameCounter.

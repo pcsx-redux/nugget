@@ -26,33 +26,6 @@ SOFTWARE.
 
 #include "psyqo/bezier.hh"
 
-namespace {
-
-struct Weights {
-    psyqo::FixedPoint<> f1, f2, f3, f4;
-};
-
-Weights weights(psyqo::FixedPoint<> t) {
-    using namespace psyqo::fixed_point_literals;
-    psyqo::FixedPoint<> t2 = t * t;
-    psyqo::FixedPoint<> t3 = t2 * t;
-
-    psyqo::FixedPoint<> mt = 1.0_fp - t;
-    psyqo::FixedPoint<> mt2 = mt * mt;
-
-    // The four Bernstein weights sum to one. Deriving the first from the other
-    // three makes the sum exact in fixed point, so a point on the curve does not
-    // drift toward the origin as t moves; summing four truncated weights did.
-    psyqo::FixedPoint<> f2 = mt2 * t * 3;
-    psyqo::FixedPoint<> f3 = mt * t2 * 3;
-    psyqo::FixedPoint<> f4 = t3;
-    psyqo::FixedPoint<> f1 = 1.0_fp - f2 - f3 - f4;
-
-    return {f1, f2, f3, f4};
-}
-
-}  // namespace
-
 psyqo::Vec2 psyqo::Bezier::cubic(const psyqo::Vec2& a, const psyqo::Vec2& b, const psyqo::Vec2& c, const psyqo::Vec2& d,
                                  psyqo::FixedPoint<> t) {
     auto [f1, f2, f3, f4] = weights(t);

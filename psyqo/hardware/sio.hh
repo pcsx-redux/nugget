@@ -55,7 +55,7 @@ enum Status : uint32_t {
     STAT_FE = (1 << 5),       // Framing Error
     STAT_SYNDET = (1 << 6),   // Sync Detect
     STAT_ACK = (1 << 7),      // ACK signal level (input)
-    STAT_CTS = (1 << 8),      // Clear to Send (output), unused on SIO0
+    STAT_CTS = (1 << 8),      // Clear to Send (input), unused on SIO0
     STAT_IRQ = (1 << 9),      // Interrupt Request
 };
 

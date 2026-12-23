@@ -798,9 +798,11 @@ CESTER_MAYBE_TEST(mdec_out_window_block, dma_ram_edge,
 )
 
 // One picture taken by two DMA1, each to its own MADR. MADR steps over the
-// neighbour of the 8x8 block it writes, and goes back up when that block is
-// done, at the next 16 words of the DMA block or at its end. The MDEC keeps its place in
-// the macroblock from one DMA1 to the next.
+// neighbour of the 8x8 block it writes, and goes to the next one when that block
+// is done. The MDEC keeps its place in the macroblock from one DMA1 to the next.
+// The 4 then 32 and 132 then 32 cases have the DMA outrun the MDEC: a 32-word
+// DMA block that starts off a multiple of 8 words gets its last word again until
+// the next multiple, and the rest of the picture comes that much later.
 CESTER_BODY(
 static int s_partDone;
 static int mdecPart(uint32_t madr, uint32_t bcr) {
@@ -849,6 +851,10 @@ CESTER_MAYBE_TEST(mdec_split_32_32, dma_ram_edge,
 CESTER_MAYBE_TEST(mdec_split_4_32, dma_ram_edge,
     mdecSplit(0x00010004, 8, 0x000f0020, 452,
               "010101010101011222222222222222244545454545454556");
+)
+CESTER_MAYBE_TEST(mdec_split_4_24, dma_ram_edge,
+    mdecSplit(0x00010004, 8, 0x00150018, 500,
+              "010101010101012222222222222222454545454545454567");
 )
 CESTER_MAYBE_TEST(mdec_split_4_4, dma_ram_edge,
     mdecSplit(0x00010004, 8, 0x007f0004, 504,
@@ -899,6 +905,9 @@ CESTER_MAYBE_TEST(mdec_split24_32_32, dma_ram_edge,
 )
 CESTER_MAYBE_TEST(mdec_split24_4_32, dma_ram_edge,
     mdecSplit24(0x00010004, 4, 0x00170020, 712);
+)
+CESTER_MAYBE_TEST(mdec_split24_4_24, dma_ram_edge,
+    mdecSplit24(0x00010004, 4, 0x001f0018, 726);
 )
 CESTER_MAYBE_TEST(mdec_split24_8_8, dma_ram_edge,
     mdecSplit24(0x00010008, 14, 0x005f0008, 754);
