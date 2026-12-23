@@ -49,6 +49,7 @@ CESTER_BODY(
 
 #define OLD 0x01020304u
 #define NEW 0x50607080u
+#define OTHER 0x11223344u
 
 /* $t0 and $t2 hold the old value. load gives it the new one, use reads it, and after
  * leaves a result in $v0. $a0 points at s_memory. */
@@ -97,6 +98,14 @@ CESTER_BODY(
                          : "=r"(result) : "r"(memory) : "t0", "ra", "memory");                                \
         result;                                                                                               \
     })
+
+/* Two loads of $t0 in a row: the instruction after them reads the value from before both, and
+ * the one after that the second one's. */
+#define CANCEL(first, second, last)                                                                           \
+    do {                                                                                                      \
+        cester_assert_uint_eq(OLD, RUN(first, "", second "\nmove $v0, $t0", "", OLD));                        \
+        cester_assert_uint_eq((uint32_t)(last), RUN(first, "", second, "move $v0, $t0", OLD));                \
+    } while (0)
 
     static int s_interruptsWereEnabled;
     static uint32_t s_sr;
@@ -161,4 +170,18 @@ CESTER_TEST(moves_from_coprocessors, load_delay_tests,
     CHECK_AFTER("mfc0 $t0, $12", "addu $v0, $t0, $0", "", OLD, s_sr, SAME);
     CHECK_AFTER("mfc2 $t0, $6", "addu $v0, $t0, $0", "", OLD, NEW, SAME);
     CHECK_AFTER("cfc2 $t0, $5", "addu $v0, $t0, $0", "", OLD, NEW, SAME);
+)
+
+/* A second load, or a move from a coprocessor, into the register a load is on its way
+ * to cancels the first one, whose value never shows. */
+CESTER_TEST(cancelled_loads, load_delay_tests,
+    __asm__ volatile("mtc2 %0, $6\nctc2 %0, $5\nnop\nnop\nnop" : : "r"(OTHER));
+    s_memory[1] = OTHER;
+    CANCEL("lw $t0, 0($a0)", "lw $t0, 4($a0)", OTHER);
+    CANCEL("lw $t0, 0($a0)", "mfc0 $t0, $12", s_sr);
+    CANCEL("lw $t0, 0($a0)", "mfc2 $t0, $6", OTHER);
+    CANCEL("lw $t0, 0($a0)", "cfc2 $t0, $5", OTHER);
+    CANCEL("mfc0 $t0, $12", "lw $t0, 4($a0)", OTHER);
+    CANCEL("mfc2 $t0, $6", "mfc0 $t0, $12", s_sr);
+    CANCEL("cfc2 $t0, $5", "lw $t0, 4($a0)", OTHER);
 )
