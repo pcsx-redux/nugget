@@ -606,6 +606,7 @@ CESTER_BEFORE_ALL(dma_arbitration,
     loadDevices();
     /* 16bit port, so that a word of DMA5 is not 0 like an empty sector buffer */
     HW_U32(0xbf801008) = s_dev0 | 0x1000u;
+    if (solo(5)) s_port = s_scratch[0];
 )
 
 CESTER_AFTER_ALL(dma_arbitration,
@@ -633,7 +634,6 @@ CESTER_MAYBE_TEST(each_channel_alone, dma_arbitration,
         int held = countPoison(0, REGION);
         DPCR = 0x07654321u | ENABLE(ch);
         int ok = wait(ch);
-        if (ch == 5) s_port = s_region[0];
         P("ALONE DMA%d ready %d held %d done %d: %08x %08x .. %08x, own words %d\n", ch, s_ready, held, ok, s_region[0],
           s_region[1], s_region[15], countFrom(ch, 0, 16));
         cester_assert_int_eq(1, s_ready);
@@ -804,7 +804,8 @@ CESTER_MAYBE_TEST(same_number_takes_turns, dma_arbitration,
     done = turns(5, 0x31000200u, 0x31000200u);
     cester_assert_int_eq(1, done);
     cester_assert_int_gt(s_max3, 100);
-    cester_assert_int_le(s_gap35, 1);
+    /* without the list, both can move on between the CPU's two reads */
+    cester_assert_int_le(s_gap35, 2);
     cester_assert_int_eq(0, s_node);
     done = turns(1, 0x31000200u, 0x31000200u);
     cester_assert_int_eq(0, done);

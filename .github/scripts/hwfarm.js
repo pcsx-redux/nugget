@@ -49,6 +49,7 @@ const TESTS = [
     'crt0-cop2;cpu/crt0-cop2/crt0-cop2',
     'exception-state;cpu/exception-state/exception-state',
     'opcodes;cpu/opcodes/opcodes',
+    'gte-gpl-overflow;gte/gpl-overflow/gte-gpl-overflow',
     'gte-unused-commands;gte/unused-commands/gte-unused-commands',
     'memctrl-map;bus/memctrl-map/memctrl-map',
     'dma;dma/dma/dma',
@@ -107,6 +108,7 @@ const TESTS = [
     'gpu-vram-move;gpu/vram-move/gpu-vram-move',
     'gte;gte/gte/gte',
     'gte-latency;gte/latency/gte-latency',
+    'gte-latency-cached;gte/latency-cached/gte-latency-cached',
     'gte-latency-color;gte/latency-color/gte-latency-color',
     'gte-latency-dpc;gte/latency-dpc/gte-latency-dpc',
     'gte-latency-lzcs;gte/latency-lzcs/gte-latency-lzcs',
@@ -176,6 +178,8 @@ const TESTS = [
     'timers;timers/timers/timers',
     'timers-irq-modes;timers/irq-modes/timers-irq-modes',
     'sio1-ack;sio/sio1-ack/sio1-ack',
+    // The farm runner answers its PCinit request, which is where the bytes come from.
+    'sio1-rx;sio/sio1-rx/sio1-rx',
     // Each card test writes to the card in one fixed slot, and most erase it, so
     // it only runs on a console whose card in that slot is a test card. Another console's slot 1
     // holds a PocketStation.
@@ -199,6 +203,7 @@ const TESTS = [
     'rumble;sio/rumble/rumble;pad1-scph110',
     'pad-config;sio/pad-config/pad-config;pad1-scph110',
     'pad-config-port2;sio/pad-config-port2/pad-config-port2;pad2-ds2',
+    'ds2-buttons;sio/ds2-buttons/ds2-buttons;pad2-ds2',
     'multitap-blocks;sio/multitap-blocks/multitap-blocks;tap1-memcard-b',
 ];
 for (const s of ['edges-clipping', 'line-endpoints-mask-bit', 'edge-walker-stress', 'texture-basic', 'cross-primitive-mask',
@@ -254,6 +259,7 @@ const SKIPS = [
     'tooling/pcdrv-net-off/pcdrv-net-off|needs a pcdrv host, checks the emulator with -pcdrvnet off',
     'tooling/pcdrv-args/pcdrv-args|needs a pcdrv host serving args://',
     'psyqo/report-fixture/report-fixture|fails on purpose: fixture for the psyqo report, checked by the pcsx-redux gtests',
+    'bus/dev0-stores/dev0-stores|stores to the expansion port, so it needs a console with nothing in it, and the pinned ones have a cartridge',
     'bus/delay-size-autoinc/delay-size-autoinc|probe: prints what Delay/Size bit 13 does to split accesses, no verdict',
     'cpu/bcc-narrow/bcc-narrow|probe: prints BCC narrow-read results, no verdict',
     'cpu/bcc-store/bcc-store|probe: prints where each BCC/IsC store goes, no verdict',
