@@ -369,6 +369,102 @@ CESTER_BODY(
         out[4] = s_tagbuf[0];
         out[5] = fn();  /* cached line: 2; fresh RAM: 1 */
     }
+
+    /* For the channels that read from a device. Three i-cache lines from
+       DMA_GPU on: the first sets $v0 to 1, the second to 2, the third
+       returns. The DMA writes the second one. */
+#define DEV_SLOT (DMA_GPU + 4)
+#define DMA_REG(ch, off) HW_U32(0x1f801080 + (ch) * 16 + (off))
+    static void dev_routine(void) {
+        volatile uint32_t *unc = (volatile uint32_t *)((uint32_t)s_dmaArea | 0x20000000);
+        for (int i = 0; i < 12; i++) unc[DMA_GPU + i] = MIPS_NOP;
+        unc[DMA_GPU] = 0x24020001;      /* addiu $v0, $zero, 1 */
+        unc[DEV_SLOT] = 0x24020002;     /* addiu $v0, $zero, 2 */
+        unc[DMA_GPU + 8] = MIPS_JR_RA;
+        icache_flush_all_tags();
+    }
+
+    /* out: [0] result before, [1] tag before, [2] RAM word 0 after, [3] DMA
+       done, [4] tag after, [5] result after, [6] cached word 0 after. The
+       routine is only called again when its line is still the cached one:
+       what the DMA wrote may not be code. */
+    static __attribute__((noinline)) void dev_seq(uint32_t ch, uint32_t bcr, uint32_t chcr, uint32_t *out) {
+        volatile uint32_t *unc = (volatile uint32_t *)((uint32_t)s_dmaArea | 0x20000000);
+        uint32_t addr = (uint32_t)&s_dmaArea[DEV_SLOT];
+        int (*fn)(void) = KSEG0_FN(&s_dmaArea[DMA_GPU]);
+        out[0] = fn();
+        icache_read_tag_line(addr, s_tagbuf);
+        out[1] = s_tagbuf[0];
+        uint32_t dpcr = DPCR;
+        DPCR = dpcr | (8 << (4 * ch));
+        DMA_REG(ch, 0) = addr & 0x1fffffff;
+        DMA_REG(ch, 4) = bcr;
+        DMA_REG(ch, 8) = chcr;
+        int n = 0;
+        while ((DMA_REG(ch, 8) & 0x01000000) && n < 100000) n++;
+        out[3] = n < 100000;
+        DPCR = dpcr;
+        out[2] = unc[DEV_SLOT];
+        icache_read_tag_line(addr, s_tagbuf);
+        out[4] = s_tagbuf[0];
+        icache_read_code_line(CACHE_LINE_INDEX(addr), s_codebuf);
+        out[6] = s_codebuf[0];
+        out[5] = out[4] == out[1] ? fn() : 0;
+    }
+
+    static int dev_after_flush(void) {
+        icache_flush_all_tags();
+        return KSEG0_FN(&s_dmaArea[DMA_GPU])();
+    }
+
+    static void dev_print(const char *name) {
+        ramsyscall_printf("=== %s overwrite, no flush ===\n", name);
+        ramsyscall_printf("Before DMA:        %ld (expect 2)\n", s_results[0]);
+        ramsyscall_printf("DMA done:          %ld, RAM %08lx (was 24020002)\n", s_results[3], s_results[2]);
+        ramsyscall_printf("Tag before/after:  %08lx %08lx (match 1 before)\n", s_results[1], s_results[4]);
+        ramsyscall_printf("Cached word:       %08lx (expect 24020002)\n", s_results[6]);
+        ramsyscall_printf("After DMA:         %ld (expect 2)\n", s_results[5]);
+    }
+
+    static void mdec_put(uint32_t w) {
+        int n = 0;
+        while ((HW_U32(0x1f801824) & 0x40000000) && n < 100000) n++;
+        HW_U32(0x1f801820) = w;
+    }
+
+    /* A black 8bit picture waits in the MDEC: every output word is 0. */
+    static void mdec_black(void) {
+        static const uint32_t scale[8] = {
+            0x5a825a82, 0x5a825a82, 0x5a825a82, 0x5a825a82, 0x6a6d7d8a, 0x18f8471c, 0xb8e3e707, 0x82759592,
+        };
+        HW_U32(0x1f801824) = 0x80000000;
+        for (int i = 0; i < 2000; i++) (void)HW_U32(0x1f801824);
+        HW_U32(0x1f801824) = 0x60000000;
+        mdec_put(0x40000001);
+        for (int i = 0; i < 32; i++) mdec_put(0x08080808);
+        mdec_put(0x60000000);
+        for (int i = 0; i < 32; i++) mdec_put(i < 8 ? scale[i] : 0);
+        mdec_put(0x28000020);
+        for (int i = 0; i < 32; i++) mdec_put(0xfe000600); /* a block of DC -200h, then its end code */
+        int n = 0;
+        while (!(HW_U32(0x1f801824) & 0x08000000) && n < 100000) n++;
+        for (n = 0; n < 5000; n++) (void)HW_U32(0x1f801824);
+    }
+
+#define SPUCNT HW_U16(0x1f801daa)
+#define SPUSTAT HW_U16(0x1f801dae)
+    static void spu_mode(uint32_t mode) {
+        SPUCNT = (SPUCNT & ~0x30) | (mode << 4);
+        int n = 0;
+        while (((SPUSTAT & 0x30) != (mode << 4)) && n < 100000) n++;
+    }
+    static void spu_start(uint32_t mode) {
+        spu_mode(0);
+        HW_U16(0x1f801dac) = 4;
+        HW_U16(0x1f801da6) = 0x10000 >> 3;
+        spu_mode(mode);
+        for (int i = 0; i < 5000; i++) (void)SPUSTAT;
+    }
 )
 
 CESTER_BEFORE_ALL(icache_tests,
@@ -896,6 +992,91 @@ CESTER_MAYBE_TEST(gpu_dma_keeps_stale_cache, icache_tests,
     cester_assert_uint_eq(0x24020001, s_results[2]);
     cester_assert_uint_eq(2, s_results[5]);
     cester_assert_uint_eq(1, r3);
+)
+
+/* =========================================================================
+ * The channels that read from a device leave the i-cache alone as well: MDEC
+ * output (DMA1), CD-ROM (DMA3) and SPU (DMA4).
+ *
+ * DMA1 writes the black output of the MDEC, which is a nop as an opcode, and
+ * DMA4 writes addiu $v0, $zero, 1 out of SPU RAM. After a flush, both make the
+ * routine return 1. DMA3 runs without a disc command, so it writes whatever
+ * the sector buffer holds. That may not be code, so there is no call after the
+ * flush: RAM and the cached word are compared instead.
+ *
+ * Skipped in emulator runs: PCSX-Redux flushes the lines on DMA3 and DMA4.
+ * ========================================================================= */
+CESTER_MAYBE_TEST(mdec_dma_keeps_stale_cache, icache_tests,
+    mdec_black();
+    dev_routine();
+    UNCACHED(dev_seq)(1, 0x00010004, 0x01000200, s_results);
+    HW_U32(0x1f801824) = 0x80000000;
+    int flushed = s_results[2] == 0 ? dev_after_flush() : 0;
+    dev_print("MDEC DMA");
+    ramsyscall_printf("After flush:       %d (expect 1)\n", flushed);
+    cester_assert_uint_eq(2, s_results[0]);
+    cester_assert_uint_eq(1, TAG_MATCH(s_results[1]));
+    cester_assert_uint_eq(1, s_results[3]);
+    cester_assert_uint_eq(0, s_results[2]);
+    cester_assert_uint_eq(s_results[1], s_results[4]);
+    cester_assert_uint_eq(0x24020002, s_results[6]);
+    cester_assert_uint_eq(2, s_results[5]);
+    cester_assert_int_eq(1, flushed);
+)
+
+CESTER_MAYBE_TEST(cdrom_dma_keeps_stale_cache, icache_tests,
+    dev_routine();
+    HW_U8(0x1f801800) = 0;
+    HW_U8(0x1f801803) = 0x80; /* BFRD */
+    UNCACHED(dev_seq)(3, 0x00010004, 0x11000000, s_results);
+    HW_U8(0x1f801800) = 0;
+    HW_U8(0x1f801803) = 0;
+    icache_flush_all_tags();
+    dev_print("CD-ROM DMA");
+    cester_assert_uint_eq(2, s_results[0]);
+    cester_assert_uint_eq(1, TAG_MATCH(s_results[1]));
+    cester_assert_uint_eq(1, s_results[3]);
+    cester_assert_uint_ne(0x24020002, s_results[2]);
+    cester_assert_uint_eq(s_results[1], s_results[4]);
+    cester_assert_uint_eq(0x24020002, s_results[6]);
+    cester_assert_uint_eq(2, s_results[5]);
+)
+
+CESTER_MAYBE_TEST(spu_dma_keeps_stale_cache, icache_tests,
+    static uint32_t s_words[32];
+    for (int i = 0; i < 32; i++) s_words[i] = 0x24020001; /* addiu $v0, $zero, 1 */
+    uint16_t cnt = SPUCNT;
+    SPUCNT = 0xc000;
+    spu_start(2);
+    uint32_t dpcr = DPCR;
+    DPCR = dpcr | 0x00080000;
+    DMA_REG(4, 0) = (uint32_t)s_words & 0x1fffffff;
+    DMA_REG(4, 4) = 0x00080004;
+    DMA_REG(4, 8) = 0x01000201;
+    int n = 0;
+    while ((DMA_REG(4, 8) & 0x01000000) && n < 100000) n++;
+    while ((SPUSTAT & 0x0400) && n < 200000) n++;
+    for (n = 0; n < 5000; n++) (void)SPUSTAT;
+    DPCR = dpcr;
+    uint32_t dev4 = HW_U32(0x1f801014);
+    HW_U32(0x1f801014) = 0x220931e1; /* reads of SPU RAM need slower strobes */
+    spu_start(3);
+    dev_routine();
+    UNCACHED(dev_seq)(4, 0x00010004, 0x01000200, s_results);
+    spu_mode(0);
+    HW_U32(0x1f801014) = dev4;
+    SPUCNT = cnt;
+    int flushed = s_results[2] == 0x24020001 ? dev_after_flush() : 0;
+    dev_print("SPU DMA");
+    ramsyscall_printf("After flush:       %d (expect 1)\n", flushed);
+    cester_assert_uint_eq(2, s_results[0]);
+    cester_assert_uint_eq(1, TAG_MATCH(s_results[1]));
+    cester_assert_uint_eq(1, s_results[3]);
+    cester_assert_uint_eq(0x24020001, s_results[2]);
+    cester_assert_uint_eq(s_results[1], s_results[4]);
+    cester_assert_uint_eq(0x24020002, s_results[6]);
+    cester_assert_uint_eq(2, s_results[5]);
+    cester_assert_int_eq(1, flushed);
 )
 
 /* =========================================================================
