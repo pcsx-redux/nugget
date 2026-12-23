@@ -452,3 +452,155 @@ CESTER_MAYBE_TEST(vblank_gates_follow_vertical_range, irq_modes,
     cester_assert_true(seen);
     CHECK_GATES(114085, 1400, 566159, 90000);
 )
+
+/*
+ * The ends of the range. Without the target reset a target of FFFFh interrupts
+ * once a wrap, a tick before the overflow, and a target of 0 once a wrap along
+ * with it, and at once when a MODE write clears the count.
+ */
+CESTER_BODY(
+static uint32_t irqAfterAWhile(int n) {
+    for (int i = 0; i < 8; i++) __asm__ volatile("");
+    uint32_t bit = IREG & (0x10 << n);
+    IREG = 0;
+    return !!bit;
+}
+
+static void toNextLine(void) {
+    uint16_t line = COUNTERS[1].value;
+    while (COUNTERS[1].value == line) {}
+}
+)
+
+CESTER_MAYBE_TEST(target_at_the_ends_without_reset, irq_modes,
+    static const uint16_t targets[] = {0xffff, 0};
+    for (int n = 0; n < 3; n++) {
+        for (int i = 0; i < 2; i++) {
+            startTimer(n, targets[i], 0);
+            IREG = 0;
+            COUNTERS[n].mode = TM_IRQ_TARGET | TM_IRQ_REPEAT;
+            uint32_t atWrite = irqAfterAWhile(n);
+            struct Seen s = runTimer("ends", n, targets[i], TM_IRQ_TARGET | TM_IRQ_REPEAT, WRAPS(5));
+            cester_assert_uint_eq(i, atWrite);
+            cester_assert_uint_eq(5, s.laps);
+            cester_assert_uint_eq(5, s.irqs);
+            FIRST_AT(s, 65535);
+        }
+    }
+)
+
+/*
+ * With the target reset, FFFFh sets both flags on the system clock. A target of
+ * 0 hits once and holds the count at 0. A COUNT write is lost, a MODE write is no
+ * hit, and another target lets the count go.
+ */
+CESTER_MAYBE_TEST(target_at_the_ends_with_reset, irq_modes,
+    for (int n = 0; n < 3; n++) {
+        startTimer(n, 0xffff, HIT);
+        COUNTERS[n].value = 0xff00;
+        (void)COUNTERS[n].mode;
+        while (COUNTERS[n].value >= 0xff00) {}
+        uint32_t flags = COUNTERS[n].mode & (TM_HIT_TARGET | TM_HIT_OVERFLOW);
+
+        startTimer(n, 0, 0);
+        IREG = 0;
+        COUNTERS[n].mode = HIT | TM_IRQ_REPEAT;
+        uint32_t atWrite = irqAfterAWhile(n);
+        uint32_t later = irqAfterAWhile(n);
+        (void)COUNTERS[n].mode;
+        uint32_t held = COUNTERS[n].mode & TM_HIT_TARGET;
+        COUNTERS[n].mode = HIT | TM_IRQ_REPEAT;
+        uint32_t again = irqAfterAWhile(n);
+        COUNTERS[n].value = 0x100;
+        uint32_t atCount = irqAfterAWhile(n);
+        uint32_t count = COUNTERS[n].value;
+        COUNTERS[n].target = 0x4000;
+        for (int i = 0; i < 50; i++) __asm__ volatile("");
+        uint32_t released = COUNTERS[n].value;
+        ramsyscall_printf("OBS reset ends T%d flags=%04x at0: %d %d held=%04x MODE=%d COUNT=%d count=%d released=%d\n", n,
+                          flags, atWrite, later, held, again, atCount, count, released);
+        cester_assert_uint_eq(TM_HIT_TARGET | TM_HIT_OVERFLOW, flags);
+        cester_assert_uint_eq(1, atWrite);
+        cester_assert_uint_eq(0, later);
+        cester_assert_uint_eq(TM_HIT_TARGET, held);
+        cester_assert_uint_eq(0, again);
+        cester_assert_uint_eq(0, atCount);
+        cester_assert_uint_eq(0, count);
+        cester_assert_cmp((int)released, >, 0);
+        cester_assert_cmp((int)released, <, 0x1000);
+    }
+)
+
+/* However short the period is, the count never gets past the target. */
+CESTER_MAYBE_TEST(short_reset_periods, irq_modes,
+    for (int n = 0; n < 3; n++) {
+        for (int target = 1; target < 20; target += 3) {
+            startTimer(n, target, TM_RESET_TARGET);
+            uint16_t most = 0;
+            for (int i = 0; i < 2000; i++) {
+                uint16_t c = COUNTERS[n].value;
+                if (c > most) most = c;
+            }
+            cester_assert_cmp((int)most, <=, target);
+        }
+    }
+)
+
+/*
+ * A hit is the count and the target becoming equal, by counting or by a write
+ * to either register. Timer 1 on hblanks keeps them equal for a whole line:
+ * writing the same value again is no hit, and reads leave bit 11 set.
+ */
+CESTER_MAYBE_TEST(hit_when_they_become_equal, irq_modes,
+    setVideo(0x260, 0xc60, 0x10, 0x100);
+    for (int pass = 0; pass < 2; pass++) {
+        startTimer(1, 50, TM_CLK_EXTERNAL | TM_IRQ_TARGET | TM_IRQ_REPEAT);
+        COUNTERS[1].value = 48;
+        toNextLine();
+        uint32_t before = irqAfterAWhile(1);
+        toNextLine();
+        uint32_t reached = irqAfterAWhile(1);
+        COUNTERS[1].target = 50;
+        uint32_t sameTarget = irqAfterAWhile(1);
+        COUNTERS[1].value = 50;
+        uint32_t sameCount = irqAfterAWhile(1);
+        (void)COUNTERS[1].mode;
+        uint32_t held = COUNTERS[1].mode & TM_HIT_TARGET;
+        COUNTERS[1].target = 60;
+        COUNTERS[1].target = 50;
+        uint32_t newTarget = irqAfterAWhile(1);
+        COUNTERS[1].value = 40;
+        COUNTERS[1].value = 50;
+        uint32_t newCount = irqAfterAWhile(1);
+        toNextLine();
+        (void)COUNTERS[1].mode;
+        uint32_t past = COUNTERS[1].mode & TM_HIT_TARGET;
+        if (pass == 0) continue;
+        ramsyscall_printf("OBS equal before=%d reached=%d same: %d %d held=%04x new: %d %d past=%04x\n", before, reached,
+                          sameTarget, sameCount, held, newTarget, newCount, past);
+        cester_assert_uint_eq(0, before);
+        cester_assert_uint_eq(1, reached);
+        cester_assert_uint_eq(0, sameTarget);
+        cester_assert_uint_eq(0, sameCount);
+        cester_assert_uint_eq(TM_HIT_TARGET, held);
+        cester_assert_uint_eq(1, newTarget);
+        cester_assert_uint_eq(1, newCount);
+        cester_assert_uint_eq(0, past);
+    }
+)
+
+/* Bits 11 and 12 survive a MODE write. Only a read clears them. */
+CESTER_MAYBE_TEST(mode_write_keeps_the_flags, irq_modes,
+    for (int n = 0; n < 3; n++) {
+        startTimer(n, 0x100, 0);
+        COUNTERS[n].value = 0xff00;
+        while (COUNTERS[n].value >= 0xff00) {}
+        while (COUNTERS[n].value < 0x200) {}
+        COUNTERS[n].target = 0xf000;
+        COUNTERS[n].mode = 0;
+        uint32_t kept = COUNTERS[n].mode & (TM_HIT_TARGET | TM_HIT_OVERFLOW);
+        uint32_t cleared = COUNTERS[n].mode & (TM_HIT_TARGET | TM_HIT_OVERFLOW);
+        cester_assert_uint_eq(TM_HIT_TARGET | TM_HIT_OVERFLOW, kept);
+        cester_assert_uint_eq(0, cleared);
+    }
+)
