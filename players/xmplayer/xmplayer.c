@@ -422,6 +422,12 @@ static void triggerNote(struct XMChannel* ch, unsigned voice, unsigned offset) {
     }
     ch->startAddress = s_spuBase + s->spuOffset + (index / 28) * 16;
     SPU_VOICES[voice].sampleStartAddr = ch->startAddress >> 3;
+    if (s->flags & 1) {
+        // An offset can start the voice past the block that sets the repeat address, and a key on leaves the
+        // last sample's there. The converter pads up to a block, or moves the loop to the next one.
+        uint32_t loop = (s->loopStart + s->pad + 27) / 28 * 16;
+        SPU_VOICES[voice].sampleRepeatAddr = (s_spuBase + s->spuOffset + loop) >> 3;
+    }
     voiceSetup(s, voice);
     s_keyOn |= 1u << voice;
 }

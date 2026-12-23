@@ -151,6 +151,13 @@ static void SPUKeyOnInstrument(int voiceID, unsigned sampleID) {
     if (s_spuInstrumentData[sampleID].length == 0) {
         SPUKeyOff(1 << voiceID);
     } else {
+        const struct SpuInstrumentData* instrument = &s_spuInstrumentData[sampleID];
+        if (instrument->loopLength != 0) {
+            // A 9xx offset can start the voice past the block that sets the repeat address, and a key on
+            // leaves the last sample's there.
+            uint32_t loop = (instrument->pad + instrument->loopStart - instrument->skip) / 28 * 16;
+            SPU_VOICES[voiceID].sampleRepeatAddr = ((instrument->baseAddress << 4) + loop) >> 3;
+        }
         SPUKeyOn(1 << voiceID);
     }
 }
