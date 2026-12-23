@@ -260,6 +260,8 @@ SKIPS=(
     "tooling/stack-bounds-trip/stack-bounds-trip|expects exit 251, run by the pcsx-redux gtests"
     "tooling/stack-bounds-heap/stack-bounds-heap|expects exit 251, run by the pcsx-redux gtests"
     "tooling/profiler/profiler|fixture for the call-path profiler, checks nothing itself; run by the pcsx-redux gtests"
+    "sio/sio1-rx/sio1-rx|needs a host that speaks the monitor protocol on SIO1, and the emulator sends in no time and keeps CTRL bit 7 at factor 0"
+    "bus/dev0-stores/dev0-stores|store-load-order with one more timing case, for a console with nothing in the expansion port"
     "sio/memcard-slot2/memcard-slot2|the memcard test built for slot 2, for the farm console whose test card is there"
     "bios/memcard-bios-slot2/memcard-bios-slot2|the memcard-bios test built for slot 2, for the farm console whose test card is there"
     "bios/memcard-files-slot2/memcard-files-slot2|the memcard-files test built for slot 2, for the farm console whose test card is there"

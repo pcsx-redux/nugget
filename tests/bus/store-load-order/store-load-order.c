@@ -206,6 +206,7 @@ CESTER_BODY(
     static uint32_t s_oldIMASK;
     static uint32_t s_oldMode;
     static uint32_t s_oldTarget;
+    static uint32_t s_oldComDelay;
 )
 
 CESTER_BEFORE_ALL(store_load_order,
@@ -214,10 +215,15 @@ CESTER_BEFORE_ALL(store_load_order,
     R32(0xbf801074) = 0;
     s_oldMode = R32(0xbf801124) & 0x3ff;
     s_oldTarget = R32(0xbf801128) & 0xffff;
+    // The time of a store to the external bus depends on it, and a program
+    // started from a disc finds another value there.
+    s_oldComDelay = R32(0xbf801020);
+    R32(0xbf801020) = 0x00031125;
     R32(0xbf801124) = 0;
 )
 
 CESTER_AFTER_ALL(store_load_order,
+    R32(0xbf801020) = s_oldComDelay;
     R32(0xbf801128) = s_oldTarget;
     R32(0xbf801124) = s_oldMode;
     R32(0xbf801074) = s_oldIMASK;
@@ -278,6 +284,8 @@ CESTER_MAYBE_TEST(kuseg_loads_wait_for_a_store_in_the_same_64_bytes, store_load_
     }
 )
 
+// Without a cartridge the undriven bus reads as FFFFh, which hides the order.
+#ifndef EMPTY_EXPANSION_PORT
 // Both ends on the external bus. Through KUSEG and KSEG0 it carries store, store,
 // load, store, load. Through KSEG1 the three stores come first. Nothing drives the
 // bus in the loads, and on one console the upper byte had changed (3E22h for
@@ -291,6 +299,7 @@ CESTER_MAYBE_TEST(order_on_the_external_bus, store_load_order,
         cester_assert_uint_eq(0x33, (r >> 16) & 0xff);
     }
 )
+#endif
 
 // DEV5 Delay/Size bit 13 decides if a word load from 1F801800h reads that port
 // four times or steps through all four. Bits 6 and 7 are set in port 3 of bank 0
@@ -352,6 +361,50 @@ CESTER_MAYBE_TEST(expansion_2_stores_are_queued, store_load_order,
         }
     }
 )
+
+#ifdef EMPTY_EXPANSION_PORT
+// Stores to the expansion region at 1F000000h. A cartridge there may take them
+// as flash commands, so this only runs where nothing answers: what a load
+// returns is then all ones or what the BIOS ROM left on the bus just before.
+// They are queued like the others.
+CESTER_MAYBE_TEST(expansion_1_stores_are_queued, store_load_order,
+    static const uint32_t places[8] = {0, 0x84, 0x5554, 0x10000, 0x20010, 0x30000, 0x40000, 0x60000};
+    unsigned driven = 0;
+    uint32_t delay = R32(0xbf801008);
+    ramsyscall_printf("DEV0 Delay/Size %08x\n", delay);
+    for (unsigned i = 0; i < 8; i++) {
+        uint32_t left[2];
+        uint32_t got[2];
+        for (unsigned k = 0; k < 2; k++) {
+            left[k] = R32(0xbfc00000 + k * 4);
+            got[k] = R32(0xbf000000 + places[i]);
+        }
+        ramsyscall_printf("load %08x: %08x after %08x, %08x after %08x\n", 0xbf000000 + places[i], got[0], left[0], got[1], left[1]);
+        if (got[0] == got[1] && got[0] != 0xffffffff) driven++;
+    }
+    cester_assert_uint_eq(0, driven);
+    if (driven) return;
+    // Two byte writes of 17 or 18 cycles for each halfword.
+    static const uint8_t drained[7] = {12, 13, 46, 81, 116, 151, 186};
+    cester_assert_uint_eq(0x0013243f, delay);
+    for (unsigned s = 0; s < SEGMENTS; s++) {
+        uint32_t t[7];
+        uint32_t busy[7];
+        for (unsigned n = 0; n < 7; n++) {
+            build(n, 0, 0, 0, 0);
+            t[n] = fastest(0x1f030000 | s_segments[s], (uint32_t)s_ram);
+            build(n, 0, 0, 0, 256);
+            busy[n] = fastest(0x1f030000 | s_segments[s], (uint32_t)s_ram);
+        }
+        ramsyscall_printf("stores to %08x: 0 to 6 take %d %d %d %d %d %d %d, with 256 nops %d %d %d %d %d %d %d\n", 0x1f030000 | s_segments[s],
+            t[0], t[1], t[2], t[3], t[4], t[5], t[6], busy[0], busy[1], busy[2], busy[3], busy[4], busy[5], busy[6]);
+        for (unsigned n = 0; n < 7; n++) {
+            cester_assert_uint_eq(drained[n], t[n]);
+            cester_assert_uint_eq(n < 6 ? 268 + n : 308, busy[n]);
+        }
+    }
+)
+#endif
 
 // Loads treat them like any other store: ahead of them through KUSEG and KSEG0,
 // behind them through KSEG1.
