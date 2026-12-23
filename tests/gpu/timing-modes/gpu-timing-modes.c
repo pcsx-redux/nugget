@@ -291,11 +291,21 @@ static const struct {
 };
 #define N_CLS ARRAY(s_cls)
 static uint32_t s_p[2][N_CLS][2];
+static int s_palRuns;
 
 static void palArm(void) {
     static const uint8_t shape[2][2] = {{240, 64}, {64, 240}};
     for (int pal = 0; pal < 2; pal++) {
+        unsigned missed = s_noVblank;
         setMode(pal, 1);
+        if (pal) {
+            // Some NTSC consoles, at least one SCPH-1001, have no video timing in PAL mode.
+            syncTo(1);
+            s_palRuns = s_noVblank == missed;
+            s_noVblank = missed;
+            ramsyscall_printf("PAL mode has a vblank: %d\n", s_palRuns);
+            if (!s_palRuns) break;
+        }
         for (unsigned i = 0; i < N_CLS; i++) {
             setE1(s_cls[i].tex, s_cls[i].semi);
             for (int sh = 0; sh < 2; sh++) {
@@ -540,7 +550,7 @@ CESTER_MAYBE_TEST(palIsAsFastAsNtsc, timingmodes,
     for (unsigned i = 0; i < N_CLS; i++) {
         for (int sh = 0; sh < 2; sh++) {
             cester_assert_uint_ge(s_p[0][i][sh], 100);
-            cester_assert_int_eq(1, same(s_p[0][i][sh], s_p[1][i][sh]));
+            if (s_palRuns) cester_assert_int_eq(1, same(s_p[0][i][sh], s_p[1][i][sh]));
         }
     }
 )

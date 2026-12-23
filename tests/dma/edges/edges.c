@@ -686,25 +686,31 @@ static uint32_t cdRate(uint32_t dev5, uint32_t com, uint32_t chcr) {
 // --- CPU work during a transfer ---
 // Each work function starts a DMA6 4096-word OTC burst, runs the work body,
 // and returns root-counter-2 cycles. Compared to the same body with no DMA.
-#define WORK(NAME, BODY)                                                       \
-    static __attribute__((noinline)) uint32_t NAME(int start) {                \
-        volatile uint32_t *chcr = (volatile uint32_t *)0xbf8010e8;             \
-        uint32_t t0, t1;                                                       \
-        DMA_CTRL[6].MADR = (uint32_t)&s_big[4095];                             \
-        DMA_CTRL[6].BCR = 4096;                                                \
-        __asm__ volatile(".set push\n.set noreorder\n.set noat\n"              \
-                         "lw %0, 0(%2)\n"                                      \
-                         "sw %4, 0(%3)\n"                                      \
-                         ".rept 16\nnop\n.endr\n" BODY                         \
-                         "lw %1, 0(%2)\n"                                      \
-                         ".set pop\n"                                          \
-                         : "=&r"(t0), "=&r"(t1)                                \
-                         : "r"(0xbf801120), "r"(chcr),                         \
-                           "r"(start ? 0x11000002u : 0x00000002u), "r"(s_buf), \
-                           "r"(0x1f800000)                                     \
-                         : "t2", "t3", "t4", "t7", "memory");                  \
-        wait(6, BUSY);                                                         \
-        return (t1 - t0) & 0xffff;                                            \
+// The first lap has the start bits clear. It fills the i-cache: a miss during the
+// burst would wait for the bus as well.
+#define WORK(NAME, BODY)                                                                   \
+    static __attribute__((noinline)) uint32_t NAME(int start) {                            \
+        volatile uint32_t *chcr = (volatile uint32_t *)0xbf8010e8;                         \
+        uint32_t t0, t1;                                                                   \
+        int lap = 1;                                                                       \
+        DMA_CTRL[6].MADR = (uint32_t)&s_big[4095];                                         \
+        DMA_CTRL[6].BCR = 4096;                                                            \
+        do {                                                                               \
+            __asm__ volatile("" : "+r"(lap)); /* no unrolling */                           \
+            __asm__ volatile(".set push\n.set noreorder\n.set noat\n"                      \
+                             "lw %0, 0(%2)\n"                                              \
+                             "sw %4, 0(%3)\n"                                              \
+                             ".rept 16\nnop\n.endr\n" BODY                                 \
+                             "lw %1, 0(%2)\n"                                              \
+                             ".set pop\n"                                                  \
+                             : "=&r"(t0), "=&r"(t1)                                        \
+                             : "r"(0xbf801120), "r"(chcr),                                 \
+                               "r"(start && !lap ? 0x11000002u : 0x00000002u), "r"(s_buf), \
+                               "r"(0x1f800000)                                             \
+                             : "t2", "t3", "t4", "t7", "memory");                          \
+        } while (lap--);                                                                   \
+        wait(6, BUSY);                                                                     \
+        return (t1 - t0) & 0xffff;                                                         \
     }
 #define ALU "li $t7, 2500\n9: addiu $t7, $t7, -1\nbnez $t7, 9b\nnop\n"
 #define STR(N) ".set Loff,0\n.rept " #N "\nsw $zero, Loff(%5)\n.set Loff,Loff+4\n.endr\n"
