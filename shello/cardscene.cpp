@@ -53,7 +53,7 @@ static constexpr int GLYPH_PALETTE = Cards::PALETTES;
 static constexpr int REPEAT_DELAY = 20;
 static constexpr int REPEAT_RATE = 6;
 
-static constexpr uint32_t bit(psyqo::AdvancedPad::Button button) { return 1 << button; }
+static constexpr uint32_t bit(Pads::Button button) { return Pads::bit(button); }
 
 // Two-byte characters that have an ASCII twin, other than letters and digits.
 struct Twin {
@@ -142,28 +142,6 @@ static const char *nameOf(Cards::Operation operation) {
 void CardScene::prepare(psyqo::GPU &gpu) {
     m_gpu = &gpu;
     m_cards.prepare(gpu, m_tiles);
-    m_pad.initialize();
-}
-
-uint32_t CardScene::buttons() const {
-    using Pad = psyqo::AdvancedPad::Pad;
-    uint32_t held = 0;
-    for (auto pad : {Pad::Pad1a, Pad::Pad2a}) {
-        if (m_pad.isPadConnected(pad)) held |= uint16_t(~m_pad.getHalfword(pad, 1));
-    }
-    return held;
-}
-
-bool CardScene::padConnected() const {
-    using Pad = psyqo::AdvancedPad::Pad;
-    return m_pad.isPadConnected(Pad::Pad1a) || m_pad.isPadConnected(Pad::Pad2a);
-}
-
-bool CardScene::startPushed() {
-    const auto held = buttons();
-    const bool pushed = (held & ~m_held) & bit(Button::Start);
-    m_held = held;
-    return pushed;
 }
 
 void CardScene::start(StartReason reason) {
@@ -246,9 +224,8 @@ void CardScene::choose(uint32_t pushed) {
 }
 
 void CardScene::input() {
-    const uint32_t held = buttons();
-    uint32_t pushed = held & ~m_held;
-    m_held = held;
+    uint32_t pushed = m_pads.pushed();
+    const uint32_t held = m_pads.held();
     static constexpr uint32_t c_directions =
         bit(Button::Up) | bit(Button::Down) | bit(Button::Left) | bit(Button::Right);
     if ((held & c_directions) == 0 || (pushed & c_directions)) {
