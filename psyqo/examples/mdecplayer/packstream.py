@@ -45,7 +45,7 @@ def std_quant(root):
 
 def std_scale(root):
     # genjob.py's STD, the matrix the roundtrip rig uploads with MDEC(3).
-    src = open(os.path.join(root, 'src', 'mips', 'tests', 'mdec-roundtrip', 'genjob.py')).read()
+    src = open(os.path.join(root, 'src', 'mips', 'tests', 'mdec', 'roundtrip', 'genjob.py')).read()
     m = re.search(r'^STD = (.*?)^STD = \[v - 0x10000', src, re.S | re.M)
     if not m:
         sys.exit('packstream: STD not found in genjob.py')
