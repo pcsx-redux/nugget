@@ -174,6 +174,8 @@ const TESTS = [
     'timers;timers/timers/timers',
     'timers-irq-modes;timers/irq-modes/timers-irq-modes',
     'sio1-ack;sio/sio1-ack/sio1-ack',
+    // The farm runner answers its PCinit request, which is where the bytes come from.
+    'sio1-rx;sio/sio1-rx/sio1-rx',
     // Each card test writes to the card in one fixed slot, and most erase it, so
     // it only runs on a console whose card in that slot is a test card. Another console's slot 1
     // holds a PocketStation.
@@ -252,6 +254,7 @@ const SKIPS = [
     'tooling/pcdrv-net-off/pcdrv-net-off|needs a pcdrv host, checks the emulator with -pcdrvnet off',
     'tooling/pcdrv-args/pcdrv-args|needs a pcdrv host serving args://',
     'psyqo/report-fixture/report-fixture|fails on purpose: fixture for the psyqo report, checked by the pcsx-redux gtests',
+    'bus/dev0-stores/dev0-stores|stores to the expansion port, so it needs a console with nothing in it, and the pinned ones have a cartridge',
     'bus/delay-size-autoinc/delay-size-autoinc|probe: prints what Delay/Size bit 13 does to split accesses, no verdict',
     'cpu/bcc-narrow/bcc-narrow|probe: prints BCC narrow-read results, no verdict',
     'cpu/bcc-store/bcc-store|probe: prints where each BCC/IsC store goes, no verdict',
