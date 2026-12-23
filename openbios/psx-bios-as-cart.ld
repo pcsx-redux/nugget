@@ -182,6 +182,8 @@ SECTIONS {
         LONG(0); LONG(0); LONG(0); LONG(0);
         LONG(0); LONG(0); LONG(0); LONG(0);
         LONG(0); LONG(0); LONG(0); LONG(0);
+        /* Low RAM stays zero up to 0xc90, see psx-bios.ld. */
+        . = 0xc90 - 0x500;
         *(.ramtext)
         *(.data .data.* .gnu.linkonce.d.*)
         *(.data1)
