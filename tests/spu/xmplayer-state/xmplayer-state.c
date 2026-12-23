@@ -530,3 +530,28 @@ CESTER_TEST(xmplayer_sound_effects_in_a_row, test_instance,
     }
     cester_assert_uint_eq(0, lost);
 )
+
+CESTER_TEST(xmplayer_offset_into_loop, test_instance,
+    // 901 starts a sample past the block that sets its repeat address: the
+    // player has to write the address, or the voice keeps the last sample's.
+    // The loop starts in the first block, so the converter moved it to the
+    // second, and sample 256 wraps to 56, in the third one. The blocks are
+    // silent and have no flags.
+    static uint8_t blocks[128] __attribute__((aligned(4)));
+    buildSong(1, 0, 0);
+    struct XMSample *s = (struct XMSample *)(s_file + SAMPLES);
+    s->spuLength = 128;
+    s->length = 104;
+    s->loopStart = 4;
+    s->loopLength = 100;
+    ((struct XMSongHeader *)s_file)->sampleBytes = 128;
+    setCell(0, 0, PLAIN, 9, 1, 0, 0);
+    load();
+    XM_Load(s_file, blocks);
+    SPU_VOICES[0].sampleRepeatAddr = 0x1234;
+    poll(1);
+    uint16_t start = SPU_VOICES[0].sampleStartAddr, repeat = SPU_VOICES[0].sampleRepeatAddr;
+    ramsyscall_printf("offset_into_loop: start %04x, repeat %04x\n", start, repeat);
+    cester_assert_uint_eq((s_spuBase + 32) >> 3, start);
+    cester_assert_uint_eq((s_spuBase + 16) >> 3, repeat);
+)
