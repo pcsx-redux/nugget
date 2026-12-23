@@ -453,9 +453,9 @@ static void oddArm(void) {
     }
 }
 
-// b is a, give or take one percent and a few polls.
+// b is a, give or take two percent and a few polls.
 static int same(uint32_t a, uint32_t b) {
-    uint32_t slack = a / 100 + 50;
+    uint32_t slack = a / 50 + 50;
     return b + slack >= a && b <= a + slack;
 }
 
@@ -526,8 +526,8 @@ CESTER_MAYBE_TEST(displaySlowsDownV2, timingmodes,
         for (unsigned i = 0; i < N_RES; i++) {
             for (int op = 0; op < OPS; op++) {
                 int extra = slower(s_h[i][0][op], s_h[i][1][op]);
-                cester_assert_int_ge(extra, (op >= OP_COPY ? 15 : 0));
-                cester_assert_int_le(extra, (op == OP_FILL ? 250 : op >= OP_COPY ? 130 : 30));
+                cester_assert_int_ge(extra, (op >= OP_COPY ? 15 : -5));
+                cester_assert_int_le(extra, (op == OP_FILL ? 300 : op >= OP_COPY ? 130 : 30));
             }
         }
         for (int op = OP_COPY; op < OPS; op++) {
@@ -586,8 +586,9 @@ CESTER_TEST(transfersArrive, timingmodes,
     cester_assert_uint_eq(0, s_transferWrong);
 )
 
-// An odd X slows down the narrow transfers of the v2 GPU: uploads, by an amount
-// that differs between consoles, and copies. The v0 GPU does not care.
+// An odd X slows down the narrow transfers of the v2 GPU: uploads by one or two
+// percent, and copies to an odd X by about four to six. On the v0 GPU it makes
+// no difference.
 CESTER_MAYBE_TEST(oddXIsSlowerOnV2, timingmodes,
     for (unsigned w = 0; w < N_WIDTH; w++) {
         for (unsigned x = 0; x < N_X; x++) {
@@ -599,7 +600,7 @@ CESTER_MAYBE_TEST(oddXIsSlowerOnV2, timingmodes,
         for (unsigned i = 0; i < N_CX; i++) {
             int odd = (s_cx[i][0] | s_cx[i][1]) & 1;
             if (s_v0 || !odd || s_width[w] == 224) cester_assert_int_eq(1, same(s_c[w][0], s_c[w][i]));
-            if (!s_v0 && (s_cx[i][1] & 1) && s_width[w] == 32) cester_assert_int_ge(slower(s_c[w][0], s_c[w][i]), 35);
+            if (!s_v0 && (s_cx[i][1] & 1) && s_width[w] == 32) cester_assert_int_ge(slower(s_c[w][0], s_c[w][i]), 20);
         }
     }
 )

@@ -382,7 +382,7 @@ CESTER_TEST(sameAtEveryWidth, gpustatTimeline,
     }
 )
 
-// GP1(08h).2 does nothing without the interlace bit: bit 31 toggles per line
+// GP1(08h).2 does not change the timing without the interlace bit: bit 31 toggles per line
 // and all fields are 263 lines, as in 240p.
 CESTER_TEST(tallModeNeedsInterlace, gpustatTimeline,
     cester_assert_uint_eq(0x00080000, (s_v480Stat & 0x00480000));
