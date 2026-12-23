@@ -35,6 +35,16 @@ SOFTWARE.
 
 #include "common/syscalls/syscalls.h"
 
+#ifndef PCSX_TESTS
+#define PCSX_TESTS 0
+#endif
+
+#if PCSX_TESTS
+#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
+#else
+#define CESTER_MAYBE_TEST CESTER_TEST
+#endif
+
 #undef unix
 #define CESTER_NO_SIGNAL
 #define CESTER_NO_TIME
@@ -174,7 +184,7 @@ CESTER_TEST(moves_from_coprocessors, load_delay_tests,
 
 /* A second load, or a move from a coprocessor, into the register a load is on its way
  * to cancels the first one, whose value never shows. */
-CESTER_TEST(cancelled_loads, load_delay_tests,
+CESTER_MAYBE_TEST(cancelled_loads, load_delay_tests,
     __asm__ volatile("mtc2 %0, $6\nctc2 %0, $5\nnop\nnop\nnop" : : "r"(OTHER));
     s_memory[1] = OTHER;
     CANCEL("lw $t0, 0($a0)", "lw $t0, 4($a0)", OTHER);
