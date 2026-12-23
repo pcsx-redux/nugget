@@ -107,7 +107,7 @@ class HelixSelector {
         FixedPoint<> outerRadius = 68.0;
         FixedPoint<> cameraDistance = 128.0;  // h in the r = R * h / z divide
         FixedPoint<> cursorZ = 150.0;         // z of the item under the cursor
-        FixedPoint<> pitch = 10.0;            // z travelled per item
+        FixedPoint<> pitch = 10.0;            // z travelled per item; negative brings later items closer
         FixedPoint<> gap = 0.88;              // fraction of the angular step drawn
         FixedPoint<> settleRate = 0.3;        // per frame, toward the target
         unsigned itemsPerTurn = 20;
