@@ -309,8 +309,7 @@ char *psxstrcat(char *dst, const char *src) {
     if (!dst || !src) return NULL;
     char *r = dst;
     while (*dst) dst++;
-    while ((*dst++ = *src++))
-        ;
+    while ((*dst++ = *src++));
     return r;
 }
 
@@ -354,8 +353,7 @@ int psxstrncmp(const char *s1, const char *s2, int n) {
 char *psxstrcpy(char *dst, const char *src) {
     if (!dst || !src) return NULL;
     char *r = dst;
-    while ((*dst++ = *src++))
-        ;
+    while ((*dst++ = *src++));
     return r;
 }
 

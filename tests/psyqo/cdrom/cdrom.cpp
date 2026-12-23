@@ -26,9 +26,9 @@ SOFTWARE.
 
 #include <EASTL/fixed_string.h>
 #include <EASTL/string_view.h>
+#include <stdint.h>
 
 #include <coroutine>
-#include <stdint.h>
 
 #include "common/hardware/pcsxhw.h"
 #include "common/kernel/pcdrv.h"
@@ -167,26 +167,25 @@ psyqo::Coroutine<> CDRomTest::runChecks() {
         // Walking the root parses every record, including the long-named one;
         // the name field is a fixed, non-overflowing string, so that parse
         // must truncate rather than overrun.
-        bool walked = co_await m_parser.walkDirectory(
-            root, [&](eastl::string_view name, const DirEntry &entry) {
-                if (psyqo::startsWith(name, "BIG")) {
-                    bigFile = entry;
-                    haveBig = true;
-                } else if (psyqo::startsWith(name, "ZERO")) {
-                    zeroFile = entry;
-                    haveZero = true;
-                } else if (psyqo::startsWith(name, "DATA") && entry.type == DirEntry::DIRECTORY) {
-                    dataDir = entry;
-                    haveData = true;
-                } else if (psyqo::startsWith(name, "LONG")) {
-                    longFile = entry;
-                    haveLong = true;
-                    longNameLen = name.size();
-                    longFieldLen = entry.name.size();
-                    longName.assign(name.data(), name.size());
-                }
-                return false;
-            });
+        bool walked = co_await m_parser.walkDirectory(root, [&](eastl::string_view name, const DirEntry &entry) {
+            if (psyqo::startsWith(name, "BIG")) {
+                bigFile = entry;
+                haveBig = true;
+            } else if (psyqo::startsWith(name, "ZERO")) {
+                zeroFile = entry;
+                haveZero = true;
+            } else if (psyqo::startsWith(name, "DATA") && entry.type == DirEntry::DIRECTORY) {
+                dataDir = entry;
+                haveData = true;
+            } else if (psyqo::startsWith(name, "LONG")) {
+                longFile = entry;
+                haveLong = true;
+                longNameLen = name.size();
+                longFieldLen = entry.name.size();
+                longName.assign(name.data(), name.size());
+            }
+            return false;
+        });
         check("walk a directory without overflow", walked);
         check("find the disc's files and directory", haveBig && haveZero && haveData && haveLong);
 
@@ -198,16 +197,15 @@ psyqo::Coroutine<> CDRomTest::runChecks() {
         // still found by its full name.
         DirEntry lookedUp;
         bool foundLong = co_await m_parser.getDirentry(longName, &lookedUp);
-        check("long name still found by lookup", foundLong && lookedUp.type == DirEntry::FILE &&
-                                                     lookedUp.LBA == longFile.LBA);
+        check("long name still found by lookup",
+              foundLong && lookedUp.type == DirEntry::FILE && lookedUp.LBA == longFile.LBA);
 
         // A file in the directory's second sector is reached, which needs the
         // multi-sector scan to round the sector count up.
-        bool walkedData = co_await m_parser.walkDirectory(
-            dataDir, [&](eastl::string_view name, const DirEntry &entry) {
-                if (entry.type == DirEntry::FILE) dataLastFile = entry;
-                return false;
-            });
+        bool walkedData = co_await m_parser.walkDirectory(dataDir, [&](eastl::string_view name, const DirEntry &entry) {
+            if (entry.type == DirEntry::FILE) dataLastFile = entry;
+            return false;
+        });
         eastl::fixed_string<char, 96> deepPath = "DATA/";
         deepPath.append(dataLastFile.name.data(), dataLastFile.name.size());
         DirEntry deep;
@@ -215,8 +213,7 @@ psyqo::Coroutine<> CDRomTest::runChecks() {
         if (walkedData && dataLastFile.type == DirEntry::FILE) {
             foundDeep = co_await m_parser.getDirentry(deepPath, &deep);
         }
-        check("lookup across a multi-sector directory",
-              walkedData && foundDeep && deep.LBA == dataLastFile.LBA);
+        check("lookup across a multi-sector directory", walkedData && foundDeep && deep.LBA == dataLastFile.LBA);
 
         // Two scheduled reads in one queue each read their own sector, rather
         // than both reading the last one scheduled.
@@ -238,8 +235,7 @@ psyqo::Coroutine<> CDRomTest::runChecks() {
 
         for (auto &m : s_toc) m = {};
         bool readToc = co_await m_cdrom.readTOC(s_toc, 100);
-        check("read a table of contents past ten tracks",
-              readToc && (s_toc[kTracks].m || s_toc[kTracks].s));
+        check("read a table of contents past ten tracks", readToc && (s_toc[kTracks].m || s_toc[kTracks].s));
 
         // A scheduled table-of-contents read can be run more than once and
         // read the same thing every time.
