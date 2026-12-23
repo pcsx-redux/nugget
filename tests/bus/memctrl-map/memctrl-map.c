@@ -175,7 +175,7 @@ CESTER_MAYBE_TEST(bits_that_stick, memctrl_map,
     }
 )
 
-// Loads from a 512K window at four base addresses. The base is cut down to a
+// Loads from a 512K window with five base values. The base is cut down to a
 // multiple of the size.
 CESTER_MAYBE_TEST(dev0_moves, memctrl_map,
     static const uint32_t bases[5] = {0x1f000000, 0x1f100000, 0x1f0fffff, 0x1f400000, 0x1f000004};
@@ -310,6 +310,8 @@ CESTER_MAYBE_TEST(stores_without_a_register, memctrl_map,
     static uint32_t before[20], after[20];
     uint16_t targetBefore[3];
     uint16_t targetAfter[3];
+    uint16_t targetOld[3];
+    for (unsigned t = 0; t < 3; t++) targetOld[t] = R16(0xbf801108 + 16 * t);
     for (unsigned t = 0; t < 3; t++) R16(0xbf801108 + 16 * t) = 0x155 * (t + 1);
     for (unsigned pass = 0; pass < 2; pass++) {
         uint32_t * out = pass ? after : before;
@@ -333,6 +335,7 @@ CESTER_MAYBE_TEST(stores_without_a_register, memctrl_map,
         targetBefore[t] = R16(reg);
         __asm__ volatile("sh %0, 2(%1)" : : "r"(0xffffffff), "r"(reg));
         targetAfter[t] = R16(reg);
+        R16(reg) = targetOld[t];
     }
     for (unsigned t = 0; t < 3; t++) {
         cester_assert_uint_eq(0x155 * (t + 1), targetBefore[t]);

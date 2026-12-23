@@ -146,9 +146,9 @@ CESTER_BODY(
     }
 
     // The two halfword registers in the word at `reg` after every store there,
-    // from a source without the reset and acknowledge bits of SIO_CTRL. Nothing
-    // is printed or asserted before the port is back as it was: the farm
-    // consoles send their output through SIO1.
+    // from a source that never sets the reset bit of SIO_CTRL. The acknowledge
+    // bit reads 0. Nothing is printed or asserted before the port is back as it
+    // was, since the output of the test can go through SIO1.
     static uint16_t s_halves[15][2];
     static void sioStores(uint32_t reg, uint32_t source, uint16_t lo, uint16_t hi) {
         for (unsigned i = 0; i < 15; i++) {
@@ -173,6 +173,11 @@ CESTER_BODY(
     }
 
     static void pause(int n) { while (n-- > 0) __asm__ volatile("nop"); }
+
+    static void sio1Drain() {
+        for (int i = 0; i < 1000000 && !(R32(0xbf801054) & 4); i++);
+        pause(20000);
+    }
 
     // Runs in KSEG1: sets the cache control register to its usual value, does
     // the store, reads the register and sets it back.
@@ -418,6 +423,8 @@ CESTER_MAYBE_TEST(sio0_takes_halfwords, partial_writes,
 
 // The status registers are read only.
 CESTER_MAYBE_TEST(sio_stat_ignores_stores, partial_writes,
+    // The transmitter bits change while SIO1 still sends the last output.
+    sio1Drain();
     for (unsigned port = 0; port < 2; port++) {
         uint32_t reg = 0xbf801044 + port * 0x10;
         uint32_t before = R32(reg) & 0x3ff;
@@ -435,8 +442,7 @@ CESTER_MAYBE_TEST(sio_stat_ignores_stores, partial_writes,
 CESTER_MAYBE_TEST(sio1_takes_halfwords, partial_writes,
     static const uint32_t sources[2] = {0x1a0d3a0c, 0x05210313};
     static uint16_t kept[2][15][2];
-    for (int i = 0; i < 1000000 && !(R32(0xbf801054) & 4); i++);
-    pause(20000);
+    sio1Drain();
     uint16_t mode = R16(0xbf801058);
     uint16_t ctrl = R16(0xbf80105a);
     for (unsigned s = 0; s < 2; s++) {

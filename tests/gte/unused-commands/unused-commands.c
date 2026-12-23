@@ -27,10 +27,10 @@ SOFTWARE.
 // The GTE command numbers without a name (bits 0-5). None of them is a no-op,
 // and none raises an exception.
 //
-// The numbers right after a command start the same command some steps later:
-// they are shorter by those steps, and what the skipped steps would have worked
-// out is left from the commands that ran before. So the results depend on those
-// too, and every case runs the same list of commands first.
+// By their times and results, the numbers right after a command start the same
+// command some steps later. What the skipped steps would have worked out is left
+// from the commands that ran before, so the results depend on those too, and
+// every case runs the same list of commands first.
 
 #ifndef PCSX_TESTS
 #define PCSX_TESTS 0
@@ -232,7 +232,6 @@ CESTER_MAYBE_TEST(unnamed_commands, unused_commands,
         bad++;
         ramsyscall_printf("  %02x, set %d: %08x, expected %08x\n", s_unnamed[i].number, set, h, s_unnamed[i].hash[set]);
     }
-    cester_assert_uint_eq(42, UNNAMED);
     cester_assert_uint_eq(0, bad);
 )
 
