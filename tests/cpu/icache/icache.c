@@ -1046,6 +1046,8 @@ CESTER_MAYBE_TEST(spu_dma_keeps_stale_cache, icache_tests,
     static uint32_t s_words[32];
     for (int i = 0; i < 32; i++) s_words[i] = 0x24020001; /* addiu $v0, $zero, 1 */
     uint16_t cnt = SPUCNT;
+    uint16_t addr = HW_U16(0x1f801da6);
+    uint16_t tctrl = HW_U16(0x1f801dac);
     SPUCNT = 0xc000;
     spu_start(2);
     uint32_t dpcr = DPCR;
@@ -1065,6 +1067,8 @@ CESTER_MAYBE_TEST(spu_dma_keeps_stale_cache, icache_tests,
     UNCACHED(dev_seq)(4, 0x00010004, 0x01000200, s_results);
     spu_mode(0);
     HW_U32(0x1f801014) = dev4;
+    HW_U16(0x1f801dac) = tctrl;
+    HW_U16(0x1f801da6) = addr;
     SPUCNT = cnt;
     int flushed = s_results[2] == 0x24020001 ? dev_after_flush() : 0;
     dev_print("SPU DMA");

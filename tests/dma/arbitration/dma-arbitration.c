@@ -41,7 +41,8 @@ SOFTWARE.
 //   channel is its number.
 //   Bits 24-30 are the results of a knockout between them.
 //   DPCR bit 31 can be written and read back, and does nothing.
-//   Nothing gets in between the words of a burst.
+//   A burst that has begun goes on to its end, chopped or not. A channel with a
+//   lower priority number has to wait for it as well.
 
 #include <stdint.h>
 
@@ -460,6 +461,7 @@ static int triple(const int order[3], int wide, int inLoop, int runs) {
 #define NODES 0x4000
 static int s_node, s_gap23, s_gap35, s_polls;
 static int s_max3; /* words of DMA3 done when the watching ends */
+static int s_late; /* DMA2 is enabled a while after the others */
 static int turns(int p2, uint32_t chcr3, uint32_t chcr5) {
     for (int i = 0; i < NODES; i++) s_big[i] = i == NODES - 1 ? 0xffffffu : LO24(&s_big[i + 1]);
     uint32_t prio = 0x07373077u | PRIO(2, p2);
@@ -477,7 +479,12 @@ static int turns(int p2, uint32_t chcr3, uint32_t chcr5) {
     DMA_CTRL[5].BCR = (SLICES << 16) | 1;
     if (chcr5) DMA_CTRL[5].CHCR = chcr5;
     s_gap23 = s_gap35 = s_polls = s_node = s_max3 = 0;
-    DPCR = prio | ENABLE(2) | ENABLE(3) | (chcr5 ? ENABLE(5) : 0);
+    uint32_t on = ENABLE(2) | ENABLE(3) | (chcr5 ? ENABLE(5) : 0);
+    if (s_late) {
+        DPCR = prio | (on & ~ENABLE(2));
+        delay(400);
+    }
+    DPCR = prio | on;
     int busy = 1;
     while (busy && s_polls < 200) {
         int n = (DMA_CTRL[2].MADR - PHYS(s_big)) / 4;
@@ -493,8 +500,8 @@ static int turns(int p2, uint32_t chcr3, uint32_t chcr5) {
         s_max3 = c;
         s_polls++;
     }
-    P("TURNS DMA2 prio %d, DMA3 %08x, DMA5 %08x: %d polls, node %d, word %d, most apart: 2 and 3 %d, 3 and 5 %d\n", p2,
-      chcr3, chcr5, s_polls, s_node, s_max3, s_gap23, s_gap35);
+    P("TURNS DMA2 prio %d%s, DMA3 %08x, DMA5 %08x: %d polls, node %d, word %d, most apart: 2 and 3 %d, 3 and 5 %d\n", p2,
+      s_late ? " enabled later" : "", chcr3, chcr5, s_polls, s_node, s_max3, s_gap23, s_gap35);
     stopAll();
     return !busy;
 }
@@ -560,8 +567,10 @@ static void burstBesideSpu(int ch, uint32_t chcr, uint32_t words, int p4, int pb
         delay(10);
         s_burstOk = wait(ch);
     } else {
-        while (((T2V - t0) & 0xffff) < 20000 / 8); /* no burst: as much time */
-        s_burstOk = 1;
+        /* no burst: as much time */
+        uint32_t n = 0;
+        while (((T2V - t0) & 0xffff) < 20000 / 8 && n < LIMIT) n++;
+        s_burstOk = n < LIMIT;
     }
     s_burstTime = ((T2V - t0) & 0xffff) * 8;
     s_burstBlocks = before - (DMA_CTRL[4].BCR >> 16);
@@ -579,6 +588,8 @@ static uint32_t s_t2mode;
 static uint32_t s_dev0;
 static uint32_t s_dev4;
 static uint16_t s_spucnt;
+static uint16_t s_spuaddr;
+static uint16_t s_sputctrl;
 
 )
 
@@ -589,6 +600,8 @@ CESTER_BEFORE_ALL(dma_arbitration,
     s_dev0 = HW_U32(0xbf801008);
     s_dev4 = DEV4;
     s_spucnt = SPUCNT;
+    s_spuaddr = SPU_ADDR;
+    s_sputctrl = SPU_TCTRL;
     T2M = 0;
     loadDevices();
     /* 16bit port, so that a word of DMA5 is not 0 like an empty sector buffer */
@@ -601,6 +614,8 @@ CESTER_AFTER_ALL(dma_arbitration,
     CD_HCHPCTL = 0;
     HW_U32(0xbf801008) = s_dev0;
     DEV4 = s_dev4;
+    SPU_TCTRL = s_sputctrl;
+    SPU_ADDR = s_spuaddr;
     SPUCNT = s_spucnt;
     DPCR = s_dpcr;
     T2M = s_t2mode & 0x3ff;
@@ -797,8 +812,10 @@ CESTER_MAYBE_TEST(same_number_takes_turns, dma_arbitration,
     cester_assert_int_eq(0, s_max3);
 )
 
-// A chopped burst does not take turns. The list, with the same priority, stands
-// still until the burst is over, also in the 16-cycle gaps the CPU gets.
+// A chopped burst does not take turns. The list stands still until the burst is
+// over, also in the 16-cycle gaps the CPU gets. That is so with the same number,
+// and with a better one for the list when the burst has begun before it. A list
+// that is there first and has the better number does not let the burst begin.
 CESTER_MAYBE_TEST(chopped_burst_keeps_the_bus, dma_arbitration,
     int done = turns(3, 0x31000200u, 0);
     cester_assert_int_eq(1, done);
@@ -808,13 +825,26 @@ CESTER_MAYBE_TEST(chopped_burst_keeps_the_bus, dma_arbitration,
     cester_assert_int_gt(s_polls, 15);
     cester_assert_int_gt(s_max3, 100);
     cester_assert_int_le(s_node, 2);
+    s_late = 1;
+    done = turns(1, 0x11400100u, 0);
+    s_late = 0;
+    cester_assert_int_eq(1, done);
+    cester_assert_int_gt(s_polls, 10);
+    cester_assert_int_gt(s_max3, 100);
+    cester_assert_int_le(s_node, 2);
+    done = turns(1, 0x11400100u, 0);
+    cester_assert_int_eq(0, done);
+    cester_assert_int_gt(s_node, 500);
+    cester_assert_int_eq(0, s_max3);
 )
 
-// Nothing gets in between the words of a burst, whatever the priorities: DMA4
-// moves only the block it was asked for last. MADR and BCR keep their values.
-// Without the burst, DMA4 moves a block for each request of the SPU.
+// DMA4 has the better number and does not get in between the words of a burst on
+// DMA2, DMA3, DMA5 or DMA6: it moves at most one block, when the burst is over.
+// MADR and BCR keep their values. Without the burst, DMA4 moves a block for each
+// request of the SPU.
 CESTER_MAYBE_TEST(burst_is_not_interrupted, dma_arbitration,
     burstBesideSpu(6, 0, 1, 1, 5);
+    cester_assert_int_eq(1, s_burstOk);
     cester_assert_int_ge(s_burstBlocks, 15);
     static const struct { int ch; uint32_t chcr, words, time; } arms[4] = {
         { 6, 0x11000002u, 0x8000, 32768 },

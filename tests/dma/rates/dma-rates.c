@@ -32,14 +32,14 @@ SOFTWARE.
 // and a second load from the counter whose result is used. The CPU gets that
 // value only when the bus is free again. The empty loop is the same code with
 // CHCR bits 24 and 28 clear. A rate is the difference between two lengths, so
-// the fixed part drops out. The smallest of several runs is used, as DRAM
-// refresh adds up to 10 cycles or so to some of them.
+// the fixed part drops out. The smallest of several runs is used, as some
+// of them take up to 15 cycles more.
 //
 //   DMA0, DMA1 and DMA6 move one word per cycle.
 //   DMA5 follows the delays in DEV0 (1F801008h). With the BIOS value 0013243Fh
 //   a word takes about 20 cycles.
-//   The MDEC output buffer holds 32 words. A larger DMA1 block runs to its end
-//   but has wrong words in it.
+//   A DMA1 block of up to 32 words waits for the MDEC. A larger one runs to its
+//   end but has wrong words in it.
 //   The SPU sets the pace of DMA4, so its block size hardly matters.
 
 #include <stdint.h>
@@ -288,6 +288,8 @@ static uint32_t s_dpcr;
 static uint32_t s_t2mode;
 static uint32_t s_dev0;
 static uint16_t s_spucnt;
+static uint16_t s_spuaddr;
+static uint16_t s_sputctrl;
 
 )
 
@@ -297,6 +299,8 @@ CESTER_BEFORE_ALL(dma_rates,
     s_t2mode = T2M;
     s_dev0 = DEV0;
     s_spucnt = SPUCNT;
+    s_spuaddr = SPU_ADDR;
+    s_sputctrl = SPU_TCTRL;
     T2M = 0;
     DPCR = 0x0fedcba9u;
 )
@@ -304,14 +308,16 @@ CESTER_BEFORE_ALL(dma_rates,
 CESTER_AFTER_ALL(dma_rates,
     MDEC_CTRL = 0x80000000u;
     DEV0 = s_dev0;
+    SPU_TCTRL = s_sputctrl;
+    SPU_ADDR = s_spuaddr;
     SPUCNT = s_spucnt;
     DPCR = s_dpcr;
     T2M = s_t2mode & 0x3ff;
     if (s_crit) leaveCriticalSection();
 )
 
-// DMA6 as the known case: 256 words more take 256 cycles, plus a row change and
-// refresh.
+// DMA6 as the known case: 256 words more take 256 cycles and about 15 for the
+// rest (RAM rows, refresh).
 CESTER_MAYBE_TEST(dma6_one_cycle_per_word, dma_rates,
     uint32_t none = burst(6, 256, 0x00000002u);
     cester_assert_uint_eq(0, s_done);
@@ -384,7 +390,7 @@ CESTER_MAYBE_TEST(dma1_block_limit, dma_rates,
             wrong = mdecBlocks(mono, sizes[k], total / sizes[k]);
             cester_assert_int_ne(0, wrong);
             cester_assert_uint_eq(2, s_done);
-            /* the first 32 words were waiting in the output buffer */
+            /* the first 32 words were made before the DMA started */
             cester_assert_int_ge(s_first, 32);
         }
     }

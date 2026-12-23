@@ -1096,7 +1096,7 @@ CESTER_MAYBE_TEST(forced_list, dma_edges,
 // ---- CD-ROM transfer rate (timing; hardware only) ----
 
 // The rate depends on DEV5 and COM_DELAY together. With bit 29 of DEV5 set
-// (DMA timing override) COM_DELAY does not matter. Chopped into one word and 16
+// (DMA timing override) both COM_DELAY values here give the same rate. Chopped into one word and 16
 // cycles for the CPU, a word takes about 21 cycles more.
 CESTER_MAYBE_TEST(cd_rate, dma_edges,
     static const struct { uint32_t dev5, com, chcr, rate10; } arms[] = {
