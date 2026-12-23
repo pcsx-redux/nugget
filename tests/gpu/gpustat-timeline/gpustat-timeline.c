@@ -120,7 +120,7 @@ static int waitVBlank(void) {
     uint16_t start = COUNTERS[1].value;
     uint32_t polls = 0;
     while (!(IREG & 1)) {
-        if ((uint16_t)(COUNTERS[1].value - start) > 1100) return 0;
+        if ((uint16_t)(COUNTERS[1].value - start) > 1100 && (uint16_t)(COUNTERS[1].value - start) > 1100) return 0;
         if (++polls > 4000000) return 0;
     }
     IREG = ~1u;
@@ -150,7 +150,8 @@ static void record(struct Field *fields, int n) {
                 s_vbl = COUNTERS[1].value;
                 break;
             }
-            if (l > 1100) return;
+            // Read again: a single read of the hblank counter can come out wrong.
+            if (l > 1100 && line() > 1100) return;
             uint32_t rise = s & ~prev, fall = prev & ~s;
             if ((rise | fall) & 0x80000000) {
                 p->b31Toggles++;
