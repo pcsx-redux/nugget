@@ -58,6 +58,7 @@ enum { V0 = 2, V1 = 3, A0 = 4, A1 = 5, A2 = 6, A3 = 7, T0 = 8, T1 = 9, T9 = 25, 
 #define OP_BNE(rs, rt, words) OP_I(0x05, rs, rt, words)
 #define OP_ADDU(rd, rs, rt) (((rs) << 21) | ((rt) << 16) | ((rd) << 11) | 0x21u)
 #define OP_MOVE(rd, rs) OP_ADDU(rd, rs, 0)
+#define OP_J 0x08000000u
 #define OP_JR(rs) (((rs) << 21) | 0x08u)
 #define OP_JALR(rd, rs) (((rs) << 21) | ((rd) << 11) | 0x09u)
 #define OP_SYSCALL 0x0cu

@@ -232,6 +232,51 @@ CESTER_MAYBE_TEST(other_cause_ce, exception_state,
     cester_assert_uint_eq(0, s_bad);
 )
 
+// Cause.BT says whether the branch that owns the slot was taken, as it was when
+// the branch ran: a link, or a load that lands in the slot, doesn't count. A
+// branch can sit in the slot of another one, taken or not, and then the slot
+// is its own.
+CESTER_MAYBE_TEST(branch_taken_bit, exception_state,
+    enum { LINK = 1, LOAD = 2, CU0 = 4 };
+    static const struct { uint32_t branch, second; unsigned want, how; } arms[] = {
+        {OP_BEQ(0, 0, 6), 0, 0xc, 0}, {OP_BNE(0, 0, 6), 0, 0x8, 0},
+        {OP_J, 0, 0xc, 0}, {OP_JR(A1), 0, 0xc, 0},
+        // bltzal and bgezal of ra, which is 1 before the link
+        {OP_I(1, RA, 16, 6), 0, 0x8, LINK}, {OP_I(1, RA, 17, 6), 0, 0xc, LINK},
+        // t0 is 0, with a load of 1 on its way
+        {OP_BEQ(T0, 0, 6), 0, 0xc, LOAD}, {OP_BNE(T0, 0, 6), 0, 0x8, LOAD},
+        // bc0f and bc0t: the condition of cop0 reads as false
+        {0x41000006u, 0, 0xc, CU0}, {0x41010006u, 0, 0x8, CU0},
+        {OP_BEQ(0, 0, 6), OP_BEQ(0, 0, 4), 0xc, 0}, {OP_BEQ(0, 0, 6), OP_BNE(0, 0, 4), 0x8, 0},
+        {OP_BNE(0, 0, 6), OP_BEQ(0, 0, 4), 0xc, 0}, {OP_BNE(0, 0, 6), OP_BNE(0, 0, 4), 0x8, 0}};
+    s_data[0] = 1;
+    for (unsigned s = 0; s < 2; s++) for (unsigned arm = 0; arm < sizeof(arms) / sizeof(arms[0]); arm++) {
+        uint32_t seg = s_segs[s];
+        begin();
+        s_before.bd = !(arms[arm].want & 4);
+        s_trap.t0 = 0;
+        s_trap.in[0] = (uint32_t)s_data;
+        s_trap.in[1] = at(seg, 12);
+        if (arms[arm].how == CU0) s_trap.sr |= 0x10000000;
+        nops(3);
+        op(arms[arm].how == LINK ? OP_ADDIU(RA, 0, 1) : OP_NOP);
+        op(arms[arm].how == LOAD ? OP_LW(T0, 0, A0) : OP_NOP);
+        // word 5, with its slot at 6 and its target at 12
+        op(arms[arm].branch == OP_J ? OP_J | ((at(seg, 12) >> 2) & 0x3ffffff) : arms[arm].branch);
+        op(arms[arm].second ? arms[arm].second : OP_SYSCALL);
+        op(OP_SYSCALL);
+        nops(4);
+        op(OP_SYSCALL);
+        nops(8);
+        ret();
+        run(seg);
+        expect("exc", arm, seg, SYS, exc());
+        expect("EPC", arm, seg, at(seg, arms[arm].second ? 6 : 5), s_trap.epc);
+        expect("BD, BT, CE", arm, seg, arms[arm].want, causeTop());
+    }
+    cester_assert_uint_eq(0, s_bad);
+)
+
 // When the fetch itself faults there is no opcode, and CE is from the last one
 // that ran, the one in the slot of the jump. BD is clear.
 CESTER_MAYBE_TEST(fetch_fault_cause_ce, exception_state,
