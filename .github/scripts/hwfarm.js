@@ -113,6 +113,7 @@ const TESTS = [
     'io-map;cpu/io-map/io-map',
     'irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot',
     'isc-const;cpu/isc-const/isc-const',
+    'load-delay;cpu/load-delay/load-delay',
     'store-ahead;cpu/store-ahead/store-ahead',
     'libc;libc/libc/libc',
     'lwl-cases;cpu/lwl-cases/lwl-cases',

@@ -120,6 +120,7 @@ TESTS=(
     "gte-read-delay;gte/read-delay/gte-read-delay;interpreter dynarec;$CESTER;"
     "icache;cpu/icache/icache;interpreter;$CESTER;"
     "isc-const;cpu/isc-const/isc-const;interpreter;$CESTER;"
+    "load-delay;cpu/load-delay/load-delay;interpreter;$CESTER;"
     "store-ahead;cpu/store-ahead/store-ahead;interpreter;$CESTER;"
     "irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot;interpreter dynarec;$CESTER;"
     "libc;libc/libc/libc;interpreter dynarec;$CESTER;"
