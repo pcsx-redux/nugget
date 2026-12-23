@@ -101,6 +101,18 @@ mdec_reset_command_reads:
     nop
     .size mdec_reset_command_reads, . - mdec_reset_command_reads
 
+/* A load from the address in a1, then one from the output port. */
+    .global mdec_load_read
+    .type mdec_load_read, @function
+mdec_load_read:
+    lw    $t0, 0($a1)
+    lw    $t1, 0x1820($a0)
+    nop
+    sw    $t0, 0($a2)
+    jr    $ra
+    sw    $t1, 4($a2)
+    .size mdec_load_read, . - mdec_load_read
+
     STORE mdec_sw0, sw, 0
     STORE mdec_sh0, sh, 0
     STORE mdec_sh2, sh, 2
