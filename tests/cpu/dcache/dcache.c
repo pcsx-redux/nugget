@@ -871,6 +871,53 @@ CESTER_TEST(u01_constant_address_loads, dcache_tests,
     cester_assert_uint_eq(4, sp_nonzero_count(s_dump));
 )
 
+/* =========================================================================
+ * SECTION V. Loads from the BIOS ROM, the expansion region and I/O registers.
+ * They fill the scratchpad like loads from RAM do, in KUSEG and in KSEG0. The
+ * load itself still reads the device: a second one sees a changed register.
+ * ========================================================================= */
+
+CESTER_MAYBE_TEST(v01_rom_and_io_loads, dcache_tests,
+    static const uint32_t addrs[] = {
+        0x9fc00104, 0x1fc00108, 0xbfc00104,  /* BIOS ROM: KSEG0, KUSEG, KSEG1 */
+        0x9f000084, 0x1f000088, 0xbf000084,  /* expansion region 1            */
+        0x9f8010f0, 0x1f8010f0, 0xbf8010f0,  /* DPCR                          */
+        0x9f801010, 0x1f801010, 0xbf801010,  /* BIOS ROM delay/size           */
+    };
+    int bad = 0;
+    int filled = 0;
+    for (unsigned k = 0; k < sizeof(addrs) / sizeof(addrs[0]); k++) for (int mode = 0; mode < 2; mode++) {
+        for (int i = 0; i < SCRATCHPAD_WORDS; i++) ((volatile uint32_t *)SCRATCHPAD_BASE)[i] = 0x5eed0000u + i;
+        uint32_t want = *(volatile uint32_t *)(addrs[k] | 0xa0000000);
+        uint32_t got = dcache_run_reads_drained(mode ? BIU_NORMAL : BIU_DS_ONLY(0), addrs[k], 1, 16);
+        dcache_dump_scratchpad(s_dump);
+        int fills = mode == 0 && addrs[k] < 0xa0000000;
+        unsigned slot = SP_SLOT_FOR_WORD(addrs[k] / 4);
+        if (got != want) bad++;
+        for (unsigned i = 0; i < SCRATCHPAD_WORDS; i++) {
+            uint32_t expected = fills && i == slot ? want : 0x5eed0000u + i;
+            if (s_dump[i] == expected) continue;
+            bad++;
+            ramsyscall_printf("  load from %08lx, mode %d: sp[%d] = %08lx, expected %08lx\n", addrs[k], mode, i, s_dump[i], expected);
+        }
+        filled += fills && s_dump[slot] == want;
+    }
+    cester_assert_int_eq(0, bad);
+    cester_assert_int_eq(8, filled);
+)
+
+CESTER_TEST(v02_io_load_is_not_a_hit, dcache_tests,
+    volatile uint32_t *madr = (volatile uint32_t *)0xbf8010a0;
+    uint32_t old = *madr;
+    *madr = 0x00111110;
+    uint32_t first = dcache_run_reads_drained(BIU_DS_ONLY(0), 0x1f8010a0, 1, 16);
+    *madr = 0x00222220;
+    uint32_t second = dcache_run_reads_drained(BIU_DS_ONLY(0), 0x1f8010a0, 1, 16);
+    *madr = old;
+    cester_assert_uint_eq(0x00111110, first);
+    cester_assert_uint_eq(0x00222220, second);
+)
+
 CESTER_OPTIONS(
     CESTER_VERBOSE();
 )
