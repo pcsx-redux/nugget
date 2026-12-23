@@ -81,6 +81,9 @@ TESTS=(
     "gpu-gpustat-mirror;gpu/gpustat-mirror/gpu-gpustat-mirror;interpreter dynarec;$CESTER;"
     "gpu-display-limits;gpu/display-limits/gpu-display-limits;interpreter dynarec;$CESTER;"
     "gpu-gp1-query;gpu/gp1-query/gpu-gp1-query;interpreter dynarec;$CESTER;"
+    "gpu-gp1-details;gpu/gp1-details/gpu-gp1-details;interpreter dynarec;$CESTER;"
+    "gpu-timing-modes;gpu/timing-modes/gpu-timing-modes;interpreter dynarec;$CESTER;;180"
+    "gpu-subdivision;gpu/subdivision/gpu-subdivision;interpreter dynarec;$CESTER;;180"
     "gpu-port-width;gpu/port-width/gpu-port-width;interpreter dynarec;$CESTER;"
     "gpu-ready-bits;gpu/ready-bits/gpu-ready-bits;interpreter dynarec;$CESTER;"
     "gpu-color-depth;gpu/color-depth/gpu-color-depth;interpreter dynarec;$CESTER;"
@@ -117,6 +120,9 @@ TESTS=(
     "gte-latency-perspective;gte/latency-perspective/gte-latency-perspective;interpreter dynarec;$CESTER;"
     "gte-latency-singles;gte/latency-singles/gte-latency-singles;interpreter dynarec;$CESTER;"
     "exception-state;cpu/exception-state/exception-state;interpreter;$CESTER;-debugger"
+    "opcodes;cpu/opcodes/opcodes;interpreter;$CESTER;"
+    "gte-unused-commands;gte/unused-commands/gte-unused-commands;interpreter dynarec;$CESTER;"
+    "memctrl-map;bus/memctrl-map/memctrl-map;interpreter dynarec;$CESTER;"
     "gte-read-delay;gte/read-delay/gte-read-delay;interpreter dynarec;$CESTER;"
     "icache;cpu/icache/icache;interpreter;$CESTER;"
     "isc-const;cpu/isc-const/isc-const;interpreter;$CESTER;"
@@ -188,6 +194,8 @@ done
 
 # ps-exe|reason
 SKIPS=(
+    "dma/rates/dma-rates|hardware timings, and MDEC and SPU pacing of DMA blocks, which the emulator does not model"
+    "dma/arbitration/dma-arbitration|the emulator runs each DMA to its end at once: no DPCR priorities, no 1F8010F8h"
     "mdec/bsdec/bsdec|hardware rig: needs a captured bs-in.bin staged beside it"
     "cpu/bcc-bits/bcc-bits|hardware probe: the emulator does not model bus timing, prints timings, no verdict"
     "cpu/bus-timing/bus-timing|hardware timings to within 4 cycles, which the emulator does not reproduce"

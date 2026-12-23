@@ -201,6 +201,160 @@ static void run(int kind, int route, int what) {
                       s_routes[route], s_afters[what], first[0], second[0], stale, fresh,
                       landed, far[0], farGood);
 }
+
+// The CLUT cache: which entries a draw takes from the cache after the CLUT was
+// changed in VRAM. A program is a list of steps, two letters each: what to draw
+// and with which CLUT. '!' uploads new colours over all CLUTs. The last step
+// draws every index once, and each of its pixels is the old or the new colour.
+#define RAMP_X 576
+#define RAMP2_X 704
+#define SCRATCH_X 340
+static const struct {
+    const char *steps;
+    uint16_t stale;  // pixels of the last draw that come from the cache
+} s_programs[] = {
+    // The same CLUT again, at the same depth.
+    {"8A!8A", 256},
+    {"4A!4A", 16},
+    {"8A!qA", 256},
+    {"8A!rA", 256},
+    {"sA!8A", 256},
+    {"8A!8H", 256},
+    {"4A!4H", 16},
+    // After GP0(01h).
+    {"8A!c.8A", 0},
+    {"4A!c.4A", 0},
+    // The other depth. 8bpp loads 256 entries after 4bpp, 4bpp uses the first 16 of the 256.
+    {"4A!8A", 0},
+    {"4A!qA", 0},
+    {"4A!8A4A", 0},
+    {"8A!4A", 16},
+    {"8A!pA", 16},
+    {"8A!4A8A", 256},
+    // Another CLUT in between or before.
+    {"8A!8B8A", 0},
+    {"8A8B!8A", 0},
+    {"4A!4B4A", 0},
+    {"8A!4B4A", 0},
+    {"8A!8C", 0},
+    {"4A!4C", 0},
+    {"8A!4C", 0},
+    {"8A!xB8A", 0},
+    // A 4bpp draw with another CLUT replaces entries 0 to 15 only, and 8bpp then loads only those again.
+    {"8A!4B8A", 240},
+    {"8A4B!8A", 240},
+    {"8A!4C8A", 240},
+    {"8B4A!8A", 0},
+    // Draws that use no CLUT.
+    {"8A!FB8A", 256},
+    {"8A!FA8A", 256},
+    {"8A!u.8A", 256},
+};
+#define N_PROGRAMS (sizeof(s_programs) / sizeof(s_programs[0]))
+static uint16_t s_clutStale[N_PROGRAMS];
+static uint16_t s_clutFresh[N_PROGRAMS];
+static uint16_t s_clutPixels[N_PROGRAMS];
+
+static uint16_t clutColour(int fresh, int bank, int i) {
+    return (fresh ? 0x4000 : 0) | (bank ? 0x2000 : 0) | (i + 1);
+}
+
+static void uploadCluts(int fresh) {
+    static uint16_t row[512];
+    for (int bank = 0; bank < 2; bank++) {
+        for (int i = 0; i < 512; i++) row[i] = clutColour(fresh, bank, i);
+        gpuUpload(0, CLUT_Y + bank, 512, 1, row, 0);
+    }
+}
+
+static void uploadRamps(void) {
+    static uint16_t t[8 * 16];
+    for (int page = 0; page < 2; page++) {
+        int x = page ? RAMP2_X : RAMP_X;
+        for (int i = 0; i < 128; i++) t[i] = (i * 2) | ((i * 2 + 1) << 8);
+        gpuUpload(x, 0, 8, 16, t, 0);
+        for (int i = 0; i < 4; i++) t[i] = 0x3210 + i * 0x4444;
+        gpuUpload(x, 32, 4, 1, t, 0);
+    }
+}
+
+// 8 and 4: a 16x16 or 16x1 rectangle with every index at that depth. r: as 8,
+// from another texture page. s: 8bpp, indexes 0 to 15 only. q and p: quads at
+// 8bpp and 4bpp. F: 15bpp. u: untextured. x: 8bpp, outside the drawing area.
+// c: GP0(01h). CLUT C is 16 pixels right of A, H is A with bit 15 set.
+static int step(char what, char clut, int x) {
+    uint32_t c = clut == 'B' ? (CLUT_Y + 1) << 6 : clut == 'C' ? (CLUT_Y << 6) | 1
+                 : clut == 'H' ? (CLUT_Y << 6) | 0x8000 : CLUT_Y << 6;
+    int four = what == '4' || what == 'p';
+    int h = four || what == 's' ? 1 : 16;
+    uint32_t page = (what == 'r' ? RAMP2_X : RAMP_X) / 64 | (four ? 0 : what == 'F' ? 2 << 7 : 1 << 7);
+    gpuWaitIdle();
+    if (what == 'c') {
+        GPU_DATA = 0x01000000;
+    } else if (what == 'u') {
+        GPU_DATA = 0x60123456;
+        GPU_DATA = gpuXY(x, OUT_Y);
+        GPU_DATA = gpuXY(16, 16);
+    } else if (what == 'q' || what == 'p') {
+        uint32_t v = four ? 32 << 8 : 0;
+        GPU_DATA = 0x2d808080;
+        GPU_DATA = gpuXY(x, OUT_Y);
+        GPU_DATA = (c << 16) | v;
+        GPU_DATA = gpuXY(x + 16, OUT_Y);
+        GPU_DATA = (page << 16) | v | 16;
+        GPU_DATA = gpuXY(x, OUT_Y + h);
+        GPU_DATA = v + (h << 8);
+        GPU_DATA = gpuXY(x + 16, OUT_Y + h);
+        GPU_DATA = (v + (h << 8)) | 16;
+    } else {
+        if (what == 'x') GPU_DATA = 0xe3000000 | 900;
+        GPU_DATA = 0xe1000400 | page;
+        GPU_DATA = 0x65808080;
+        GPU_DATA = gpuXY(x, OUT_Y);
+        GPU_DATA = (c << 16) | (four ? 32 << 8 : 0);
+        GPU_DATA = gpuXY(16, h);
+        gpuWaitIdle();
+        GPU_DATA = 0xe3000000;
+    }
+    gpuWaitIdle();
+    return h * 16;
+}
+
+static void runProgram(unsigned n) {
+    const char *p = s_programs[n].steps;
+    static uint16_t out[256];
+    int count = 0;
+    char clut = 0;
+    ramsyscall_printf("RUN clut %s\n", p);
+    uploadCluts(0);
+    gpuUpload(OUT_X, OUT_Y, 16, 16, 0, 0);
+    GPU_DATA = 0x01000000;
+    while (*p) {
+        if (*p == '!') {
+            uploadCluts(1);
+            p++;
+            continue;
+        }
+        clut = p[1];
+        count = step(p[0], clut, p[2] ? SCRATCH_X : OUT_X);
+        p += 2;
+    }
+    gpuRead(OUT_X, OUT_Y, 16, 16, out);
+    uint32_t map[8];
+    s_clutPixels[n] = count;
+    for (int i = 0; i < 8; i++) map[i] = 0;
+    for (int i = 0; i < count; i++) {
+        int k = i + (clut == 'C' ? 16 : 0);
+        if (out[i] == clutColour(0, clut == 'B', k)) {
+            s_clutStale[n]++;
+            map[i >> 5] |= 1u << (i & 31);
+        }
+        if (out[i] == clutColour(1, clut == 'B', k)) s_clutFresh[n]++;
+    }
+    ramsyscall_printf("RESULT clut %s: of %d stale=%d fresh=%d map=%08x %08x %08x %08x %08x %08x %08x %08x px=%04x %04x\n",
+                      s_programs[n].steps, count, s_clutStale[n], s_clutFresh[n], map[0], map[1], map[2], map[3], map[4],
+                      map[5], map[6], map[7], out[0], out[15]);
+}
 )
 
 CESTER_BEFORE_ALL(cacheflush,
@@ -217,6 +371,8 @@ CESTER_BEFORE_ALL(cacheflush,
             for (int a = 0; a < AFTERS; a++) run(k, r, a);
         }
     }
+    uploadRamps();
+    for (unsigned i = 0; i < N_PROGRAMS; i++) runProgram(i);
 )
 
 CESTER_AFTER_ALL(cacheflush,
@@ -229,7 +385,7 @@ CESTER_AFTER_ALL(cacheflush,
 CESTER_TEST(noTimeouts, cacheflush,
     cester_assert_int_eq(1, s_timeoutIsSeen);
     cester_assert_uint_eq(0, g_gpuTimeouts);
-    cester_assert_uint_eq((KINDS * ROUTES * (AFTERS * 4 + 1)), g_gpuReads);
+    cester_assert_uint_eq((KINDS * ROUTES * (AFTERS * 4 + 1)) + N_PROGRAMS, g_gpuReads);
 )
 
 CESTER_TEST(firstDrawReadsVram, cacheflush,
@@ -288,4 +444,21 @@ CESTER_MAYBE_TEST(onlyClearCacheFlushesTheClut, cacheflush,
             cester_assert_char_eq((a == GP0_01 ? 'F' : 'S'), s_second[CLUT][r][a]);
         }
     }
+)
+
+// Every pixel is the colour from before the change or the one after it, and
+// none is anything else.
+CESTER_TEST(clutDrawsUseOldOrNewColours, cacheflush,
+    for (unsigned i = 0; i < N_PROGRAMS; i++) {
+        const char *p = s_programs[i].steps;
+        while (p[1] && p[2]) p++;
+        cester_assert_uint_eq((*p == '4' || *p == 'p' ? 16 : 256), s_clutPixels[i]);
+        cester_assert_uint_eq(s_clutPixels[i], s_clutStale[i] + s_clutFresh[i]);
+    }
+)
+
+// The CLUT cache holds 256 colours. It belongs to one CLUT position, except
+// that entries 0 to 15 are tracked on their own.
+CESTER_MAYBE_TEST(clutCacheHolds256Entries, cacheflush,
+    for (unsigned i = 0; i < N_PROGRAMS; i++) cester_assert_uint_eq(s_programs[i].stale, s_clutStale[i]);
 )
