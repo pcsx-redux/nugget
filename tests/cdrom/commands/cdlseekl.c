@@ -330,3 +330,34 @@ CESTER_TEST(cdlSeekL2to85, test_instance,
     cester_assert_uint_ge(errorTime, 500000);
     ramsyscall_printf("Basic seekL from 00:02:00 to 85:00:00: ack in %ius, errored in %ius\n", ackTime, errorTime);
 )
+
+CESTER_MAYBE_TEST(cdlSeekLIntoAudioWithCDDA, test_instance,
+    // With the CDDA bit of Setmode, SeekL finds its target in an audio track. Without it, it
+    // ends in an error (cdlSeekL2to71 above).
+    int resetDone = resetCDRom();
+    if (!resetDone) {
+        cester_assert_true(resetDone);
+        return;
+    }
+    int modeSet = setMode(0x01);
+    int seekDone = modeSet && seekLTo(0x70, 0x03, 0);
+    uint8_t stat = getCtrl();
+    discardResponse();
+
+    CDROM_REG0 = 0;
+    CDROM_REG1 = CDL_GETLOCP;
+    waitCDRomIRQ();
+    uint8_t cause = ackCDRomCause();
+    uint8_t response[16] = {0};
+    uint8_t size = readResponse(response);
+    uint32_t lba = MSF2LBA(btoi(response[5]), btoi(response[6]), btoi(response[7]));
+    ramsyscall_printf("SeekL to 70:03:00 with CDDA: done %i, stat %02x, track %02x at %02x:%02x:%02x\n", seekDone, stat,
+                      response[0], response[5], response[6], response[7]);
+    cester_assert_true(seekDone);
+    cester_assert_uint_eq(0x02, stat);
+    cester_assert_uint_eq(3, cause);
+    cester_assert_uint_eq(8, size);
+    cester_assert_uint_eq(0x02, response[0]);
+    cester_assert_uint_ge(lba, MSF2LBA(70, 2, 50));
+    cester_assert_uint_le(lba, MSF2LBA(70, 3, 5));
+)

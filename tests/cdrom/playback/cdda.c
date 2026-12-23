@@ -330,3 +330,67 @@ CESTER_TEST(cddaReverbNeedsCdEnable, test_instances,
     ramsyscall_printf("CD-DA into reverb, SPUCNT bit 2 set, bit 0 clear: %i halfwords written\n", written);
     cester_assert_int_eq(0, written);
 )
+
+CESTER_BODY(
+    // ReadN or ReadS from 70:03:00, inside track 2, with the given Setmode value. Counts every
+    // cause during 1.5 s and captures the sound. Returns the peak, -1 on a failed step.
+    static int cddaReadPeak(uint8_t command, uint8_t mode, unsigned counts[8], uint8_t* stat, unsigned* changes) {
+        static const uint8_t atv[4] = {0x80, 0x00, 0x80, 0x00};
+        uint8_t response[16];
+        for (unsigned i = 0; i < 8; i++) counts[i] = 0;
+        if (!cddaAudioSetup(atv, 1)) return -1;
+        if (!setMode(mode)) return -1;
+        // Get there first, so the wait below is all reading.
+        if (!seekPTo(0x70, 0x02, 0x50)) return -1;
+        if (!setLoc(0x70, 0x03, 0)) return -1;
+        initializeTime();
+        CDROM_REG0 = 0;
+        CDROM_REG1 = command;
+        while (updateTime() < 1500000u) {
+            uint32_t t = 10000;
+            if (!waitCDRomIRQWithTimeout(&t)) continue;
+            counts[ackCDRomCause()]++;
+            readResponse(response);
+        }
+        int peak = cddaCapturePeak(changes);
+        CDROM_REG0 = 0;
+        CDROM_REG1 = CDL_NOP;
+        waitCDRomIRQ();
+        ackCDRomCause();
+        readResponse(response);
+        *stat = response[0];
+        CDROM_REG0 = 0;
+        CDROM_REG1 = CDL_PAUSE;
+        cddaWaitPauseComplete();
+        // Same head parking as cddaPeak.
+        CDROM_REG0 = 0;
+        CDROM_REG2 = 0x00;
+        CDROM_REG2 = 0x02;
+        CDROM_REG2 = 0x16;
+        if (cddaSimpleCmd(CDL_SETLOC) && cddaSimpleCmd(CDL_SEEKL)) cddaWaitPauseComplete();
+        return peak;
+    }
+)
+
+CESTER_MAYBE_TEST(cddaReadPlaysTheTrack, test_instances,
+    // With the CDDA bit of Setmode, ReadN and ReadS in an audio track play it, with the read
+    // bit in stat, and send no data ready. Same peak as Play.
+    static const uint8_t commands[] = {CDL_READN, CDL_READS};
+    for (unsigned i = 0; i < 2; i++) {
+        unsigned counts[8];
+        unsigned changes = 0;
+        uint8_t stat = 0xff;
+        int peak = cddaReadPeak(commands[i], 0x01, counts, &stat, &changes);
+        ramsyscall_printf("Command %02x in track 2 with CDDA: peak %i, %u sign changes, stat %02x, causes %u %u %u %u %u\n",
+                          commands[i], peak, changes, stat, counts[1], counts[2], counts[3], counts[4], counts[5]);
+        cester_assert_uint_eq(1, counts[3]);
+        cester_assert_uint_eq(0, counts[1]);
+        cester_assert_uint_eq(0, counts[2]);
+        cester_assert_uint_eq(0, counts[4]);
+        cester_assert_uint_eq(0, counts[5]);
+        cester_assert_uint_eq(0x22, stat);
+        cester_assert_int_ge(peak, 22800);
+        cester_assert_int_le(peak, 23400);
+        cester_assert_uint_ge(changes, 4);
+    }
+)

@@ -191,3 +191,55 @@ CESTER_TEST(cdlInitWithArgs, test_instance,
 )
 
 
+CESTER_MAYBE_TEST(cdlInitTwice, test_instance,
+    // From a stopped motor Init takes about two seconds. A second Init in that time is
+    // acknowledged too, and the two share one second response.
+    int resetDone = resetCDRom();
+    if (!resetDone) {
+        cester_assert_true(resetDone);
+        return;
+    }
+    CDROM_REG0 = 0;
+    CDROM_REG1 = CDL_STOP;
+    waitCDRomIRQ();
+    uint8_t stopCause1 = ackCDRomCause();
+    discardResponse();
+    waitCDRomIRQ();
+    uint8_t stopCause2 = ackCDRomCause();
+    discardResponse();
+    cester_assert_uint_eq(3, stopCause1);
+    cester_assert_uint_eq(2, stopCause2);
+
+    uint8_t causes[4] = {0, 0, 0, 0};
+    uint8_t stats[4] = {0xff, 0xff, 0xff, 0xff};
+    uint32_t times[4];
+    initializeTime();
+    CDROM_REG0 = 0;
+    CDROM_REG1 = CDL_INIT;
+    for (unsigned i = 0; i < 4; i++) {
+        uint8_t response[16];
+        times[i] = i == 3 ? 3000000 : 10000000;
+        if (waitCDRomIRQWithTimeout(&times[i])) {
+            causes[i] = ackCDRomCause();
+            if (readResponse(response)) stats[i] = response[0];
+        }
+        if (i == 0) {
+            uint32_t acked = updateTime();
+            while ((updateTime() - acked) < 100000);
+            // The first one must not have finished in the meantime.
+            cester_assert_uint_eq(0, IREG & IRQ_CDROM);
+            CDROM_REG0 = 0;
+            CDROM_REG1 = CDL_INIT;
+        }
+    }
+    ramsyscall_printf("Init twice: causes %i %i %i %i, stats %02x %02x %02x, at %ius, %ius, %ius\n", causes[0], causes[1],
+                      causes[2], causes[3], stats[0], stats[1], stats[2], times[0], times[1], times[2]);
+    cester_assert_uint_eq(3, causes[0]);
+    cester_assert_uint_eq(0x00, stats[0]);
+    cester_assert_uint_eq(3, causes[1]);
+    cester_assert_uint_eq(0x00, stats[1]);
+    cester_assert_uint_eq(2, causes[2]);
+    cester_assert_uint_eq(0x02, stats[2]);
+    cester_assert_uint_ge(times[2], 1000000);
+    cester_assert_uint_eq(0, causes[3]);
+)

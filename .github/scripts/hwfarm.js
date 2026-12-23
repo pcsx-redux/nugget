@@ -159,6 +159,7 @@ const TESTS = [
     'setmem;bios/setmem/setmem',
     'pad-timeout;bios/pad-timeout/pad-timeout',
     'cd-host-ports;cdrom/host-ports/cd-host-ports',
+    'cd-command-overlap;cdrom/command-overlap/cd-command-overlap',
     'cd-decoder-regs;cdrom/decoder-regs/cd-decoder-regs',
     'cop0-write-keeps-registers;cpu/cop0-write-keeps-registers/cop0-write-keeps-registers',
     'str-player-alloc;cdrom/str-player-alloc/str-player-alloc',
