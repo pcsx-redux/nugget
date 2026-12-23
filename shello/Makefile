@@ -12,8 +12,19 @@ shello.cpp \
 sound.cpp \
 text.cpp \
 
+# The memory card manager. It does not fit in the 128 KB of a cart.
+ifneq ($(PACK_SHELL),true)
+SRCS += \
+carddirectory.cpp \
+cards.cpp \
+cardscene.cpp \
+tiles.cpp \
+
+CPPFLAGS += -DSHELLO_CARDS
+endif
+
 ifeq ($(TEST),true)
-CPPFLAGS = -Werror
+CPPFLAGS += -Werror
 endif
 CXXFLAGS = -std=c++20
 

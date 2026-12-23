@@ -91,6 +91,7 @@ TESTS=(
     "gpustat-timeline;gpu/gpustat-timeline/gpustat-timeline;interpreter dynarec;$CESTER;"
     "vblank-irq;gpu/vblank-irq/vblank-irq;interpreter dynarec;$CESTER;"
     "gpustat-cmd-ready;gpu/gpustat-cmd-ready/gpustat-cmd-ready;interpreter dynarec;$CESTER;"
+    "shello-cards;bios/shello-cards/shello-cards;interpreter dynarec;^All tests passed!;"
     "shello-bootline;bios/shello-bootline/shello-bootline;interpreter dynarec;^All tests passed!;"
     "shell-480i-wait;bios/shell-480i-wait/shell-480i-wait;interpreter dynarec;$CESTER;"
     "sio-reset;sio/reset/sio-reset;interpreter dynarec;^SIORST-PASS;"
