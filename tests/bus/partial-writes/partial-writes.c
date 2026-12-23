@@ -332,12 +332,13 @@ CESTER_MAYBE_TEST(f8_fc_ignore_stores, partial_writes,
     cester_assert_uint_eq(0, s_traps);
 )
 
-// Bits 24-30 of 1F8010F8h depend on the priorities in DPCR.
+// Bits 24-30 of 1F8010F8h depend on the priorities in DPCR. Equal priorities
+// are left out here: with those the bits also depend on earlier transfers.
 CESTER_MAYBE_TEST(f8_top_byte_follows_dpcr, partial_writes,
-    static const uint32_t dpcr[4] = {0x00000000, 0x07654321, 0x12345678, 0x07777777};
-    static const uint32_t top[4] = {0x7f, 0x0b, 0x17, 0x7f};
+    static const uint32_t dpcr[2] = {0x07654321, 0x12345678};
+    static const uint32_t top[2] = {0x0b, 0x17};
     uint32_t low = R32(A_F8) & 0xffffff;
-    for (unsigned i = 0; i < 4; i++) {
+    for (unsigned i = 0; i < 2; i++) {
         R32(A_DPCR) = dpcr[i];
         uint32_t f8 = R32(A_F8);
         R32(A_DPCR) = s_oldDPCR;
