@@ -49,6 +49,7 @@ const TESTS = [
     'crt0-cop2;cpu/crt0-cop2/crt0-cop2',
     'exception-state;cpu/exception-state/exception-state',
     'opcodes;cpu/opcodes/opcodes',
+    'gte-gpl-overflow;gte/gpl-overflow/gte-gpl-overflow',
     'gte-unused-commands;gte/unused-commands/gte-unused-commands',
     'memctrl-map;bus/memctrl-map/memctrl-map',
     'dma;dma/dma/dma',
@@ -107,6 +108,7 @@ const TESTS = [
     'gpu-vram-move;gpu/vram-move/gpu-vram-move',
     'gte;gte/gte/gte',
     'gte-latency;gte/latency/gte-latency',
+    'gte-latency-cached;gte/latency-cached/gte-latency-cached',
     'gte-latency-color;gte/latency-color/gte-latency-color',
     'gte-latency-dpc;gte/latency-dpc/gte-latency-dpc',
     'gte-latency-lzcs;gte/latency-lzcs/gte-latency-lzcs',
@@ -199,6 +201,7 @@ const TESTS = [
     'rumble;sio/rumble/rumble;pad1-scph110',
     'pad-config;sio/pad-config/pad-config;pad1-scph110',
     'pad-config-port2;sio/pad-config-port2/pad-config-port2;pad2-ds2',
+    'ds2-buttons;sio/ds2-buttons/ds2-buttons;pad2-ds2',
     'multitap-blocks;sio/multitap-blocks/multitap-blocks;tap1-memcard-b',
 ];
 for (const s of ['edges-clipping', 'line-endpoints-mask-bit', 'edge-walker-stress', 'texture-basic', 'cross-primitive-mask',
