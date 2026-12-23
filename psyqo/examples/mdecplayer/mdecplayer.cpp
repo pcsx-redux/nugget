@@ -238,7 +238,6 @@ class PlayScene final : public psyqo::Scene {
 
     Header m_hdr{g_stream};
     uint32_t m_index = 0;
-    uint32_t m_shownAt = 0;
     bool m_haveFrame = false;
     bool m_broken = false;
 #ifdef MDECPLAYER_PROFILE
@@ -301,7 +300,6 @@ void PlayScene::start(Scene::StartReason) {
     // Prime the pipeline: frame 0 is decoded here so that the very first frame()
     // already has something to upload while it decodes frame 1.
     m_index = 0;
-    m_shownAt = 0;
     m_haveFrame = false;
     m_showBuf = 0;
     m_fillBuf = 1;
@@ -646,9 +644,16 @@ void PlayScene::frame() {
     m_decodes++;
     if (m_trace) ramsyscall_printf("MDPL: decode %d ok into buf %d\n", m_index, m_fillBuf);
 #endif
-    m_shownAt = now;
     m_haveFrame = true;
     if (++m_index >= m_hdr.frames()) m_index = 0;  // loop
+
+    // psyqo flips as soon as frame() returns if a vsync went by since the last flip, which would show this frame
+    // early, and in the middle of a scan. So return at the start of the vsync it is due at, or of the next one
+    // when it is late.
+    const uint32_t ready = gpu().getLiveFrameCount();
+    while ((gpu().getLiveFrameCount() - now < m_hdr.vsyncsPerFrame()) || (gpu().getLiveFrameCount() == ready)) {
+        psyqo::Kernel::Internal::pumpCallbacks();
+    }
 
     const unsigned swap = m_showBuf;
     m_showBuf = m_fillBuf;
