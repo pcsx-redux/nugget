@@ -174,17 +174,20 @@ static void ask(uint16_t mode, uint16_t ctrl) {
  * many bytes from before this call come out in front of the first SET_REG. */
 static unsigned s_nextCount;
 static uint8_t s_next[64];
-static void answer(unsigned stale) {
+static void acknowledge(void) {
     uint8_t data[32];
-    sendFrame(0x42, 0, 0, 76);
-    s_nextCount = swallow(1500 * MS, s_next);
-    if (stale && s_nextCount == stale) s_nextCount += swallow(1500 * MS, s_next + stale);
-    if (s_nextCount != 17 + stale) s_linked = 0;
     sendFrame(0x40, 0, 0, 0);
     if (swallow(1500 * MS, data) != 17) s_linked = 0;
     sendFrame(0x40, 0, 0, 0);
     if (swallow(1500 * MS, data) != FRAME) s_linked = 0;
     sendFrame(0x40, 0, 0, 0);
+}
+static void answer(unsigned stale) {
+    sendFrame(0x42, 0, 0, 76);
+    s_nextCount = swallow(1500 * MS, s_next);
+    if (stale && s_nextCount == stale) s_nextCount += swallow(1500 * MS, s_next + stale);
+    if (s_nextCount != 17 + stale) s_linked = 0;
+    acknowledge();
 }
 static void finish(void) {
     reset();
@@ -223,6 +226,7 @@ struct Threshold {
     uint32_t cycles; /* from the first byte to the interrupt */
     uint16_t before; /* SR on the read before the one with bit 9 set */
     uint16_t sr;
+    int early;       /* I_STAT bit 8 seen before SR bit 9 */
     int istat;
     unsigned count;  /* bytes in the FIFO right after the interrupt */
     unsigned total;
@@ -234,12 +238,15 @@ static void threshold(struct Threshold *r, unsigned bufsz) {
     uint32_t t = 0;
     uint32_t sr = 0;
     r->before = 0;
+    r->early = 0;
     waitFor(STAT_RXRDY, 300 * MS);
     lap();
     while (t < 3 * MS) {
+        int istat = !!(IREG & IRQ_SIO);
         sr = SIO1_STAT & 0x3ff;
         if (sr & STAT_IRQ) break;
         r->before = sr;
+        r->early |= istat;
         t += lap();
     }
     t += lap();
@@ -264,8 +271,8 @@ struct Full {
     unsigned n;
     uint8_t data[16];
 };
-static void full(struct Full *r, uint16_t during, uint16_t ctrl) {
-    ask(MODE_8N1, during);
+static void full(struct Full *r, uint16_t ctrl) {
+    ask(MODE_8N1, 0x27);
     waitFor(STAT_RXRDY, 100 * MS);
     wait(3 * MS);
     r->full = SIO1_STAT & 0x3ff;
@@ -283,9 +290,51 @@ static void full(struct Full *r, uint16_t during, uint16_t ctrl) {
     finish();
 }
 
-/* Leaves the last 5 bytes of the frame unread, does something to the receiver,
- * and records what the FIFO gives once the next 17 bytes have come in. */
-enum { C_KEEP, C_RXEN, C_RXEN_READ, C_RESET, CUTS };
+/* Reads two of the next 17 bytes and leaves the other 15 to a FIFO of 8. The
+ * 8th, 9th and 10th of those are FFh and the last one is 00h. */
+static struct {
+    uint16_t sr;
+    unsigned n;
+    uint8_t first[2];
+    uint8_t data[16];
+} s_over;
+static void overrun(void) {
+    uint8_t data[32];
+    ask(MODE_8N1, 0x27);
+    if (swallow(300 * MS, data) != FRAME) s_linked = 0;
+    sendFrame(0x42, 0, 0, 76);
+    for (unsigned i = 0; i < 2; i++) {
+        waitFor(STAT_RXRDY, 1500 * MS);
+        s_over.first[i] = SIO1_DATA;
+    }
+    wait(3 * MS);
+    s_over.sr = SIO1_STAT & 0x3ff;
+    while (s_over.n < 16 && (SIO1_STAT & STAT_RXRDY)) s_over.data[s_over.n++] = SIO1_DATA;
+    reset();
+    acknowledge();
+}
+
+/* Leaves the end of the frame unread, does something to the receiver, and
+ * records what the FIFO gives once the next 17 bytes have come in. */
+enum { C_KEEP, C_RXEN, C_RXEN_LONG, C_RXEN_READ, C_RESET, C_FULL, C_OFF, C_MIDDLE, CUTS };
+static const struct {
+    uint8_t read;   /* bytes of the frame read before the cut */
+    uint8_t before; /* SR bits 1 and 4 before it */
+    uint8_t from;   /* bytes of the frame that come out after it: the first, and how many */
+    uint8_t stale;
+} s_cuts[CUTS] = {
+    [C_KEEP] = {6, STAT_RXRDY, 6, 5},
+    [C_RXEN] = {6, STAT_RXRDY, 6, 5},
+    [C_RXEN_LONG] = {6, STAT_RXRDY, 6, 5},
+    [C_RXEN_READ] = {6, STAT_RXRDY, 8, 3},
+    [C_RESET] = {6, STAT_RXRDY, 0, 0},
+    /* The next byte replaces the 8th entry, as in any overrun. */
+    [C_FULL] = {0, STAT_RXRDY | STAT_OE, 0, 7},
+    /* RXEN is clear while the whole frame arrives. */
+    [C_OFF] = {0, 0, 0, 0},
+    /* RXEN is cleared in the middle of the 4th byte. */
+    [C_MIDDLE] = {0, STAT_RXRDY, 0, 3},
+};
 struct Cut {
     uint16_t before;
     uint16_t after;
@@ -294,23 +343,30 @@ struct Cut {
     uint8_t data[32];
 };
 static void cut(struct Cut *r, int how) {
-    ask(MODE_8N1, 0x27);
-    for (unsigned i = 0; i < FRAME - 5; i++) {
+    ask(MODE_8N1, how == C_OFF ? 0x23 : 0x27);
+    for (unsigned i = 0; i < s_cuts[how].read; i++) {
         waitFor(STAT_RXRDY, 300 * MS);
         (void)SIO1_DATA;
     }
-    wait(3 * MS);
+    if (how == C_OFF) {
+        wait(100 * MS);
+    } else {
+        waitFor(STAT_RXRDY, 300 * MS);
+        wait(how == C_MIDDLE ? 25 * 16 * s_baud : 3 * MS);
+    }
     r->before = SIO1_STAT & 0x3ff;
-    if (how == C_RXEN || how == C_RXEN_READ) {
+    if (how == C_RESET) {
+        reset();
+    } else if (how != C_KEEP) {
         SIO1_CTRL = 0x23;
         (void)SIO1_CTRL;
         if (how == C_RXEN_READ) for (unsigned i = 0; i < 2; i++) r->read[i] = SIO1_DATA;
+        if (how == C_RXEN_LONG || how == C_MIDDLE) wait(3 * MS);
         SIO1_CTRL = 0x27;
         (void)SIO1_CTRL;
     }
-    if (how == C_RESET) reset();
     r->after = SIO1_STAT & 0x3ff;
-    answer(how == C_RESET ? 0 : how == C_RXEN_READ ? 3 : 5);
+    answer(s_cuts[how].stale);
     r->n = s_nextCount;
     for (unsigned i = 0; i < 32; i++) r->data[i] = s_next[i];
 }
@@ -346,7 +402,7 @@ static const struct { const char *name; uint16_t mode; uint16_t ctrl; int ack; }
     {"8N SB=0", 0x0e, 0x27, 1}, {"8N SB=1", 0x4e, 0x27, 1}, {"8N SB=2", 0x8e, 0x27, 1}, {"8N SB=3", 0xce, 0x27, 1},
     {"8N1 CTRL bit 7", MODE_8N1, 0xa7, 1},
 };
-enum { F_KEEP, F_CLEAR, F_OFF, FULLS };
+enum { F_KEEP, F_CLEAR, FULLS };
 static struct Full s_full[FULLS];
 static uint32_t s_time[4][4][2];
 static uint32_t s_timeParity[4];
@@ -373,9 +429,9 @@ CESTER_BEFORE_ALL(sio1_rx,
 #if !PCSX_TESTS
     for (unsigned i = 0; i < 4 && s_linked; i++) threshold(&s_threshold[i], i);
     for (unsigned i = 0; i < LISTENS && s_linked; i++) listen(&s_listen[i], s_formats[i].mode, s_formats[i].ctrl, s_formats[i].ack);
-    if (s_linked) full(&s_full[F_KEEP], 0x27, 0x27);
-    if (s_linked) full(&s_full[F_CLEAR], 0x27, 0x23);
-    if (s_linked) full(&s_full[F_OFF], 0x23, 0x23);
+    if (s_linked) full(&s_full[F_KEEP], 0x27);
+    if (s_linked) full(&s_full[F_CLEAR], 0x23);
+    if (s_linked) overrun();
     for (unsigned i = 0; i < CUTS && s_linked; i++) cut(&s_cut[i], i);
 #endif
     /* factor 0: a byte is written, then the factor goes back to 16 */
@@ -438,7 +494,7 @@ CESTER_BEFORE_ALL(sio1_rx,
     }
     for (unsigned i = 0; i < 4; i++) {
         struct Threshold *r = &s_threshold[i];
-        ramsyscall_printf("OBS BUFSZ %d: irq %d cycles after the 1st byte, sr %03x -> %03x istat8 %d, %d in fifo, %d in all:", i, r->cycles, r->before, r->sr, r->istat, r->count, r->total);
+        ramsyscall_printf("OBS BUFSZ %d: irq %d cycles after the 1st byte, sr %03x -> %03x istat8 %d -> %d, %d in fifo, %d in all:", i, r->cycles, r->before, r->sr, r->early, r->istat, r->count, r->total);
         for (unsigned k = 0; k < r->total; k++) ramsyscall_printf(" %02x", r->data[k]);
         ramsyscall_printf("\n");
     }
@@ -453,6 +509,9 @@ CESTER_BEFORE_ALL(sio1_rx,
         for (unsigned k = 0; k < r->n; k++) ramsyscall_printf(" %02x", r->data[k]);
         ramsyscall_printf("\n");
     }
+    ramsyscall_printf("OBS overrun: read %02x %02x, sr %03x, %d bytes:", s_over.first[0], s_over.first[1], s_over.sr, s_over.n);
+    for (unsigned k = 0; k < s_over.n; k++) ramsyscall_printf(" %02x", s_over.data[k]);
+    ramsyscall_printf("\n");
     for (unsigned len = 0; len < 4; len++) for (unsigned sb = 0; sb < 4; sb++) ramsyscall_printf("OBS send %d bits SB=%d: %d, two %d\n", len + 5, sb, s_time[len][sb][0], s_time[len][sb][1]);
     ramsyscall_printf("OBS send 8 bits + parity SB=0-3: %d %d %d %d\n", s_timeParity[0], s_timeParity[1], s_timeParity[2], s_timeParity[3]);
     ramsyscall_printf("OBS send with CTRL bit 7: %d, sr after %03x, without %03x\n", s_timeBit7, s_echo[1], s_echo[0]);
@@ -480,7 +539,11 @@ CESTER_MAYBE_TEST(rx_interrupt_at_1_2_4_8_bytes, sio1_rx,
         cester_assert_uint_eq(0, r->before & STAT_IRQ);
         if (i) cester_assert_uint_eq(STAT_RXRDY, r->before & STAT_RXRDY);
         cester_assert_uint_eq(STAT_IRQ, r->sr & (STAT_IRQ | STAT_OE));
+        cester_assert_int_eq(0, r->early);
         cester_assert_int_eq(1, r->istat);
+        /* The host leaves less than half a bit between two bytes. */
+        cester_assert_uint_ge(r->cycles + 200, i ? ((1u << i) - 1) * 160 * s_baud : 0);
+        cester_assert_uint_le(r->cycles, ((1u << i) - 1) * 168 * s_baud + 200);
         cester_assert_uint_eq(1u << i, r->count);
         cester_assert_uint_eq(FRAME, r->total);
         for (unsigned k = 0; k < FRAME; k++) cester_assert_uint_eq(s_frame[k], r->data[k]);
@@ -490,7 +553,6 @@ CESTER_MAYBE_TEST(rx_interrupt_at_1_2_4_8_bytes, sio1_rx,
 /* With 7 data bits, bit 7 of each byte is taken as the parity bit. The bytes
  * that are wrong in one parity are right in the other, and all are stored. */
 CESTER_MAYBE_TEST(bytes_with_a_parity_error_are_stored, sio1_rx,
-    unsigned errors = 0;
     for (unsigned p = 0; p < 2; p++) {
         struct Bytes *r = &s_listen[p ? L_7E1 : L_7O1];
         cester_assert_uint_eq(FRAME, r->n);
@@ -498,13 +560,11 @@ CESTER_MAYBE_TEST(bytes_with_a_parity_error_are_stored, sio1_rx,
             unsigned odd = 0;
             for (unsigned b = s_frame[k]; b; b >>= 1) odd ^= b & 1;
             uint32_t want = odd == p ? STAT_PERROR : 0;
-            errors += odd == p;
             cester_assert_uint_eq(s_frame[k] & 0x7f, r->b[k].data);
             cester_assert_uint_eq(STAT_RXRDY | want, r->b[k].sr & (STAT_RXRDY | STAT_PERROR | STAT_OE | STAT_FE));
             cester_assert_uint_eq(0, r->b[k].after & (STAT_RXRDY | STAT_PERROR));
         }
     }
-    cester_assert_uint_eq(FRAME, errors);
 )
 
 /* With 7 data bits and no parity, a clear bit 7 arrives in place of the stop
@@ -535,7 +595,7 @@ CESTER_MAYBE_TEST(error_flags_stay_until_acknowledged, sio1_rx,
     cester_assert_uint_eq(STAT_PERROR, s_listen[L_7O1_STICKY].off & (STAT_FE | STAT_PERROR));
 )
 
-/* 11 bytes with nothing read: the last one ends up in the 8th entry. */
+/* Each byte that arrives with 8 unread ones replaces the 8th entry. */
 CESTER_MAYBE_TEST(overrun_replaces_the_last_entry, sio1_rx,
     struct Full *r = &s_full[F_KEEP];
     cester_assert_uint_eq(STAT_RXRDY | STAT_OE, r->full & (STAT_RXRDY | STAT_OE));
@@ -544,33 +604,38 @@ CESTER_MAYBE_TEST(overrun_replaces_the_last_entry, sio1_rx,
     cester_assert_uint_eq(s_frame[FRAME - 1], r->data[7]);
     cester_assert_uint_eq(STAT_OE, r->empty & (STAT_RXRDY | STAT_OE));
     cester_assert_uint_eq(0, r->acked & (STAT_RXRDY | STAT_OE));
+    static const uint8_t data[8] = {0x55, 0x05, 0x00, 0x03, 0x00, 0x02, 0x00, 0x00};
+    cester_assert_uint_eq(0x00, s_over.first[0]);
+    cester_assert_uint_eq(0xaa, s_over.first[1]);
+    cester_assert_uint_eq(STAT_RXRDY | STAT_OE, s_over.sr & (STAT_RXRDY | STAT_OE));
+    cester_assert_uint_eq(8, s_over.n);
+    for (unsigned k = 0; k < 8; k++) cester_assert_uint_eq(data[k], s_over.data[k]);
 )
 
 /* Clearing RXEN takes RXRDY and the overrun flag down, and they stay down when
- * it is set again. Bytes that arrive while it is clear are lost. */
+ * it is set again. */
 CESTER_MAYBE_TEST(clearing_rxen_clears_the_flags, sio1_rx,
     struct Full *r = &s_full[F_CLEAR];
     cester_assert_uint_eq(STAT_RXRDY | STAT_OE, r->full & (STAT_RXRDY | STAT_OE));
     cester_assert_uint_eq(0, r->written & (STAT_RXRDY | STAT_OE));
     cester_assert_uint_eq(0, r->again & (STAT_RXRDY | STAT_OE));
-    r = &s_full[F_OFF];
-    cester_assert_uint_eq(0, r->full & (STAT_RXRDY | STAT_OE));
-    cester_assert_uint_eq(0, r->again & (STAT_RXRDY | STAT_OE));
 )
 
 /* The unread bytes are still in the FIFO after that: they come out in front of
- * the next byte received. Only a port reset removes them. */
+ * the next byte received. Only a port reset removes them. Bytes that arrive
+ * while RXEN is clear are lost: they never come out. */
 CESTER_MAYBE_TEST(clearing_rxen_keeps_unread_bytes, sio1_rx,
-    static const uint8_t stale[CUTS] = {5, 5, 3, 0};
     static const uint8_t next[17] = {0x00, 0xaa, 0x55, 0x05, 0x00, 0x03, 0x00, 0x02, 0x00, 0xff, 0xff, 0xff, 0xff, 0x0a, 0x00, 0x2b, 0x00};
     for (unsigned i = 0; i < CUTS; i++) {
         struct Cut *r = &s_cut[i];
-        cester_assert_uint_eq(STAT_RXRDY, r->before & (STAT_RXRDY | STAT_OE));
+        unsigned stale = s_cuts[i].stale;
+        cester_assert_uint_eq(s_cuts[i].before, r->before & (STAT_RXRDY | STAT_OE));
         cester_assert_uint_eq(i == C_KEEP ? STAT_RXRDY : 0, r->after & (STAT_RXRDY | STAT_OE));
-        cester_assert_uint_eq(17 + stale[i], r->n);
-        for (unsigned k = 0; k < stale[i]; k++) cester_assert_uint_eq(s_frame[FRAME - stale[i] + k], r->data[k]);
-        for (unsigned k = 0; k < 17; k++) cester_assert_uint_eq(next[k], r->data[stale[i] + k]);
+        cester_assert_uint_eq(17 + stale, r->n);
+        for (unsigned k = 0; k < stale; k++) cester_assert_uint_eq(s_frame[s_cuts[i].from + k], r->data[k]);
+        for (unsigned k = 0; k < 17; k++) cester_assert_uint_eq(next[k], r->data[stale + k]);
     }
+    for (unsigned k = 0; k < 2; k++) cester_assert_uint_eq(s_frame[6 + k], s_cut[C_RXEN_READ].read[k]);
 )
 
 /* SB = 0 sends one stop bit like SB = 1. The receiver only looks at one. */
