@@ -212,6 +212,28 @@ class CDRomDevice final : public CDRom {
         PlaybackLocation *m_location;
     };
 
+    struct CommandAwaiter {
+        CommandAwaiter(CDRomDevice &device, uint8_t command, const Hardware::CDRom::CDRomCommandBuffer &arguments,
+                       uint8_t *status)
+            : m_device(device), m_arguments(arguments), m_status(status), m_command(command) {}
+        bool await_ready() const { return false; }
+        template <typename U>
+        void await_suspend(std::coroutine_handle<U> handle) {
+            m_device.command(m_command, m_arguments, m_status, [handle, this](bool result) {
+                m_result = result;
+                handle.resume();
+            });
+        }
+        bool await_resume() { return m_result; }
+
+      private:
+        CDRomDevice &m_device;
+        Hardware::CDRom::CDRomCommandBuffer m_arguments;
+        uint8_t *m_status;
+        uint8_t m_command;
+        bool m_result;
+    };
+
     struct GetStatusAwaiter {
         GetStatusAwaiter(CDRomDevice &device, uint8_t *status) : m_device(device), m_status(status) {}
         bool await_ready() const { return false; }
@@ -479,6 +501,26 @@ class CDRomDevice final : public CDRom {
     void getPlaybackLocation(eastl::function<void(PlaybackLocation *)> &&callback);
     TaskQueue::Task scheduleGetPlaybackLocation(PlaybackLocation *location);
     GetPlaybackLocationAwaiter getPlaybackLocation() { return {*this}; }
+
+    /**
+     * @brief Sends a command which has no method of its own.
+     *
+     * @details This is only for commands that take a single interrupt to
+     * answer, whether that is an acknowledge or an error. A second one would
+     * arrive with nothing waiting for it, which aborts the program.
+     *
+     * @param command The number of the command.
+     * @param arguments The command's arguments, 16 bytes at most.
+     * @param status Where to store the first byte of the answer, which usually
+     * is the drive's status. The pointer needs to stay valid until then.
+     * @param callback The callback to call with the answer. Its argument is
+     * `false` if that was an error, or if the lid was opened in the meantime.
+     */
+    void command(uint8_t command, const Hardware::CDRom::CDRomCommandBuffer &arguments, uint8_t *status,
+                 eastl::function<void(bool)> &&callback);
+    CommandAwaiter command(uint8_t command, const Hardware::CDRom::CDRomCommandBuffer &arguments, uint8_t *status) {
+        return {*this, command, arguments, status};
+    }
 
     /**
      * @brief Set the Volume of the CDDA audio.
