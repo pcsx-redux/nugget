@@ -60,10 +60,11 @@ __attribute__((weak)) size_t strlen(const char* s) {
 
 __attribute__((weak)) const void* memchr(const void* _s, int c, size_t n) {
     const uint8_t* s = (uint8_t*)_s;
+    const uint8_t ch = c;
     size_t i;
 
     for (i = 0; i < n; i++, s++) {
-        if (*s == c) return s;
+        if (*s == ch) return s;
     }
 
     return NULL;

@@ -52,7 +52,8 @@ class GetTNAction : public psyqo::CDRomDevice::Action<GetTNActionEnum> {
         psyqo::Hardware::CDRom::Command.send(psyqo::Hardware::CDRom::CDL::GETTN);
     }
     bool acknowledge(const psyqo::CDRomDevice::Response &response) override {
-        *m_size = response[2];
+        // GetTN returns the first and last track numbers in BCD.
+        *m_size = psyqo::btoi(response[2]);
         setSuccess(true);
         return true;
     }
@@ -112,8 +113,9 @@ class ReadTOCAction : public psyqo::CDRomDevice::Action<ReadTOCActionState> {
         switch (getState()) {
             case ReadTOCActionState::GETTN:
                 setState(ReadTOCActionState::GETTD);
-                m_currentTrack = response[1];
-                m_lastTrack = response[2];
+                // GetTN returns the first and last track numbers in BCD.
+                m_currentTrack = psyqo::btoi(response[1]);
+                m_lastTrack = psyqo::btoi(response[2]);
                 psyqo::Hardware::CDRom::Command.send(psyqo::Hardware::CDRom::CDL::GETTD, psyqo::itob(1));
                 break;
             case ReadTOCActionState::GETTD: {
@@ -153,13 +155,10 @@ void psyqo::CDRomDevice::readTOC(MSF *toc, unsigned size, eastl::function<void(b
 
 psyqo::TaskQueue::Task psyqo::CDRomDevice::scheduleReadTOC(MSF *toc, unsigned size) {
     if (size == 0) {
-        return TaskQueue::Task([this](auto task) { task->complete(true); });
+        return TaskQueue::Task([](auto task) { task->complete(true); });
     }
     size = eastl::min(size, 100u);
-    toc[0].m = size;
-    return TaskQueue::Task([this, toc](auto task) {
-        unsigned size = toc[0].m;
-        toc[0].m = 0;
+    return TaskQueue::Task([this, toc, size](auto task) {
         readTOC(toc, size, [task](bool success) { task->complete(success); });
     });
 }

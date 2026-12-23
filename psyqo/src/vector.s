@@ -175,10 +175,10 @@ psyqoExceptionVector:
     andi  $k0, 0x3c        /* $k0 = ExcCode * 4 */
     li    $at, 0x24
     bne   $k0, $at, .Lstop
-    move  $a0, $k0
+    srl   $a0, $k0, 2      /* $a0 = ExcCode, for the crash handler */
     lw    $a0, 0($k1)      /* $a0 = the break instruction */
     la    $v1, psyqoBreakHandler
-    srl   $a0, 6
+    srl   $a0, 6           /* $a0 = the 20-bit break code */
     b     .LsaveMoreRegisters
     addiu $k1, 4
 
@@ -196,6 +196,5 @@ psyqoExceptionHandlerStop:
     sw    $s5, 0x168($0)
     sw    $s6, 0x16c($0)
     sw    $s7, 0x170($0)
-    sw    $fp, 0x174($0)
     b     .LcallCPlusPlus
-    srl   $a0, $a0, 2
+    sw    $fp, 0x174($0)

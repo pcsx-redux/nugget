@@ -101,3 +101,36 @@ TEST_CASE("HelixSelector keeps the selected item when spans exceed the slot cap"
     }
     REQUIRE(found);
 }
+
+TEST_CASE("HelixSelector keeps the selected item when the near span alone does not fit") {
+    HelixSelector h;
+    HelixSelector::Config c;
+    c.nearSpan = 48;
+    c.farSpan = 13;
+    h.setup(80, c);
+    h.update(trig);
+    // 14 in front of the cursor and before the camera, the cursor's, 13 behind.
+    REQUIRE(h.visibleCount() == 28);
+    bool found = false;
+    for (unsigned i = 0; i < h.visibleCount(); i++) {
+        if (h.slot(i).index == h.currentIndex()) found = true;
+    }
+    REQUIRE(found);
+}
+
+TEST_CASE("HelixSelector picks the same item halfway between two after a lap") {
+    HelixSelector h;
+    HelixSelector::Config c;
+    c.itemsPerTurn = 8;
+    unsigned activated = 99;
+    h.setup(24, c);
+    h.setOnEvent([&](HelixSelector::Event e) {
+        if (e.type == HelixSelector::Event::Activated) activated = e.index;
+    });
+    h.setStickAngle(Angle(-128, Angle::RAW));
+    h.activate();
+    unsigned before = activated;
+    h.update(trig);
+    h.activate();
+    REQUIRE(activated == before);
+}

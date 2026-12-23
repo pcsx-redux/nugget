@@ -284,14 +284,10 @@ PSYQO_GTE_MATH_INLINE void fastNormalizeVec3(Vec3 *v) { normalizeVec3(v); }
  * MAC1-3.
  */
 PSYQO_GTE_MATH_INLINE Vec3 cubic(const Vec3 &a, const Vec3 &b, const Vec3 &c, const Vec3 &d, FixedPoint<> t) {
-    using namespace psyqo::fixed_point_literals;
-    FixedPoint<> mt = 1.0_fp - t;
-    FixedPoint<> mt2 = mt * mt;
-    FixedPoint<> t2 = t * t;
-    FixedPoint<> f4 = t2 * t;
+    auto w = Bezier::weights(t);
     GTE::writeUnsafe<GTE::PseudoRegister::Rotation>(fromColumns(a, b, c));
-    GTE::writeUnsafe<GTE::PseudoRegister::Translation>(Vec3{d.x * f4, d.y * f4, d.z * f4});
-    GTE::writeSafe<GTE::PseudoRegister::V0>(Vec3{mt2 * mt, mt2 * t * 3, mt * t2 * 3});
+    GTE::writeUnsafe<GTE::PseudoRegister::Translation>(Vec3{d.x * w.d, d.y * w.d, d.z * w.d});
+    GTE::writeSafe<GTE::PseudoRegister::V0>(Vec3{w.a, w.b, w.c});
     GTE::Kernels::mvmva<GTE::Kernels::MX::RT, GTE::Kernels::MV::V0, GTE::Kernels::TV::TR>();
     Vec3 r;
     GTE::read<GTE::PseudoRegister::LV>(r);

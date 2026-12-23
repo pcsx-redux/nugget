@@ -541,7 +541,7 @@ void *libc_realloc(void *ptr_, size_t size_) {
             // If we are, we can just create a new empty block after what we are re-allocating.
             empty_block *new_block = (empty_block *)((char *)block + size);
             // Is it adjacent to our head?
-            if (head == (empty_block *)((char *)block + size)) {
+            if (head == (empty_block *)((char *)block + old_size)) {
                 // Yes, we can merge them.
                 new_block->next = head->next;
                 new_block->size = head->size + (old_size - size);

@@ -134,11 +134,20 @@ ReadSectorsAction s_readSectorsAction;
 void psyqo::CDRomDevice::readSectors(uint32_t sector, uint32_t count, void *buffer,
                                      eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::readSectors called with pending action");
+    if (count == 0) {
+        // Nothing to read. Deliver success through the normal completion path,
+        // so the callback runs from the main loop like a finished read's would.
+        m_callback = eastl::move(callback);
+        m_success = true;
+        Kernel::queueCallback([this]() { actionComplete(); });
+        return;
+    }
     s_readSectorsAction.start(this, sector, count, buffer, eastl::move(callback));
 }
 
 bool psyqo::CDRomDevice::readSectorsBlocking(uint32_t sector, uint32_t count, void *buffer, GPU &gpu) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::readSectorsBlocking called with pending action");
+    if (count == 0) return true;
     bool success = false;
     {
         BlockingAction blocking(this, gpu);

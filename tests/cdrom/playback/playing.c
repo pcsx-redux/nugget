@@ -72,8 +72,9 @@ CESTER_TEST(simplePlayingUntilEnd, test_instances,
     cester_assert_uint_eq(1, responseSize1);
     cester_assert_uint_eq(2, response2[0]);
     cester_assert_uint_eq(1, responseSize2);
-    // Should finish in 1640ms to 1960ms.
-    cester_assert_uint_ge(time1, 1640000);
+    // Should finish in 1600ms to 1960ms. A SCPH-9002 took 1635520us in one run
+    // and 1768896us in another.
+    cester_assert_uint_ge(time1, 1600000);
     cester_assert_uint_lt(time1, 1960000);
     ramsyscall_printf("Simple Playing until end, finished in %ius\n", time1);
 )

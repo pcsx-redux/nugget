@@ -106,3 +106,103 @@ CESTER_TEST(pcdrv_lseek, test_instance,
         cester_assert_int_eq(0, r);
     }
 )
+
+// Names and buffers that exist only for the host to read: each is filled right
+// before its call and never touched again, so the call itself has to count as
+// a use of what they point to.
+
+CESTER_BODY(
+    static __attribute__((noinline)) int creatFromStack(char letter) {
+        char name[8];
+        name[0] = 's';
+        name[1] = 't';
+        name[2] = 'k';
+        name[3] = letter;
+        name[4] = 0;
+        return PCcreat(name, 0);
+    }
+    static __attribute__((noinline)) int openFromStack(char letter) {
+        char name[8];
+        name[0] = 's';
+        name[1] = 't';
+        name[2] = 'k';
+        name[3] = letter;
+        name[4] = 0;
+        return PCopen(name, 0, 0);
+    }
+    static __attribute__((noinline)) int writeFromStack(int fd, char letter) {
+        char data[4];
+        data[0] = letter;
+        data[1] = 'B';
+        data[2] = 'C';
+        data[3] = 'D';
+        return PCwrite(fd, data, sizeof(data));
+    }
+    static __attribute__((noinline)) void dirtyStack(void) {
+        volatile char junk[64];
+        for (unsigned i = 0; i < sizeof(junk); i++) junk[i] = '?';
+    }
+)
+
+CESTER_TEST(pcdrv_creat_name_on_stack, test_instance,
+    int r, fd;
+
+    r = PCinit();
+    cester_assert_int_eq(0, r);
+
+    dirtyStack();
+    fd = creatFromStack('1');
+    cester_assert_cmp(fd, >=, 0);
+    r = PCclose(fd);
+    cester_assert_int_eq(0, r);
+
+    fd = PCopen("stk1", 0, 0);
+    cester_assert_cmp(fd, >=, 0);
+    r = PCclose(fd);
+    cester_assert_int_eq(0, r);
+)
+
+CESTER_TEST(pcdrv_open_name_on_stack, test_instance,
+    int r, fd;
+
+    r = PCinit();
+    cester_assert_int_eq(0, r);
+
+    fd = PCcreat("stk2", 0);
+    cester_assert_cmp(fd, >=, 0);
+    r = PCclose(fd);
+    cester_assert_int_eq(0, r);
+
+    dirtyStack();
+    fd = openFromStack('2');
+    cester_assert_cmp(fd, >=, 0);
+    r = PCclose(fd);
+    cester_assert_int_eq(0, r);
+)
+
+CESTER_TEST(pcdrv_write_buffer_on_stack, test_instance,
+    int r, fd;
+    char buf[4] = { 0, 0, 0, 0 };
+
+    r = PCinit();
+    cester_assert_int_eq(0, r);
+
+    fd = PCcreat("stk3", 0);
+    cester_assert_cmp(fd, >=, 0);
+    dirtyStack();
+    r = writeFromStack(fd, 'A');
+    cester_assert_int_eq(4, r);
+    r = PCclose(fd);
+    cester_assert_int_eq(0, r);
+
+    fd = PCopen("stk3", 0, 0);
+    cester_assert_cmp(fd, >=, 0);
+    r = PCread(fd, buf, sizeof(buf));
+    cester_assert_int_eq(4, r);
+    r = PCclose(fd);
+    cester_assert_int_eq(0, r);
+    cester_assert_char_eq('A', buf[0]);
+    cester_assert_char_eq('B', buf[1]);
+    cester_assert_char_eq('C', buf[2]);
+    cester_assert_char_eq('D', buf[3]);
+)

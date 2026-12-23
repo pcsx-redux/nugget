@@ -46,7 +46,7 @@ namespace Prim {
 struct Rectangle {
     static constexpr uint32_t BASE = 0b011'00'0 << 26;
     Rectangle() : command(BASE) {}
-    Rectangle(Color c) : command(BASE | c.packed) {}
+    Rectangle(Color c) : command(BASE | (c.packed & 0xffffff)) {}
     Rectangle& setColor(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
         command = BASE | (c.packed & 0xffffff) | wasSemiTrans;
@@ -81,7 +81,7 @@ static_assert(sizeof(Rectangle) == (sizeof(uint32_t) * 3), "Rectangle is not 3 w
 struct Pixel {
     static constexpr uint32_t BASE = 0b011'01'0 << 26;
     Pixel() : command(BASE) {}
-    Pixel(Color c) : command(BASE | c.packed) {}
+    Pixel(Color c) : command(BASE | (c.packed & 0xffffff)) {}
     Pixel& setColor(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
         command = BASE | (c.packed & 0xffffff) | wasSemiTrans;
@@ -115,7 +115,7 @@ static_assert(sizeof(Pixel) == (sizeof(uint64_t)), "Pixel is not 64 bits");
 struct Rectangle8x8 {
     static constexpr uint32_t BASE = 0b011'10'0 << 26;
     Rectangle8x8() : command(BASE) {}
-    Rectangle8x8(Color c) : command(BASE | c.packed) {}
+    Rectangle8x8(Color c) : command(BASE | (c.packed & 0xffffff)) {}
     Rectangle8x8& setColor(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
         command = BASE | (c.packed & 0xffffff) | wasSemiTrans;
@@ -149,7 +149,7 @@ static_assert(sizeof(Rectangle8x8) == (sizeof(uint64_t)), "Rectangle8x8 is not 6
 struct Rectangle16x16 {
     static constexpr uint32_t BASE = 0b011'11'0 << 26;
     Rectangle16x16() : command(BASE) {}
-    Rectangle16x16(Color c) : command(BASE | c.packed) {}
+    Rectangle16x16(Color c) : command(BASE | (c.packed & 0xffffff)) {}
     Rectangle16x16& setColor(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
         command = BASE | (c.packed & 0xffffff) | wasSemiTrans;

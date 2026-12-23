@@ -222,7 +222,7 @@ void psyqo::CDRomDevice::getPlaybackLocation(eastl::function<void(PlaybackLocati
     MaskedIRQ masked;
     Kernel::assert(m_locationCallback == nullptr, "CDRomDevice::getPlaybackLocation while another one is pending");
     if (m_action == nullptr) {
-        Kernel::queueCallbackFromISR([callback = eastl::move(callback)]() { callback(nullptr); });
+        Kernel::queueCallback([callback = eastl::move(callback)]() { callback(nullptr); });
         return;
     }
     m_locationCallback = eastl::move(callback);
@@ -237,7 +237,7 @@ void psyqo::CDRomDevice::getPlaybackLocation(PlaybackLocation *location,
     MaskedIRQ masked;
     Kernel::assert(m_locationCallback == nullptr, "CDRomDevice::getPlaybackLocation while another one is pending");
     if (m_action == nullptr) {
-        Kernel::queueCallbackFromISR([callback = eastl::move(callback)]() { callback(nullptr); });
+        Kernel::queueCallback([callback = eastl::move(callback)]() { callback(nullptr); });
         return;
     }
     m_locationCallback = eastl::move(callback);

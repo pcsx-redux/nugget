@@ -139,9 +139,6 @@ class CDRom {
     ReadSectorsAwaiter readSectorsForCoroutine(uint32_t sector, uint32_t count, void *buffer) {
         return {sector, count, buffer, *this};
     }
-
-  private:
-    ReadRequest m_readRequest;
 };
 
 }  // namespace psyqo

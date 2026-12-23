@@ -25,9 +25,26 @@ SOFTWARE.
 */
 
 #include "psyqo/primitives/common.hh"
+#include "psyqo/primitives/control.hh"
+#include "psyqo/primitives/lines.hh"
+#include "psyqo/primitives/misc.hh"
+#include "psyqo/primitives/rectangles.hh"
+#include "psyqo/primitives/sprites.hh"
 #include "snitch_all.hpp"
 
 using namespace psyqo;
+
+namespace {
+
+// The word the GPU receives first.
+template <typename P>
+uint32_t firstWord(const P& primitive) {
+    uint32_t word;
+    __builtin_memcpy(&word, &primitive, sizeof(word));
+    return word;
+}
+
+}  // namespace
 
 // --- Vertex ---
 
@@ -98,4 +115,42 @@ TEST_CASE("Color packed to channels") {
     REQUIRE(c.g == 0x80);
     REQUIRE(c.b == 0xff);
     REQUIRE(c.user == 0x00);
+}
+
+// --- Drawing area and offset ---
+
+TEST_CASE("DrawingOffset takes negative coordinates", "[primitives]") {
+    REQUIRE(firstWord(Prim::DrawingOffset(Vertex{{.x = 160, .y = 120}})) == 0xe503c0a0u);
+    REQUIRE(firstWord(Prim::DrawingOffset(Vertex{{.x = -1, .y = 0}})) == 0xe50007ffu);
+    REQUIRE(firstWord(Prim::DrawingOffset(Vertex{{.x = 0, .y = -16}})) == 0xe53f8000u);
+    REQUIRE(firstWord(Prim::DrawingOffset(Vertex{{.x = -1024, .y = -1024}})) == 0xe5200400u);
+}
+
+TEST_CASE("Drawing area corners keep their command byte", "[primitives]") {
+    REQUIRE(firstWord(Prim::DrawingAreaStart(Vertex{{.x = 0, .y = 256}})) == 0xe3040000u);
+    REQUIRE(firstWord(Prim::DrawingAreaEnd(Vertex{{.x = 1024, .y = 512}})) == 0xe407ffffu);
+    REQUIRE((firstWord(Prim::DrawingAreaStart(Vertex{{.x = -8, .y = 0}})) >> 24) == 0xe3u);
+    REQUIRE((firstWord(Prim::DrawingAreaEnd(Vertex{{.x = 0, .y = 0}})) >> 24) == 0xe4u);
+}
+
+// --- Color::user ---
+
+TEST_CASE("Color::user stays out of the command byte", "[color-user]") {
+    constexpr Color c = {.packed = 0xff102030};
+    CHECK(firstWord(Prim::Line(c)) == 0x40102030u);
+    CHECK(firstWord(Prim::GouraudLine(c)) == 0x50102030u);
+    CHECK(firstWord(Prim::PolyLineBegin(c)) == 0x48102030u);
+    CHECK(firstWord(Prim::PolyLine<2>(c)) == 0x48102030u);
+    CHECK(firstWord(Prim::Rectangle(c)) == 0x60102030u);
+    CHECK(firstWord(Prim::Pixel(c)) == 0x68102030u);
+    CHECK(firstWord(Prim::Rectangle8x8(c)) == 0x70102030u);
+    CHECK(firstWord(Prim::Rectangle16x16(c)) == 0x78102030u);
+    CHECK(firstWord(Prim::Sprite(c)) == 0x64102030u);
+    CHECK(firstWord(Prim::Sprite1x1(c)) == 0x6c102030u);
+    CHECK(firstWord(Prim::Sprite8x8(c)) == 0x74102030u);
+    CHECK(firstWord(Prim::Sprite16x16(c)) == 0x7c102030u);
+    CHECK(firstWord(Prim::FastFill(c)) == 0x02102030u);
+    Prim::FastFill fill;
+    fill.setColor(c);
+    CHECK(firstWord(fill) == 0x02102030u);
 }

@@ -28,6 +28,8 @@ SOFTWARE.
 
 #include <stdint.h>
 
+#include <concepts>
+
 #include "psyqo/fixed-point.hh"
 #include "psyqo/matrix.hh"
 #include "psyqo/vector.hh"
@@ -169,6 +171,7 @@ static inline void clear() {
     }
     if constexpr (safety == Safe) {
         asm volatile("nop; nop");
+        if constexpr (reg == Register::IRGB) asm volatile("nop");
     }
 #endif
 }
@@ -193,9 +196,20 @@ static inline void write(uint32_t value) {
         }
         if constexpr (safety == Safe) {
             asm volatile("nop; nop");
+            // IR1 and IR2 follow a write to IRGB one instruction later than IR3.
+            if constexpr (reg == Register::IRGB) asm volatile("nop");
         }
     }
 #endif
+}
+
+/**
+ * @brief Write any other integer to a GTE register. Without this, a literal 0
+ * could be either a value or a null pointer.
+ */
+template <Register reg, Safety safety = Safe, std::integral T>
+static inline void write(T value) {
+    write<reg, safety>(static_cast<uint32_t>(value));
 }
 
 /**
@@ -352,6 +366,7 @@ static inline void write(const uint32_t* ptr) {
 
     if constexpr (safety == Safe) {
         asm volatile("nop; nop");
+        if constexpr (reg == Register::IRGB) asm volatile("nop");
     }
 #endif
 }

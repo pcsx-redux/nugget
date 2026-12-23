@@ -112,11 +112,11 @@ $(BINDIR)lib$(TARGET).a: $(OBJS) $(EXTRA_DEPS)
 # The source named in SRCS is the one an object is built from, even when
 # another file with the same basename sits next to it. The recipes are
 # make's built-in ones.
-SRCS_C   := $(filter %.c,$(SRCS))
-SRCS_CPP := $(filter %.cpp,$(SRCS))
-SRCS_CC  := $(filter %.cc,$(SRCS))
-SRCS_S   := $(filter %.s,$(SRCS))
-SRCS_SPP := $(filter %.S,$(SRCS))
+SRCS_C   := $(sort $(filter %.c,$(SRCS)))
+SRCS_CPP := $(sort $(filter %.cpp,$(SRCS)))
+SRCS_CC  := $(sort $(filter %.cc,$(SRCS)))
+SRCS_S   := $(sort $(filter %.s,$(SRCS)))
+SRCS_SPP := $(sort $(filter %.S,$(SRCS)))
 
 ifneq ($(SRCS_C),)
 $(SRCS_C:.c=.o): %.o: %.c
@@ -189,8 +189,15 @@ endif
 
 dep: $(DEPS)
 
+# `make clean all` compiles after the cleaning, also with -j. It keeps the flags
+# stamps, which are written while this file is read, before anything runs.
+CLEAN_AND_MORE := $(if $(filter clean deepclean,$(MAKECMDGOALS)),$(filter-out clean deepclean,$(MAKECMDGOALS)))
+ifneq ($(CLEAN_AND_MORE),)
+$(OBJS): | clean
+endif
+
 clean::
-	rm -f $(OBJS) $(BINDIR)*.a $(BINDIR)Overlay.* $(BINDIR)*.elf $(BINDIR)*.ps-exe $(BINDIR)*.map $(DEPS) $(FLAGS_STAMPS)
+	rm -f $(OBJS) $(BINDIR)*.a $(BINDIR)Overlay.* $(BINDIR)*.elf $(BINDIR)*.ps-exe $(BINDIR)*.map $(DEPS) $(if $(CLEAN_AND_MORE),,$(FLAGS_STAMPS))
 
 ifneq ($(MAKECMDGOALS), clean)
 ifneq ($(MAKECMDGOALS), deepclean)
