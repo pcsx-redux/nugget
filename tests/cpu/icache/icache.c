@@ -240,6 +240,19 @@ CESTER_BODY(
         icache_read_code_line(CACHE_LINE_INDEX(addr), &out[2]);
     }
 
+    /* Cycles for two calls in a row, the first behind an empty cache. */
+    static __attribute__((noinline)) void rom_time_seq(uint32_t addr, uint32_t *out) {
+        uint32_t mode = HW_U16(0xbf801124) & 0x3ff;
+        HW_U16(0xbf801124) = 0;
+        icache_flush_all_tags();
+        for (int i = 0; i < 2; i++) {
+            uint32_t start = HW_U16(0xbf801120);
+            KSEG0_FN(addr)();
+            out[i] = (HW_U16(0xbf801120) - start) & 0xffff;
+        }
+        HW_U16(0xbf801124) = mode;
+    }
+
     static __attribute__((noinline)) void ram_writes_seq(uint32_t *out) {
         volatile uint32_t *unc = (volatile uint32_t *)TEST_BASE_UNC;
         KSEG0_FN(TEST_BASE)();
@@ -716,6 +729,44 @@ CESTER_MAYBE_TEST(rom_is_cached, icache_tests,
         cester_assert_uint_eq(1, TAG_MATCH(s_results[1]));
         for (int i = 0; i < 2; i++) cester_assert_uint_eq(HW_U32(addr + 0x20000000 + i * 4), s_results[2 + i]);
         for (int i = 2; i < 4; i++) cester_assert_uint_eq(0xdead0000 | i, s_results[2 + i]);
+    }
+)
+
+/* =========================================================================
+ * Code in the ROM of a cartridge at 1F000000h is cached too when it runs from
+ * KSEG0, and like the BIOS ROM only the words that ran are filled. The second
+ * run takes a few cycles, where each run through KSEG1 reads the ROM again.
+ * Needs a cartridge in the expansion port; only reads from it.
+ * ========================================================================= */
+CESTER_MAYBE_TEST(expansion_rom_is_cached, icache_tests,
+    ramsyscall_printf("=== expansion ROM code ===\n");
+    for (unsigned rom = 0; rom < 2; rom++) {
+        uint32_t addr = 0;
+        for (uint32_t a = rom ? 0xbf000100 : 0xbfc10000; a < (rom ? 0xbf01fff0 : 0xbfc18000); a += 4) {
+            if (HW_U32(a) == MIPS_JR_RA && HW_U32(a + 4) == MIPS_NOP && (a & 12) == 0) {
+                addr = a - 0x20000000;
+                break;
+            }
+        }
+        ramsyscall_printf("jr $ra at %08lx\n", addr);
+        cester_assert_uint_ne(0, addr);
+        if (!addr) continue;
+        UNCACHED(rom_seq)(addr, s_results);
+        ramsyscall_printf("before %08lx after %08lx code %08lx %08lx %08lx %08lx rom %08lx %08lx %08lx %08lx\n", s_results[0],
+                          s_results[1], s_results[2], s_results[3], s_results[4], s_results[5], HW_U32(addr + 0x20000000),
+                          HW_U32(addr + 0x20000004), HW_U32(addr + 0x20000008), HW_U32(addr + 0x2000000c));
+        uint32_t times[4];
+        UNCACHED(rom_time_seq)(addr, &times[0]);
+        UNCACHED(rom_time_seq)(addr + 0x20000000, &times[2]);
+        ramsyscall_printf("cycles %08lx: %ld then %ld, %08lx: %ld then %ld\n", addr, times[0], times[1], addr + 0x20000000, times[2], times[3]);
+        cester_assert_uint_eq(0, TAG_VALID(s_results[0]));
+        cester_assert_uint_eq(0x3, TAG_VALID(s_results[1]));
+        cester_assert_uint_eq(1, TAG_MATCH(s_results[1]));
+        for (int i = 0; i < 2; i++) cester_assert_uint_eq(HW_U32(addr + 0x20000000 + i * 4), s_results[2 + i]);
+        for (int i = 2; i < 4; i++) cester_assert_uint_eq(0xdead0000 | i, s_results[2 + i]);
+        cester_assert_uint_ge(times[0], times[1] + 30);
+        cester_assert_uint_ge(times[2], times[1] + 30);
+        cester_assert_uint_ge(times[3], times[1] + 30);
     }
 )
 
