@@ -43,6 +43,7 @@ const TESTS = [
     'tty-circ;bios/tty-circ/tty-circ',
     'libc-conformance;bios/libc-conformance/libc-conformance',
     'kernel-lib;bios/kernel-lib/kernel-lib',
+    'rom-speed;bios/rom-speed/rom-speed',
     'cop0;cpu/cop0/cop0',
     'cpu;cpu/cpu/cpu',
     'crt0-cop2;cpu/crt0-cop2/crt0-cop2',
@@ -164,15 +165,30 @@ const TESTS = [
     'timers;timers/timers/timers',
     'timers-irq-modes;timers/irq-modes/timers-irq-modes',
     'sio1-ack;sio/sio1-ack/sio1-ack',
-    // Each card test erases the card in one fixed slot, so it only runs on a
-    // console whose card in that slot is a test card. Another console's slot 1
+    // Each card test writes to the card in one fixed slot, and most erase it, so
+    // it only runs on a console whose card in that slot is a test card. Another console's slot 1
     // holds a PocketStation.
     'memcard;sio/memcard/memcard;memcard-slot1',
     'memcard-slot2;sio/memcard-slot2/memcard-slot2;memcard-slot2',
     'memcard-bios;bios/memcard-bios/memcard-bios;memcard-slot1',
     'memcard-bios-slot2;bios/memcard-bios-slot2/memcard-bios-slot2;memcard-slot2',
+    'memcard-files-slot2;bios/memcard-files-slot2/memcard-files-slot2;memcard-slot2',
+    // It needs slot 2 empty, and fails without calling format when something
+    // answers there. The feature keeps it off the consoles with a card in slot 2.
+    'format-no-card;bios/format-no-card/format-no-card;memcard-slot1',
     'memcard-pad;sio/memcard-pad/memcard-pad;memcard-slot1',
     'memcard-pad-slot2;sio/memcard-pad-slot2/memcard-pad-slot2;memcard-slot2',
+    // Writes one unused sector of the test card in slot 2 and puts it back.
+    'card-write;sio/card-write/card-write;memcard-slot2',
+    // These only read, so the PocketStation is one of the cards.
+    'card-commands;sio/card-commands/card-commands;memcard-slot1',
+    'card-commands-pocketstation;sio/card-commands/card-commands;pocketstation-mc1',
+    'card-commands-slot2;sio/card-commands-slot2/card-commands-slot2;memcard-slot2',
+    // By controller: an SCPH-110, a DualShock 2, and a multitap.
+    'rumble;sio/rumble/rumble;pad1-scph110',
+    'pad-config;sio/pad-config/pad-config;pad1-scph110',
+    'pad-config-port2;sio/pad-config-port2/pad-config-port2;pad2-ds2',
+    'multitap-blocks;sio/multitap-blocks/multitap-blocks;tap1-memcard-b',
 ];
 for (const s of ['edges-clipping', 'line-endpoints-mask-bit', 'edge-walker-stress', 'texture-basic', 'cross-primitive-mask',
                  'edge-walker-precision', 'gouraud-color', 'quad-flat', 'texture-window-8-15', 'lines', 'dither', 'abr-matrix',
@@ -184,6 +200,7 @@ for (const s of ['edges-clipping', 'line-endpoints-mask-bit', 'edge-walker-stres
 // ps-exe|reason. As in run-emulator.sh, a ps-exe in neither list fails the
 // run, so a new test cannot be left out by accident.
 const SKIPS = [
+    'bios/memcard-files/memcard-files|writes to the card in slot 1; the farm runs the slot 2 build',
     'mdec/bsdec/bsdec|needs a captured bs-in.bin staged beside it',
     'cpu/bcc-bits/bcc-bits|probe: prints timings, no verdict',
     'cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints timings, no verdict',
@@ -212,7 +229,6 @@ const SKIPS = [
     'gte/timing/gte-timing|probe: prints timings, no verdict',
     'pocketstation/memmap/pocketstation-memmap|needs the PocketStation console, which the pin excludes',
     'bus/mmio-partial-writes/mmio-partial-writes|probe: loops forever, no verdict',
-    'sio/rumble/rumble|needs a DualShock and someone to feel it',
     'tooling/msan/msan|exercises the emulator memory sanitizer',
     'sio/multitap/multitap|needs a setup-*.lua writing the shared display block, so it only runs in the emulator',
     'sio/tapcard/tapcard|needs a setup-*.lua arm and tap memory cards in pcsx-redux, so it only runs in the emulator',

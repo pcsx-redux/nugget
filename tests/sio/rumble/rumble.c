@@ -85,16 +85,22 @@ static void padSelect(void) {
     while (SIOS[0].stat & SIO_STAT_RXRDY) {
         (void)SIOS[0].fifo;   /* throw away anything stale */
     }
-    SIOS[0].ctrl |= SIO_CTRL_TXEN;
+    SIOS[0].ctrl |= SIO_CTRL_TXEN | SIO_CTRL_ACKIRQEN;
     settle(100);              /* pads need a moment before the first clock pulse */
 }
 
 static uint8_t padTransceive(uint8_t out) {
+    int i;
+    uint8_t in;
     SIOS[0].ctrl |= SIO_CTRL_ERRRES;
     IREG = ~IRQ_CONTROLLER;
     SIOS[0].fifo = out;
     while (!(SIOS[0].stat & SIO_STAT_RXRDY)) __asm__ volatile("");
-    return SIOS[0].fifo;
+    in = SIOS[0].fifo;
+    /* The next byte has to wait for the /ACK, which the last one does not get. */
+    for (i = 0; i < 4000 && !(IREG & IRQ_CONTROLLER); i++) __asm__ volatile("");
+    settle(100);
+    return in;
 }
 
 /* Send a nine byte frame to the pad on port 1 and collect the reply. Frames
@@ -123,6 +129,10 @@ CESTER_BEFORE_ALL(rumble_tests,
 )
 
 CESTER_AFTER_ALL(rumble_tests,
+    static const uint8_t unmap[9]       = { 0x01, 0x4d, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+    static const uint8_t leaveConfig[9] = { 0x01, 0x43, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+    padFrame(unmap);
+    padFrame(leaveConfig);
     if (s_interruptsWereEnabled) leaveCriticalSection();
 )
 
