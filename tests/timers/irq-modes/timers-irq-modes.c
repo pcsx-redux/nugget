@@ -534,6 +534,8 @@ CESTER_MAYBE_TEST(target_at_the_ends_with_reset, irq_modes,
 /* However short the period is, the count never gets past the target. */
 CESTER_MAYBE_TEST(short_reset_periods, irq_modes,
     for (int n = 0; n < 3; n++) {
+        /* Reads in step with one period can all see 0, so this is over all of them. */
+        int counted = 0;
         for (int target = 1; target < 20; target += 3) {
             startTimer(n, target, TM_RESET_TARGET);
             uint16_t most = 0;
@@ -542,7 +544,10 @@ CESTER_MAYBE_TEST(short_reset_periods, irq_modes,
                 if (c > most) most = c;
             }
             cester_assert_cmp((int)most, <=, target);
+            if (most > 0) counted++;
         }
+        ramsyscall_printf("OBS short periods T%d counted in %d of 7\n", n, counted);
+        cester_assert_cmp(counted, >, 0);
     }
 )
 
