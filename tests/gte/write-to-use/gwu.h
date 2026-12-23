@@ -59,25 +59,6 @@ SOFTWARE.
 #define GWU_NMAX 4
 #define GWU_AMAX 4
 
-// tests/gte/latency-cached takes the cells without the functions.
-#ifdef GWU_CELLS_ONLY
-
-typedef struct {
-    const char* label;
-    void (*scene)(void);
-    uint32_t op;
-    uint32_t canary;
-    uint8_t ctrl;
-    uint8_t reg;
-} GwuCell;
-
-#define GWU_ISC_D 0
-#define GWU_ISC_C 1
-#define GWU_FUNCS(K, name, scene, op, reg, canary, label, expect)
-#define GWU_ENTRY(K, name, scene, op, reg, canary, label, expect) {label, scene, op, canary, GWU_ISC_##K, reg},
-
-#else
-
 typedef void (*GwuFn)(uint32_t, uint32_t);
 
 typedef struct {
@@ -129,5 +110,3 @@ typedef struct {
 #define GWU_ENTRY(K, name, scene, op, reg, canary, label, expect)                                         \
     {label, scene, name##_rd, {GWU_ROW(name, 0), GWU_ROW(name, 1), GWU_ROW(name, 2), GWU_ROW(name, 3)}, \
      canary, GWU_ISC_##K, reg, expect},
-
-#endif

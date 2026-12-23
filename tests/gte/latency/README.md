@@ -3,9 +3,11 @@
 Per-input-register hardware latency tests for the PS1 GTE. For each
 (instruction, input register), measures the smallest `N` such that an
 `MTC2` to that register `N` nops after the GTE instruction does **not**
-change the GTE's output. That `N` is the practical "instruction slots
-required between the GTE op and the next write to this input" that a
-developer can rely on.
+change the GTE's output.
+
+The code does not run from the i-cache, and `N` comes out too small for code
+that does. For the distance a program has to keep, use
+[../latency-cached](../latency-cached/RESULTS.md).
 
 ## Methodology
 
@@ -20,14 +22,12 @@ developer can rely on.
 The smallest `N` for which the result equals the baseline is the latch
 boundary.
 
-Per Pixel: `MTC2`/`CTC2` does not stall while a GTE op is in flight, so
-the perturbing write makes it through to the GTE's register file at a
-deterministic offset relative to the cop2 issue. `LWC2` is excluded
-because memory-side latency would smear the boundary.
+`MTC2`/`CTC2` does not stall while a GTE op is in flight. `LWC2` is not
+covered here.
 
-Each sweep runs twice (icache warmup, discard first). IRQs are masked
-across the timed sweep so a stray interrupt cannot stretch the gap
-between the cop2 op and the perturbing MTC2.
+Each sweep runs twice and the first run is discarded, but one sweep is larger
+than the i-cache, so the second run has the same line fills as the first. IRQs
+are masked across the sweep.
 
 ## Hardware results (SCPH-5501)
 
@@ -43,20 +43,8 @@ NCCT(sf=1, lm=1):
 | VZ2            |            4 |
 | RGBC           |           13 |
 
-All vertices latch in the first ~5 cycles. The vertex-color register
-RGBC is read much later, around cycle 13-14, which corresponds to the
-first sub-pass's color stage.
-
-The RGBC sweep shows a clean two-step transition that points at the
-hardware behavior:
-- `N=0..11`: all three sub-passes see the canary RGBC.
-- `N=12`: only V0 saw the original RGBC (V0's color stage has finished).
-  V1 and V2 still see the canary.
-- `N=13+`: all three sub-passes see the original RGBC.
-
-This is consistent with the GTE reading RGBC once at the start of V0's
-color stage (~cycle 12) and a second time covering V1+V2 (~cycle 13),
-rather than re-reading per sub-pass.
+These depend on the line fills. From the i-cache, VZ2 is read until `N=11` and
+RGBC until `N=33` (color) and `N=35` (CODE), once for each vertex.
 
 ## Build
 

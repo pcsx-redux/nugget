@@ -1,25 +1,26 @@
 # GTE input-register latency table (SCPH-5501)
 
-For each (instruction, input register), the smallest `N` for which an
-`MTC2`/`CTC2` to that register **N nops after the GTE op** does not
-change the GTE's output. The smallest such `N` is the practical
-"instruction slots required between the cop2 op and a write to this
-input register" - safe to overwrite from then on.
+**Do not use these numbers as safe distances.** They are what the straight code
+of `tests/gte/latency*` measures, and most of them are too small. The numbers for
+code that runs from the i-cache are in
+[../latency-cached/RESULTS.md](../latency-cached/RESULTS.md).
 
-Methodology and per-test detail are in [README.md](README.md). All
-numbers below are hardware-verified on a single SCPH-5501 console.
+For each (instruction, input register), the tables have the smallest `N` for which
+an `MTC2`/`CTC2` to that register `N` nops after the GTE op did not change the
+output, in one build on one SCPH-5501. Method: [README.md](README.md).
 
-## Notes on reading the table
+## Why they are too small
 
-- `N=0` means the register was already latched by the time the very
-  first nop slot would have run. The MTC2 at that position arrives too
-  late to affect the result.
-- Triple-vertex variants (RTPT, NCT, NCCT, NCDT, DPCT) have slightly
-  later boundaries because the GTE samples each vertex's data over
-  the first several cycles.
-- Boundaries can fluctuate by 1-2 nops between code-layout variants
-  (icache alignment of the probe block matters). The tables below
-  reflect the values measured in this commit.
+- The two sweeps of a test are far larger than the 4 KiB i-cache, so the first one
+  warms nothing up. Line fills fall between the command and the write. They hold
+  the write back while the command goes on.
+- How many line fills there are depends on the place of the code in the cache
+  line. The same source moved by 8 bytes changes 32 of 77 cells, by up to 3.
+- In the scenes of the triple commands and of RTPS, RTPT, CC and CDP many matrix
+  elements and vertex components are zero. A register that is multiplied by zero
+  reads as `N=0`, although the command still reads it later.
+- The CODE byte of RGBC is zero in both the scene and the canary, so its read,
+  which comes after the one of the color, is not seen.
 
 ## Perspective transforms
 
@@ -150,37 +151,3 @@ parameter selection. Three documented variants probed:
 | IR1 / IR2 / IR3|        -     |       -      |     1/0/1    |
 | Matrix entries |        all 0 |    0/0/0/1/1 |      mostly 0|
 | TR / BK        |   0/0/0      |    0/0/0     |     0/0/0    |
-
-## Patterns
-
-- **Inputs latch in the first ~4 cycles for nearly every instruction.**
-  The GTE essentially snapshots its input register file at the start
-  of execution and works from internal pipeline storage afterwards.
-  Most boundaries are 0-2.
-
-- **Triple-vertex variants extend the boundary by ~3 nops.** The GTE
-  walks through V0 -> V1 -> V2 over the first several cycles before
-  the matrix multiplies start in earnest.
-
-- **DQA/DQB (RTPS depth queue) latch latest among RTPS inputs.**
-  Boundaries 3-4 (RTPS) / 6-7 (RTPT). DQA/DQB are used at the end of
-  the projection pipeline to compute IR0 from depth.
-
-- **RGBC for NCC* / NCD* triples latches at cycle 12-15.** The first
-  sub-pass's color stage is the read site; the FIFO push order
-  suggests the GTE re-uses one snapshot of RGBC for all three vertex
-  color computations.
-
-- **FC for NCDS / NCDT / DPCT latches at cycle ~2-15.** Single-vertex
-  variants read FC very early (2-4); triple variants spread reads
-  across the depth-cue stages of each sub-pass.
-
-- **Off-diagonal matrix entries with zero baseline produce N=0 even
-  if they affect the result.** The methodology compares output
-  values; if the canary lands and the GTE has already snapshotted the
-  matrix, no change shows up. Off-diagonal entries that are 0 in the
-  baseline and 0x7ff after canary perturbation but are read after the
-  snapshot deadline appear identical to entries that were read
-  pre-snapshot. The N=0 reading for those is correct under the
-  practical "no change" definition - the developer just can't observe
-  a change because the GTE has already committed.
