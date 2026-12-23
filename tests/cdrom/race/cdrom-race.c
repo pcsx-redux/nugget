@@ -24,6 +24,9 @@ SOFTWARE.
 
 */
 
+// The order counts: the prelude comes first, and the cases run in this order.
+// clang-format off
 #include "cdrom-prelude.h"
 #include "cancel.c"
 #include "race.c"
+// clang-format on
