@@ -37,6 +37,7 @@ SOFTWARE.
 #include "psyqo/cdrom-device.hh"
 #include "psyqo/coroutine.hh"
 #include "psyqo/gpu.hh"
+#include "psyqo/hardware/sbus.hh"
 #include "psyqo/iso9660-parser.hh"
 #include "psyqo/kernel.hh"
 #include "psyqo/msf.hh"
@@ -262,6 +263,10 @@ psyqo::Coroutine<> CDRomTest::runChecks() {
             }
             check("scheduled TOC read repeats correctly", ok1 && ok2 && run1Last && run2Last && same);
         }
+
+        // Every sector's DMA runs with another COM_DELAY, which breaks 32-bit
+        // writes to the SPU if it stays.
+        check("COM_DELAY is the BIOS's again after reading", uint32_t(psyqo::Hardware::SBus::ComCtrl) == 0x132c);
 
         // A zero-byte file asks for zero sectors; the read has to complete.
         // This is left last because the unfixed drive never finishes it.

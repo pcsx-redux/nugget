@@ -28,3 +28,4 @@ SOFTWARE.
 #include "reading.c"
 #include "readnosetloc.c"
 #include "seekread.c"
+#include "dmatiming.c"
