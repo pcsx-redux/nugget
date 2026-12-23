@@ -556,30 +556,131 @@ static void stopValueOn(int ch, uint32_t stop, uint32_t bcr, uint32_t delays) {
     s_ch = 2;
 }
 
+// --- restart of a stopped list ---
+// Each node adds 1 to one pixel of a black row, so a node that is lost leaves 0
+// and a node sent twice leaves 2.
+#define DOTS 128
+#define DOT_ROW (400u << 16)
+static int rsMid, rsBadStop, rsBadEnd, rsBadMadr;
+static uint32_t s_row[DOTS / 2];
+static void readRow(void) {
+    GP1 = 0x04000000;
+    GP0 = 0xc0000000;
+    GP0 = DOT_ROW;
+    GP0 = (1u << 16) | DOTS;
+    uint32_t n = 0;
+    while (!(GP1 & 0x08000000u) && n < LIMIT) n++;
+    for (int i = 0; i < DOTS / 2; i++) s_row[i] = GP0;
+}
+// Pixels that are not 1 below `sent`, or not 0 from there on.
+static int wrongDots(uint32_t sent) {
+    int bad = 0;
+    for (uint32_t i = 0; i < DOTS; i++)
+        if (((s_row[i / 2] >> (16 * (i & 1))) & 0xffff) != (i < sent ? 0x0421u : 0)) bad++;
+    return bad;
+}
+static void restartList(uint32_t delays, uint32_t step) {
+    rsMid = 0;
+    rsBadStop = 0;
+    rsBadEnd = 0;
+    rsBadMadr = 0;
+    for (uint32_t k = 0; k < DOTS; k++) {
+        s_buf[k * 3] = (2u << 24) | (k == DOTS - 1 ? 0xffffffu : LO24(&s_buf[k * 3 + 3]));
+        s_buf[k * 3 + 1] = 0x6a080808u; /* one pixel, semi-transparent */
+        s_buf[k * 3 + 2] = DOT_ROW | k;
+    }
+    for (uint32_t d = 0; d < delays; d++) {
+        gpuFlush();
+        GP0 = 0xe1000020u; /* B+F */
+        GP0 = 0xe3000000u;
+        GP0 = 0xe4000000u | (511u << 10) | 1023u;
+        GP0 = 0xe5000000u;
+        GP0 = 0xe6000000u;
+        GP0 = 0x02000000u;
+        GP0 = DOT_ROW;
+        GP0 = (1u << 16) | DOTS;
+        delay(2000);
+        GP1 = 0x04000002;
+        DMA_CTRL[2].MADR = (uint32_t)s_buf;
+        DMA_CTRL[2].BCR = 0;
+        stopAfter(d * step, 0x01000401u, 0x00000401u);
+        delay(5000);
+        uint32_t madr = DMA_CTRL[2].MADR;
+        uint32_t sent = madr == 0xffffffu ? DOTS : (madr - LO24(s_buf)) / 12;
+        readRow();
+        if (sent > DOTS || (sent < DOTS && madr != LO24(&s_buf[sent * 3]))) rsBadMadr++;
+        if (wrongDots(sent)) rsBadStop++;
+        if (sent == 0 || sent >= DOTS) continue;
+        rsMid++;
+        GP1 = 0x04000002;
+        DMA_CTRL[2].CHCR = 0x01000401u; /* MADR as the stop left it */
+        if (!wait(2, BUSY)) kill(2);
+        delay(5000);
+        readRow();
+        if (wrongDots(DOTS) || DMA_CTRL[2].MADR != 0xffffffu) rsBadEnd++;
+    }
+    gpuFlush();
+}
+
+// --- forced list ---
+// Four nodes with one GP0(E1h) word each, while the GPU does not ask for data.
+// Returns the nodes that went, by D2_MADR. flSeen is the last word that arrived.
+static uint32_t flChcr, flSeen;
+static int forcedList(uint32_t chcr) {
+    for (int k = 0; k < 4; k++) {
+        s_buf[k * 4] = (1u << 24) | (k == 3 ? 0xffffffu : LO24(&s_buf[k * 4 + 4]));
+        s_buf[k * 4 + 1] = 0xe1000001u + k;
+    }
+    gpuFlush();
+    GP0 = 0xe1000000;
+    DMA_CTRL[2].MADR = (uint32_t)s_buf;
+    DMA_CTRL[2].BCR = 0;
+    DMA_CTRL[2].CHCR = chcr;
+    delay(20000);
+    flChcr = DMA_CTRL[2].CHCR;
+    uint32_t madr = DMA_CTRL[2].MADR;
+    flSeen = GP1 & 0x7ff;
+    DMA_CTRL[2].CHCR = 0x00000401u;
+    delay(2000);
+    gpuFlush();
+    GP0 = 0xe1000000;
+    return madr == 0xffffffu ? 4 : (int)(madr - LO24(s_buf)) / 16;
+}
+
 // --- CD-ROM rate ---
-static uint32_t cdPer256(uint32_t dev5, uint32_t com) {
-    uint32_t d0 = DEV5, c0 = COMD, best = 0xffffu;
+// Tenths of a cycle per word: 512 words against 256, the shortest of eight runs
+// each. The time is taken around a loop that polls CHCR.
+static uint32_t s_cdMin[2], s_cdMax[2];
+static uint32_t cdRate(uint32_t dev5, uint32_t com, uint32_t chcr) {
+    uint32_t d0 = DEV5, c0 = COMD;
     *(volatile uint8_t *)0x1f801800 = 0;
     *(volatile uint8_t *)0x1f801803 = 0x80; /* BFRD */
     delay(500);
     DEV5 = dev5;
     COMD = com;
     (void)DEV5;
-    for (int r = 0; r < 3; r++) {
-        DMA_CTRL[3].MADR = (uint32_t)s_buf;
-        DMA_CTRL[3].BCR = 0x00010000u | 256u;
-        uint32_t t0 = T2V;
-        DMA_CTRL[3].CHCR = 0x11000000u;
-        int ok = wait(3, BUSY);
-        uint32_t t = (T2V - t0) & 0xffff;
-        if (!ok) kill(3);
-        if (ok && t < best) best = t;
+    int stuck = 0;
+    for (int k = 0; k < 2; k++) {
+        s_cdMin[k] = 0xffffu;
+        s_cdMax[k] = 0;
+        for (int r = 0; r < 9; r++) {
+            DMA_CTRL[3].MADR = (uint32_t)s_buf;
+            DMA_CTRL[3].BCR = 0x00010000u | (256u << k);
+            uint32_t t0 = T2V;
+            DMA_CTRL[3].CHCR = chcr;
+            int ok = wait(3, BUSY);
+            uint32_t t = (T2V - t0) & 0xffff;
+            if (!ok) { kill(3); stuck = 1; }
+            if (!r) continue; /* fills the i-cache */
+            if (t < s_cdMin[k]) s_cdMin[k] = t;
+            if (t > s_cdMax[k]) s_cdMax[k] = t;
+        }
     }
     DEV5 = d0;
     COMD = c0;
     *(volatile uint8_t *)0x1f801800 = 0;
     *(volatile uint8_t *)0x1f801803 = 0;
-    return best;
+    return stuck ? 0 : (s_cdMin[1] - s_cdMin[0]) * 10 / 256;
 }
 
 // --- CPU work during a transfer ---
@@ -960,20 +1061,60 @@ CESTER_MAYBE_TEST(stop_keeping_mode_leaves_ram, dma_edges,
     cester_assert_int_eq(0, svHits);
 )
 
+// Where a stop leaves D2_MADR, the list can go on: writing CHCR alone sends the
+// rest. No node is lost and none is sent twice.
+CESTER_MAYBE_TEST(stopped_list_goes_on, dma_edges,
+    restartList(200, 4);
+    P("RESTART stops inside the list=%d, wrong address=%d, wrong at the stop=%d, wrong at the end=%d\n", rsMid, rsBadMadr,
+      rsBadStop, rsBadEnd);
+    cester_assert_int_gt(rsMid, 50);
+    cester_assert_int_eq(0, rsBadMadr);
+    cester_assert_int_eq(0, rsBadStop);
+    cester_assert_int_eq(0, rsBadEnd);
+)
+
+// While the GPU does not ask for data, bit 28 sends one node, and bits 28 and
+// 29 together send the whole list. Bit 28 is clear at the end in both cases.
+CESTER_MAYBE_TEST(forced_list, dma_edges,
+    int none = forcedList(0x01000401u);
+    P("FLIST 01000401 nodes=%d last=%d chcr=%08x\n", none, flSeen, flChcr);
+    cester_assert_int_eq(0, none);
+    cester_assert_uint_eq(0u, flSeen);
+    cester_assert_uint_eq(0x01000401u, flChcr);
+    int one = forcedList(0x11000401u);
+    P("FLIST 11000401 nodes=%d last=%d chcr=%08x\n", one, flSeen, flChcr);
+    cester_assert_int_eq(1, one);
+    cester_assert_uint_eq(1u, flSeen);
+    cester_assert_uint_eq(0x01000401u, flChcr);
+    int all = forcedList(0x31000401u);
+    P("FLIST 31000401 nodes=%d last=%d chcr=%08x\n", all, flSeen, flChcr);
+    cester_assert_int_eq(4, all);
+    cester_assert_uint_eq(4u, flSeen);
+    cester_assert_uint_eq(0x20000401u, flChcr);
+)
+
 // ---- CD-ROM transfer rate (timing; hardware only) ----
 
-// DEV5 00020843h gives ~24 clks/word; 00020943h ~40 with the
-// boot COM_DELAY 00031125h, and ~68 with 0000132Ch.
+// The rate depends on DEV5 and COM_DELAY together. With bit 29 of DEV5 set
+// (DMA timing override) COM_DELAY does not matter. Chopped into one word and 16
+// cycles for the CPU, a word takes about 21 cycles more.
 CESTER_MAYBE_TEST(cd_rate, dma_edges,
-    uint32_t slow24 = cdPer256(0x00020843u, 0x00031125u);
-    uint32_t slow40 = cdPer256(0x00020943u, 0x00031125u);
-    uint32_t slow68 = cdPer256(0x00020943u, 0x0000132cu);
-    P("CDRATE 943/132c=%u (/word %u)\n", slow68, slow68 / 256);
-    P("CDRATE 843=%u (/word %u.%u) 943=%u (/word %u.%u)\n", slow24, slow24 / 256, (slow24 % 256) * 10 / 256, slow40,
-      slow40 / 256, (slow40 % 256) * 10 / 256);
-    cester_assert_int_eq(1, slow24 >= 256 * 22 && slow24 <= 256 * 27); /* ~24 */
-    cester_assert_int_eq(1, slow40 >= 256 * 36 && slow40 <= 256 * 44); /* ~40 */
-    cester_assert_int_eq(1, slow68 >= 256 * 64 && slow68 <= 256 * 72); /* ~68 */
+    static const struct { uint32_t dev5, com, chcr, rate10; } arms[] = {
+        { 0x00020843u, 0x00031125u, 0x11000000u, 244 }, /* set by the BIOS on boot */
+        { 0x00020943u, 0x00031125u, 0x11000000u, 404 },
+        { 0x00020943u, 0x0000132cu, 0x11000000u, 682 }, /* set by the BIOS for a sector */
+        { 0x00020943u, 0x00001323u, 0x11000000u, 320 }, /* CdGetSector of Sony's library */
+        { 0x21020843u, 0x00001325u, 0x11000000u, 122 }, /* CdGetSector2, not chopped */
+        { 0x21020843u, 0x00031125u, 0x11000000u, 122 },
+        { 0x21020843u, 0x00001325u, 0x11400100u, 334 }, /* CdGetSector2 */
+    };
+    for (unsigned k = 0; k < sizeof(arms) / sizeof(arms[0]); k++) {
+        uint32_t rate = cdRate(arms[k].dev5, arms[k].com, arms[k].chcr);
+        P("CDRATE DEV5=%08x COM=%08x CHCR=%08x: 256 words %d..%d, 512 words %d..%d, %d.%d per word\n", arms[k].dev5,
+          arms[k].com, arms[k].chcr, s_cdMin[0], s_cdMax[0], s_cdMin[1], s_cdMax[1], rate / 10, rate % 10);
+        cester_assert_uint_ge(rate, arms[k].rate10 - 5);
+        cester_assert_uint_le(rate, arms[k].rate10 + 5);
+    }
 )
 
 // ---- CPU work during a DMA6 burst (timing; hardware only) ----
