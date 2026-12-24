@@ -79,6 +79,40 @@ CESTER_BODY(
         }
         return playing;
     }
+
+    // Lines per second of the console and the video mode the test runs on.
+    static uint32_t hblankRate() {
+        int palConsole = *((const char *)0xbfc7ff52) == 'E';
+        int pal = (GPU_STATUS & 0x00100000) != 0;
+        return pal ? (palConsole ? 15625 : 15769) : (palConsole ? 15607 : 15734);
+    }
+
+    // The magic, then the packets of a song.
+    static uint32_t s_song[64];
+    static unsigned s_words;
+
+    static void startSong() {
+        __builtin_memcpy(s_song, s_magic, 16);
+        s_words = 4;
+    }
+
+    static unsigned packet(unsigned type, unsigned length, uint32_t a, uint32_t b, uint32_t c) {
+        unsigned start = s_words;
+        s_song[s_words++] = (type << 24) | length;
+        if (length > 0) s_song[s_words++] = a;
+        if (length > 1) s_song[s_words++] = b;
+        if (length > 2) s_song[s_words++] = c;
+        return start;
+    }
+
+    // An order table of one looping pattern, and its header, which has to be
+    // pointed at the pattern's stream once that is written.
+    static void oneOrder() {
+        packet(PKT_ORDER_TABLE, 3, 1, 0, 0);
+        packet(PKT_PATTERN_HDR, 1, 0, 0, 0);
+    }
+
+    static void patternStartsHere() { s_song[s_words - 1] = s_words * 4; }
 )
 
 CESTER_TEST(spdplayer_sound_effects_in_a_row, test_instance,
@@ -106,4 +140,24 @@ CESTER_TEST(spdplayer_sound_effects_in_a_row, test_instance,
         if (playing != 0x321c01) ramsyscall_printf("sound_effects_in_a_row: run %u, voices %x\n", run, playing);
     }
     cester_assert_uint_eq(0, lost);
+)
+
+CESTER_TEST(spdplayer_play_after_silence, test_instance,
+    // SPD_Silence stops the song, not the SPU: SPD_Seek starts it again,
+    // unmuted, SPUCNT bit 14.
+    startSong();
+    oneOrder();
+    patternStartsHere();
+    packet(PKT_REG_WRITE, 1, 0x00041000, 0, 0);
+    packet(PKT_WAIT, 1, 10, 0, 0);
+    packet(PKT_END_PATTERN, 0, 0, 0, 0);
+    unsigned voices = SPD_Load(s_song, s_words * 4);
+    SPD_Silence();
+    SPD_Seek(0);
+    SPD_Poll();
+    uint16_t ctrl = SPU_CTRL, rate = SPU_VOICES[0].sampleRate;
+    ramsyscall_printf("play_after_silence: %u voices, SPUCNT %04x, rate %04x\n", voices, ctrl, rate);
+    cester_assert_uint_eq(24, voices);
+    cester_assert_uint_eq(0x1000, rate);
+    cester_assert_uint_eq(0xc000, ctrl);
 )

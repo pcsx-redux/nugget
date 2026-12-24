@@ -616,4 +616,6 @@ void SPD_Silence() {
     s_stream = NULL;
     s_waitRemaining = 0;
     s_regTailCount = 0;
+    // The song and its samples are still loaded, and SPD_Seek starts it again.
+    SPUUnMute();
 }
