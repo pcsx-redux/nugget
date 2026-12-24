@@ -79,7 +79,8 @@ static __attribute__((noreturn, used)) void warmBootMain() {
     __builtin_unreachable();
 }
 
-// A0:A0. Restarts the kernel and boots from the disc again, without the shell.
+// A0:A0. Restarts the kernel and starts the same file again, without the shell
+// and without reading SYSTEM.CNF: the table sizes are those of the last SetConf.
 // Called by programs that want to start over, from any stack; the kernel goes
 // back to its own, out of the way of what it is about to load.
 void warmBoot() {
@@ -407,6 +408,35 @@ static void printBoardConfiguration() {
 #endif
 }
 
+#ifndef OPENBIOS_BOOT_MODE_NO_CDROM
+// Sets s_configuration and s_binaryPath from SYSTEM.CNF, or to the defaults.
+static void loadConfiguration(const char *systemCnfPath, const char *binaryPath) {
+    SETJMPFATAL(0x386);
+    POST = 9;
+    SETJMPFATAL(0x387);
+    int fd = syscall_open(systemCnfPath, PSXF_READ);
+    if (fd < 0) {
+        SETJMPFATAL(0x391);
+        *((uint32_t *)0x00000180) = 0;
+        s_configuration = g_defaultConfiguration;
+        strcpy(s_binaryPath, binaryPath);
+    } else {
+        psxprintf("setup file    : %s\n", systemCnfPath);
+        SETJMPFATAL(0x38f);
+        int sysCnfSize = syscall_read(fd, g_readBuffer, 2048);
+        if (sysCnfSize == 0) {
+            s_configuration = g_defaultConfiguration;
+            strcpy(s_binaryPath, binaryPath);
+        } else {
+            g_readBuffer[sysCnfSize] = 0;
+            syscall_close(fd);
+            SETJMPFATAL(0x390);
+            loadSystemCnf(g_readBuffer, &s_configuration, s_binaryPath);
+        }
+    }
+}
+#endif
+
 static void boot(char *systemCnfPath, char *binaryPath, int warm) {
     POST = 1;
     writeCOP0Status(readCOP0Status() & ~0x401);
@@ -417,6 +447,15 @@ static void boot(char *systemCnfPath, char *binaryPath, int warm) {
     // copyDataAndInitializeBSS(), as it is by far the slowest part of the
     // initialization sequence.
     clearWatchdog();
+    // A warm boot keeps these two, which are about to be cleared.
+    struct Configuration configuration = s_configuration;
+#ifndef OPENBIOS_BOOT_MODE_NO_CDROM
+    char previousBinaryPath[sizeof(s_binaryPath)];
+    if (warm) {
+        strcpy(previousBinaryPath, s_binaryPath);
+        binaryPath = previousBinaryPath;
+    }
+#endif
     copyDataAndInitializeBSS();
     POST = 3;
     clearWatchdog();
@@ -456,7 +495,7 @@ static void boot(char *systemCnfPath, char *binaryPath, int warm) {
     printBoardConfiguration();
     POST = 6;
     muteSpu();
-    s_configuration = g_defaultConfiguration;
+    s_configuration = warm ? configuration : g_defaultConfiguration;
     psxprintf("KERNEL SETUP!\n");
     syscall_kernInitheap(HEAP_BASE, HEAP_SIZE);
     initHandlersArray(4);
@@ -503,35 +542,17 @@ static void boot(char *systemCnfPath, char *binaryPath, int warm) {
     // See the note about hooks in main().
     runExp1PostHook();
     psxprintf("\nBOOTSTRAP LOADER\n");
-    SETJMPFATAL(0x386);
-    POST = 9;
-    SETJMPFATAL(0x387);
-    int fd = syscall_open(systemCnfPath, PSXF_READ);
-    if (fd < 0) {
-        SETJMPFATAL(0x391);
-        *((uint32_t *)0x00000180) = 0;
-        s_configuration = g_defaultConfiguration;
+    if (warm) {
         strcpy(s_binaryPath, binaryPath);
     } else {
-        psxprintf("setup file    : %s\n", systemCnfPath);
-        SETJMPFATAL(0x38f);
-        int sysCnfSize = syscall_read(fd, g_readBuffer, 2048);
-        if (sysCnfSize == 0) {
-            s_configuration = g_defaultConfiguration;
-            strcpy(s_binaryPath, binaryPath);
-        } else {
-            g_readBuffer[sysCnfSize] = 0;
-            syscall_close(fd);
-            SETJMPFATAL(0x390);
-            loadSystemCnf(g_readBuffer, &s_configuration, s_binaryPath);
-        }
+        loadConfiguration(systemCnfPath, binaryPath);
+        SETJMPFATAL(0x388);
+        kernelSetup();
     }
-    SETJMPFATAL(0x388);
-    kernelSetup();
     psxprintf("boot file     : %s\n", s_binaryPath);
     SETJMPFATAL(0x389);
     zeroUserMemoryUntilStack();
-    handOffSpu();
+    if (!warm) handOffSpu();
     if (!loadExe(s_binaryPath, &s_binaryInfo)) fatal(0x38a);
     psxprintf("EXEC:PC0(%08x)  T_ADDR(%08x)  T_SIZE(%08x)\n", s_binaryInfo.pc, s_binaryInfo.text_addr,
               s_binaryInfo.text_size);
