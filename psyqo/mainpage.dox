@@ -1,10 +1,31 @@
 /**
 
-@mainpage
+@mainpage PSYQo and the other nugget libraries
 
-This is the online documentation for the PS1 collection of projects named
-<a href="https://github.com/pcsx-redux/nugget/blob/main/doc/README.md">"nugget"</a>,
-and in particular, the <a href="https://github.com/pcsx-redux/nugget/tree/main/psyqo#psyqo">"psyqo"</a>
-project itself.
+PSYQo is a C++20 library for writing PlayStation programs: the GPU and its ordering tables,
+controllers, memory cards, the CD-ROM drive, sound, fixed point math and the GTE, coroutines and
+a task queue.
+
+Start with these:
+
+- @ref psyqo/GETTING_STARTED.md "Getting started": the toolchain, a first program, and running it.
+- @ref psyqo/CONCEPTS.md "Concepts": applications and scenes, fragments, memory, and what costs time
+  on the console.
+- [The examples](https://github.com/pcsx-redux/nugget/tree/main/psyqo/examples), one small
+  program per subject, each with its source.
+
+The reference, by what you are doing:
+
+- A program's frame: psyqo::Application, psyqo::Scene, psyqo::GPU
+- Drawing: psyqo::Fragments, psyqo::OrderingTable, psyqo::Prim, psyqo::Font
+- Math: psyqo::FixedPoint, psyqo::Vector, psyqo::Trig, psyqo::GTE
+- Input and storage: psyqo::SimplePad, psyqo::AdvancedPad, psyqo::MemoryCard, psyqo::CDRomDevice,
+  psyqo::ISO9660Parser
+- Waiting for things: psyqo::TaskQueue, psyqo::Coroutine
+- Files from the disc, archives and movies: psyqo::paths
+
+The same repository, [nugget](https://github.com/pcsx-redux/nugget), also holds
+[OpenBIOS](https://github.com/pcsx-redux/nugget/tree/main/openbios), a free replacement for the console's BIOS, and the music
+players. @ref psyqo/GETTING_STARTED.md "Getting started" says how to add it to a project.
 
 */
