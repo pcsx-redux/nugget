@@ -341,17 +341,22 @@ int dev_bu_read(struct File *file, void *buffer, int size) {
 
     int writtenSectorCount = 0;
     while (sectorCount > 0) {
-        int sectorLimit = sectorStart & 0x3f;
-        if ((sectorStart > 0) && (sectorLimit != 0)) {
-            sectorLimit -= 0x40;
-        }
-        sectorLimit = 0x40 - sectorLimit;
+        // The sectors left in this block. The next one can be anywhere.
+        int sectorLimit = 0x40 - (sectorStart & 0x3f);
         int actualSectorCount = sectorCount;
         if (sectorCount > sectorLimit) actualSectorCount = sectorLimit;
         int absoluteSector = buRelativeToAbsoluteSector(port, file->LBA, sectorStart);
-        int bytesWritten = buReadBuffer(deviceId, absoluteSector, actualSectorCount, buffer);
+        int transferCount = actualSectorCount;
+        if (absoluteSector == -1) {
+            // Past the last block. The first sector goes to a spare one, as on
+            // the retail kernel, which goes on with the card's directory from
+            // there. The others only count here.
+            transferCount = 1;
+            actualSectorCount = sectorCount;
+        }
+        int bytesWritten = buReadBuffer(deviceId, absoluteSector, transferCount, buffer);
         sectorCount -= actualSectorCount;
-        if (bytesWritten != (actualSectorCount * 0x80)) break;
+        if (bytesWritten != (transferCount * 0x80)) break;
         sectorStart += actualSectorCount;
         buffer += actualSectorCount * 0x80;
         writtenSectorCount += actualSectorCount;
@@ -410,17 +415,22 @@ int dev_bu_write(struct File *file, void *buffer, int size) {
 
     int writtenSectorCount = 0;
     while (sectorCount > 0) {
-        int sectorLimit = sectorStart & 0x3f;
-        if ((sectorStart > 0) && (sectorLimit != 0)) {
-            sectorLimit -= 0x40;
-        }
-        sectorLimit = 0x40 - sectorLimit;
+        // The sectors left in this block. The next one can be anywhere.
+        int sectorLimit = 0x40 - (sectorStart & 0x3f);
         int actualSectorCount = sectorCount;
         if (sectorCount > sectorLimit) actualSectorCount = sectorLimit;
         int absoluteSector = buRelativeToAbsoluteSector(port, file->LBA, sectorStart);
-        int bytesWritten = buWriteBuffer(deviceId, absoluteSector, actualSectorCount, buffer);
+        int transferCount = actualSectorCount;
+        if (absoluteSector == -1) {
+            // Past the last block. The first sector goes to a spare one, as on
+            // the retail kernel, which goes on with the card's directory from
+            // there. The others only count here.
+            transferCount = 1;
+            actualSectorCount = sectorCount;
+        }
+        int bytesWritten = buWriteBuffer(deviceId, absoluteSector, transferCount, buffer);
         sectorCount -= actualSectorCount;
-        if (bytesWritten != (actualSectorCount * 0x80)) break;
+        if (bytesWritten != (transferCount * 0x80)) break;
         sectorStart += actualSectorCount;
         buffer += actualSectorCount * 0x80;
         writtenSectorCount += actualSectorCount;
