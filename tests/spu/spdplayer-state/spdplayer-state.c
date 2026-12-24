@@ -176,3 +176,73 @@ CESTER_TEST(spdplayer_master_volume, test_instance,
     }
     SPD_SetMasterVolume(0x3800);
 )
+
+CESTER_TEST(spdplayer_starting_rate, test_instance,
+    // 50 Hz in the header, and 100 Hz from inside the pattern: the song starts
+    // at 50, plays on at 100, and selecting the subsong again starts at 50.
+    startSong();
+    packet(PKT_TICK_RATE, 1, 50 << 16, 0, 0);
+    oneOrder();
+    patternStartsHere();
+    packet(PKT_WAIT, 1, 2, 0, 0);
+    packet(PKT_TICK_RATE, 1, 100 << 16, 0, 0);
+    packet(PKT_WAIT, 1, 2, 0, 0);
+    packet(PKT_END_PATTERN, 0, 0, 0, 0);
+    SPD_Load(s_song, s_words * 4);
+    uint32_t loaded = SPD_hblanks;
+    SPD_Poll();
+    uint32_t first = SPD_hblanks;
+    SPD_Poll();
+    SPD_Poll();
+    uint32_t later = SPD_hblanks;
+    SPD_SelectSubsong(0);
+    uint32_t selected = SPD_hblanks;
+    uint32_t at50 = hblankRate() / 50, at100 = hblankRate() / 100;
+    ramsyscall_printf("starting_rate: %u, %u, %u, then %u\n", loaded, first, later, selected);
+    cester_assert_uint_eq(at50, loaded);
+    cester_assert_uint_eq(at50, first);
+    cester_assert_uint_eq(at100, later);
+    cester_assert_uint_eq(at50, selected);
+)
+
+CESTER_TEST(spdplayer_rate_after_patterns, test_instance,
+    // The format doesn't rely on the packets' order: a rate after the pattern
+    // is as good as one before it, and the last of them counts.
+    startSong();
+    packet(PKT_TICK_RATE, 1, 60 << 16, 0, 0);
+    oneOrder();
+    patternStartsHere();
+    packet(PKT_WAIT, 1, 2, 0, 0);
+    packet(PKT_TICK_RATE, 1, 100 << 16, 0, 0);
+    packet(PKT_END_PATTERN, 0, 0, 0, 0);
+    packet(PKT_TICK_RATE, 1, 50 << 16, 0, 0);
+    SPD_Load(s_song, s_words * 4);
+    uint32_t loaded = SPD_hblanks, at50 = hblankRate() / 50;
+    ramsyscall_printf("rate_after_patterns: %u\n", loaded);
+    cester_assert_uint_eq(at50, loaded);
+)
+
+CESTER_TEST(spdplayer_rate_in_pattern_only, test_instance,
+    // With no rate anywhere else, the song starts at the first one in its
+    // patterns; with none at all, at 50 Hz, the format's default.
+    startSong();
+    oneOrder();
+    patternStartsHere();
+    packet(PKT_TICK_RATE, 1, 100 << 16, 0, 0);
+    packet(PKT_WAIT, 1, 2, 0, 0);
+    packet(PKT_TICK_RATE, 1, 200 << 16, 0, 0);
+    packet(PKT_WAIT, 1, 2, 0, 0);
+    packet(PKT_END_PATTERN, 0, 0, 0, 0);
+    SPD_Load(s_song, s_words * 4);
+    uint32_t loaded = SPD_hblanks, at100 = hblankRate() / 100;
+    startSong();
+    oneOrder();
+    patternStartsHere();
+    packet(PKT_WAIT, 1, 2, 0, 0);
+    packet(PKT_END_PATTERN, 0, 0, 0, 0);
+    SPD_Load(s_song, s_words * 4);
+    uint32_t none = SPD_hblanks, at50 = hblankRate() / 50;
+    ramsyscall_printf("rate_in_pattern_only: %u, without any %u\n", loaded, none);
+    cester_assert_uint_eq(at100, loaded);
+    cester_assert_uint_eq(at50, none);
+)

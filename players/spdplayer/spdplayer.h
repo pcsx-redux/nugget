@@ -84,7 +84,7 @@ void SPD_Seek(unsigned order);
 // subsongs to order tables, and without one each order table
 // is a subsong, in file order. Subsong 0 plays after loading.
 // Playback continues from the subsong's first order on the
-// next call to SPD_Poll.
+// next call to SPD_Poll, at the file's starting tick rate.
 void SPD_SelectSubsong(unsigned subsong);
 
 // These are fine to change outside of SPD_Poll.

@@ -127,6 +127,8 @@ static unsigned s_macroCount = 0;
 
 // Tick rate in 16.16 fixed-point Hz
 static uint32_t s_tickRateFP = 50 << 16;  // default 50 Hz
+// Payload of the tick rate packet the song starts at, or NULL
+static const uint32_t* s_startRate = NULL;
 
 // Reapplies the current master volume so it survives load/silence cycles (SPUInit is called
 // by both loadInternal() and SPD_Silence()); SPD_SetMasterVolume persists through these.
@@ -310,12 +312,6 @@ static void parsePackets(const uint8_t* base, uint32_t size, int skipSamples) {
                 }
                 break;
 
-            case PKT_TICK_RATE:
-                if (len >= 1) {
-                    s_tickRateFP = payload[0];
-                }
-                break;
-
             case PKT_VOICE_COUNT:
                 if (len >= 1) {
                     SPD_VoiceCount = payload[0];
@@ -364,6 +360,36 @@ static int loadOrderTable(unsigned subsong) {
     return 1;
 }
 
+// Find the rate the song starts at: the last one outside of the pattern streams, wherever it is in
+// the file, as the ones inside are only for when they are played. Without any, the first one inside.
+static void findStartRate() {
+    const uint32_t* ptr = (const uint32_t*)(s_fileBase + 16);
+    const uint32_t* end = (const uint32_t*)(s_fileBase + s_fileSize);
+    uint32_t lastEnd = 0;  // offset of the last end of pattern so far
+    s_startRate = NULL;
+    while (ptr < end) {
+        uint32_t header = readPacketHeader(ptr);
+        uint32_t len = packetLength(header);
+        uint32_t offset = (const uint8_t*)ptr - s_fileBase;
+        if (packetType(header) == PKT_END_PATTERN) {
+            lastEnd = offset;
+        } else if (packetType(header) == PKT_TICK_RATE && len >= 1) {
+            // Without an order table, the whole file is the stream.
+            int inside = s_orderTableCount == 0;
+            for (unsigned i = 0; i < SPD_PatternCount; i++) {
+                if (s_patternOffsets[i] > lastEnd && s_patternOffsets[i] <= offset) inside = 1;
+            }
+            if (!inside || s_startRate == NULL) s_startRate = ptr + 1;
+        }
+        ptr = ptr + 1 + len;
+    }
+}
+
+static void resetTickRate() {
+    s_tickRateFP = s_startRate ? s_startRate[0] : 50 << 16;
+    updateHblanks();
+}
+
 static unsigned loadInternal(const void* data, uint32_t size,
                              const void* sampleData, uint32_t sampleSize) {
     if (!SPD_Check(data, size)) return 0;
@@ -388,7 +414,6 @@ static unsigned loadInternal(const void* data, uint32_t size,
     s_orderTableCount = 0;
     s_subsongTable = NULL;
     SPD_SubsongCount = 0;
-    s_tickRateFP = 50 << 16;
     s_macroCount = 0;
 
     if (sampleData && sampleSize > 16) {
@@ -411,7 +436,8 @@ static unsigned loadInternal(const void* data, uint32_t size,
     SPUUnMute();
 
     // Calculate hblank timing
-    updateHblanks();
+    findStartRate();
+    resetTickRate();
 
     SPD_SubsongCount = s_subsongTable ? packetLength(*s_subsongTable) : s_orderTableCount;
     // A subsong table pointing subsong 0 at an order table the file lacks makes the file invalid.
@@ -454,6 +480,7 @@ void SPD_Seek(unsigned order) {
 
 void SPD_SelectSubsong(unsigned subsong) {
     if (!loadOrderTable(subsong)) return;
+    resetTickRate();
     SPD_ChangeOrderNextTick = 0;
     s_stream = NULL;
     s_loopPoint = NULL;
