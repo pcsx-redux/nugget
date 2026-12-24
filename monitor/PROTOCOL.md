@@ -144,7 +144,8 @@ The DTL-H2700 ATCONS block sits behind EXP2 at `0x1F802000`.
 port, its EEPROM set to CPU-style FIFO mode; the host sees a serial port
 whose rate setting is ignored.
 
-Of the presets, only `orion` has run on hardware (SCPH-1001 and SCPH-7502).
+Of the presets, only `orion`, `powerreplay` and `picodev-usb` have run on
+hardware.
 
 | Register | Address | Width | Use |
 |----------|---------|-------|-----|
@@ -155,9 +156,9 @@ Of the presets, only `orion` has run on hardware (SCPH-1001 and SCPH-7502).
   first.
 - Addresses: `MONITOR_FT232H_BOARD` selects a preset from
   `monitor/hosts/ft232h-boards.mk` (`psx232h-a20`, `psx232h-a0`,
-  `picodev-usb`, `picodev-uart`, `piodev-lite`, `orion`), or `MONITOR_FT232H_DATA`,
-  `MONITOR_FT232H_STATUS` and `MONITOR_FT232H_EXP1_CONFIG` are passed
-  directly. With no setting the link uses `0xBF000000` / `0xBF100000` and
+  `picodev-usb`, `picodev-uart`, `piodev-lite`, `orion`, `powerreplay`), or
+  `MONITOR_FT232H_DATA`, `MONITOR_FT232H_STATUS` and
+  `MONITOR_FT232H_EXP1_CONFIG` are passed directly. With no setting the link uses `0xBF000000` / `0xBF100000` and
   EXP1 config `(23 << 16) | 0x2422`.
 - Link init writes `MONITOR_FT232H_EXP1_CONFIG`, when defined, to the EXP1
   delay/size register (`0x1F801008`). Nothing else is initialised.
