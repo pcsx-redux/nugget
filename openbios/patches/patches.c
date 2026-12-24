@@ -178,6 +178,16 @@ static const struct patch C0patches[] = {
 
 // end of auto generated code
 
+// Printing a line takes longer than three CD-ROM sectors, with interrupts off:
+// a game that asks for a table while it loads loses data (Smash Court). The
+// retail kernels print nothing here. Build with LOG_PATCHES=true to see what
+// is found.
+#ifdef OPENBIOS_LOG_PATCHES
+#define patch_log romsyscall_printf
+#else
+#define patch_log(...) ((void)0)
+#endif
+
 uint32_t g_patch_decoy_offset;
 
 // Scratch for PATCH_DECOY callers, and the table pointing into it. The
@@ -217,6 +227,7 @@ void* patch_hook(uint32_t* ra, enum patch_table table, void* realTable) {
     const struct patch* patches = NULL;
     unsigned size = 0;
     char t = 'x';
+    (void)t;  // only used by patch_log
     switch (table) {
         case PATCH_TABLE_B0:
             patches = B0patches;
@@ -237,8 +248,7 @@ void* patch_hook(uint32_t* ra, enum patch_table table, void* realTable) {
     while (size--) {
         if (patches->hash == h) {
             if (!patches->quiet) {
-                romsyscall_printf("Found %c0 patch hash %08x \"%s\", issued from %p, executing...\n", t, h,
-                                  patches->name, ra);
+                patch_log("Found %c0 patch hash %08x \"%s\", issued from %p, executing...\n", t, h, patches->name, ra);
             }
             for (unsigned i = 0; i < sizeof(g_patch_decoy_scratch) / sizeof(g_patch_decoy_scratch[0]); i++)
                 g_patch_decoy_scratch[i] = 0;
@@ -270,7 +280,7 @@ void* patch_hook(uint32_t* ra, enum patch_table table, void* realTable) {
         if (s_logged[i] == ra) break;
         if (s_logged[i]) continue;
         s_logged[i] = ra;
-        romsyscall_printf("Couldn't find %c0 patch hash %08x issued from %p, continuing.\n", t, h, ra);
+        patch_log("Couldn't find %c0 patch hash %08x issued from %p, continuing.\n", t, h, ra);
         break;
     }
     return realTable;

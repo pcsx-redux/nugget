@@ -39,6 +39,7 @@ The Makefile features several toggles to mutate the way the compilation works. D
 - `BOOT_MODE=psexe` will remove the shell and CD-ROM boot code altogether. This is meant to be used alongside `EMBED_PSEXE` to build ROMs for arcade systems and such, which typically use non-standard storage devices and require a custom shell.
 - `SPLASH_SCREEN=true` will make the kernel display color bars on screen during initialization. This is also done by some official non-retail BIOS variants and is useful when using the `EMBED_PSEXE` option with a large (100+ KB) binary, as relocating it to RAM will take a couple of seconds.
 - `INSTALL_TTY_CONSOLE=true` will make OpenBIOS install a DTL-H2000 host console driver in place of the default "dummy" TTY driver. Note that this is *not* the DUART driver found in a retail BIOS.
+- `LOG_PATCHES=true` will print a line on the TTY when a program asks for the B0 or C0 table and a known patch is found, or none is. This takes long enough, with interrupts off, to make some games lose CD-ROM sectors.
 
 ## Status
 
