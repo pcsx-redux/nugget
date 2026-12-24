@@ -108,7 +108,7 @@ int cdromReadPathTable() {
     }
     s_cachedDirectoryEntryID = 0;
     s_pathTableCount = entryID - 1;
-    s_currentDiscHash = hash;
+    s_currentDiscHash = hash ? hash : 1;  // 0 means that nothing is loaded
     return 1;
 }
 
@@ -230,7 +230,7 @@ static int findDirectoryEntryForFilename(int id, const char *filename) {
             continue;
         }
 
-        if (readDirectory(directoryID) == 0) {
+        if (readDirectory(directoryID) != 1) {
             // Cannot read directory directoryID
             break;
         }
