@@ -105,6 +105,9 @@ void SPD_SetMasterVolume(uint32_t volume);
 // The pitch is a raw SPU sample rate register value (0x1000 = 44100 Hz).
 // Volume is 0-16383. The voice must be >= SPD_VoiceCount.
 // Takes about 0.3 ms, most of it waiting for the SPU to see the key-on.
+// An SPD_Poll in the middle of it can lose a key-on, its own or this one.
+// If SPD_Poll runs from an interrupt, either mask that interrupt around
+// this call, or make the call from the interrupt's handler.
 void SPD_PlaySoundEffect(unsigned voice, unsigned sampleID, uint16_t pitch, int16_t volume);
 
 // Stop all playback and reset the SPU. The song stays loaded:
