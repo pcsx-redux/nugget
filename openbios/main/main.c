@@ -183,6 +183,7 @@ static void findWordItem(const char *systemCnf, void *item_, const char *name) {
     int started = 0;
     while (1) {
         c = *systemCnf++;
+        if (((c == '\r') || (c == '\n')) && !started) return;
         if (isspace(c) && !started) continue;
         started = 1;
         if (isxdigit(c)) {
@@ -194,10 +195,10 @@ static void findWordItem(const char *systemCnf, void *item_, const char *name) {
                 value |= c - 'a' + 10;
             }
         } else {
-            if ((c == 0) || isspace(c)) {
-                *item = value;
-                psxprintf("%s\t%08x\n", name, value);
-            }
+            // Anything else ends the number, as in the retail kernels: Namco
+            // Tennis Smash Court (Europe) has "EVENT = 10H".
+            *item = value;
+            psxprintf("%s\t%08x\n", name, value);
             return;
         }
     }
