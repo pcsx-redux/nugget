@@ -107,7 +107,6 @@ TESTS=(
     "cd-command-overlap;cdrom/command-overlap/cd-command-overlap;interpreter dynarec;$CESTER;"
     "alloc-tracker;tooling/alloc-tracker/alloc-tracker;interpreter;^alloc-tracker: all [0-9]+ checks passed;-debugger"
     "get-random;tooling/get-random/get-random;interpreter dynarec;^get-random: PASS$;"
-    "report-scratchpad;tooling/report-scratchpad/report-scratchpad;interpreter dynarec;$CESTER;"
     "stack-bounds;tooling/stack-bounds/stack-bounds;interpreter;^stack-bounds: PASS;"
     "stack-bounds-churn;tooling/stack-bounds-churn/stack-bounds-churn;interpreter;^stack-bounds-churn: PASS;"
     "stack-bounds-heap-quiet;tooling/stack-bounds-heap-quiet/stack-bounds-heap-quiet;interpreter;^stack-bounds-heap-quiet: PASS;"
@@ -192,9 +191,16 @@ for s in edges-clipping line-endpoints-mask-bit edge-walker-stress texture-basic
     TESTS+=("gpu-raster-$s;gpu/raster/$s/gpu-raster-$s;interpreter;$CESTER;")
 done
 PROBE='^SUMMARY name=[^ ]+ passed=[1-9][0-9]* failed=0'
-TESTS+=("2mb-vram-bank-probe-1mb;gpu/2mb-vram/bank-probe/bank-probe;interpreter;$PROBE;")
-TESTS+=("2mb-vram-clut-y-fold-1mb;gpu/2mb-vram/clut-y-fold/clut-y-fold;interpreter;$PROBE;")
-for d in bank-probe clut-y-fold drawing-area-y drawing-offset-y gate-flip-queued primitives-cross texpage-upper transfer-h-quirk \
+# These two exit 0 with one bank and with two, so each run also names the bank
+# it has to find: an open gate reads open bus with 1MB and the second bank with
+# 2MB, and clut-y-fold draws a fourth time only when the second bank is there.
+BANK='^RESULT bank-probe summary lower_ok=1 gate0=mirror gate1='
+FOLD='^SUMMARY name=clut-y-fold passed='
+TESTS+=("2mb-vram-bank-probe-1mb;gpu/2mb-vram/bank-probe/bank-probe;interpreter;${BANK}open-bus$;")
+TESTS+=("2mb-vram-bank-probe;gpu/2mb-vram/bank-probe/bank-probe;interpreter;${BANK}real$;-2mbvram")
+TESTS+=("2mb-vram-clut-y-fold-1mb;gpu/2mb-vram/clut-y-fold/clut-y-fold;interpreter;${FOLD}3 failed=0;")
+TESTS+=("2mb-vram-clut-y-fold;gpu/2mb-vram/clut-y-fold/clut-y-fold;interpreter;${FOLD}4 failed=0;-2mbvram")
+for d in drawing-area-y drawing-offset-y gate-flip-queued primitives-cross texpage-upper transfer-h-quirk \
          transfer-wrap-y vram-blit-y vram-transfers-y; do
     TESTS+=("2mb-vram-$d;gpu/2mb-vram/$d/$d;interpreter;$PROBE;-2mbvram")
 done
@@ -208,11 +214,11 @@ SKIPS=(
     "cpu/bus-timing/bus-timing|hardware timings to within 4 cycles, which the emulator does not reproduce"
     "cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints CD command timings, no verdict"
     "cpu/cop0-sr/cop0-sr|hardware probe: prints what each SR bit does, no verdict, and ends in the ROM through BEV"
-    "cdrom/commands/cdrom-commands|needs the disc from cdrom/common/create-test-iso.lua and the CD-ROM code from pcsx-redux#1129"
-    "cdrom/reading/cdrom-reading|needs the disc from cdrom/common/create-test-iso.lua and the CD-ROM code from pcsx-redux#1129"
-    "cdrom/playback/cdrom-playback|needs the disc from cdrom/common/create-test-iso.lua and the CD-ROM code from pcsx-redux#1129"
-    "cdrom/race/cdrom-race|needs the disc from cdrom/common/create-test-iso.lua and the CD-ROM code from pcsx-redux#1129"
-    "cdrom/errors/cdrom-errors|needs the disc from cdrom/common/create-test-iso.lua and the CD-ROM code from pcsx-redux#1129"
+    "cdrom/commands/cdrom-commands|needs the full-size disc from cdrom/common/create-test-iso.lua, run by the pcsx-redux gtests"
+    "cdrom/reading/cdrom-reading|needs the full-size disc from cdrom/common/create-test-iso.lua, run by the pcsx-redux gtests"
+    "cdrom/playback/cdrom-playback|needs the full-size disc from cdrom/common/create-test-iso.lua, run by the pcsx-redux gtests"
+    "cdrom/race/cdrom-race|needs the full-size disc from cdrom/common/create-test-iso.lua, run by the pcsx-redux gtests"
+    "cdrom/errors/cdrom-errors|needs the full-size disc from cdrom/common/create-test-iso.lua and Lua that moves the lid, run by the pcsx-redux gtests"
     "cdrom/edc-probe/edc-probe|hardware probe: needs the disc from cdrom/common/create-test-iso.lua, prints what the drive does with bad EDC/ECC sectors, no verdict"
     "dma/modes/dma-modes|hardware probe: prints DMA register states per sync mode, loops forever, no verdict"
     "dma/priority/dma-priority|hardware probe: prints DMA arbitration timings, loops forever, no verdict"
@@ -281,7 +287,8 @@ SKIPS=(
     "sio/pad-config-port2/pad-config-port2|the pad-config test built for port 2, for the farm console whose DualShock 2 is there"
     "sio/ds2-buttons/ds2-buttons|needs a DualShock 2 on port 2"
     "sio/memcard-pad-slot2/memcard-pad-slot2|the memcard-pad test built for slot 2, for the farm console whose test card is there"
-    "tooling/pcdrv-net/pcdrv-net|needs a TCP echo peer on 127.0.0.1:37373, run by the pcsx-redux gtests"
+    "tooling/pcdrv-net/pcdrv-net|needs a TCP echo peer on 127.0.0.1:37373, which no CI job sets up"
+    "tooling/report-scratchpad/report-scratchpad|checks nothing unless PCSX_TEST_REPORT_DIR is set, run by the pcsx-redux gtests with it set"
     "tooling/pcdrv-args/pcdrv-args|needs -guestarg arguments, run by the pcsx-redux gtests"
     "sio/multitap/multitap|needs -shmdisplay host input and multitap from pcsx-redux#2471, run by the pcsx-redux gtests"
     "sio/tapcard/tapcard|needs a setup-*.lua arm and tap memory cards in pcsx-redux, run by the pcsx-redux gtests"

@@ -297,12 +297,15 @@ const SKIPS = [
     'psyqo/cdrom-status/cdrom-status|opens and closes the lid from the emulator (setup.lua)',
     'tooling/profiler/profiler|fixture for the emulator call-path profiler, checks nothing itself, no hardware verdict',
 ];
-for (const d of ['bank-probe', 'clut-y-fold', 'display-area-y', 'drawing-area-y', 'drawing-offset-y', 'fast-fill-h-quirk', 'fast-fill-y',
-                 'gp1-09-matrix', 'primitives-cross', 'transfer-h-quirk', 'vram-blit-y', 'vram-transfers-y']) {
+for (const d of ['display-area-y', 'fast-fill-h-quirk', 'fast-fill-y', 'gp1-09-matrix']) {
     SKIPS.push(`gpu/2mb-vram/${d}/${d}|probe for 2MB-VRAM hardware: loops forever, no verdict`);
 }
-for (const d of ['gate-flip-queued', 'texpage-upper', 'transfer-wrap-y']) {
+for (const d of ['drawing-area-y', 'drawing-offset-y', 'gate-flip-queued', 'primitives-cross', 'texpage-upper',
+                 'transfer-h-quirk', 'transfer-wrap-y', 'vram-blit-y', 'vram-transfers-y']) {
     SKIPS.push(`gpu/2mb-vram/${d}/${d}|needs 2MB-VRAM hardware, the pinned consoles have 1MB`);
+}
+for (const d of ['bank-probe', 'clut-y-fold']) {
+    SKIPS.push(`gpu/2mb-vram/${d}/${d}|only reports whether there is a second VRAM bank, and the pinned consoles have 1MB`);
 }
 
 // Ticket failure codes that say nothing about the program. The lower-case
