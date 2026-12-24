@@ -607,24 +607,20 @@ static void MOD_UpdateEffect() {
     }
 }
 
-static void MOD_UpdateRow() {
+// Returns whether an E6x on the row jumps back to the loop's start.
+static int MOD_UpdateRow() {
     const unsigned channels = MOD_Channels;
+    int loop = -1;
     if (MOD_ChangeOrderNextTick) {
         unsigned newOrder = MOD_NextOrder;
         if (newOrder >= MOD_SongLength) newOrder = 0;
         MOD_CurrentRow = 0;
         MOD_CurrentOrder = newOrder;
         MOD_CurrentPattern = MOD_ModuleData[newOrder];
+        MOD_LoopStart = 0;
+        MOD_LoopCount = 0;
     }
-    if (MOD_ChangeRowNextTick) {
-        unsigned newRow = (MOD_NextRow >> 4) * 10 + (MOD_NextRow & 0x0f);
-        if (newRow >= 64) newRow = 0;
-        MOD_CurrentRow = newRow;
-        if (MOD_ChangeOrderNextTick) {
-            if (++MOD_CurrentOrder >= MOD_SongLength) MOD_CurrentOrder = 0;
-            MOD_CurrentPattern = MOD_ModuleData[MOD_CurrentOrder];
-        }
-    }
+    if (MOD_ChangeRowNextTick) MOD_CurrentRow = MOD_NextRow < 64 ? MOD_NextRow : 0;
     MOD_ChangeRowNextTick = 0;
     MOD_ChangeOrderNextTick = 0;
     MOD_RowPointer =
@@ -752,7 +748,7 @@ static void MOD_UpdateRow() {
             case 13:  // pattern break
                 if (!MOD_ChangeRowNextTick) {
                     MOD_ChangeRowNextTick = 1;
-                    MOD_NextRow = effectNibble23;
+                    MOD_NextRow = effectNibble3 * 10 + effectNibble2;
                 }
                 break;
             case 14:  // extended
@@ -783,11 +779,16 @@ static void MOD_UpdateRow() {
                         s_spuInstrumentData[channelData->sampleID].finetune = effectNibble2;
                         break;
                     case 6:  // loop pattern
-                        if (MOD_LoopCount-- == 0) {
-                            MOD_LoopCount = effectNibble2;
-                        }
-                        if (MOD_LoopCount != 0) {
-                            MOD_CurrentRow = MOD_LoopStart;
+                        if (effectNibble2 == 0) {
+                            MOD_LoopStart = MOD_CurrentRow;
+                        } else if (loop < 0) {
+                            // There is a single loop count, so the row's first E6x is the one that counts.
+                            if (MOD_LoopCount == 0) {
+                                MOD_LoopCount = effectNibble2;
+                            } else {
+                                MOD_LoopCount--;
+                            }
+                            loop = MOD_LoopCount != 0;
                         }
                         break;
                     case 7:  // set tremolo waveform
@@ -838,6 +839,7 @@ static void MOD_UpdateRow() {
 
         rowPointer += 4;
     }
+    return loop > 0;
 }
 
 void MOD_Poll() {
@@ -850,11 +852,15 @@ void MOD_Poll() {
     } else {
         MOD_Tick = 0;
         if (newPatternDelay-- == 0) {
-            MOD_UpdateRow();
+            int loop = MOD_UpdateRow();
             newPatternDelay = MOD_PatternDelay;
             // I don't think the original code was handling this properly...
-            if (++MOD_CurrentRow >= 64 || MOD_ChangeRowNextTick) {
+            if (loop && !MOD_ChangeRowNextTick && !MOD_ChangeOrderNextTick) {
+                MOD_CurrentRow = MOD_LoopStart;
+            } else if (++MOD_CurrentRow >= 64 || MOD_ChangeRowNextTick) {
                 MOD_CurrentRow = 0;
+                MOD_LoopStart = 0;
+                MOD_LoopCount = 0;
                 if (++MOD_CurrentOrder >= MOD_SongLength) {
                     MOD_CurrentOrder = 0;
                 }

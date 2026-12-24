@@ -354,6 +354,73 @@ CESTER_TEST(modplayer_vibrato_returns, test_instance,
     cester_assert_uint_eq(769, rates[7]);
 )
 
+CESTER_TEST(modplayer_loop_start, test_instance,
+    // E60 on row 2 and E62 on row 4: rows 2 to 4 are played three times.
+    static const uint8_t expected[12] = {0, 1, 2, 3, 4, 2, 3, 4, 2, 3, 4, 5};
+    uint8_t rows[12];
+    buildModule();
+    setCell(2, 0, 0, 0, 0xe, 0x60);
+    setCell(4, 0, 0, 0, 0xe, 0x62);
+    rowsFromStart("loop_start", rows, 12);
+    for (unsigned i = 0; i < 12; i++) cester_assert_uint_eq(expected[i], rows[i]);
+)
+
+CESTER_TEST(modplayer_loop_default_start, test_instance,
+    // Without an E60 the loop goes back to the top of the pattern, here with
+    // the E62 on two channels, which is still one loop.
+    static const uint8_t expected[16] = {0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 5};
+    uint8_t rows[16];
+    buildModule();
+    setCell(4, 0, 0, 0, 0xe, 0x62);
+    rowsFromStart("loop_default_start", rows, 16);
+    for (unsigned i = 0; i < 16; i++) cester_assert_uint_eq(expected[i], rows[i]);
+    setCell(4, 2, 0, 0, 0xe, 0x62);
+    rowsFromStart("loop_two_channels", rows, 16);
+    for (unsigned i = 0; i < 16; i++) cester_assert_uint_eq(expected[i], rows[i]);
+)
+
+CESTER_TEST(modplayer_loop_start_next_pattern, test_instance,
+    // A loop start doesn't carry over to the next pattern: E60 on row 6, and
+    // D00 there, then E61 on row 3, which goes back to row 0.
+    static const uint8_t expected[13] = {0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 0, 1};
+    uint8_t rows[17];
+    buildModuleWith(4, 2);
+    setCell(3, 0, 0, 0, 0xe, 0x61);
+    setCell(6, 0, 0, 0, 0xe, 0x60);
+    setCell(6, 1, 0, 0, 0xd, 0x00);
+    rowsFromStart("loop_start_next_pattern", rows, 17);
+    for (unsigned i = 0; i < 13; i++) cester_assert_uint_eq(expected[i], rows[i]);
+    cester_assert_uint_eq(3, rows[14]);
+    cester_assert_uint_eq(0, rows[15]);
+    cester_assert_uint_eq(1, rows[16]);
+)
+
+CESTER_TEST(modplayer_loop_cut_short, test_instance,
+    // A loop left by a pattern change is over: E62 and D00 on row 1 of the
+    // first pattern, then E62 on row 3 of the second one, rows 64 and up here,
+    // which plays them three times. So does a program's jump out of a loop.
+    static const uint8_t expected[15] = {0, 1, 64, 65, 66, 67, 64, 65, 66, 67, 64, 65, 66, 67, 68};
+    uint8_t rows[15];
+    buildModuleWith(4, 2);
+    ((struct MODFileFormat *)s_module)->patternTable[1] = 1;
+    setCell(1, 0, 0, 0, 0xe, 0x62);
+    setCell(1, 1, 0, 0, 0xd, 0x00);
+    setCell(64 + 3, 0, 0, 0, 0xe, 0x62);
+    rowsFromStart("loop_cut_short", rows, 15);
+    for (unsigned i = 0; i < 15; i++) cester_assert_uint_eq(expected[i], rows[i]);
+    rowsFromStart("loop_cut_short, first pass", rows, 7);
+    MOD_NextOrder = 1;
+    MOD_ChangeOrderNextTick = 1;
+    unsigned plays = 0;
+    for (unsigned i = 0; i < 13; i++) {
+        MOD_Poll();
+        if (MOD_RowPointer == cell(67, 0)) plays++;
+        for (unsigned t = 0; t < 5; t++) MOD_Poll();
+    }
+    ramsyscall_printf("loop_cut_short: row 67 plays %u times after the jump\n", plays);
+    cester_assert_uint_eq(3, plays);
+)
+
 CESTER_TEST(modplayer_stereo_eight_channels, test_instance,
     // The format puts channels 1 and 4 on the left and 2 and 3 on the right,
     // and 5 to 8 the same way: L R R L L R R L.
@@ -370,6 +437,40 @@ CESTER_TEST(modplayer_stereo_eight_channels, test_instance,
     ramsyscall_printf("stereo_eight_channels: left %02x, right %02x\n", left, right);
     cester_assert_uint_eq(0x99, left);
     cester_assert_uint_eq(0x66, right);
+)
+
+CESTER_TEST(modplayer_jump_and_break, test_instance,
+    // B05 and D10 on the same row go to order 5, row 10. A break alone goes
+    // to the next order, and its parameter is decimal: D32 is row 32.
+    buildModuleWith(4, 8);
+    setCell(0, 0, 0, 0, 0xb, 0x05);
+    setCell(0, 1, 0, 0, 0xd, 0x10);
+    setCell(10, 0, 0, 0, 0xd, 0x32);
+    playThroughRow(1);
+    unsigned order1 = MOD_CurrentOrder, row1 = (MOD_RowPointer - cell(0, 0)) / 16;
+    for (unsigned i = 0; i < 6; i++) MOD_Poll();
+    unsigned order2 = MOD_CurrentOrder, row2 = (MOD_RowPointer - cell(0, 0)) / 16;
+    ramsyscall_printf("jump_and_break: order %u row %u, then order %u row %u\n", order1, row1, order2, row2);
+    // The poll that plays row 10 has already moved on to the next order.
+    cester_assert_uint_eq(6, order1);
+    cester_assert_uint_eq(10, row1);
+    cester_assert_uint_eq(6, order2);
+    cester_assert_uint_eq(32, row2);
+)
+
+CESTER_TEST(modplayer_program_jump, test_instance,
+    // MOD_NextOrder and MOD_NextRow are the order and the row to play next.
+    buildModuleWith(4, 8);
+    playThroughRow(3);
+    MOD_NextOrder = 5;
+    MOD_NextRow = 32;
+    MOD_ChangeOrderNextTick = MOD_ChangeRowNextTick = 1;
+    MOD_Tick = MOD_Speed;
+    MOD_Poll();
+    unsigned order = MOD_CurrentOrder, row = (MOD_RowPointer - cell(0, 0)) / 16;
+    ramsyscall_printf("program_jump: order %u row %u\n", order, row);
+    cester_assert_uint_eq(5, order);
+    cester_assert_uint_eq(32, row);
 )
 
 CESTER_TEST(modplayer_sound_effect_during_poll, test_instance,

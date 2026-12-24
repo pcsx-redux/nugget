@@ -50,7 +50,8 @@ extern const uint8_t* MOD_RowPointer;
 
 // These four are fine to change outside of MOD_Poll.
 // The first two are booleans, and the next two are the values
-// you need them to be set at when MOD_Poll is called next.
+// you need them to be set at when MOD_Poll is called next:
+// a row from 0 to 63, and an index in the order table.
 // If you need immediate row / pattern change, also set
 // MOD_Tick to MOD_Speed.
 extern int MOD_ChangeRowNextTick;
