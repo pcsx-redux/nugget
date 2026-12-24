@@ -523,12 +523,13 @@ CESTER_MAYBE_TEST(misaligned_jump_target, exception_state,
 // With a branch in the slot of a jump to an address that can't be fetched, the
 // failed fetch is the delay slot of that branch: BD is set, EPC is the branch.
 CESTER_MAYBE_TEST(branch_in_slot_of_bad_jump, exception_state,
-    static const uint32_t targets[3] = {0x1f800000u, BAD_ADDR, 2};
+    static const uint32_t targets[2] = {0x1f800000u, BAD_ADDR};
     static const uint32_t branches[3] = {OP_BEQ(0, 0, 4), OP_BNE(0, 0, 4), OP_JR(A1)};
     for (unsigned mode = 0; mode < MODES; mode++) for (unsigned arm = 0; arm < 9; arm++) {
         uint32_t seg = modeSeg(mode);
         uint32_t id = (arm << 4) | mode;
         begin();
+        s_before.bd = 0;
         uint32_t target = arm / 3 == 2 ? at(seg, 20) + 2 : targets[arm / 3];
         s_trap.in[0] = target;
         s_trap.in[1] = at(seg, 28);
@@ -547,17 +548,18 @@ CESTER_MAYBE_TEST(branch_in_slot_of_bad_jump, exception_state,
     cester_assert_uint_eq(0, s_bad);
 )
 
-// Code that runs past the end of RAM faults on the first address after it. When
-// that is a delay slot, BD is set and EPC is the branch.
+// Code that runs past the end of the 8 MB RAM window, here from the last mirror of
+// 2 MB, faults on 800000h. When that is a delay slot, BD is set and EPC is the branch.
 CESTER_MAYBE_TEST(end_of_ram, exception_state,
     static const uint32_t last[4] = {OP_NOP, OP_LW(V0, 0, A1), OP_BEQ(0, 0, 4), OP_BNE(0, 0, 4)};
-    volatile uint32_t * const word = (volatile uint32_t *)0xa01ffffcu;
+    volatile uint32_t * const word = (volatile uint32_t *)0xa07ffffcu;
     uint32_t saved = *word;
     s_data[0] = NEW;
     for (unsigned s = 0; s < 2; s++) for (unsigned arm = 0; arm < 4; arm++) {
         uint32_t target = s_segs[s] | 0x7ffffcu;
         *word = last[arm];
         begin();
+        s_before.bd = arm < 2;
         s_trap.in[0] = target;
         s_trap.in[1] = (uint32_t)s_data;
         nops(4);
