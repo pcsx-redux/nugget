@@ -296,10 +296,10 @@ void psyqo::MemoryCard::finishTransfer(Error result) {
     m_action = Action::None;
     SIO0Bus::endTransfer();
     m_result = result;
-    if (!m_blocking && m_callback) {
-        auto cb = eastl::move(m_callback);
-        m_callback = nullptr;
-        Kernel::queueCallbackFromISR([cb = eastl::move(cb), result]() mutable { cb(result); });
+    if (!m_blocking) {
+        // Two words, so the function keeps them inside: this can run in the
+        // interrupt handler, which must not allocate.
+        Kernel::queueCallbackFromISR([this, result]() { onAsyncAttemptDone(result); });
     }
     eastl::atomic_signal_fence(eastl::memory_order_release);
     m_done = true;
@@ -490,7 +490,6 @@ psyqo::MemoryCard::StepResult psyqo::MemoryCard::writeStep() {
 psyqo::MemoryCard::Error psyqo::MemoryCard::irqTransferBlocking(Action action, Port port, uint16_t sector,
                                                                 void *readBuf, const void *writeBuf) {
     m_blocking = true;
-    m_callback = nullptr;
     startTransfer(action, port, sector, readBuf, writeBuf);
 
     uint32_t turns = 0;
@@ -852,13 +851,12 @@ void psyqo::MemoryCard::writeSector(Port port, uint16_t sector, const void *buff
     startAsyncAttempt(Action::Write, port, sector, nullptr, buffer);
 }
 
-// Issues one attempt of an asynchronous transfer. `m_callback` is the internal
-// per-attempt handler; the real user callback waits in `m_userCallback` and is
+// Issues one attempt of an asynchronous transfer. The end of each attempt runs
+// `onAsyncAttemptDone`; the user callback waits in `m_userCallback` and is
 // invoked only once the transfer succeeds or the retries are exhausted.
 void psyqo::MemoryCard::startAsyncAttempt(Action action, Port port, uint16_t sector, void *readBuf,
                                           const void *writeBuf) {
     m_retryAction = action;
-    m_callback = [this](Error result) { onAsyncAttemptDone(result); };
     startAsyncWhenRecovered(action, port, sector, readBuf, writeBuf);
 }
 
