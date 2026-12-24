@@ -184,6 +184,44 @@ CESTER_TEST(psmplayer_pitch_high, test_instance,
     cester_assert_uint_le(off, 9);
 )
 
+CESTER_TEST(psmplayer_song_after_silence, test_instance,
+    // PSM_Silence stops the song, not the SPU: a song loaded after it plays,
+    // unmuted and with the bank's reverb, SPUCNT bits 14 and 7.
+    loadBank(0);
+    uint16_t loaded = SPU_CTRL;
+    startSong(50 << 16);
+    noteOn(0, 0, 60, 0);
+    event(100, PSM_END, 0, 0);
+    PSM_Silence();
+    loadSong();
+    PSM_Poll();
+    uint16_t ctrl = SPU_CTRL;
+    ramsyscall_printf("song_after_silence: SPUCNT %04x, %04x after the bank\n", ctrl, loaded);
+    cester_assert_uint_eq(0xc080, loaded);
+    cester_assert_uint_eq(0xc080, ctrl);
+)
+
+CESTER_TEST(psmplayer_load_song_releases, test_instance,
+    // A song loaded over a playing one releases the notes it was holding.
+    loadBank(0);
+    startSong(50 << 16);
+    noteOn(0, 0, 60, 0);
+    event(100, PSM_END, 0, 0);
+    loadSong();
+    PSM_Poll();
+    waitSamples();
+    int held = SPU_VOICES[0].currentVolume != 0;
+    startSong(50 << 16);
+    event(100, PSM_END, 0, 0);
+    loadSong();
+    PSM_Poll();
+    waitSamples();
+    int after = SPU_VOICES[0].currentVolume != 0;
+    ramsyscall_printf("load_song_releases: held %d, after %d\n", held, after);
+    cester_assert_int_eq(1, held);
+    cester_assert_int_eq(0, after);
+)
+
 CESTER_TEST(psmplayer_loop_point, test_instance,
     // END goes back to the LOOP_POINT: the note after it plays again on every
     // tenth poll.

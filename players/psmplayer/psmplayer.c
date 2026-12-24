@@ -634,10 +634,18 @@ uint32_t PSM_LoadSong(const void* psmData, uint32_t psmSize) {
         s_channels[i].pitchBend = 0;
     }
 
-    // Reset voice state
+    // Reset voice state, and release the notes of a song that was still playing
+    uint32_t held = 0;
     for (int i = 0; i < MAX_VOICES; i++) {
+        if (s_voices[i].active) held |= 1u << i;
         s_voices[i].active = 0;
         s_voices[i].sustainHeld = 0;
+    }
+    if (held) {
+        SPU_KEY_OFF_LOW = held & 0xFFFF;
+        SPU_KEY_OFF_HIGH = held >> 16;
+        // The first notes of the song may come right after.
+        spuWaitKeys();
     }
 
     // Calculate hblank timing
@@ -938,4 +946,7 @@ void PSM_Silence(void) {
     PSM_playing = 0;
     s_events = NULL;
     s_waitRemaining = 0;
+    // The bank is still loaded, and the next PSM_LoadSong only needs that.
+    SPUUnMute();
+    if (s_sampleEnd != 0) setupReverb();
 }

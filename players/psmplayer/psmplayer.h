@@ -72,13 +72,16 @@ unsigned PSM_LoadBank(const void* vabData, uint32_t vabSize);
 unsigned PSM_LoadBankEx(const void* vhData, uint32_t vhSize, const void* vbData, uint32_t vbSize);
 
 // Load a PSM event stream for playback. Must be called after PSM_LoadBank.
+// Notes still held by a song that was playing are released.
 // Returns the event count, or 0 on failure.
 uint32_t PSM_LoadSong(const void* psmData, uint32_t psmSize);
 
 // Advance playback by one tick. Call this at the rate indicated by PSM_hblanks.
 void PSM_Poll(void);
 
-// Stop all playback and silence all voices.
+// Stop all playback and silence all voices. The bank stays loaded, so
+// PSM_LoadSong can follow. Clears the reverb work area again, like the
+// bank loading does.
 void PSM_Silence(void);
 
 // Notifications for the program playing the song. PSM_Poll queues them as it
