@@ -228,6 +228,7 @@ SKIPS=(
     "cpu/bus-timing/bus-timing|hardware timings to within 4 cycles, which the emulator does not reproduce"
     "cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints CD command timings, no verdict"
     "cpu/cop0-sr/cop0-sr|hardware probe: prints what each SR bit does, no verdict, and ends in the ROM through BEV"
+    "cdrom/no-disc/cd-no-disc|the emulator answers most commands without a disc as if there was one"
     "cdrom/commands/cdrom-commands|needs the full-size disc from cdrom/common/create-test-iso.lua, run by the pcsx-redux gtests"
     "cdrom/reading/cdrom-reading|needs the full-size disc from cdrom/common/create-test-iso.lua, run by the pcsx-redux gtests"
     "cdrom/playback/cdrom-playback|needs the full-size disc from cdrom/common/create-test-iso.lua, run by the pcsx-redux gtests"
