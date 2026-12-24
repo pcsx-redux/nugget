@@ -47,6 +47,7 @@ CARD_CALL(erase, 0xb0, 0x45, int, const char* name)
 CARD_CALL(initCard, 0xb0, 0x4a, int, int pads)
 CARD_CALL(startCard, 0xb0, 0x4b, int, void)
 CARD_CALL(stopCard, 0xb0, 0x4c, int, void)
+CARD_CALL(getB0Table, 0xb0, 0x57, void**, void)
 CARD_CALL(cardStatus, 0xb0, 0x5c, int, int slot)
 #define CU(name) __nugget_bios_cu_##name
 
