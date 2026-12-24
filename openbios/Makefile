@@ -215,10 +215,12 @@ endif
 LDFLAGS_Release += -Wl,--defsym=__openbios_reserve_code_cave=1
 # The compiler still adds calls to memset after LTO has dropped an unused one.
 LDFLAGS_LTO += -Wl,-u,memset
+LDFLAGS_LTOFast += -Wl,-u,memset
 
 include ../common.mk
 
-../$(OPENBIOS_SHELL)/shell_data.o: shell
+# The empty recipe has make look whether the file did change.
+../$(OPENBIOS_SHELL)/shell_data.o: shell ;
 
 # The executable is aligned to 32 bytes in order to make it easier for tools and
 # homebrew apps to locate it by searching the ROM.

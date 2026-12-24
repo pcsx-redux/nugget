@@ -7,11 +7,12 @@ CXXFLAGS += -std=c++20
 
 include $(PSYQODIR)../common.mk
 
-$(PSYQODIR)libpsyqo.a:
+# Always asked, but a program is only linked again when the library changed.
+$(PSYQODIR)libpsyqo.a: FORCE
 	$(MAKE) -C $(PSYQODIR) BUILD=$(BUILD) CPPFLAGS_$(BUILD)="$(CPPFLAGS_$(BUILD))" LDFLAGS_$(BUILD)="$(LDFLAGS_$(BUILD))"
 
 clean::
 	$(MAKE) -C $(PSYQODIR) clean
 
-.PHONY: clean $(PSYQODIR)libpsyqo.a
+.PHONY: clean FORCE
 endif

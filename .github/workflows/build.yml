@@ -70,6 +70,9 @@ jobs:
       - name: Tests
         run: make -C tests -j2 all PCSX_TESTS=true
 
+      - name: Nothing changed, nothing linked
+        run: tools/build-checks/relink/check.sh
+
       - uses: actions/setup-node@v7
         with:
           node-version: 22
