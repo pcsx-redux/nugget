@@ -194,6 +194,9 @@ const TESTS = [
     'memcard-bios;bios/memcard-bios/memcard-bios;memcard-slot1',
     'memcard-bios-slot2;bios/memcard-bios-slot2/memcard-bios-slot2;memcard-slot2',
     'memcard-files-slot2;bios/memcard-files-slot2/memcard-files-slot2;memcard-slot2',
+    // The other slot has to be empty.
+    'card-conformance;bios/card-conformance/card-conformance;memcard-slot1',
+    'card-conformance-slot2;bios/card-conformance-slot2/card-conformance-slot2;memcard-slot2',
     // It needs slot 2 empty, and fails without calling format when something
     // answers there. The feature keeps it off the consoles with a card in slot 2.
     'format-no-card;bios/format-no-card/format-no-card;memcard-slot1',
@@ -223,6 +226,7 @@ for (const s of ['edges-clipping', 'line-endpoints-mask-bit', 'edge-walker-stres
 // run, so a new test cannot be left out by accident.
 const SKIPS = [
     'bios/memcard-files/memcard-files|writes to the card in slot 1; the farm runs the slot 2 build',
+    'bios/card-conformance-no-writes/card-conformance-no-writes|for a console whose slots are not known; card-conformance has the same cases and more',
     'bios/pad-empty-port/pad-empty-port|the emulator logs the accesses to SIO0, so it only runs there',
     'bios/card-write-error/card-write-error|a save state makes the card report the write error, so it only runs in the emulator',
     'mdec/bsdec/bsdec|needs a captured bs-in.bin staged beside it',
