@@ -36,6 +36,8 @@ TESTS=(
     "kernel-heap;bios/kernel-heap/kernel-heap;interpreter dynarec;$CESTER;"
     "kernel-setconf;bios/kernel-setconf/kernel-setconf;interpreter dynarec;$CESTER;"
     "kernel-files;bios/kernel-files/kernel-files;interpreter dynarec;$CESTER;"
+    "cd-conformance;bios/cd-conformance/cd-conformance;interpreter dynarec;$CESTER;-exec dofile('tests/bios/cd-conformance/make-disc.lua')('full');240"
+    "cd-conformance-no-disc;bios/cd-conformance/cd-conformance;interpreter dynarec;$CESTER;"
     "tty-circ;bios/tty-circ/tty-circ;interpreter dynarec;$CESTER;"
     "libc-conformance;bios/libc-conformance/libc-conformance;interpreter dynarec;$CESTER;"
     "cop0;cpu/cop0/cop0;interpreter;$CESTER;-debugger"
@@ -191,6 +193,22 @@ for s in edges-clipping line-endpoints-mask-bit edge-walker-stress texture-basic
          uv-overflow slanted-gouraud dither-semi dither-classes tex-depth-3 semi-gate narrow-area; do
     TESTS+=("gpu-raster-$s;gpu/raster/$s/gpu-raster-$s;interpreter;$CESTER;")
 done
+# Booted from its disc by the kernel, see run_one. The disc's SYSTEM.CNF, and
+# what the program has to find: EvCBs, TCBs, stack top, stack pointer, a0,
+# arguments. The kernel's own stack pointer is not fixed.
+while read -r variant events threads stack sp argc args; do
+    TESTS+=("cd-boot-$variant;bios/cd-boot/cd-boot;interpreter dynarec;^cd-boot: events $events threads $threads \(safe\) stack $stack sp $sp a0 $argc a1 0 args \[$args\]$;-fastboot -exec dofile('tests/bios/cd-conformance/make-disc.lua')('$variant')")
+done <<'END'
+full 12 5 801ffe00 801ffe00 1
+none 10 4 801fff00 801fff00 1
+args 12 5 801ffe00 801ffe00 1 one two
+loadexec 12 5 801ffe00 801fff00 1 loadexec
+event 12 4 00000000 801f[0-9a-f]{4} 1
+tcb 10 5 00000000 801f[0-9a-f]{4} 1
+boot 10 4 00000000 801f[0-9a-f]{4} 1
+blank 10 4 00000000 801f[0-9a-f]{4} 1
+junk 10 4 00000000 801f[0-9a-f]{4} 1
+END
 PROBE='^SUMMARY name=[^ ]+ passed=[1-9][0-9]* failed=0'
 TESTS+=("2mb-vram-bank-probe-1mb;gpu/2mb-vram/bank-probe/bank-probe;interpreter;$PROBE;")
 TESTS+=("2mb-vram-clut-y-fold-1mb;gpu/2mb-vram/clut-y-fold/clut-y-fold;interpreter;$PROBE;")
@@ -327,9 +345,12 @@ run_one() {
     local home="$LOGS/home-$name-$cpu"
     mkdir -p "$home"
     extra=${extra//@HOME@/$home}
+    # A test that skips the shell of the BIOS boots from the disc it made.
+    local load=(-loadexe "tests/$exe.ps-exe")
+    [[ $extra == *-fastboot* ]] && load=()
     # shellcheck disable=SC2086
     HOME="$home" XDG_CONFIG_HOME="$home/.config" timeout -k 10 "$limit" "$EMU" -no-ui -run -stdout -testmode "-$cpu" \
-        "${BIOSFLAG[@]}" $extra -loadexe "tests/$exe.ps-exe" > "$log" 2>&1
+        "${BIOSFLAG[@]}" $extra ${load[@]+"${load[@]}"} > "$log" 2>&1
     local rc=$?
     local line
     line=$(sed 's/\x1b\[[0-9;]*m//g' "$log" | tr -d '\r' | grep -aE "$token" | tail -1)
