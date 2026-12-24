@@ -223,7 +223,7 @@ void psyqo::SPU::initialize() {
     SPU_VOL_EXT_RIGHT = 0;
     SPU_RAM_DTC = 4;
 
-    SPU_CTRL = 1 << 15 | 1 << 14 | 1 << 6;
+    SPU_CTRL = 1 << 15 | 1 << 14;
 
     dmaWrite(DUMMY_SAMPLE_POSITION, &DUMMY_SAMPLE, sizeof(DUMMY_SAMPLE));
 
