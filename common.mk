@@ -85,7 +85,21 @@ ifneq ($(strip $(SRCS_DUPES)),)
 $(error These sources would all build the same object: $(foreach f,$(SRCS),$(if $(filter $(abspath $(basename $(f))),$(SRCS_DUPES)),$(f))))
 endif
 
-ifeq ($(TYPE), library)
+# In `make clean all`, make can look at the files before they are deleted, and
+# find nothing to do. So the cleaning comes first, whatever -j says, and
+# another make builds all, with the same variables and jobs. Any other goal
+# next to clean is built here, one recipe at a time.
+CLEAN_AND_MORE := $(if $(filter clean deepclean,$(MAKECMDGOALS)),$(filter-out clean deepclean,$(MAKECMDGOALS)))
+ifneq ($(CLEAN_AND_MORE),)
+.NOTPARALLEL:
+endif
+
+ifneq ($(filter all,$(CLEAN_AND_MORE)),)
+all: all-after-clean
+all-after-clean: $(filter clean deepclean,$(MAKECMDGOALS))
+	$(MAKE) -f $(firstword $(MAKEFILE_LIST)) all
+.PHONY: all-after-clean
+else ifeq ($(TYPE), library)
 all: dep $(BINDIR)lib$(TARGET).a
 else
 all: dep $(LIBRARIES) $(BINDIR)$(TARGET).$(TYPE) $(foreach ovl, $(OVERLAYSECTION), $(BINDIR)Overlay$(ovl))
@@ -209,9 +223,8 @@ endif
 
 dep: $(DEPS)
 
-# `make clean all` compiles after the cleaning, also with -j. It keeps the
-# stamps, which are written while this file is read, before anything runs.
-CLEAN_AND_MORE := $(if $(filter clean deepclean,$(MAKECMDGOALS)),$(filter-out clean deepclean,$(MAKECMDGOALS)))
+# With another goal next to it, clean keeps the stamps, which are written while
+# this file is read, before anything runs.
 ifneq ($(CLEAN_AND_MORE),)
 $(OBJS): | clean
 endif

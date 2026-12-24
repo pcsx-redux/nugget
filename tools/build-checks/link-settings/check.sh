@@ -36,6 +36,20 @@ for type in cpe ps-exe; do
     done
 done
 
+# A source taken out of the list, whose object is already there.
+build SRCS="main.c extra.c"
+settled SRCS="main.c extra.c"
+build
+grep -q 'Nothing to be done' build.log && fail "a source removed stays in the program"
+
+# Cleaning and building at once, on a built tree, keeps -j, the makefile and
+# the variables.
+rm -rf out
+build -f Makefile TYPE=ps-exe BINDIR=out/
+make -j8 -f Makefile TYPE=ps-exe BINDIR=out/ clean all > build.log 2>&1 || { fail "make -j8 clean all"; cat build.log; }
+[ -f out/linksettings.ps-exe ] || { fail "make -j8 clean all leaves no output"; cat build.log; }
+make TYPE=ps-exe BINDIR=out/ clean > /dev/null 2>&1
+
 cp ../../../cpe.ld own.ld
 build LDSCRIPT=own.ld
 settled LDSCRIPT=own.ld
@@ -65,9 +79,9 @@ settled BINDIR=out/
 
 make BINDIR=out/ clean > /dev/null 2>&1
 rmdir out || fail "make clean leaves files in BINDIR"
-for args in TARGET=one "TARGET=two TYPE=ps-exe" TYPE=ps-exe TARGET=linksettings; do make $args clean > /dev/null 2>&1; done
+for args in TARGET=one "TARGET=two TYPE=ps-exe" TYPE=ps-exe TARGET=linksettings SRCS=extra.c; do make $args clean > /dev/null 2>&1; done
 rm -f own.ld *.log
-left=$(ls | grep -vx -e Makefile -e main.c -e check.sh)
+left=$(ls | grep -vx -e Makefile -e main.c -e extra.c -e check.sh)
 [ -z "$left" ] || fail "make clean leaves" $left
 
 [ $status -eq 0 ] && echo "link-settings: OK"
