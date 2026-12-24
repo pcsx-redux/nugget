@@ -812,3 +812,73 @@ CESTER_TEST(the_lid_and_another_disc, test_instance,
     checkEq(PSXENOENT, tryOpen("cdrom:\\DATABASE\\FILE.DAT;1"));
     B0(0x36, fd);
 )
+
+CESTER_BODY(
+static void changeDisc(int slot) {
+    pcsx_execSlot(0xd0);
+    pcsx_execSlot(slot);
+    pcsx_execSlot(0xd1);
+    delayMs(1000);
+}
+)
+
+// Here nextfile is the first call to meet the other disc.
+CESTER_TEST(nextfile_and_another_disc, test_instance,
+    if (!s_ourDisc || !pcsx_present()) return;
+    struct DirEntry entry;
+    changeDisc(0xd4);
+    // firstfile2 borrows a free file, and spoils what is opened in it later.
+    int spoiled = B0(0x32, "cdrom:SYSTEM.CNF;1", 1);
+    int fd = B0(0x32, "cdrom:SYSTEM.CNF;1", 1);
+    checkAtLeast(B0(0x34, fd, s_buffer, 0x800), 1);
+    checkEq((int) &entry, B0(0x42, "cdrom:*", &entry));
+    changeDisc(0xd2);
+    for (int i = 0; i < 3; i++) checkEq(0, B0(0x43, &entry));
+    // The retail kernel goes on to read the new disc in the file's place.
+    for (int i = 0; (i < 2) && isOpenBiosPresent(); i++) {
+        B0(0x33, fd, 0, 0);
+        clearError();
+        checkEq(-1, B0(0x34, fd, s_buffer, 0x800));
+        checkEq(PSXEBUSY, lastError());
+    }
+    checkEq(0, B0(0x43, &entry));
+    // open and firstfile2 are at home on the new one.
+    checkEq(0, tryOpen("cdrom:\\DATA\\FILE.DAT;1"));
+    checkEq((int) &entry, B0(0x42, "cdrom:*", &entry));
+    checkEq((int) &entry, B0(0x43, &entry));
+    // Now open meets the other disc first, and reads the same directory of it.
+    // The retail kernel goes on with the list of that one.
+    changeDisc(0xd4);
+    checkEq(0, tryOpen("cdrom:SYSTEM.CNF;1"));
+    if (isOpenBiosPresent()) checkEq(0, B0(0x43, &entry));
+    B0(0x36, fd);
+    B0(0x36, spoiled);
+)
+
+// The path table of the disc before stays in memory. The retail kernel uses it
+// from the second call on, and reads the new disc in the place of the old files.
+CESTER_TEST(a_disc_without_a_file_system, test_instance,
+    if (!s_ourDisc || !pcsx_present() || !isOpenBiosPresent()) return;
+    struct DirEntry entry;
+    changeDisc(0xd4);
+    int spoiled = B0(0x32, "cdrom:SYSTEM.CNF;1", 1);
+    int fd = B0(0x32, "cdrom:SYSTEM.CNF;1", 1);
+    checkAtLeast(B0(0x34, fd, s_buffer, 0x800), 1);
+    checkEq((int) &entry, B0(0x42, "cdrom:*", &entry));
+    changeDisc(0xd3);
+    for (int i = 0; i < 3; i++) {
+        B0(0x33, fd, 0, 0);
+        clearError();
+        checkEq(-1, B0(0x34, fd, s_buffer, 0x800));
+        checkEq(PSXEBUSY, lastError());
+    }
+    checkEq(0, B0(0x43, &entry));
+    for (int i = 0; i < 2; i++) checkEq(PSXEBUSY, tryOpen("cdrom:SYSTEM.CNF;1"));
+    changeDisc(0xd4);
+    // The disc the file was opened on is back.
+    B0(0x33, fd, 0, 0);
+    checkAtLeast(B0(0x34, fd, s_buffer, 0x800), 1);
+    checkEq(0, tryOpen("cdrom:\\DATABASE\\FILE.DAT;1"));
+    B0(0x36, fd);
+    B0(0x36, spoiled);
+)

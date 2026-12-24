@@ -55,6 +55,7 @@ struct DirectoryEntry {
 };
 
 static int s_rootDirectorySector;
+// Of the disc the path table is from. 0 when loading it from another one failed.
 static uint32_t s_currentDiscHash;
 
 static int s_pathTableSize;
@@ -69,18 +70,19 @@ static struct DirectoryEntry s_cachedDirectoryEntry[40];
 static int s_foundDirectoryEntry;
 
 int cdromReadPathTable() {
+    s_currentDiscHash = 0;
     if (cdromBlockReading(1, 16, g_readBuffer) != 1) return 0;
     if (strncmp(g_readBuffer + 1, "CD001", 5) != 0) return 0;
 
     const uint32_t *const buffer = (uint32_t *)g_readBuffer;
     s_pathTableSize = buffer[132 / 4];
     s_rootDirectorySector = load32Unaligned(buffer, 158);
-    s_currentDiscHash = buffer[80 / 4];
+    uint32_t hash = buffer[80 / 4];
     uint32_t lba = s_pathTableLocation = buffer[140 / 4];
 
     if (cdromBlockReading(1, lba, g_readBuffer) != 1) return 0;
     for (const uint32_t *ptr = buffer; ((uint8_t *)ptr) < (g_readBuffer + sizeof(g_readBuffer)); ptr++)
-        s_currentDiscHash ^= *ptr;
+        hash ^= *ptr;
 
     const uint8_t *ptr = g_readBuffer;
     struct PathTableEntry *entry = s_pathTable;
@@ -106,7 +108,15 @@ int cdromReadPathTable() {
     }
     s_cachedDirectoryEntryID = 0;
     s_pathTableCount = entryID - 1;
+    s_currentDiscHash = hash;
     return 1;
+}
+
+// The drive reports an open lid once, so a load that failed is tried again.
+static int checkPathTable() {
+    int isLost = (s_currentDiscHash == 0) && (s_pathTableCount != 0);
+    if (!(cdromBlockGetStatus() & 0x10) && !isLost) return 1;
+    return cdromReadPathTable();
 }
 
 static int findDirectoryID(int parentID, const char *name) {
@@ -236,7 +246,7 @@ static int findDirectoryEntryForFilename(int id, const char *filename) {
 }
 
 int dev_cd_open(struct File *file, const char *filename, int mode) {
-    if ((cdromBlockGetStatus() & 0x10) && !cdromReadPathTable()) {
+    if (!checkPathTable()) {
         file->errno = PSXEBUSY;
         return -1;
     }
@@ -280,7 +290,7 @@ int dev_cd_read(struct File *file, void *buffer_, int size) {
     }
 
     size >>= 11;
-    if (((cdromBlockGetStatus() & 0x10) && !cdromReadPathTable()) || (s_currentDiscHash != file->deviceId) ||
+    if (!checkPathTable() || (s_currentDiscHash != file->deviceId) ||
         (cdromBlockReading(size, file->LBA + (file->offset >> 11), buffer) != size)) {
         file->errno = PSXEBUSY;
         return -1;
@@ -297,6 +307,7 @@ int dev_cd_read(struct File *file, void *buffer_, int size) {
 static int s_cdFirstFileErrno;
 static int s_cdFirstFileSkipDirectoryCheck;
 static int s_cdFirstFileDirectoryEntryID;
+static uint32_t s_cdFirstFileDiscHash;
 static char s_cdFirstFilePattern[PATH_SIZE];
 
 struct DirEntry *dev_cd_firstFile(struct File *file, const char *filename, struct DirEntry *entry) {
@@ -304,6 +315,7 @@ struct DirEntry *dev_cd_firstFile(struct File *file, const char *filename, struc
         s_cdFirstFileErrno = PSXEBUSY;
         return NULL;
     }
+    s_cdFirstFileDiscHash = s_currentDiscHash;
     char *ptr = s_cdFirstFilePattern;
     // A "*" extends the pattern to 20 characters, directory included, so in a
     // directory it misses the longer names. The retail kernels do the same.
@@ -331,18 +343,10 @@ struct DirEntry *dev_cd_firstFile(struct File *file, const char *filename, struc
 }
 
 struct DirEntry *dev_cd_nextFile(struct File *file, struct DirEntry *entry) {
-    int status = cdromBlockGetStatus();
-    if (status & 0x10) {
-        uint32_t oldHash = s_currentDiscHash;
-        if (!cdromReadPathTable()) {
-            s_cdFirstFileErrno = PSXEBUSY;
-            return NULL;
-        }
-        if (s_currentDiscHash != oldHash) {
-            s_currentDiscHash = oldHash;
-            s_cdFirstFileErrno = PSXEBUSY;
-            return NULL;
-        }
+    // On another disc there is no next one, until the next firstfile.
+    if (!checkPathTable() || (s_currentDiscHash != s_cdFirstFileDiscHash)) {
+        s_cdFirstFileErrno = PSXEBUSY;
+        return NULL;
     }
     if ((!s_cdFirstFileSkipDirectoryCheck) && (s_cachedDirectoryEntryID != s_cdFirstFileDirectoryEntryID)) return NULL;
     s_cdFirstFileSkipDirectoryCheck = 0;

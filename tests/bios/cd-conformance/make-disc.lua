@@ -80,7 +80,7 @@ end
 local function file(name, size, data) return { name = name, size = size or 100, data = data } end
 
 -- Returns a File holding the image, 2352 bytes per sector.
-local function build(cnf, databaseName)
+local function build(cnf, databaseName, identifier)
     local bootData = readFile 'tests/bios/cd-boot/cd-boot.ps-exe'
     local many = {}
     local p = dir 'P'
@@ -169,7 +169,7 @@ local function build(cnf, databaseName)
     local pathSize = #pathTables[1]
 
     local function str(s, size) return pad(s, size, ' ') end
-    local pvd = '\1CD001\1\0' .. str('PLAYSTATION', 32) .. str('CDCONF', 32) .. string.rep('\0', 8) .. le32(volumeSize) ..
+    local pvd = '\1' .. (identifier or 'CD001') .. '\1\0' .. str('PLAYSTATION', 32) .. str('CDCONF', 32) .. string.rep('\0', 8) .. le32(volumeSize) ..
                     be32(volumeSize) .. string.rep('\0', 32) .. le16(1) .. be16(1) .. le16(1) .. be16(1) .. le16(2048) ..
                     be16(2048) .. le32(pathSize) .. be32(pathSize) .. le32(18) .. le32(0) .. be32(19) .. be32(0) ..
                     record(root, '\0') .. string.rep(' ', 128 * 4 + 37 * 3)
@@ -208,4 +208,7 @@ return function(variant)
     PCSX.execSlots[0xd0] = function() PCSX.CDRom.openLid() end
     PCSX.execSlots[0xd1] = function() PCSX.CDRom.closeLid() end
     PCSX.execSlots[0xd2] = function() PCSX.CDRom.setIso(PCSX.openIso(build(cnf, 'DATA'))) end
+    -- One without a file system, as an audio disc is, and the first one again.
+    PCSX.execSlots[0xd3] = function() PCSX.CDRom.setIso(PCSX.openIso(build(cnf, 'DATABASE', 'NOISO'))) end
+    PCSX.execSlots[0xd4] = function() PCSX.CDRom.setIso(PCSX.openIso(build(cnf, 'DATABASE'))) end
 end
