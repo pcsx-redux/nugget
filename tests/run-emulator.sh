@@ -58,6 +58,7 @@ TESTS=(
     "device-size;bus/device-size/device-size;interpreter dynarec;$CESTER;"
     "istat-bits;cpu/istat-bits/istat-bits;interpreter dynarec;$CESTER;"
     "partial-writes;bus/partial-writes/partial-writes;interpreter dynarec;$CESTER;"
+    "narrow-loads;bus/narrow-loads/narrow-loads;interpreter dynarec;$CESTER;"
     "store-load-order;bus/store-load-order/store-load-order;interpreter dynarec;$CESTER;"
     "fetch-store-order;bus/fetch-store-order/fetch-store-order;interpreter dynarec;$CESTER;"
     "write-order;bus/write-order/write-order;interpreter dynarec;$CESTER;"
@@ -74,6 +75,7 @@ TESTS=(
     "gpu-rect-flip;gpu/rect-flip/gpu-rect-flip;interpreter dynarec;$CESTER;"
     "gpu-texpage-open-bus;gpu/texpage-open-bus/gpu-texpage-open-bus;interpreter dynarec;$CESTER;"
     "gpu-dma-done;gpu/dma-done/gpu-dma-done;interpreter dynarec;$CESTER;"
+    "gpu-dma-rates;gpu/dma-rates/gpu-dma-rates;interpreter dynarec;$CESTER;"
     "gpu-dma-huge-block;gpu/dma-huge-block/gpu-dma-huge-block;interpreter dynarec;$CESTER;"
     "gpu-attribute-order;gpu/attribute-order/gpu-attribute-order;interpreter dynarec;$CESTER;"
     "gpu-attribute-order-poly;gpu/attribute-order-poly/gpu-attribute-order-poly;interpreter dynarec;$CESTER;"
@@ -126,6 +128,7 @@ TESTS=(
     "memctrl-map;bus/memctrl-map/memctrl-map;interpreter dynarec;$CESTER;"
     "gte-read-delay;gte/read-delay/gte-read-delay;interpreter dynarec;$CESTER;"
     "fetch-map;cpu/fetch-map/fetch-map;interpreter;$CESTER;"
+    "gte-store-delay-branch;gte/store-delay-branch/gte-store-delay-branch;interpreter dynarec;$CESTER;"
     "icache;cpu/icache/icache;interpreter;$CESTER;"
     "isc-const;cpu/isc-const/isc-const;interpreter;$CESTER;"
     "load-delay;cpu/load-delay/load-delay;interpreter;$CESTER;"
@@ -183,7 +186,7 @@ TESTS=(
 for s in edges-clipping line-endpoints-mask-bit edge-walker-stress texture-basic cross-primitive-mask \
          edge-walker-precision gouraud-color quad-flat texture-window-8-15 lines dither abr-matrix tex-rect \
          cull-thresholds tex-window-exhaustive uv-boundary affine stride-sweep stride-sign-cross row-walk-drift \
-         uv-overflow slanted-gouraud dither-semi dither-classes tex-depth-3 semi-gate; do
+         uv-overflow slanted-gouraud dither-semi dither-classes tex-depth-3 semi-gate narrow-area; do
     TESTS+=("gpu-raster-$s;gpu/raster/$s/gpu-raster-$s;interpreter;$CESTER;")
 done
 PROBE='^SUMMARY name=[^ ]+ passed=[1-9][0-9]* failed=0'
