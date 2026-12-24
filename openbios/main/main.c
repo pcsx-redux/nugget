@@ -139,7 +139,8 @@ struct Configuration {
     void *stackBase;
 };
 
-static struct Configuration s_configuration;
+// getConfiguration(), in assembly, is the only reader of some of it.
+static __attribute__((used)) struct Configuration s_configuration;
 extern const struct Configuration g_defaultConfiguration;
 
 static void initHandlersArray(int priorities) {
@@ -591,8 +592,29 @@ void setConfiguration(int eventsCount, int taskCount, void *stackBase) {
     kernelSetup();
 }
 
-void getConfiguration(int *eventsCount, int *taskCount, void **stackBase) {
-    *stackBase = s_configuration.stackBase;
-    *eventsCount = s_configuration.eventsCount;
-    *taskCount = s_configuration.taskCount;
-}
+// void getConfiguration(int *eventsCount, int *taskCount, void **stackBase);
+// Some games find s_configuration in the operands of the first two
+// instructions here, and write to it themselves: Spec Ops: Airborne Commando
+// does. They expect the address of stackBase there, and the other two values
+// in the two words before it, as in the retail kernels.
+__asm__(
+    "    .pushsection .text.getConfiguration, \"ax\", @progbits\n"
+    "    .set push\n"
+    "    .set noreorder\n"
+    "    .align 2\n"
+    "    .global getConfiguration\n"
+    "    .type getConfiguration, @function\n"
+    "getConfiguration:\n"
+    "    lui   $t6, %hi(s_configuration + 8)\n"
+    "    lw    $t6, %lo(s_configuration + 8)($t6)\n"
+    "    lui   $t7, %hi(s_configuration)\n"
+    "    sw    $t6, 0($a2)\n"
+    "    addiu $t7, %lo(s_configuration)\n"
+    "    lw    $t6, 4($t7)\n"
+    "    lw    $t7, 0($t7)\n"
+    "    sw    $t6, 0($a0)\n"
+    "    jr    $ra\n"
+    "    sw    $t7, 0($a1)\n"
+    "    .size getConfiguration, . - getConfiguration\n"
+    "    .set pop\n"
+    "    .popsection\n");
