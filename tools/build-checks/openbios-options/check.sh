@@ -36,7 +36,9 @@ for shell in shell shello; do
     expect "$(packer $shell PS1PACKER=/opt/pack)" /opt/pack "$shell with PS1PACKER"
     : > "$tmp/ps1-packer"
     expect "$(packer $shell)" ../../../ps1-packer "$shell in PCSX-Redux"
-    rm "$tmp/ps1-packer"
+    mv "$tmp/ps1-packer" "$tmp/ps1-packer.exe"
+    expect "$(packer $shell)" ../../../ps1-packer.exe "$shell in PCSX-Redux on Windows"
+    rm "$tmp/ps1-packer.exe"
 done
 
 [ $status -eq 0 ] && echo "openbios-options: OK"

@@ -1,7 +1,7 @@
 TARGET = shell
 # ps1-packer, from PCSX-Redux: the one it builds when this directory is part of
 # its tree, or the one in PATH.
-PS1PACKER ?= $(or $(wildcard ../../../ps1-packer),ps1-packer)
+PS1PACKER ?= $(or $(firstword $(wildcard ../../../ps1-packer ../../../ps1-packer.exe)),ps1-packer)
 
 ifeq ($(PACK_SHELL),true)
 TYPE = ps-exe
