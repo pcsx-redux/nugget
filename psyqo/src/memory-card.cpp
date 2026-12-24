@@ -278,7 +278,11 @@ void psyqo::MemoryCard::startTransfer(Action action, Port port, uint16_t sector,
     uint32_t spins = 0;
     while (!CPU::IReg.isSet(CPU::IRQ::Controller) && ++spins < c_ackTimeoutShort);
     if (spins >= c_ackTimeoutShort) {
+        // As from irq(), with interrupts off: another handler may be queueing a
+        // callback too.
+        Kernel::fastEnterCriticalSection();
         finishTransfer(Error::NoCard);
+        Kernel::fastLeaveCriticalSection();
         return;
     }
 
@@ -489,6 +493,7 @@ psyqo::MemoryCard::StepResult psyqo::MemoryCard::writeStep() {
 
 psyqo::MemoryCard::Error psyqo::MemoryCard::irqTransferBlocking(Action action, Port port, uint16_t sector,
                                                                 void *readBuf, const void *writeBuf) {
+    Kernel::assert(!m_userCallback, "MemoryCard: a transfer is already in progress");
     m_blocking = true;
     startTransfer(action, port, sector, readBuf, writeBuf);
 
@@ -827,6 +832,7 @@ void psyqo::MemoryCard::readSector(Port port, uint16_t sector, void *buffer, eas
     // each completing well within a frame. A transient failure is
     // retried internally (a safeguard behind the corrected timing) before the
     // callback fires.
+    Kernel::assert(!m_userCallback, "MemoryCard: a transfer is already in progress");
     m_blocking = false;
     m_attempt = 0;
     m_userCallback = eastl::move(callback);
@@ -845,6 +851,7 @@ void psyqo::MemoryCard::writeSector(Port port, uint16_t sector, const void *buff
         Kernel::queueCallback([callback = eastl::move(callback)]() mutable { callback(Error::BadSector); });
         return;
     }
+    Kernel::assert(!m_userCallback, "MemoryCard: a transfer is already in progress");
     m_blocking = false;
     m_attempt = 0;
     m_userCallback = eastl::move(callback);

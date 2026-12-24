@@ -152,6 +152,8 @@ class MemoryCard {
     Error probeBlocking(Port port);
 
     // --- Callback variants -------------------------------------------------
+    // One transfer at a time: from the call until its callback runs, another
+    // call of any kind is an error, and asserts.
     void readSector(Port port, uint16_t sector, void *buffer, eastl::function<void(Error)> &&callback);
     void writeSector(Port port, uint16_t sector, const void *buffer, eastl::function<void(Error)> &&callback);
 
