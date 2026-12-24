@@ -508,7 +508,7 @@ int cardInfoInternal(int deviceId) {
     g_mcUserBuffers[port] = NULL;
     g_mcHandlers[port] = mcInfoHandler;
     g_mcSector[port] = 0;
-    g_mcFlags[port] = 0;
+    g_mcFlags[port] = 8;
 
     return 1;
 }
