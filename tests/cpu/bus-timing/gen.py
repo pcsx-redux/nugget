@@ -5,6 +5,7 @@ A case is a body, repeated `reps` times, and the way it runs:
   warm    from the i-cache, every line already in it
   cold    through KSEG0 right after an i-cache flush, so each line is a miss
   unc     through KSEG1
+  iso     through KSEG1 with SR.IsC set around the body, and an i-cache flush right after
 
 gen.py --check exits non-zero when cases.s is not what it would write.
 """
@@ -199,7 +200,30 @@ for w in range(4):
     case('rom-cached-w%d' % w, 'jalr t6; nop', 'cold', reps=1, rom=1 + w)
     case('rom-resident-w%d' % w, 'jalr t6; nop', 'warm', reps=1, rom=1 + w)
 
-MODES = {'warm': 0, 'cold': 1, 'unc': 2}
+for w in range(4):
+    kuseg = 'sll t4,t6,3; srl t4,t4,3; '
+    case('rom-kuseg-cached-w%d' % w, kuseg + 'jalr t4; nop', 'cold', reps=1, rom=1 + w)
+    case('rom-kuseg-resident-w%d' % w, kuseg + 'jalr t4; nop', 'warm', reps=1, rom=1 + w)
+
+# --- loads and stores that SR.IsC sends into the i-cache, against the same number of nops
+ISO_ON = 'mfc0 t4,$12; lui t1,1; or t1,t1,t4; mtc0 t1,$12; nop*4;'
+ISO_OFF = ';nop*4; mtc0 t4,$12; nop*4'
+
+
+def iso(name, body):
+    case('iso-' + name, ISO_ON + body + ISO_OFF, 'iso', reps=1)
+
+
+iso('nop', 'nop*16')
+for t, base in (('ram', 'a0'), ('ramu', 't8')):
+    iso('sw-' + t, ';'.join('sw zero,%d(%s)' % (0x120 + 4 * i, base) for i in range(16)))
+for t, base in (('ram', 'a0'), ('kio', 't9')):
+    iso('lw-' + t, ';'.join('lw t0,%d(%s)' % (0x120 + 4 * i, base) for i in range(16)))
+iso('sb-ram', ';'.join('sb zero,%d(a0)' % i for i in range(16)))
+iso('nop-use', ';'.join(['nop; nop;' + USE] * 5) + ';nop')
+iso('lw-ram-use', ';'.join(['lw t0,0(a0); nop;' + USE] * 5) + ';nop')
+
+MODES = {'warm': 0, 'cold': 1, 'unc': 2, 'iso': 3}
 # expected.json: the median over the five consoles, and whether all five agreed on it.
 EXPECTED = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'expected.json')))
 

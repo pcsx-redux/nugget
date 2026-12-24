@@ -3636,6 +3636,281 @@ body500:
 body501:
     jalr $t6
     nop
+body502:
+    sll $t4,$t6,3
+    srl $t4,$t4,3
+    jalr $t4
+    nop
+body503:
+    sll $t4,$t6,3
+    srl $t4,$t4,3
+    jalr $t4
+    nop
+body504:
+    sll $t4,$t6,3
+    srl $t4,$t4,3
+    jalr $t4
+    nop
+body505:
+    sll $t4,$t6,3
+    srl $t4,$t4,3
+    jalr $t4
+    nop
+body506:
+    sll $t4,$t6,3
+    srl $t4,$t4,3
+    jalr $t4
+    nop
+body507:
+    sll $t4,$t6,3
+    srl $t4,$t4,3
+    jalr $t4
+    nop
+body508:
+    sll $t4,$t6,3
+    srl $t4,$t4,3
+    jalr $t4
+    nop
+body509:
+    sll $t4,$t6,3
+    srl $t4,$t4,3
+    jalr $t4
+    nop
+body510:
+    mfc0 $t4,$12
+    lui $t1,1
+    or $t1,$t1,$t4
+    mtc0 $t1,$12
+    .rept 4
+    nop
+    .endr
+    .rept 16
+    nop
+    .endr
+    .rept 4
+    nop
+    .endr
+    mtc0 $t4,$12
+    .rept 4
+    nop
+    .endr
+body511:
+    mfc0 $t4,$12
+    lui $t1,1
+    or $t1,$t1,$t4
+    mtc0 $t1,$12
+    .rept 4
+    nop
+    .endr
+    sw $zero,288($a0)
+    sw $zero,292($a0)
+    sw $zero,296($a0)
+    sw $zero,300($a0)
+    sw $zero,304($a0)
+    sw $zero,308($a0)
+    sw $zero,312($a0)
+    sw $zero,316($a0)
+    sw $zero,320($a0)
+    sw $zero,324($a0)
+    sw $zero,328($a0)
+    sw $zero,332($a0)
+    sw $zero,336($a0)
+    sw $zero,340($a0)
+    sw $zero,344($a0)
+    sw $zero,348($a0)
+    .rept 4
+    nop
+    .endr
+    mtc0 $t4,$12
+    .rept 4
+    nop
+    .endr
+body512:
+    mfc0 $t4,$12
+    lui $t1,1
+    or $t1,$t1,$t4
+    mtc0 $t1,$12
+    .rept 4
+    nop
+    .endr
+    sw $zero,288($t8)
+    sw $zero,292($t8)
+    sw $zero,296($t8)
+    sw $zero,300($t8)
+    sw $zero,304($t8)
+    sw $zero,308($t8)
+    sw $zero,312($t8)
+    sw $zero,316($t8)
+    sw $zero,320($t8)
+    sw $zero,324($t8)
+    sw $zero,328($t8)
+    sw $zero,332($t8)
+    sw $zero,336($t8)
+    sw $zero,340($t8)
+    sw $zero,344($t8)
+    sw $zero,348($t8)
+    .rept 4
+    nop
+    .endr
+    mtc0 $t4,$12
+    .rept 4
+    nop
+    .endr
+body513:
+    mfc0 $t4,$12
+    lui $t1,1
+    or $t1,$t1,$t4
+    mtc0 $t1,$12
+    .rept 4
+    nop
+    .endr
+    lw $t0,288($a0)
+    lw $t0,292($a0)
+    lw $t0,296($a0)
+    lw $t0,300($a0)
+    lw $t0,304($a0)
+    lw $t0,308($a0)
+    lw $t0,312($a0)
+    lw $t0,316($a0)
+    lw $t0,320($a0)
+    lw $t0,324($a0)
+    lw $t0,328($a0)
+    lw $t0,332($a0)
+    lw $t0,336($a0)
+    lw $t0,340($a0)
+    lw $t0,344($a0)
+    lw $t0,348($a0)
+    .rept 4
+    nop
+    .endr
+    mtc0 $t4,$12
+    .rept 4
+    nop
+    .endr
+body514:
+    mfc0 $t4,$12
+    lui $t1,1
+    or $t1,$t1,$t4
+    mtc0 $t1,$12
+    .rept 4
+    nop
+    .endr
+    lw $t0,288($t9)
+    lw $t0,292($t9)
+    lw $t0,296($t9)
+    lw $t0,300($t9)
+    lw $t0,304($t9)
+    lw $t0,308($t9)
+    lw $t0,312($t9)
+    lw $t0,316($t9)
+    lw $t0,320($t9)
+    lw $t0,324($t9)
+    lw $t0,328($t9)
+    lw $t0,332($t9)
+    lw $t0,336($t9)
+    lw $t0,340($t9)
+    lw $t0,344($t9)
+    lw $t0,348($t9)
+    .rept 4
+    nop
+    .endr
+    mtc0 $t4,$12
+    .rept 4
+    nop
+    .endr
+body515:
+    mfc0 $t4,$12
+    lui $t1,1
+    or $t1,$t1,$t4
+    mtc0 $t1,$12
+    .rept 4
+    nop
+    .endr
+    sb $zero,0($a0)
+    sb $zero,1($a0)
+    sb $zero,2($a0)
+    sb $zero,3($a0)
+    sb $zero,4($a0)
+    sb $zero,5($a0)
+    sb $zero,6($a0)
+    sb $zero,7($a0)
+    sb $zero,8($a0)
+    sb $zero,9($a0)
+    sb $zero,10($a0)
+    sb $zero,11($a0)
+    sb $zero,12($a0)
+    sb $zero,13($a0)
+    sb $zero,14($a0)
+    sb $zero,15($a0)
+    .rept 4
+    nop
+    .endr
+    mtc0 $t4,$12
+    .rept 4
+    nop
+    .endr
+body516:
+    mfc0 $t4,$12
+    lui $t1,1
+    or $t1,$t1,$t4
+    mtc0 $t1,$12
+    .rept 4
+    nop
+    .endr
+    nop
+    nop
+    addu $t1,$t0,$t0
+    nop
+    nop
+    addu $t1,$t0,$t0
+    nop
+    nop
+    addu $t1,$t0,$t0
+    nop
+    nop
+    addu $t1,$t0,$t0
+    nop
+    nop
+    addu $t1,$t0,$t0
+    nop
+    .rept 4
+    nop
+    .endr
+    mtc0 $t4,$12
+    .rept 4
+    nop
+    .endr
+body517:
+    mfc0 $t4,$12
+    lui $t1,1
+    or $t1,$t1,$t4
+    mtc0 $t1,$12
+    .rept 4
+    nop
+    .endr
+    lw $t0,0($a0)
+    nop
+    addu $t1,$t0,$t0
+    lw $t0,0($a0)
+    nop
+    addu $t1,$t0,$t0
+    lw $t0,0($a0)
+    nop
+    addu $t1,$t0,$t0
+    lw $t0,0($a0)
+    nop
+    addu $t1,$t0,$t0
+    lw $t0,0($a0)
+    nop
+    addu $t1,$t0,$t0
+    nop
+    .rept 4
+    nop
+    .endr
+    mtc0 $t4,$12
+    .rept 4
+    nop
+    .endr
 bodyEnd:
     .global g_cases
     .align 2
@@ -5644,12 +5919,76 @@ g_cases:
     .byte 1, 1, 4, 0
     .word 109
     .byte 1
-    .word name501, body501, (bodyEnd - body501) / 4
+    .word name501, body501, (body502 - body501) / 4
     .byte 1, 0, 4, 0
     .word 25
     .byte 1
+    .word name502, body502, (body503 - body502) / 4
+    .byte 1, 1, 1, 0
+    .word 106
+    .byte 1
+    .word name503, body503, (body504 - body503) / 4
+    .byte 1, 0, 1, 0
+    .word 27
+    .byte 1
+    .word name504, body504, (body505 - body504) / 4
+    .byte 1, 1, 2, 0
+    .word 106
+    .byte 1
+    .word name505, body505, (body506 - body505) / 4
+    .byte 1, 0, 2, 0
+    .word 27
+    .byte 1
+    .word name506, body506, (body507 - body506) / 4
+    .byte 1, 1, 3, 0
+    .word 106
+    .byte 1
+    .word name507, body507, (body508 - body507) / 4
+    .byte 1, 0, 3, 0
+    .word 27
+    .byte 1
+    .word name508, body508, (body509 - body508) / 4
+    .byte 1, 1, 4, 0
+    .word 106
+    .byte 1
+    .word name509, body509, (body510 - body509) / 4
+    .byte 1, 0, 4, 0
+    .word 27
+    .byte 1
+    .word name510, body510, (body511 - body510) / 4
+    .byte 1, 3, 0, 0
+    .word 316
+    .byte 1
+    .word name511, body511, (body512 - body511) / 4
+    .byte 1, 3, 0, 0
+    .word 316
+    .byte 1
+    .word name512, body512, (body513 - body512) / 4
+    .byte 1, 3, 0, 0
+    .word 316
+    .byte 1
+    .word name513, body513, (body514 - body513) / 4
+    .byte 1, 3, 0, 0
+    .word 316
+    .byte 1
+    .word name514, body514, (body515 - body514) / 4
+    .byte 1, 3, 0, 0
+    .word 316
+    .byte 1
+    .word name515, body515, (body516 - body515) / 4
+    .byte 1, 3, 0, 0
+    .word 316
+    .byte 1
+    .word name516, body516, (body517 - body516) / 4
+    .byte 1, 3, 0, 0
+    .word 316
+    .byte 1
+    .word name517, body517, (bodyEnd - body517) / 4
+    .byte 1, 3, 0, 0
+    .word 316
+    .byte 1
     .global g_caseCount
-g_caseCount: .word 502
+g_caseCount: .word 518
 name0: .asciz "nop"
 name1: .asciz "alu"
 name2: .asciz "branch-taken"
@@ -6152,3 +6491,19 @@ name498: .asciz "rom-resident-w2"
 name499: .asciz "rom-unc-w3"
 name500: .asciz "rom-cached-w3"
 name501: .asciz "rom-resident-w3"
+name502: .asciz "rom-kuseg-cached-w0"
+name503: .asciz "rom-kuseg-resident-w0"
+name504: .asciz "rom-kuseg-cached-w1"
+name505: .asciz "rom-kuseg-resident-w1"
+name506: .asciz "rom-kuseg-cached-w2"
+name507: .asciz "rom-kuseg-resident-w2"
+name508: .asciz "rom-kuseg-cached-w3"
+name509: .asciz "rom-kuseg-resident-w3"
+name510: .asciz "iso-nop"
+name511: .asciz "iso-sw-ram"
+name512: .asciz "iso-sw-ramu"
+name513: .asciz "iso-lw-ram"
+name514: .asciz "iso-lw-kio"
+name515: .asciz "iso-sb-ram"
+name516: .asciz "iso-nop-use"
+name517: .asciz "iso-lw-ram-use"

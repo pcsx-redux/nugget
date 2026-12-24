@@ -67,6 +67,7 @@ const TESTS = [
     'gpu-rect-flip;gpu/rect-flip/gpu-rect-flip',
     'gpu-texpage-open-bus;gpu/texpage-open-bus/gpu-texpage-open-bus',
     'gpu-dma-done;gpu/dma-done/gpu-dma-done',
+    'gpu-dma-rates;gpu/dma-rates/gpu-dma-rates',
     'gpu-dma-huge-block;gpu/dma-huge-block/gpu-dma-huge-block',
     'gpu-attribute-order;gpu/attribute-order/gpu-attribute-order',
     'gpu-attribute-order-poly;gpu/attribute-order-poly/gpu-attribute-order-poly',
@@ -91,6 +92,7 @@ const TESTS = [
     'device-size;bus/device-size/device-size',
     'istat-bits;cpu/istat-bits/istat-bits',
     'partial-writes;bus/partial-writes/partial-writes',
+    'narrow-loads;bus/narrow-loads/narrow-loads',
     'store-load-order;bus/store-load-order/store-load-order',
     'fetch-store-order;bus/fetch-store-order/fetch-store-order',
     'cop0-data-break;cpu/cop0-data-break/cop0-data-break',
@@ -118,6 +120,7 @@ const TESTS = [
     'gte-latency-perspective;gte/latency-perspective/gte-latency-perspective',
     'gte-latency-singles;gte/latency-singles/gte-latency-singles',
     'gte-read-delay;gte/read-delay/gte-read-delay',
+    'gte-store-delay-branch;gte/store-delay-branch/gte-store-delay-branch',
     'gte-write-to-use;gte/write-to-use/gte-write-to-use',
     'fetch-map;cpu/fetch-map/fetch-map',
     'icache;cpu/icache/icache',
@@ -211,7 +214,7 @@ for (const s of ['edges-clipping', 'line-endpoints-mask-bit', 'edge-walker-stres
                  'edge-walker-precision', 'gouraud-color', 'quad-flat', 'texture-window-8-15', 'lines', 'dither', 'abr-matrix',
                  'tex-rect', 'cull-thresholds', 'tex-window-exhaustive', 'uv-boundary', 'affine', 'stride-sweep',
                  'stride-sign-cross', 'row-walk-drift', 'uv-overflow', 'slanted-gouraud', 'cull-disambiguation',
-                 'dither-semi', 'dither-classes', 'tex-depth-3', 'semi-gate'])
+                 'dither-semi', 'dither-classes', 'tex-depth-3', 'semi-gate', 'narrow-area'])
     TESTS.push(`gpu-raster-${s};gpu/raster/${s}/gpu-raster-${s}`);
 
 // ps-exe|reason. As in run-emulator.sh, a ps-exe in neither list fails the
