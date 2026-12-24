@@ -164,13 +164,30 @@ class StrPlayer {
      * @details Blocks until the back buffer holds the next frame to present, then
      * returns PLAYING. Returns ENDED once the stream is exhausted and every frame
      * was shown, FAILED if the drive gave up, and IDLE when not playing.
+     *
+     * The drive gave up when it went three seconds without a sector or an answer,
+     * or when a read error came back after three retries, and more than 150
+     * sectors, one second at double speed, were left after the last video sector.
+     * With fewer left, that is the end of the movie, unless not a single sector
+     * came in: that is FAILED at any length. The count of retries starts
+     * over once 150 sectors were read without an error. The player does not see
+     * the XA audio sectors the drive plays, so a movie which ends in more than 150
+     * of them can end as FAILED.
+     *
+     * A drive that does not even answer the pause command gets another three
+     * seconds, and is FAILED wherever the movie was. The device then still waits
+     * for that answer: until its `isIdle()` returns true, nothing else can be asked
+     * of it, another `play()` included.
      */
     Status frame();
 
     /**
      * @brief Stops the playback early. The drive is paused and the buffers freed.
      *
-     * @details Call it from the main loop, between two calls to `frame()`, never
+     * @details This takes as long as the drive needs to get to the movie, when it
+     * is not there yet. It gives up on a drive that does not answer the way
+     * `frame()` does.
+     * Call it from the main loop, between two calls to `frame()`, never
      * from a callback: it pumps callbacks itself while it waits for the drive.
      */
     void stop();
@@ -194,6 +211,9 @@ class StrPlayer {
     void cdDone(bool success);
     void present();
     void checkStall();
+    // More than a second of movie was left when the sectors stopped coming, or all of it.
+    bool cutShort() const { return m_lastLba + 1 + 150 < m_end || m_lastLba + 1 == m_lba; }
+    void requestStop(bool wait);
     bool vlcNext();
     void startDecode();
     void pump();
@@ -267,7 +287,9 @@ class StrPlayer {
     uint16_t m_savedSpuCtrl = 0;
     uint16_t m_savedCdLeft = 0;
     uint16_t m_savedCdRight = 0;
+    uint32_t m_retryLba = 0;
     uint8_t m_retries = 0;
+    bool m_pauseForced = false;
     bool m_stopping = false;
     Status m_status = Status::IDLE;
 };

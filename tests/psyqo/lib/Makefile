@@ -25,6 +25,13 @@ test-kernel-dma.cpp \
 test-realloc.cpp \
 test-decoder.cpp \
 test-cxxglue.cpp \
+test-task.cpp \
+test-cdrom-loader.cpp \
+test-archive-manager.cpp \
+../../../psyqo-paths/src/cdrom-loader.cpp \
+../../../psyqo-paths/src/archive-manager.cpp \
+../../../lz4/lz4.c \
+../../../ucl-demo/n2e-d.S \
 
 CXXFLAGS = -std=c++20
 LDFLAGS += -Wl,--defsym=__stack_reserve=0x8000

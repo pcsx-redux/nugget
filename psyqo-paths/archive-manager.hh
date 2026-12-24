@@ -189,14 +189,16 @@ class ArchiveManager {
      * already knows the LBA of the archive. Note that using exclusively the
      * second overload means the iso9660 filesystem parsing code will not be
      * used, which is a further reduction in the final binary's code footprint.
+     * The callback is always called exactly once, with false if the archive was
+     * not found or could not be read. The scheduled variants fail their task then.
      */
     void initialize(eastl::string_view archiveName, ISO9660Parser &parser, eastl::function<void(bool)> &&callback) {
         setupInitQueue(archiveName, parser, eastl::move(callback));
-        m_queueInitFilename.run();
+        m_queue.run();
     }
     psyqo::TaskQueue::Task scheduleInitialize(eastl::string_view archiveName, ISO9660Parser &parser) {
         setupInitQueue(archiveName, parser, {});
-        return m_queueInitFilename.schedule();
+        return m_queue.schedule();
     }
     InitAwaiterWithFilename initialize(eastl::string_view archiveName, ISO9660Parser &parser) {
         return {archiveName, parser, *this};
@@ -223,9 +225,7 @@ class ArchiveManager {
      * @return IndexEntry* Pointer to the first IndexEntry object in the index.
      */
     const IndexEntry *getFirstIndexEntry() const {
-        if (m_index.size() == 0) {
-            return nullptr;
-        }
+        if (!m_success) return nullptr;
         return &m_index[1];
     }
 
@@ -288,11 +288,16 @@ class ArchiveManager {
      * operation. By default, the archive manager will allocate a buffer of the
      * appropriate size for the file being read. However, if the user wants to
      * use an already allocated buffer, they can use this function to set the buffer
-     * to be used.
+     * to be used. That buffer has to hold everything the read writes: whole
+     * sectors, and for a compressed file the decompressed size rounded up to 4
+     * bytes plus `getSafeMarginLength()`, if that is more.
      *
      * @param buffer The buffer to be used for the next read operation.
      */
-    void setBuffer(Buffer<uint8_t> &&buffer) { m_data = eastl::move(buffer); }
+    void setBuffer(Buffer<uint8_t> &&buffer) {
+        m_data = eastl::move(buffer);
+        m_stale = false;
+    }
 
     /**
      * @brief Read a file from the archive.
@@ -300,9 +305,14 @@ class ArchiveManager {
      * @details This function reads a file from the archive. The file may
      * be specified by its path, hash, or IndexEntry object. The callback
      * will be called with the data of the file, or an empty buffer if the
-     * file could not be read. Note that the template variants of this
-     * function should be guaranteed to be computing the hash of the
-     * string at compile time.
+     * file could not be read, is not in the archive, or uses a compression
+     * method without a registered decompressor. The scheduled variants fail
+     * their task then; they hand no data out, so call `setBuffer` with your own
+     * buffer before them, and find the data there. The manager keeps that buffer
+     * until the next call to one of these methods, so a queue which holds the
+     * task can run again. Note that the
+     * template variants of this function should be guaranteed to be computing
+     * the hash of the string at compile time.
      */
     template <unsigned S>
     void readFile(const char (&path)[S], CDRom &device, eastl::function<void(Buffer<uint8_t> &&)> &&callback) {
@@ -383,17 +393,25 @@ class ArchiveManager {
   private:
     eastl::function<void(bool)> m_initCallback;
     eastl::function<void(Buffer<uint8_t> &&)> m_callback;
-    psyqo::TaskQueue m_queueInitFilename;
     psyqo::TaskQueue m_queue;
     Buffer<uint8_t> m_data;
     Buffer<IndexEntry> m_index;
     ISO9660Parser::DirEntry m_archiveDirentry;
     CDRom::ReadRequest m_request;
+    eastl::string_view m_archiveName;
     bool m_pending = false;
-    bool m_success = false;
+    bool m_success = false;  // the index is there
+    bool m_read = false;     // the last read worked
+    bool m_stale = false;    // m_data is what a scheduled read left
 
     void setupInitQueue(eastl::string_view archiveName, ISO9660Parser &parser, eastl::function<void(bool)> &&callback);
     void setupInitQueue(uint32_t LBA, CDRom &device, eastl::function<void(bool)> &&callback);
+    void startInitQueue(eastl::function<void(bool)> &&callback);
+    void finishInitQueue(CDRom &device);
+    static bool canDecompress(IndexEntry::Method method) {
+        return method == IndexEntry::Method::NONE ||
+               (method < IndexEntry::Method::COUNT && s_decompressors[toUnderlying(method)]);
+    }
     void setupQueue(const IndexEntry *entry, CDRom &device, eastl::function<void(Buffer<uint8_t> &&)> &&callback);
     uint32_t getIndexSectorCount() const {
         static_assert(sizeof(IndexEntry) == 16, "IndexEntry size is not 16 bytes");

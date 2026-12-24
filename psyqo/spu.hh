@@ -95,8 +95,9 @@ class SPU {
      * @param dataSize The number of bytes to transfer. Must be a non-zero
      * multiple of `ADPCM_BLOCK_SIZE`.
      * @param blockSize The DMA block size in bytes, or 0 to pick the largest
-     * one dividing `dataSize`. Must be a multiple of 4 and no larger than
-     * `MAX_DMA_BLOCK_SIZE`.
+     * one dividing `dataSize`. Must be a multiple of 4, no larger than
+     * `MAX_DMA_BLOCK_SIZE`, and divide `dataSize` into at most 65535 blocks:
+     * 4 and 8 are too small for a transfer of the whole sound RAM.
      */
     static void dmaWrite(uint32_t spuAddress, const void* ramAddress, size_t dataSize, size_t blockSize = 0);
 

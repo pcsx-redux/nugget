@@ -37,16 +37,17 @@ SOFTWARE.
  * sourceEnd should point to the end of the compressed data. The dest
  * pointer should point to a buffer that is large enough to hold the
  * decompressed data, as the function does not perform any bounds checking.
- * The function can decompress data in place, and the way the compression
- * works allows for all of the compressed data to be at the end of the
- * same buffer used to store the decompressed data. In this case, the
- * whole of the compressed data will be completely overwritten by the
- * decompressed data.
+ * The function can decompress data in place, with the compressed data at
+ * the very end of the buffer used to store the decompressed data. That
+ * buffer has to extend past the decompressed size, or the output overwrites
+ * compressed data which has not been read yet: (compressedSize >> 8) + 32
+ * bytes are always enough. The compressed data is lost then, overwritten in
+ * part or in whole by the decompressed data.
  *
  * @note Two implementations exist, with the same contract: lz4.c, the
  * smallest, and lz4-mips.S, a MIPS version roughly a quarter faster at
  * about two and a half times the code size. Link one of them. Both need the
- * same margin when decompressing in place.
+ * same extra room when decompressing in place.
  *
  * @note The function does not check for the validity of the
  * compressed data. If the data is corrupted, this will likely result

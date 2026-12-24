@@ -42,13 +42,14 @@ struct N2EDHeader {
 
 // We will decompress and use the files from this buffer. Of course, this doesn't have to be this way.
 // Using memory allocation functions will work just fine, as long as the extra 16-bytes of space are
-// allocated for the UCL library to decompress in-place. Doing the following sequence of operations
+// allocated to decompress in-place. See below for the files 16 bytes are not enough for. Doing the
+// following sequence of operations
 // for each asset to load ought to work just fine and create a neat and tucked memory layout:
 //
 // uint8_t * decompressed = malloc(header.decompsize + 16);
 // uint8_t * compressed = decompressed + header.decompsize - header.compsize + 16;
 // read(fd, compressed, header.compsize);
-// n2e_decompress(compressed, buffer);
+// n2e_decompress(compressed, decompressed);
 // decompressed = realloc(decompressed, header.decompsize);
 static uint8_t buffer[1024 * 1024];
 
@@ -86,18 +87,27 @@ int main() {
         stop(1);
     }
 
-    if (header.decompsize > sizeof(buffer)) {
+    // How far past the end of the decompressed data the compressed data will end.
+    constexpr uint32_t margin = 16;
+
+    if (header.decompsize > sizeof(buffer) - margin) {
         ramsyscall_printf("File is too big: %08X\n", header.decompsize);
+        stop(1);
+    }
+
+    // A file which doesn't compress grows instead, and wouldn't fit in the same buffer.
+    if (header.compsize > header.decompsize + margin) {
+        ramsyscall_printf("File is not compressed: %08X > %08X\n", header.compsize, header.decompsize);
         stop(1);
     }
 
     // We will read the compressed data directly into the buffer, skipping the header, but
     // tucking it at the end of the decompressed data + 16 bytes, in order to showcase how
-    // to decompress data in-place. The UCL library technically requires the compressed data
-    // to overlap the decompressed data by 16 bytes, in order to be able to safely decompress
-    // in-place. In practice, it only requires about 4 bytes, but we will use 16 bytes here
-    // as documented in the UCL library.
-    uint8_t* compressed = buffer + header.decompsize - header.compsize + 16;
+    // to decompress data in-place. The decompressed data must never catch up with the compressed
+    // data which is still to be read, and that takes a margin which depends on the file: a few
+    // bytes for one which compresses well all the way, but up to an eighth of the size of any
+    // incompressible data at its end.
+    uint8_t* compressed = buffer + header.decompsize - header.compsize + margin;
 
     r = PCread(fd, compressed, header.compsize);
     if (r != header.compsize) {

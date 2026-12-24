@@ -77,8 +77,10 @@ psyqo::TaskQueue::Task psyqo::TaskQueue::schedule() {
 void psyqo::TaskQueue::runNext() {
     if (m_index >= m_queue.size()) {
         m_running = false;
+        // The handler can run this queue again, under another parent.
+        Task* parent = m_parent;
         if (m_finally) m_finally(this);
-        if (m_parent) m_parent->resolve();
+        if (parent) parent->resolve();
         return;
     }
     Task* task = &m_queue[m_index++];
@@ -87,6 +89,7 @@ void psyqo::TaskQueue::runNext() {
 
 void psyqo::TaskQueue::runCatch() {
     m_running = false;
+    Task* parent = m_parent;
     if (m_catch && m_finally) {
         auto finally = eastl::move(m_finally);
         m_catch(this);
@@ -95,7 +98,7 @@ void psyqo::TaskQueue::runCatch() {
         if (m_catch) m_catch(this);
         if (m_finally) m_finally(this);
     }
-    if (m_parent) m_parent->reject();
+    if (parent) parent->reject();
 }
 
 psyqo::TaskQueue::Task psyqo::TaskQueue::DelayedTask(uint32_t delay, GPU& gpu) {

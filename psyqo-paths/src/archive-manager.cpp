@@ -38,31 +38,52 @@ eastl::array<void (psyqo::paths::ArchiveManager::*)(const psyqo::paths::ArchiveM
 
 void psyqo::paths::ArchiveManager::setupInitQueue(eastl::string_view archiveName, ISO9660Parser& parser,
                                                   eastl::function<void(bool)>&& callback) {
-    setupInitQueue(0, *parser.getCDRom(), eastl::move(callback));
-    m_queueInitFilename.reset();
-    m_queueInitFilename.startWith([](auto task) { task->resolve(); });
+    startInitQueue(eastl::move(callback));
     if (!parser.initialized()) {
-        m_queueInitFilename.then(parser.scheduleInitialize());
+        m_queue.then(parser.scheduleInitialize());
     }
-    m_queueInitFilename.then(parser.scheduleGetDirentry(archiveName, &m_archiveDirentry))
-        .then([this](auto task) {
-            m_request.LBA = m_archiveDirentry.LBA;
-            task->resolve();
+    m_archiveName = archiveName;
+    m_queue
+        .then([this, parser = &parser](auto task) {
+            parser->getDirentry(m_archiveName, &m_archiveDirentry, [task](bool success) { task->complete(success); });
         })
-        .then(m_queue.schedule());
+        .then([this](auto task) {
+            // A name that is not on the disc is a successful lookup of an invalid entry.
+            task->complete(m_archiveDirentry.type == ISO9660Parser::DirEntry::FILE);
+        });
+    finishInitQueue(*parser.getCDRom());
 }
 
 void psyqo::paths::ArchiveManager::setupInitQueue(uint32_t LBA, CDRom& device, eastl::function<void(bool)>&& callback) {
+    startInitQueue(eastl::move(callback));
+    m_archiveDirentry.LBA = LBA;
+    finishInitQueue(device);
+}
+
+void psyqo::paths::ArchiveManager::startInitQueue(eastl::function<void(bool)>&& callback) {
     Kernel::assert(!m_pending, "Only one action can be performed at a time");
     m_queue.reset();
     m_pending = true;
     m_success = false;
     m_initCallback = eastl::move(callback);
-    m_request.LBA = LBA;
-    m_request.count = 1;
-    m_index.resize(2048 / sizeof(IndexEntry));
-    m_request.buffer = m_index.data();
-    m_queue.startWith(device.scheduleReadRequest(&m_request))
+    // A scheduled task can run more than once, so nothing after this relies on the first run.
+    m_queue.startWith([this](auto task) {
+        m_pending = true;
+        m_success = false;
+        task->resolve();
+    });
+}
+
+void psyqo::paths::ArchiveManager::finishInitQueue(CDRom& device) {
+    m_queue
+        .then([this](auto task) {
+            m_index.resize(2048 / sizeof(IndexEntry));
+            m_request.LBA = m_archiveDirentry.LBA;
+            m_request.count = 1;
+            m_request.buffer = m_index.data();
+            task->resolve();
+        })
+        .then(device.scheduleReadRequest(&m_request))
         .then([this](auto task) {
             eastl::string_view signature = {reinterpret_cast<const char*>(m_index.data()), 8};
             if (signature != "PSX-ARC1") {
@@ -83,9 +104,10 @@ void psyqo::paths::ArchiveManager::setupInitQueue(uint32_t LBA, CDRom& device, e
         })
         .finally([this](auto queue) {
             m_pending = false;
+            if (!m_success) m_index.clear();
             auto callback = eastl::move(m_initCallback);
             m_initCallback = nullptr;
-            callback(m_success);
+            if (callback) callback(m_success);
         });
 }
 
@@ -96,6 +118,7 @@ const psyqo::paths::ArchiveManager::IndexEntry* psyqo::paths::ArchiveManager::ge
 }
 
 const psyqo::paths::ArchiveManager::IndexEntry* psyqo::paths::ArchiveManager::getIndexEntry(uint64_t hash) const {
+    if (!m_success) return nullptr;
     const IndexEntry* first = &m_index[1];
     const IndexEntry* last = first + getIndexCount();
     const IndexEntry* entry =
@@ -109,48 +132,59 @@ const psyqo::paths::ArchiveManager::IndexEntry* psyqo::paths::ArchiveManager::ge
 void psyqo::paths::ArchiveManager::setupQueue(const IndexEntry* entry, CDRom& device,
                                               eastl::function<void(Buffer<uint8_t>&&)>&& callback) {
     Kernel::assert(!m_pending, "Only one action can be performed at a time");
+    // Left over by a scheduled read, in case it ran again.
+    if (m_stale) m_data.clear();
+    m_stale = false;
     m_queue.reset();
     m_pending = true;
     m_callback = eastl::move(callback);
-    if (!entry) {
-        m_queue.startWith([this](auto task) {
-            m_data.clear();
-            m_pending = false;
-            auto callback = eastl::move(m_callback);
-            m_callback = nullptr;
-            callback(eastl::move(m_data));
-        });
-        return;
-    }
-    const auto method = entry->getCompressionMethod();
+    const auto method = entry ? entry->getCompressionMethod() : IndexEntry::Method::NONE;
     Kernel::assert(method != IndexEntry::Method::STREAM,
                    "ArchiveManager: this entry is a stream, use its sectors directly");
-    const uint32_t sectorCount = entry->getCompressedSize();
-    const uint32_t decompSize = entry->getDecompSize();
-    m_request.LBA = m_archiveDirentry.LBA + entry->getSectorOffset();
-    m_request.count = sectorCount;
-    if (method == IndexEntry::Method::NONE) {
-        m_data.resize(sectorCount * 2048);
-        m_request.buffer = m_data.data();
-    } else {
-        uint32_t actualSize = eastl::max<uint32_t>(((decompSize + 3) & ~3) + getSafeMarginLength(), sectorCount * 2048);
-        m_data.resize(actualSize);
-        m_request.buffer = m_data.data() + actualSize - sectorCount * 2048;
+    m_queue.finally([this](auto queue) {
+        m_pending = false;
+        if (!m_callback) {
+            m_stale = true;
+            return;
+        }
+        // Taken out first: the callback can start the next read.
+        auto data = eastl::move(m_data);
+        auto callback = eastl::move(m_callback);
+        m_callback = nullptr;
+        if (!m_read) data.resize(0);
+        callback(eastl::move(data));
+    });
+    m_read = false;
+    if (!entry || !canDecompress(method)) {
+        m_queue.then([](auto task) { task->reject(); });
+        return;
     }
-    m_queue.startWith(device.scheduleReadRequest(&m_request))
+    // A scheduled read can run more than once, so nothing below relies on the first run.
+    m_queue
+        .then([this, entry](auto task) {
+            m_pending = true;
+            m_read = false;
+            const uint32_t size = entry->getCompressedSize() * 2048;
+            uint32_t total = size;
+            if (entry->getCompressionMethod() != IndexEntry::Method::NONE) {
+                const uint32_t needed = ((entry->getDecompSize() + 3) & ~3) + getSafeMarginLength();
+                total = eastl::max<uint32_t>(needed, size);
+            }
+            m_data.resize(total);
+            m_request.LBA = getIndexEntrySectorStart(entry);
+            m_request.count = entry->getCompressedSize();
+            m_request.buffer = m_data.data() + total - size;
+            task->resolve();
+        })
+        .then(device.scheduleReadRequest(&m_request))
         .then([this, entry](auto task) {
             auto decompress = s_decompressors[toUnderlying(entry->getCompressionMethod())];
             if (decompress) (this->*decompress)(entry);
             uint32_t decompSize = entry->getDecompSize();
-            if (decompSize) m_data.resize(decompSize);
+            // The buffer of a scheduled read keeps its size: growing it back for the next run could move it.
+            if (decompSize && m_callback) m_data.resize(decompSize);
+            m_read = true;
             task->resolve();
-        })
-        .butCatch([this](auto task) { m_data.resize(0); })
-        .finally([this, decompSize](auto queue) {
-            m_pending = false;
-            auto callback = eastl::move(m_callback);
-            m_callback = nullptr;
-            callback(eastl::move(m_data));
         });
 }
 

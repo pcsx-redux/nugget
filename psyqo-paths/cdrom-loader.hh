@@ -78,14 +78,18 @@ class CDRomLoader {
      * @brief Set the Buffer object for the next read operation.
      *
      * @details This function sets the buffer to be used for the next read
-     * operation. By default, the archive manager will allocate a buffer of the
+     * operation. By default, the loader will allocate a buffer of the
      * appropriate size for the file being read. However, if the user wants to
      * use an already allocated buffer, they can use this function to set the buffer
-     * to be used.
+     * to be used. That buffer has to hold the size of the file rounded up to
+     * whole sectors of 2048 bytes.
      *
      * @param buffer The buffer to be used for the next read operation.
      */
-    void setBuffer(Buffer<uint8_t> &&buffer) { m_data = eastl::move(buffer); }
+    void setBuffer(Buffer<uint8_t> &&buffer) {
+        m_data = eastl::move(buffer);
+        m_stale = false;
+    }
 
     /**
      * @brief Reads a file from the CDRom.
@@ -95,7 +99,10 @@ class CDRomLoader {
      * @param parser The ISO9660Parser to use for reading the file.
      * @param callback The callback to call when the file is read. The callback
      * will be called with the data of the file, or an empty buffer if the file
-     * could not be read.
+     * could not be read or does not exist. The scheduled variant fails its task
+     * then; it hands no data out, so call `setBuffer` with your own buffer before
+     * it, and find the data there. The loader keeps that buffer until the next
+     * call to one of these methods, so a queue which holds the task can run again.
      */
     void readFile(eastl::string_view path, ISO9660Parser &parser,
                   eastl::function<void(Buffer<uint8_t> &&)> &&callback) {
@@ -115,7 +122,10 @@ class CDRomLoader {
     psyqo::TaskQueue m_queue;
     ISO9660Parser::ReadRequest m_request;
     Buffer<uint8_t> m_data;
+    eastl::string_view m_path;
     bool m_pending = false;
+    bool m_success = false;
+    bool m_stale = false;  // m_data is what a scheduled read left
 };
 
 }  // namespace psyqo::paths
