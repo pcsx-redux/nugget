@@ -242,6 +242,30 @@ CESTER_TEST(psmplayer_bank_numbering, test_instance,
     }
 )
 
+CESTER_TEST(psmplayer_other_voices, test_instance,
+    // Voices from PSM_voiceCount up are the program's: a key on or key off it
+    // has just written for voice 20 or 21 is still there after a poll that
+    // only keys voice 0.
+    loadBank(0);
+    startSong(50 << 16);
+    noteOn(0, 0, 60, 0);
+    event(1, PSM_NOTE_OFF, 0, 60);
+    event(100, PSM_END, 0, 0);
+    loadSong();
+    SPU_KEY_ON_HIGH = 0x10;
+    PSM_Poll();
+    uint16_t on = SPU_KEY_ON_HIGH, song = SPU_KEY_ON_LOW;
+    waitSamples();
+    SPU_KEY_OFF_HIGH = 0x20;
+    PSM_Poll();
+    PSM_Poll();
+    uint16_t off = SPU_KEY_OFF_HIGH;
+    ramsyscall_printf("other_voices: key on %04x %04x, key off %04x\n", on, song, off);
+    cester_assert_uint_eq(0x10, on);
+    cester_assert_uint_eq(1, song);
+    cester_assert_uint_eq(0x20, off);
+)
+
 CESTER_TEST(psmplayer_loop_point, test_instance,
     // END goes back to the LOOP_POINT: the note after it plays again on every
     // tenth poll.

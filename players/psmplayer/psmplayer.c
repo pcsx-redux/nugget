@@ -364,6 +364,13 @@ static void SPUUpload(uint32_t spuAddr, const uint8_t* data, uint32_t size) { sp
 
 static void SPUUnMute(void) { SPU_CTRL = 0xc000; }
 
+// Writes one of the key registers, but only the halves that have voices in them:
+// the program may have just keyed voices of its own in the other one.
+static void writeKeys(volatile uint16_t* reg, uint32_t voices) {
+    if (voices & 0xFFFF) reg[0] = voices & 0xFFFF;
+    if (voices >> 16) reg[1] = voices >> 16;
+}
+
 static uint32_t s_hblankStep, s_hblankFraction;  // Q16
 
 // Carries the fraction of an hblank from tick to tick, so the song keeps its tempo.
@@ -645,8 +652,7 @@ uint32_t PSM_LoadSong(const void* psmData, uint32_t psmSize) {
         s_voices[i].sustainHeld = 0;
     }
     if (held) {
-        SPU_KEY_OFF_LOW = held & 0xFFFF;
-        SPU_KEY_OFF_HIGH = held >> 16;
+        writeKeys(&SPU_KEY_OFF_LOW, held);
         // The first notes of the song may come right after.
         spuWaitKeys();
     }
@@ -879,14 +885,8 @@ void PSM_Poll(void) {
     s_pendingKeyOff = 0;
     pollEvents();
     advanceHblanks();
-    if (s_pendingKeyOff) {
-        SPU_KEY_OFF_LOW = s_pendingKeyOff & 0xFFFF;
-        SPU_KEY_OFF_HIGH = s_pendingKeyOff >> 16;
-    }
-    if (s_pendingKeyOn) {
-        SPU_KEY_ON_LOW = s_pendingKeyOn & 0xFFFF;
-        SPU_KEY_ON_HIGH = s_pendingKeyOn >> 16;
-    }
+    writeKeys(&SPU_KEY_OFF_LOW, s_pendingKeyOff);
+    writeKeys(&SPU_KEY_ON_LOW, s_pendingKeyOn);
 }
 
 static void pollEvents(void) {

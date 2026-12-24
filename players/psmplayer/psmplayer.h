@@ -37,7 +37,11 @@ SOFTWARE.
 //   4. PSM_Poll() each tick to advance playback
 //
 // The player allocates voices 0 through (PSM_voiceCount-1) for music.
-// Voices above PSM_voiceCount are available for sound effects.
+// Voices from PSM_voiceCount up are available for sound effects. The SPU looks at
+// the key on registers once every 1536 cycles, and only finds the last write to
+// each of the two. A program that keys on a voice below 16 has to call
+// spuWaitKeys() of common/hardware/spuinit.h before and after, with no PSM_Poll in
+// between. For voices 16 and up, this is only needed if PSM_voiceCount is over 16.
 
 // Number of hblank ticks to wait before the next PSM_Poll() call. It
 // changes from one call to the next, as the fraction of an hblank is
