@@ -175,6 +175,7 @@ const TESTS = [
     'sio0-txen-latch;sio/txen-latch/sio0-txen-latch',
     'setmem;bios/setmem/setmem',
     'pad-timeout;bios/pad-timeout/pad-timeout',
+    'ack-wait;bios/ack-wait/ack-wait',
     'cd-host-ports;cdrom/host-ports/cd-host-ports',
     'cd-command-overlap;cdrom/command-overlap/cd-command-overlap',
     'cd-decoder-regs;cdrom/decoder-regs/cd-decoder-regs',

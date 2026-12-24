@@ -65,6 +65,7 @@ int __attribute__((section(".ramtext"))) setSIO0AutoAck(int value) {
 }
 
 void busyloop(int count);
+int waitForAck();
 
 /* A lot of the code in the readPad function is horrifyingly nonsensical.
    There's constructs that I can hypothetically reproduce in plain-C,
@@ -124,12 +125,9 @@ static uint32_t __attribute__((section(".ramtext"))) readPad(int pad) {
     SIOS[0].fifo;  // throw away
     busyloop(40);
 
-    int cyclesWaited = 0;
-    while (!(IREG & IRQ_CONTROLLER)) {
-        if (cyclesWaited++ > 0x50) {
-            padAbort(pad);
-            return 0xffff;  // is this return actually a int16_t maybe?
-        }
+    if (!waitForAck()) {
+        padAbort(pad);
+        return 0xffff;  // is this return actually a int16_t maybe?
     }
 
     SIOS[0].fifo = 0x42;
@@ -143,12 +141,9 @@ static uint32_t __attribute__((section(".ramtext"))) readPad(int pad) {
     fifoBytes &= 0x0f;
     if (!fifoBytes) fifoBytes = 0x10;
 
-    cyclesWaited = 0;
-    while (!(IREG & IRQ_CONTROLLER)) {
-        if (cyclesWaited++ > 0x50) {
-            padAbort(pad);
-            return 0xffff;
-        }
+    if (!waitForAck()) {
+        padAbort(pad);
+        return 0xffff;
     }
 
     SIOS[0].fifo = 0;
@@ -165,12 +160,9 @@ static uint32_t __attribute__((section(".ramtext"))) readPad(int pad) {
     }
 
     while (fifoBytes--) {
-        cyclesWaited = 0;
-        while (!(IREG & IRQ_CONTROLLER)) {
-            if (cyclesWaited++ > 0x50) {
-                padAbort(pad);
-                return 0xffff;
-            }
+        if (!waitForAck()) {
+            padAbort(pad);
+            return 0xffff;
         }
 
         // Test is reversed in retail, resulting in reading pointer 0x0001 + 2 * n
@@ -180,7 +172,6 @@ static uint32_t __attribute__((section(".ramtext"))) readPad(int pad) {
         SIOS[0].ctrl |= SIO_CTRL_ERRRES;
         IREG = ~IRQ_CONTROLLER;
 
-        cyclesWaited = 0;
         while (!(SIOS[0].stat & SIO_STAT_RXRDY)) {
             if (!(IREG & IRQ_CONTROLLER)) continue;
             while (!(SIOS[0].stat & SIO_STAT_RXRDY));
@@ -190,12 +181,9 @@ static uint32_t __attribute__((section(".ramtext"))) readPad(int pad) {
 
         padBuffer[2] = SIOS[0].fifo;
 
-        cyclesWaited = 0;
-        while (!(IREG & IRQ_CONTROLLER)) {
-            if (cyclesWaited++ > 0x50) {
-                padAbort(pad);
-                return 0xffff;
-            }
+        if (!waitForAck()) {
+            padAbort(pad);
+            return 0xffff;
         }
 
         // Test is reversed in retail, resulting in reading pointer 0x0002 + 2 * n

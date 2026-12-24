@@ -45,6 +45,7 @@ main/main.c \
 main/splash.c \
 pio/pio.c \
 shell/shell.c \
+sio0/ackwait.s \
 sio0/busyloop.s \
 sio0/card.c \
 sio0/cardfasttrack.s \
