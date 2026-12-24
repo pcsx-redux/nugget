@@ -167,12 +167,14 @@ static void SPUSetVoiceSampleRate(int voiceID, uint16_t sampleRate) { SPU_VOICES
 
 unsigned MOD_Check(const struct MODFileFormat* module) {
     const char* s = module->signature;
+    unsigned channels = 0;
     if ((s[0] == 'H') && (s[1] == 'I') && (s[2] == 'T')) {
-        return module->signature[3] - '0';
+        channels = module->signature[3] - '0';
     } else if ((s[0] == 'H') && (s[1] == 'M')) {
-        return ((module->signature[2] - '0') * 10) + module->signature[3] - '0';
+        channels = ((module->signature[2] - '0') * 10) + module->signature[3] - '0';
     }
-    return 0;
+    // One SPU voice per channel.
+    return channels <= 24 ? channels : 0;
 }
 
 unsigned MOD_Channels = 0;

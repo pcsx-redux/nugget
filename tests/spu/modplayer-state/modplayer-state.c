@@ -543,6 +543,25 @@ CESTER_TEST(modplayer_note_delay, test_instance,
     }
 )
 
+CESTER_TEST(modplayer_check_channels, test_instance,
+    // The SPU has 24 voices: a module with more channels is refused.
+    buildModule();
+    struct MODFileFormat *m = (struct MODFileFormat *)s_module;
+    unsigned hit4 = MOD_Check(m);
+    m->signature[1] = 'M';
+    m->signature[2] = '2';
+    m->signature[3] = '4';
+    unsigned hm24 = MOD_Check(m);
+    m->signature[3] = '5';
+    unsigned hm25 = MOD_Check(m);
+    unsigned loaded = MOD_LoadEx(m, (const uint8_t *)-1);
+    ramsyscall_printf("check_channels: HIT4 %u, HM24 %u, HM25 %u, loaded %u\n", hit4, hm24, hm25, loaded);
+    cester_assert_uint_eq(4, hit4);
+    cester_assert_uint_eq(24, hm24);
+    cester_assert_uint_eq(0, hm25);
+    cester_assert_uint_eq(0, loaded);
+)
+
 CESTER_TEST(modplayer_fine_slide_limits, test_instance,
     // E1F and E2F on every row stop at the ends of the period table, 108 and
     // 907 over all finetunes, where 1xx and 2xx stop too.

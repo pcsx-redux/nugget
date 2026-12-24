@@ -67,7 +67,8 @@ extern const uint16_t MOD_PeriodTable[];
 struct MODFileFormat;
 
 // Returns the number of channel from this module,
-// or 0 if the module is invalid.
+// or 0 if the module is invalid, or has more channels
+// than the SPU's 24 voices.
 unsigned MOD_Check(const struct MODFileFormat* module);
 
 // Loads the specified module and gets it ready for
@@ -191,8 +192,9 @@ void MOD_Silence();
 
 // Read-only channel state, for visualizers. The channel has
 // to be below MOD_Channels. The volume is the channel's
-// current volume between 0 and 63, as set by the sample, Cxx
-// and the volume slides; tremolo is not included. The key on
+// current volume, as set by the sample, Cxx and the volume
+// slides; tremolo is not included. It goes from 0 to 63, except
+// that C40 sets it to 64. The key on
 // count goes up by one, modulo 256, each time the player keys
 // on the channel's voice, so compare it to the previous value.
 unsigned MOD_GetChannelVolume(unsigned channel);
