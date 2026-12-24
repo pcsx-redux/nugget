@@ -239,3 +239,26 @@ CESTER_TEST(modplayer_e9x_every_channel, test_instance,
     }
     cester_assert_uint_eq(0, lost);
 )
+
+CESTER_TEST(modplayer_offset_into_loop, test_instance,
+    // 901 starts a sample past the block that sets its repeat address: the
+    // player has to write the address, or the voice keeps the last sample's.
+    // The loop starts on the second of 4 blocks, and byte 256 wraps to byte
+    // 88, in the last one. The blocks are silent and have no flags.
+    static uint8_t blocks[64] __attribute__((aligned(4)));
+    buildModule();
+    struct MODFileFormat *m = (struct MODFileFormat *)s_module;
+    m->samples[0].lenarr[1] = 64;
+    ((uint8_t *)&m->samples[0].repeatLocation)[1] = 14;
+    ((uint8_t *)&m->samples[0].repeatLength)[0] = 0;
+    ((uint8_t *)&m->samples[0].repeatLength)[1] = 42;
+    m->samples[1].lenarr[1] = 0;
+    setCell(0, 0, 1, 428, 9, 1);
+    MOD_LoadEx(m, blocks);
+    SPU_VOICES[0].sampleRepeatAddr = 0x1234;
+    MOD_Poll();
+    uint16_t start = SPU_VOICES[0].sampleStartAddr, repeat = SPU_VOICES[0].sampleRepeatAddr;
+    ramsyscall_printf("offset_into_loop: start %04x, repeat %04x\n", start, repeat);
+    cester_assert_uint_eq(0x1040 >> 3, start);
+    cester_assert_uint_eq(0x1020 >> 3, repeat);
+)

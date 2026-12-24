@@ -103,3 +103,43 @@ TEST_CASE("FixedPoint toNumber rounds to the nearest, halves up", "[Lua]") {
     REQUIRE(eval("FixedPoint.toNumber(FixedPoint.newFromRaw(-3 * 4096 - 2049))") == "-4");
     REQUIRE(eval("FixedPoint.toNumber(FixedPoint.newFromRaw(2147483647))") == "524288");
 }
+
+TEST_CASE("FixedPoint.new takes a whole number and 1/4096ths", "[Lua]") {
+    REQUIRE(eval("fp(1, 1024)") == "1.250");
+    REQUIRE(eval("fp(-1, 1024)") == "-0.750");
+    REQUIRE(eval("fp(1, nil)") == "1");
+    REQUIRE(eval("fp()") == "error");
+    REQUIRE(eval("fp(half)") == "error");
+}
+
+TEST_CASE("FixedPoint equality", "[Lua]") {
+    REQUIRE(eval("half == {}") == "false");
+    REQUIRE(eval("half == 0") == "false");
+    REQUIRE(eval("half ~= fp(1)") == "true");
+    REQUIRE(eval("half == setmetatable({}, {__eq = function() return true end})") == "false");
+}
+
+TEST_CASE("FixedPoint errors name the operation and the other type", "[Lua]") {
+    REQUIRE(eval("select(2, pcall(function() return half + {} end))") ==
+            "[string \"case\"]:3: Cannot add FixedPoint and table");
+    REQUIRE(eval("select(2, pcall(function() return nil - half end))") ==
+            "[string \"case\"]:3: Cannot subtract FixedPoint and nil");
+    REQUIRE(eval("select(2, pcall(function() return half <= {} end))") ==
+            "[string \"case\"]:3: Cannot compare FixedPoint and table");
+    REQUIRE(eval("select(2, pcall(FixedPoint.raw, 1))") == "Expected FixedPoint, got number");
+}
+
+TEST_CASE("FixedPoint between C++ and Lua", "[Lua]") {
+    psyqo::Lua L;
+    L.push(psyqo::FixedPoint<>(-6144, psyqo::FixedPoint<>::RAW));
+    REQUIRE(L.getTop() == 1);
+    REQUIRE(L.isFixedPoint(1));
+    REQUIRE(L.toFixedPoint(1).raw() == -6144);
+    L.setGlobal("x");
+    REQUIRE(L.loadBuffer("return x * 2, x:raw(), {_raw = 1}") == 0);
+    REQUIRE(L.pcall(0, 3) == 0);
+    REQUIRE(L.toFixedPoint(1).raw() == -12288);
+    REQUIRE(L.toNumber(2) == -6144);
+    REQUIRE(!L.isFixedPoint(3));
+    L.close();
+}

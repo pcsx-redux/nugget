@@ -49,6 +49,10 @@ SOFTWARE.
  * 16-bit SPU registers. The CPU puts the shifted source word on the bus. The
  * registers inside the CPU take all of it, whatever the width of the store. The
  * SPU takes the halfword that is addressed, and ignores a store to an odd byte.
+ *
+ * The 16-bit registers of the two serial ports each take their own half of the
+ * shifted word, and the cache control register takes only stores to its first
+ * byte.
  */
 
 CESTER_BODY(
@@ -67,6 +71,11 @@ CESTER_BODY(
 #define A_F8 0xbf8010f8
 #define A_FC 0xbf8010fc
 #define A_SPUCNT 0xbf801daa
+#define A_MEMCTRL 0xbf801000
+#define A_RAM_SIZE 0xbf801060
+#define A_MDEC0 0xbf801820
+#define A_MDEC1 0xbf801824
+#define A_BCC 0xfffe0130
 
     typedef void (*StoreFn)(uint32_t addr, uint32_t off, uint32_t value);
     struct Store {
@@ -125,6 +134,60 @@ CESTER_BODY(
             ramsyscall_printf("%08x %s+%d of %08x over %04x: %04x %04x, expected %04x %04x\n", reg, st->name, st->off, s_sources[s], base, lo, hi, wantLo, wantHi);
         }
         return good;
+    }
+
+    static uint32_t s_memctrl[9];
+    static void memctrlSave() {
+        for (unsigned i = 0; i < 9; i++) s_memctrl[i] = R32(A_MEMCTRL + 4 * i);
+    }
+    static void memctrlRestore() {
+        for (unsigned i = 0; i < 9; i++) R32(A_MEMCTRL + 4 * i) = s_memctrl[i];
+        (void)R32(A_MEMCTRL);
+    }
+
+    // The two halfword registers in the word at `reg` after every store there,
+    // from a source that never sets the reset bit of SIO_CTRL. The acknowledge
+    // bit reads 0. Nothing is printed or asserted before the port is back as it
+    // was, since the output of the test can go through SIO1.
+    static uint16_t s_halves[15][2];
+    static void sioStores(uint32_t reg, uint32_t source, uint16_t lo, uint16_t hi) {
+        for (unsigned i = 0; i < 15; i++) {
+            R16(reg + 2) = hi;
+            R16(reg) = lo;
+            s_stores[i].fn(reg, s_stores[i].off, source);
+            s_halves[i][0] = R16(reg);
+            s_halves[i][1] = R16(reg + 2);
+        }
+    }
+    static unsigned sioGood(uint32_t reg, uint32_t source, uint16_t lo, uint16_t hi, uint16_t loMask, uint16_t hiMask) {
+        unsigned good = 0;
+        for (unsigned i = 0; i < 15; i++) {
+            uint32_t bus = onBus(source, s_stores[i].shift);
+            unsigned upper = s_stores[i].off >= 2 && s_stores[i].fn != rw_swl;
+            uint16_t wantLo = upper ? lo : bus & loMask;
+            uint16_t wantHi = upper ? (bus >> 16) & hiMask : hi;
+            if (s_halves[i][0] == wantLo && s_halves[i][1] == wantHi) { good++; continue; }
+            ramsyscall_printf("%08x %s+%d of %08x: %04x %04x, expected %04x %04x\n", reg, s_stores[i].name, s_stores[i].off, source, s_halves[i][0], s_halves[i][1], wantLo, wantHi);
+        }
+        return good;
+    }
+
+    static void pause(int n) { while (n-- > 0) __asm__ volatile("nop"); }
+
+    static void sio1Drain() {
+        for (int i = 0; i < 1000000 && !(R32(0xbf801054) & 4); i++);
+        pause(20000);
+    }
+
+    // Runs in KSEG1: sets the cache control register to its usual value, does
+    // the store, reads the register and sets it back.
+    static __attribute__((noinline)) uint32_t bccStore(StoreFn fn, uint32_t off, uint32_t value) {
+        fn = (StoreFn)((uint32_t)fn | 0xa0000000);
+        R32(A_BCC) = 0x0001e988;
+        fn(A_BCC, off, value);
+        uint32_t got = R32(A_BCC);
+        R32(A_BCC) = 0x0001e988;
+        return got;
     }
 
     static unsigned s_traps;
@@ -269,15 +332,190 @@ CESTER_MAYBE_TEST(f8_fc_ignore_stores, partial_writes,
     cester_assert_uint_eq(0, s_traps);
 )
 
-// Bits 24-30 of 1F8010F8h depend on the priorities in DPCR.
+// Bits 24-30 of 1F8010F8h depend on the priorities in DPCR. Equal priorities
+// are left out here: with those the bits also depend on earlier transfers.
 CESTER_MAYBE_TEST(f8_top_byte_follows_dpcr, partial_writes,
-    static const uint32_t dpcr[4] = {0x00000000, 0x07654321, 0x12345678, 0x07777777};
-    static const uint32_t top[4] = {0x7f, 0x0b, 0x17, 0x7f};
+    static const uint32_t dpcr[2] = {0x07654321, 0x12345678};
+    static const uint32_t top[2] = {0x0b, 0x17};
     uint32_t low = R32(A_F8) & 0xffffff;
-    for (unsigned i = 0; i < 4; i++) {
+    for (unsigned i = 0; i < 2; i++) {
         R32(A_DPCR) = dpcr[i];
         uint32_t f8 = R32(A_F8);
         R32(A_DPCR) = s_oldDPCR;
         cester_assert_uint_eq((top[i] << 24) | low, f8);
     }
+)
+
+// The memory control registers. The low 5 bits of every source byte are small,
+// so that no size field opens a window over the I/O registers, and the two
+// movable windows are at their smallest while their base is changed.
+CESTER_MAYBE_TEST(memctrl_takes_the_whole_word, partial_writes,
+    static const uint32_t masks[9] = {0x00ffffff, 0x00ffffff, 0xaf1fffff, 0x2f1fffff, 0x2f1fffff,
+                                      0x2f1fffff, 0x2f1fffff, 0x2f1fffff, 0x0003ffff};
+    static const uint32_t sources[2] = {0xa2c3e481, 0x4d6a8ba8};
+    static const uint32_t bases[2] = {0x00000000, 0x2b0a0f44};
+    static uint32_t got[9][2][2][15];
+    memctrlSave();
+    for (unsigned r = 0; r < 9; r++) for (unsigned s = 0; s < 2; s++) for (unsigned b = 0; b < 2; b++) for (unsigned i = 0; i < 15; i++) {
+        uint32_t reg = A_MEMCTRL + 4 * r;
+        if (r < 2) {
+            R32(A_MEMCTRL + 0x08) = s_memctrl[2] & ~0x1f0000;
+            R32(A_MEMCTRL + 0x1c) = s_memctrl[7] & ~0x1f0000;
+        }
+        R32(reg) = bases[b];
+        s_stores[i].fn(reg, s_stores[i].off, sources[s]);
+        got[r][s][b][i] = R32(reg);
+        memctrlRestore();
+    }
+    unsigned good = 0;
+    for (unsigned r = 0; r < 9; r++) for (unsigned s = 0; s < 2; s++) for (unsigned b = 0; b < 2; b++) for (unsigned i = 0; i < 15; i++) {
+        uint32_t want = (onBus(sources[s], s_stores[i].shift) & masks[r]) | (r < 2 ? 0x1f000000 : 0);
+        if (got[r][s][b][i] == want) { good++; continue; }
+        ramsyscall_printf("%08x %s+%d of %08x over %08x: %08x, expected %08x\n", A_MEMCTRL + 4 * r, s_stores[i].name, s_stores[i].off, sources[s], bases[b], got[r][s][b][i], want);
+    }
+    cester_assert_uint_eq(9 * 2 * 2 * 15, good);
+    cester_assert_uint_eq(0, s_traps);
+)
+
+// 1F801060h, aligned: bits 8-11 come from the source register, not from the
+// byte that is stored. Bits 0-7 stay as they are. The value written keeps the
+// first 2MB of RAM in place. The unaligned stores are in bus/memctrl-map: they
+// clear bits 0-7, and without bit 3 RAM cannot be read on some consoles.
+CESTER_TEST(ram_size_takes_the_whole_word, partial_writes,
+    uint32_t old = R32(A_RAM_SIZE) & 0xffff;
+    uint32_t value = (old & 0xf0ff) | 0x0c00;
+    uint32_t got[3];
+    static const StoreFn fns[3] = {rw_sw, rw_sh, rw_sb};
+    for (unsigned i = 0; i < 3; i++) {
+        fns[i](A_RAM_SIZE, 0, value);
+        got[i] = R32(A_RAM_SIZE) & 0xffff;
+        R32(A_RAM_SIZE) = old;
+    }
+    uint32_t after = R32(A_RAM_SIZE) & 0xffff;
+    cester_assert_uint_ne(old, value);
+    cester_assert_uint_eq(old, after);
+    cester_assert_uint_eq(value, got[0]);
+    cester_assert_uint_eq(value, got[1]);
+    cester_assert_uint_eq(value, got[2]);
+)
+
+// SIO_MODE and SIO_CTRL share a word, and so do 1F80104Ch and SIO_BAUD. A store
+// reaches one of the two halves, picked by address bit 1, and that half takes
+// its 16 bits of the shifted word. A 4-byte store does not reach the upper one.
+CESTER_MAYBE_TEST(sio0_takes_halfwords, partial_writes,
+    static const uint32_t sources[2] = {0x1a0d3a0c, 0x05210313};
+    uint16_t mode = R16(0xbf801048);
+    uint16_t ctrl = R16(0xbf80104a);
+    uint16_t baud = R16(0xbf80104e);
+    for (unsigned s = 0; s < 2; s++) {
+        sioStores(0xbf801048, sources[s], 0x0000, 0x0000);
+        // Bit 2 of SIO_CTRL can go back to 0 by itself.
+        for (unsigned i = 0; i < 15; i++) s_halves[i][1] &= ~4;
+        unsigned good = sioGood(0xbf801048, sources[s], 0, 0, 0x013f, 0x3f2b);
+        cester_assert_uint_eq(15, good);
+        sioStores(0xbf80104c, sources[s], 0x0000, 0x1234);
+        good = sioGood(0xbf80104c, sources[s], 0, 0x1234, 0x0000, 0xffff);
+        cester_assert_uint_eq(15, good);
+    }
+    R16(0xbf80104a) = ctrl;
+    R16(0xbf801048) = mode;
+    R16(0xbf80104e) = baud;
+)
+
+// The status registers are read only.
+CESTER_MAYBE_TEST(sio_stat_ignores_stores, partial_writes,
+    // The transmitter bits change while SIO1 still sends the last output.
+    sio1Drain();
+    for (unsigned port = 0; port < 2; port++) {
+        uint32_t reg = 0xbf801044 + port * 0x10;
+        uint32_t before = R32(reg) & 0x3ff;
+        R32(reg) = 0;
+        uint32_t zero = R32(reg) & 0x3ff;
+        R32(reg) = 0xffffffff;
+        uint32_t ones = R32(reg) & 0x3ff;
+        cester_assert_uint_eq(before, zero);
+        cester_assert_uint_eq(before, ones);
+        cester_assert_uint_ne(0, before);
+        cester_assert_uint_ne(0x3ff, before);
+    }
+)
+
+CESTER_MAYBE_TEST(sio1_takes_halfwords, partial_writes,
+    static const uint32_t sources[2] = {0x1a0d3a0c, 0x05210313};
+    static uint16_t kept[2][15][2];
+    sio1Drain();
+    uint16_t mode = R16(0xbf801058);
+    uint16_t ctrl = R16(0xbf80105a);
+    for (unsigned s = 0; s < 2; s++) {
+        sioStores(0xbf801058, sources[s], 0x0000, 0x0000);
+        for (unsigned i = 0; i < 15; i++) for (unsigned h = 0; h < 2; h++) kept[s][i][h] = s_halves[i][h];
+    }
+    R16(0xbf80105a) = 0;
+    R16(0xbf801058) = mode;
+    R16(0xbf80105a) = ctrl;
+    pause(20000);
+    for (unsigned s = 0; s < 2; s++) {
+        for (unsigned i = 0; i < 15; i++) for (unsigned h = 0; h < 2; h++) s_halves[i][h] = kept[s][i][h];
+        unsigned good = sioGood(0xbf801058, sources[s], 0, 0, 0x00ff, 0x1f2f);
+        cester_assert_uint_eq(15, good);
+    }
+)
+
+// 1F801824h is write only. Bit 31 of what arrives resets the MDEC, which was
+// left waiting for parameters, and bit 30 sets its input request.
+CESTER_MAYBE_TEST(mdec1_takes_the_whole_word, partial_writes,
+    unsigned resets = 0;
+    unsigned requests = 0;
+    unsigned good = 0;
+    for (unsigned v = 0; v < 2; v++) for (unsigned lane = 0; lane < 4; lane++) for (unsigned i = 0; i < 15; i++) {
+        uint32_t value = (v ? 0x60000000 : 0x80000000) >> (lane * 8);
+        uint32_t bus = onBus(value, s_stores[i].shift);
+        R32(A_MDEC1) = 0x80000000;
+        pause(100);
+        R32(A_MDEC1) = 0;
+        pause(20);
+        R32(A_MDEC0) = 0x3000000f;
+        pause(100);
+        uint32_t before = R32(A_MDEC1);
+        s_stores[i].fn(A_MDEC1, s_stores[i].off, value);
+        pause(100);
+        uint32_t status = R32(A_MDEC1);
+        uint32_t want = bus & 0x80000000 ? 0x80040000 : bus & 0x40000000 ? 0xb404000e : 0xa404000e;
+        resets += status == 0x80040000;
+        requests += status == 0xb404000e;
+        if (before == 0xa404000e && status == want) { good++; continue; }
+        ramsyscall_printf("MDEC1 %s+%d of %08x: %08x -> %08x, expected %08x\n", s_stores[i].name, s_stores[i].off, value, before, status, want);
+    }
+    R32(A_MDEC1) = 0x80000000;
+    pause(100);
+    cester_assert_uint_eq(120, good);
+    // 5 stores put the word on the bus unshifted, and 2 or 3 shift it by one,
+    // two or three bytes
+    cester_assert_uint_eq(12, resets);
+    cester_assert_uint_eq(12, requests);
+)
+
+// FFFE0130h takes the whole source register from a store to its own address,
+// whatever the width, and ignores the ones to the three bytes after it. The
+// values keep the bus enabled, and would show in the register if the store
+// reached it, as a byte, a halfword or a shifted word.
+CESTER_MAYBE_TEST(bcc_takes_aligned_stores_only, partial_writes,
+    uint32_t (*store)(StoreFn, uint32_t, uint32_t) = (uint32_t (*)(StoreFn, uint32_t, uint32_t))((uint32_t)bccStore | 0xa0000000);
+    static const uint32_t values[3] = {0x0001e188, 0xfffde188, 0x0002e988};
+    for (unsigned i = 0; i < 3; i++) {
+        uint32_t word = store(rw_sw, 0, values[i]);
+        uint32_t half = store(rw_sh, 0, values[i]);
+        uint32_t byte = store(rw_sb, 0, values[i]);
+        cester_assert_uint_eq(values[i], word);
+        cester_assert_uint_eq(values[i], half);
+        cester_assert_uint_eq(values[i], byte);
+    }
+    uint32_t b1 = store(rw_sb, 1, 0x000001e1);
+    uint32_t b2 = store(rw_sb, 2, 0x00000025);
+    uint32_t b3 = store(rw_sb, 3, 0x00000001);
+    uint32_t h2 = store(rw_sh, 2, 0x00000025);
+    cester_assert_uint_eq(0x0001e988, b1);
+    cester_assert_uint_eq(0x0001e988, b2);
+    cester_assert_uint_eq(0x0001e988, b3);
+    cester_assert_uint_eq(0x0001e988, h2);
 )

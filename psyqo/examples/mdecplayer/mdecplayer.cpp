@@ -181,17 +181,12 @@ int waitDmaRaw(int ch) {
 // each, which is noise next to a frame.
 int mdecReset() {
     int bad = 0;
-    // Both writes need time to settle before the table uploads. Without the
-    // waits, a build whose re-seat landed at a different point after the
-    // previous decode stalled the quant upload on an SCPH-5501 (MDEC1 a004001f,
-    // Data-In Request low); with them it re-seats every time. Which of the two
-    // waits is the one that matters has not been measured.
+    // The reset needs time before the next write. Without the wait, the quant upload or the decode after it stalls on
+    // an SCPH-5501, with MDEC1 at a004001d to a004001f. The second write needs none, on an SCPH-1001 or an SCPH-5501.
     MDEC1 = 0x80000000;  // abort whatever the last command left behind
     for (volatile unsigned k = 0; k < 2000; k = k + 1) {
     }
     MDEC1 = 0x60000000;  // re-enable the data-in and data-out requests
-    for (volatile unsigned k = 0; k < 2000; k = k + 1) {
-    }
 
     MDEC0 = MDEC_CMD_QUANT | 1;  // bit0 = colour, so 128 bytes follow
     DMA_CTRL[DMA_MDECIN].MADR = (uintptr_t)s_quant;
@@ -238,7 +233,6 @@ class PlayScene final : public psyqo::Scene {
 
     Header m_hdr{g_stream};
     uint32_t m_index = 0;
-    uint32_t m_shownAt = 0;
     bool m_haveFrame = false;
     bool m_broken = false;
 #ifdef MDECPLAYER_PROFILE
@@ -301,7 +295,6 @@ void PlayScene::start(Scene::StartReason) {
     // Prime the pipeline: frame 0 is decoded here so that the very first frame()
     // already has something to upload while it decodes frame 1.
     m_index = 0;
-    m_shownAt = 0;
     m_haveFrame = false;
     m_showBuf = 0;
     m_fillBuf = 1;
@@ -646,9 +639,16 @@ void PlayScene::frame() {
     m_decodes++;
     if (m_trace) ramsyscall_printf("MDPL: decode %d ok into buf %d\n", m_index, m_fillBuf);
 #endif
-    m_shownAt = now;
     m_haveFrame = true;
     if (++m_index >= m_hdr.frames()) m_index = 0;  // loop
+
+    // psyqo flips as soon as frame() returns if a vsync went by since the last flip, which would show this frame
+    // early, and in the middle of a scan. So return at the start of the vsync it is due at, or of the next one
+    // when it is late.
+    const uint32_t ready = gpu().getLiveFrameCount();
+    while ((gpu().getLiveFrameCount() - now < m_hdr.vsyncsPerFrame()) || (gpu().getLiveFrameCount() == ready)) {
+        psyqo::Kernel::Internal::pumpCallbacks();
+    }
 
     const unsigned swap = m_showBuf;
     m_showBuf = m_fillBuf;

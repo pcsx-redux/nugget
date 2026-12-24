@@ -504,8 +504,8 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
                 mindigits = xtype == FIXED ? 0 : precision;
                 /* An explicit precision of 0 prints the value 0 as no digits at all,
                 ** except for %#o, which always has its "0". */
-                no_digits = xtype == RADIX && longvalue == 0 && precision == 0 &&
-                            !(flag_alternateform && infop->base == 8);
+                no_digits =
+                    xtype == RADIX && longvalue == 0 && precision == 0 && !(flag_alternateform && infop->base == 8);
 #ifdef COMPATIBILITY
                 /* For the format %#x, the value zero is printed "0" not "0x0".
                 ** I think this is stupid. */

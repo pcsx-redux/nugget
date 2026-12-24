@@ -158,9 +158,8 @@ psyqo::TaskQueue::Task psyqo::CDRomDevice::scheduleReadTOC(MSF *toc, unsigned si
         return TaskQueue::Task([](auto task) { task->complete(true); });
     }
     size = eastl::min(size, 100u);
-    return TaskQueue::Task([this, toc, size](auto task) {
-        readTOC(toc, size, [task](bool success) { task->complete(success); });
-    });
+    return TaskQueue::Task(
+        [this, toc, size](auto task) { readTOC(toc, size, [task](bool success) { task->complete(success); }); });
 }
 
 bool psyqo::CDRomDevice::readTOCBlocking(MSF *toc, unsigned size, GPU &gpu) {

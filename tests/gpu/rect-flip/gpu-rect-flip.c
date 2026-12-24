@@ -233,6 +233,39 @@ static void depthArms(void) {
     }
 }
 
+// Rows of 24 pixels from an odd U0, 4bpp and 8bpp, with a texture window of
+// 8 texels or with the first columns cut off by the drawing area.
+#define PAIRS 24
+enum { WINDOW, CLIP1, CLIP7, PAIR_ARMS };
+static uint8_t s_pairs[2][PAIR_ARMS][PAIRS];
+static const uint8_t s_pairsU0[PAIR_ARMS] = {1, 15, 1};
+static const uint8_t s_pairsClip[PAIR_ARMS] = {0, 1, 7};
+
+static void pairArms(void) {
+    for (int depth = 0; depth < 2; depth++) {
+        for (int arm = 0; arm < PAIR_ARMS; arm++) {
+            gpuUpload(0, OY, 64, ROWS, 0, BACK);
+            GPU_DATA = 0x01000000;
+            GPU_DATA = 0xe2000000 | (arm == WINDOW ? 0x1f : 0);
+            GPU_DATA = 0xe3000000 | (OY << 10) | s_pairsClip[arm];
+            depthDraw(depth, 0, s_pairsU0[arm], PAIRS);
+            gpuWaitIdle();
+            GPU_DATA = 0xe2000000;
+            GPU_DATA = 0xe3000000;
+            gpuRead(0, OY, 64, ROWS, s_row);
+            s_depthReads++;
+            ramsyscall_printf("PAIRS depth %d arm %d:", depth, arm);
+            for (int i = 0; i < PAIRS; i++) {
+                uint16_t p = s_row[i];
+                int u = depth ? p & 63 : (p & 15) | ((s_row[64 + i] & 15) << 4);
+                s_pairs[depth][arm][i] = p == BACK ? 0xff : u;
+                ramsyscall_printf(" %d", s_pairs[depth][arm][i]);
+            }
+            ramsyscall_printf("\n");
+        }
+    }
+}
+
 static void assertCounts(const int8_t *a, int start, int step) {
     for (int i = 0; i < W; i++) cester_assert_int_eq(start + i * step, a[i]);
 }
@@ -255,6 +288,7 @@ CESTER_BEFORE_ALL(rectflip,
     for (int arm = 0; arm < ARMS; arm++)
         for (int p = 0; p < STARTS; p++) run(arm, p);
     depthArms();
+    pairArms();
 )
 
 CESTER_AFTER_ALL(rectflip,
@@ -267,7 +301,7 @@ CESTER_AFTER_ALL(rectflip,
 CESTER_TEST(noTimeouts, rectflip,
     cester_assert_int_eq(1, s_timeoutIsSeen);
     cester_assert_uint_eq(0, g_gpuTimeouts);
-    cester_assert_uint_eq((ARMS * STARTS) + 3 * NU0 * 2 * (NWIDTHS + 1), g_gpuReads);
+    cester_assert_uint_eq((ARMS * STARTS) + 3 * NU0 * 2 * (NWIDTHS + 1) + 2 * PAIR_ARMS, g_gpuReads);
 )
 
 // All 64 pixels are texels, u depends on the column only and v on the row only,
@@ -354,5 +388,32 @@ CESTER_MAYBE_TEST(oddStartRepeatsOneTexelPerCacheLine, rectflip,
         cester_assert_int_eq(cached[depth], h->left);
         cester_assert_int_eq(s_expectLeft[1][depth][1], h->left);
         cester_assert_int_eq(0, h->other);
+    }
+)
+
+// The rule behind it: pixels are drawn in pairs, counted from the first column
+// of the rectangle. The first pixel of a pair goes through the texture window.
+// The second is the texel to its right, without the window, or the same texel
+// when the next one is in another cache line. With a window of 8 texels that
+// is texel 8 at 4bpp, which is outside of the window, and texel 7 at 8bpp.
+CESTER_MAYBE_TEST(secondPixelSkipsTheWindow, rectflip,
+    for (int i = 0; i < PAIRS; i++) {
+        int u = (1 + i) & 7;
+        cester_assert_int_eq(u ? u : 8, s_pairs[0][WINDOW][i]);
+        cester_assert_int_eq(u ? u : 7, s_pairs[1][WINDOW][i]);
+    }
+)
+
+// Columns outside of the drawing area count: a pair that the edge cuts in two
+// still draws its second pixel as one.
+CESTER_MAYBE_TEST(pairsStartAtTheUnclippedEdge, rectflip,
+    for (int depth = 0; depth < 2; depth++) {
+        for (int arm = CLIP1; arm < PAIR_ARMS; arm++) {
+            for (int i = 0; i < PAIRS; i++) {
+                int u = s_pairsU0[arm] + i;
+                if (i && (u % s_lineTexels[depth]) == 0) u--;
+                cester_assert_int_eq(i < s_pairsClip[arm] ? 0xff : u, s_pairs[depth][arm][i]);
+            }
+        }
     }
 )

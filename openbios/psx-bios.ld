@@ -155,6 +155,12 @@ SECTIONS {
         LONG(0); LONG(0); LONG(0); LONG(0);
         LONG(0); LONG(0); LONG(0); LONG(0);
         LONG(0); LONG(0); LONG(0); LONG(0);
+        /* Zeros up to 0xc90. The retail kernels have nothing but zeros at
+           0x6ec-0x874 and 0x9ec-0xc90 (only up to 0xc60 on the SCPH-1000),
+           and some games read members of an object through a null pointer and
+           count on it: Worms Armageddon (Europe) frees the block at
+           *(NULL + 0x834) unless it is null. */
+        . = 0xc90 - 0x500;
         *(.ramtext)
         *(.data .data.* .gnu.linkonce.d.*)
         *(.data1)

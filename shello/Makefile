@@ -12,8 +12,23 @@ shello.cpp \
 sound.cpp \
 text.cpp \
 
+# The memory card manager and the music player. They do not fit in the 128 KB of a cart.
+ifneq ($(PACK_SHELL),true)
+SRCS += \
+carddirectory.cpp \
+cards.cpp \
+cardscene.cpp \
+cdplayer.cpp \
+playerscene.cpp \
+../psyqo/examples/cdda-waterfall/spectrum.cpp \
+../psyqo/examples/cdda-waterfall/spu-capture.cpp \
+tiles.cpp \
+
+CPPFLAGS += -DSHELLO_EXTRAS
+endif
+
 ifeq ($(TEST),true)
-CPPFLAGS = -Werror
+CPPFLAGS += -Werror
 endif
 CXXFLAGS = -std=c++20
 

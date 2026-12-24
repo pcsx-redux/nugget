@@ -58,6 +58,7 @@ enum { V0 = 2, V1 = 3, A0 = 4, A1 = 5, A2 = 6, A3 = 7, T0 = 8, T1 = 9, T9 = 25, 
 #define OP_BNE(rs, rt, words) OP_I(0x05, rs, rt, words)
 #define OP_ADDU(rd, rs, rt) (((rs) << 21) | ((rt) << 16) | ((rd) << 11) | 0x21u)
 #define OP_MOVE(rd, rs) OP_ADDU(rd, rs, 0)
+#define OP_J 0x08000000u
 #define OP_JR(rs) (((rs) << 21) | 0x08u)
 #define OP_JALR(rd, rs) (((rs) << 21) | ((rd) << 11) | 0x09u)
 #define OP_SYSCALL 0x0cu
@@ -78,7 +79,20 @@ enum { V0 = 2, V1 = 3, A0 = 4, A1 = 5, A2 = 6, A3 = 7, T0 = 8, T1 = 9, T9 = 25, 
 #define NEW 0x11112222u
 
 // NONE: ran to its end without an exception. LOST: neither.
-enum { INT = 0, ADEL = 4, ADES = 5, IBE = 6, DBE = 7, SYS = 8, BP = 9, RI = 10, CPU = 11, OV = 12, NONE = 0x100, LOST = 0x200 };
+enum {
+    INT = 0,
+    ADEL = 4,
+    ADES = 5,
+    IBE = 6,
+    DBE = 7,
+    SYS = 8,
+    BP = 9,
+    RI = 10,
+    CPU = 11,
+    OV = 12,
+    NONE = 0x100,
+    LOST = 0x200
+};
 enum { DCIC_DE = 1 << 23, DCIC_PCE = 1 << 24, DCIC_TE = 1 << 28, DCIC_KD = 1 << 29, DCIC_UD = 1 << 30 };
 #define DCIC_TR (1u << 31)
 

@@ -1201,6 +1201,79 @@ CESTER_TEST(cdlReadN1xNextSectorAfterReadingWholeWithDataRequestHeld, test_insta
     ramsyscall_printf("ReadN, read %u bytes of sector 1 with BFRD held: ctrl after read 0x%02x, ctrl after sector 2 data ready 0x%02x\n", count, ctrl1, ctrl2);
 )
 
+CESTER_BODY(
+    // Starts reading at 00:02:16 and waits for the first sector. The causes are the ones that came.
+    static int firstSectorOfReadN(uint8_t causes[2]) {
+        uint8_t response[16];
+        if (!resetCDRom() || !setLoc(0, 2, 0x16)) return 0;
+        CDROM_REG0 = 0;
+        CDROM_REG1 = CDL_READN;
+        for (unsigned i = 0; i < 2; i++) {
+            waitCDRomIRQ();
+            causes[i] = ackCDRomCause();
+            readResponse(response);
+        }
+        return 1;
+    }
+
+    static void pauseReadN() {
+        uint8_t response[16];
+        CDROM_REG0 = 0;
+        CDROM_REG1 = CDL_PAUSE;
+        for (unsigned i = 0; i < 2; i++) {
+            waitCDRomIRQ();
+            ackCDRomCause();
+            readResponse(response);
+        }
+    }
+)
+
+// The request drops at the end of the sector, so writing BFRD again is a new one and the same sector
+// starts over. Writing it while the request is still set does nothing. Worms Armageddon (Europe)
+// asks for more after a whole sector, and waits for DRQSTS.
+CESTER_MAYBE_TEST(cdlReadN1xSameSectorAgain, test_instances,
+    uint8_t causes[2];
+    int started = firstSectorOfReadN(causes);
+    if (!started) {
+        cester_assert_true(started);
+        return;
+    }
+
+    CDROM_REG0 = 0;
+    CDROM_REG3 = 0x80;
+    initializeTime();
+    while (((CDROM_REG0 & 0x40) == 0) && (updateTime() < 10000));
+    uint8_t first[8];
+    for (unsigned i = 0; i < 2048; i++) {
+        uint8_t b = CDROM_REG2;
+        if (i < 8) first[i] = b;
+    }
+    uint8_t ctrl1 = CDROM_REG0 & ~3;
+
+    CDROM_REG3 = 0x80;
+    initializeTime();
+    while (((CDROM_REG0 & 0x40) == 0) && (updateTime() < 1000));
+    uint8_t ctrl2 = CDROM_REG0 & ~3;
+    uint8_t again[8];
+    for (unsigned i = 0; i < 4; i++) again[i] = CDROM_REG2;
+    CDROM_REG3 = 0x80;
+    for (unsigned i = 4; i < 8; i++) again[i] = CDROM_REG2;
+    CDROM_REG3 = 0;
+
+    pauseReadN();
+
+    cester_assert_uint_eq(3, causes[0]);
+    cester_assert_uint_eq(1, causes[1]);
+    cester_assert_uint_eq(0x18, ctrl1);
+    cester_assert_uint_eq(0x58, ctrl2);
+    // The volume descriptor: 01h, "CD001", 01h, 00h.
+    cester_assert_uint_eq(0x01, first[0]);
+    cester_assert_uint_eq('0', first[4]);
+    for (unsigned i = 0; i < 8; i++) cester_assert_uint_eq(first[i], again[i]);
+    ramsyscall_printf("ReadN, same sector again: ctrl 0x%02x then 0x%02x, %02x %02x %02x %02x, then %02x %02x %02x %02x\n",
+                      ctrl1, ctrl2, again[0], again[1], again[2], again[3], again[4], again[5], again[6], again[7]);
+)
+
 CESTER_TEST(cdlReadN1xNextSectorAfterReadingPartWithDataRequestHeld, test_instances,
     int resetDone = resetCDRom();
     if (!resetDone) {

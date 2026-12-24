@@ -79,7 +79,7 @@ struct Case {
     const char *name;
     Form form;
     bool write;
-    unsigned pullAt;           // The acknowledge to pull the card at.
+    unsigned pullAt;            // The acknowledge to pull the card at.
     unsigned putBackAfter = 0;  // In vblanks after the pull, 0 for never.
 };
 

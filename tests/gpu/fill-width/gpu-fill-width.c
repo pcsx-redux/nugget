@@ -103,8 +103,12 @@ static void run(int i) {
 typedef struct {
     uint16_t x, w;
 } FillX;
-static const FillX s_fx[] = {{0x00e, 32}, {0x010, 32}, {0x01e, 32}, {0x00f, 32}, {0x01f, 32}, {0x02f, 16}, {0x3ff, 32}};
-enum { FX_ALLSET = 3 };  // from here on the low 4 bits are all set
+static const FillX s_fx[] = {{0x001, 32}, {0x002, 32}, {0x003, 32}, {0x004, 32}, {0x005, 32}, {0x006, 32}, {0x007, 32},
+                             {0x008, 32}, {0x009, 32}, {0x00a, 32}, {0x00b, 32}, {0x00c, 32}, {0x00d, 32}, {0x00e, 32},
+                             {0x010, 32}, {0x01e, 32}, {0x017, 16}, {0x00f, 32}, {0x01f, 32}, {0x02f, 16}, {0x3f7, 32},
+                             {0x3ff, 32}};
+// From FX_ALLSET on the low 4 bits are all set, from FX_EDGE on the fill also passes the right edge of VRAM.
+enum { FX_ALLSET = 17, FX_EDGE = 20 };
 #define FXN (sizeof(s_fx) / sizeof(s_fx[0]))
 static uint16_t s_plain[FXN];    // pixels that fit a fill from X AND 3F0h
 static uint16_t s_swapped[FXN];  // pixels that fit the v0 pattern
@@ -211,7 +215,7 @@ CESTER_TEST(xLowBitsIgnored, fillwidth,
 // With all 4 bits set the v0 GPU puts the even columns 16 pixels too far right.
 // The v2 GPU ignores the bits as before.
 CESTER_TEST(xLowBitsAllSet, fillwidth,
-    for (unsigned i = FX_ALLSET; i < FXN - 1; i++) {
+    for (unsigned i = FX_ALLSET; i < FX_EDGE; i++) {
         cester_assert_uint_eq(ALL_PIXELS, s_v0 ? s_swapped[i] : s_plain[i]);
         cester_assert_uint_eq(s_fx[i].w * FX_ROWS, s_filled[i]);
     }
@@ -221,8 +225,10 @@ CESTER_TEST(xLowBitsAllSet, fillwidth,
     cester_assert_uint_eq(0, s_columns[FX_ALLSET + 1][2]);
 )
 
-// The same at X=3FFh: the fill goes on at X=0. Redux stops at the right edge.
-CESTER_MAYBE_TEST(xLowBitsAllSetAtTheRightEdge, fillwidth,
+// The same at X=3F7h and 3FFh: the fill goes on at X=0. Redux stops at the right edge.
+CESTER_MAYBE_TEST(xLowBitsAtTheRightEdge, fillwidth,
+    cester_assert_uint_eq(ALL_PIXELS, s_plain[FX_EDGE]);
+    cester_assert_uint_eq(0x0000ffff, s_columns[FX_EDGE][0]);
     cester_assert_uint_eq(ALL_PIXELS, s_v0 ? s_swapped[FXN - 1] : s_plain[FXN - 1]);
     cester_assert_uint_eq(s_fx[FXN - 1].w * FX_ROWS, s_filled[FXN - 1]);
     cester_assert_uint_eq(s_v0 ? 0x5555ffff : 0x0000ffff, s_columns[FXN - 1][0]);

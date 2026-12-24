@@ -26,6 +26,7 @@ SOFTWARE.
 
 #include "shello/sound.hh"
 
+#include "common/hardware/spu.h"
 #include "psyqo/gpu.hh"
 
 extern "C" {
@@ -64,6 +65,14 @@ void Sound::uninit(psyqo::GPU &gpu) {
     }
     MOD_Silence();
 }
+
+void Sound::pause(psyqo::GPU &gpu) {
+    gpu.pauseTimer(m_timer);
+    SPU_KEY_OFF_LOW = 0xffff;
+    SPU_KEY_OFF_HIGH = 0x00ff;
+}
+
+void Sound::resume(psyqo::GPU &gpu) { gpu.resumeTimer(m_timer); }
 
 bool Sound::isIntro() const { return MOD_CurrentPattern == 0; }
 

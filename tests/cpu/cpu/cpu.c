@@ -136,6 +136,68 @@ CESTER_TEST(cpu_BRANCH_BRANCH_slot, cpu_tests,
     cester_assert_uint_eq(9, out);
 )
 
+// the first of the two branches is not taken here, so the slot of
+// the second one is an ordinary instruction, and runs once; $v1 is
+// 1, from memory, so that a recompiler can't tell in advance; the
+// result counts the slot, plus 16 if the second one isn't taken
+#define UNTAKEN(first, second)                                                    \
+    ({                                                                            \
+        static volatile uint32_t s_one = 1;                                       \
+        register uint32_t one asm("v1") = s_one;                                  \
+        register uint32_t out asm("v0");                                          \
+        __asm__ __volatile__(".set push\n.set noreorder\n"                        \
+                             "li $v0, 0\nnop\n"                                    \
+                             first ", 2f\n" second "\naddiu $v0, 1\n"            \
+                             "addiu $v0, 16\n1:nop\n2:nop\n.set pop\n"           \
+                             : "=&r"(out) : "r"(one));                            \
+        out;                                                                      \
+    })
+CESTER_MAYBE_TEST(cpu_untaken_BRANCH_BRANCH_slot, cpu_tests,
+    uint32_t out = UNTAKEN("bne $0, $0", "bne $0, $0, 1f");
+    cester_assert_uint_eq(17, out);
+    out = UNTAKEN("beq $v1, $0", "blez $v1, 1f");
+    cester_assert_uint_eq(17, out);
+    out = UNTAKEN("beq $v1, $0", "bne $v1, $v1, 1f");
+    cester_assert_uint_eq(17, out);
+    out = UNTAKEN("beq $v1, $0", "bgtz $v1, 1f");
+    cester_assert_uint_eq(1, out);
+    // the target of the second one is the instruction after its
+    // slot, so it goes there either way
+    out = UNTAKEN("beq $v1, $0", "blez $v1, . + 8");
+    cester_assert_uint_eq(17, out);
+    out = UNTAKEN("beq $v1, $0", "bgtz $v1, . + 8");
+    cester_assert_uint_eq(17, out);
+)
+
+// a branch or jump that links, in the slot of a taken branch,
+// links to the instruction after its own slot; that slot is at
+// the target of the first branch, where $t0 points
+#define LINK_IN_SLOT(second)                                                      \
+    ({                                                                            \
+        static volatile uint32_t s_one = 1;                                       \
+        register uint32_t one asm("v1") = s_one;                                  \
+        register uint32_t link asm("v0");                                         \
+        __asm__ __volatile__(".set push\n.set noreorder\n.set noat\n"            \
+                             "la $t0, 1f\nla $t1, 2f\nnop\n"                      \
+                             "bgtz $v1, 1f\n" second "\n"                        \
+                             "nop\nnop\n1:nop\n2:nop\n"                          \
+                             "subu $v0, $ra, $t0\n.set pop\n"                    \
+                             : "=&r"(link) : "r"(one) : "t0", "t1", "ra");        \
+        link;                                                                     \
+    })
+CESTER_MAYBE_TEST(cpu_link_in_a_taken_slot, cpu_tests,
+    uint32_t link = LINK_IN_SLOT("jal 2f");
+    cester_assert_uint_eq(4, link);
+    link = LINK_IN_SLOT("jalr $t1");
+    cester_assert_uint_eq(4, link);
+    // the offset of these two counts from the target of the first
+    // branch as well, so the taken one goes to 2
+    link = LINK_IN_SLOT("bgezal $v1, . + 8");
+    cester_assert_uint_eq(4, link);
+    link = LINK_IN_SLOT("bltzal $v1, . + 8");
+    cester_assert_uint_eq(4, link);
+)
+
 CESTER_TEST(cpu_JUMP_JUMP_slot, cpu_tests,
     // while branches are relative PC adjustments, jumps
     // are absolute; this is technically the same test as

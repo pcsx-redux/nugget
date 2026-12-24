@@ -120,8 +120,8 @@ static void findRom(void) {
 
 int main(void) {
     findRom();
-    ramsyscall_printf("BUSTIMING-START bcc=%08x dram=%08x rom=%08x,%08x,%08x,%08x\n", BCC, DRAM_CTRL, s_rom[0], s_rom[1],
-                      s_rom[2], s_rom[3]);
+    ramsyscall_printf("BUSTIMING-START bcc=%08x dram=%08x rom=%08x,%08x,%08x,%08x\n", BCC, DRAM_CTRL, s_rom[0],
+                      s_rom[1], s_rom[2], s_rom[3]);
     uint32_t delays[5];
     uint32_t sr = irqDisable();
     for (unsigned i = 0; i < 5; i++) delays[i] = DELAY_REGS[i];
@@ -157,7 +157,8 @@ int main(void) {
         irqRestore(sr);
         ramsyscall_printf("T %s %d %d %d %d\n", c->name, (int)lo, (int)nlo, (int)hi, (int)first);
         /* Some cases read up to 4 cycles off from one run to the next on one console. */
-        int d = (int)lo - (int)c->expected; if (d < 0) d = -d;
+        int d = (int)lo - (int)c->expected;
+        if (d < 0) d = -d;
         if (c->stable && d > 4) {
             bad++;
             ramsyscall_printf("MISMATCH %s: got %d, expected %d\n", c->name, (int)lo, (int)c->expected);

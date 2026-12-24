@@ -75,6 +75,7 @@ void mdec_reset_command_3(uint32_t base, uint32_t value, uint32_t *out, uint32_t
 void mdec_reset_command_6(uint32_t base, uint32_t value, uint32_t *out, uint32_t value2);
 void mdec_reset_command_16(uint32_t base, uint32_t value, uint32_t *out, uint32_t value2);
 void mdec_reset_command_reads(uint32_t base, uint32_t value, uint32_t *out, uint32_t value2);
+void mdec_load_read(uint32_t base, uint32_t value, uint32_t *out, uint32_t value2);
 void mdec_sw0(uint32_t base, uint32_t value, uint32_t *out, uint32_t value2);
 void mdec_sh0(uint32_t base, uint32_t value, uint32_t *out, uint32_t value2);
 void mdec_sh2(uint32_t base, uint32_t value, uint32_t *out, uint32_t value2);
@@ -1074,6 +1075,155 @@ CESTER_MAYBE_TEST(reset_keeps_tables, mdec_status,
     s_words = decode(CMD_24BPP, n, s_b, 2000);
     cester_assert_int_eq(192, s_words);
     cester_assert_int_ne(0, differences(192));
+)
+
+// Reading the output port while it is empty does not wait and takes nothing: it
+// returns what the CPU bus held last, here the word loaded just before. The
+// output of the next decode is complete, also when the port is read while the
+// decoder is at its first block.
+CESTER_MAYBE_TEST(empty_output_read, mdec_status,
+    static uint32_t word;
+    static const uint32_t values[3] = {0x13572468, 0xeca9db97, 0};
+    volatile uint32_t *ram = (volatile uint32_t *)((uintptr_t)&word | 0xa0000000);
+    tables(2, 2);
+    int n = fullBlocks(7, 1, 10, 1, -1);
+    s_words = decode(CMD_15BPP, n, s_a, 2000);
+    cester_assert_int_eq(128, s_words);
+    for (int i = 0; i < 6; i++) {
+        uint32_t got[2] = {0, 0};
+        if (i == 3) reset(ENABLE);
+        *ram = values[i % 3];
+        uint32_t before = MDEC1;
+        mdec_run_cached(mdec_load_read, (uintptr_t)ram, got, 0);
+        s_status = MDEC1;
+        cester_assert_uint_eq(ST_EMPTY, s_status & ST_EMPTY);
+        cester_assert_uint_eq(before, s_status);
+        cester_assert_uint_eq(values[i % 3], got[0]);
+        cester_assert_uint_eq(values[i % 3], got[1]);
+    }
+    MDEC0 = CMD_15BPP | n;
+    feed(s_in, 32);
+    int empty = 0;
+    for (int i = 0; i < 20; i++) {
+        if (MDEC1 & ST_EMPTY) empty++;
+        (void)MDEC0;
+    }
+    cester_assert_int_eq(20, empty);
+    // decode() sends a command first, so this one is drained by hand.
+    const uint32_t *in = (const uint32_t *)s_in + 32;
+    int left = n - 32;
+    int got = 0;
+    for (int idle = 0; idle < 20000; idle++) {
+        uint32_t s = MDEC1;
+        if (!(s & ST_EMPTY) && got < 2000) {
+            s_b[got++] = MDEC0;
+            idle = 0;
+        } else if (left && !(s & ST_FULL)) {
+            MDEC0 = *in++;
+            left--;
+        }
+    }
+    cester_assert_int_eq(128, got);
+    cester_assert_int_eq(0, differences(128));
+)
+
+// Bits 0-28 of a write to MDEC1 do nothing, whether the MDEC is idle or in the
+// middle of a decode.
+CESTER_MAYBE_TEST(control_bits_without_function, mdec_status,
+    tables(2, 2);
+    int n = fullBlocks(7, 2, 10, 1, -1);
+    s_words = decode(CMD_15BPP, n, s_a, 2000);
+    cester_assert_int_eq(256, s_words);
+    for (int bit = 0; bit < 30; bit++) {
+        uint32_t value = bit == 29 ? 0x1fffffff : 1u << bit;
+        reset(ENABLE);
+        MDEC1 = value | ENABLE;
+        delay(50);
+        s_status = MDEC1;
+        cester_assert_uint_eq(0x80040000, s_status);
+        // Stopped in the second macroblock.
+        MDEC0 = CMD_15BPP | n;
+        const uint32_t *in = (const uint32_t *)s_in;
+        int left = n;
+        int got = 0;
+        int written = 0;
+        for (int idle = 0; idle < 20000; idle++) {
+            uint32_t s = MDEC1;
+            if (!(s & ST_EMPTY) && got < 2000) {
+                s_b[got++] = MDEC0;
+                idle = 0;
+                if (got == 20 || got == 150) {
+                    cester_assert_uint_eq(ST_BUSY, s & ST_BUSY);
+                    MDEC1 = value | ENABLE;
+                    written++;
+                }
+            } else if (left && !(s & ST_FULL)) {
+                MDEC0 = *in++;
+                left--;
+            }
+        }
+        cester_assert_int_eq(2, written);
+        cester_assert_int_eq(256, got);
+        cester_assert_int_eq(0, differences(256));
+    }
+)
+
+// A command written while the busy bit is still set is lost, also when all the
+// parameters of the last command have been sent and all its output was read, and
+// only padding is left to go through. Once the bit is clear, the same command
+// works.
+CESTER_MAYBE_TEST(command_while_busy, mdec_status,
+    tables(2, 2);
+    int h = 0;
+    for (int b = 0; b < 6; b++) {
+        s_in[h++] = COEF(8, 40 * b - 100);
+        s_in[h++] = COEF(0, 20 + b);
+        s_in[h++] = EOB;
+    }
+    s_words = decode(CMD_15BPP, pad(h), s_a, 2000);
+    cester_assert_int_eq(128, s_words);
+    while (h < 320) s_in[h++] = EOB;
+    for (int late = 0; late < 2; late++) {
+        reset(ENABLE);
+        MDEC0 = CMD_15BPP | 160;
+        const uint32_t *in = (const uint32_t *)s_in;
+        int left = 160;
+        int got = 0;
+        for (int t = 0; t < 200000 && (left || got < 128); t++) {
+            uint32_t s = MDEC1;
+            if (!(s & ST_EMPTY)) {
+                (void)MDEC0;
+                got++;
+            } else if (left && !(s & ST_FULL)) {
+                MDEC0 = *in++;
+                left--;
+            }
+        }
+        // The busy bit stays set for about 270 clks more, so nothing comes
+        // between these reads and the write.
+        uint32_t busy = MDEC1;
+        uint32_t before = late ? waitIdle() : MDEC1;
+        MDEC0 = CMD_15BPP | 32;
+        delay(4000);
+        s_status = MDEC1;
+        cester_assert_int_eq(0, left);
+        cester_assert_int_eq(128, got);
+        cester_assert_uint_eq(0xe604ffff, busy);
+        if (!late) {
+            cester_assert_uint_eq(0xe604ffff, before);
+            // Nothing is waiting for parameters.
+            cester_assert_uint_eq(0x8604ffff, s_status);
+            continue;
+        }
+        cester_assert_uint_eq(0x8604ffff, before);
+        cester_assert_uint_eq(0xb604001f, s_status);
+        feed(s_in, 32);
+        for (got = 0; got < 128; got++) {
+            for (int t = 0; t < 20000 && (MDEC1 & ST_EMPTY); t++);
+            s_b[got] = MDEC0;
+        }
+        cester_assert_int_eq(0, differences(128));
+    }
 )
 
 // Output taken slowly. DMA1 blocks of 32 words are right at every depth, and so

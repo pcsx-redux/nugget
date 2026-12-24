@@ -59,6 +59,7 @@ SOFTWARE.
 CESTER_BODY(
     #define SIO0_DR (*(volatile uint8_t *)0xbf801040)
     #define SIO0_SR (*(volatile uint16_t *)0xbf801044)
+    #define SIO0_SR32 (*(volatile uint32_t *)0xbf801044)
     #define SIO0_MR (*(volatile uint16_t *)0xbf801048)
     #define SIO0_CR (*(volatile uint16_t *)0xbf80104a)
     #define SIO0_BR (*(volatile uint16_t *)0xbf80104e)
@@ -112,6 +113,17 @@ CESTER_BODY(
         int n = 0;
         while (!(SIO0_SR & 1) && (n < 10000)) n++;
         return (SIO0_SR & 5) == 1;
+    }
+
+    // Returns right after a reload of the baud timer. The transmitter takes a byte at a fixed point of the timer's
+    // count, and the next few writes all come before that point.
+    static void waitReload(void) {
+        uint32_t last = 0xffffffff;
+        for (int i = 0; i < 1000; i++) {
+            const uint32_t timer = SIO0_SR32 >> 11;
+            if (timer > last) return;
+            last = timer;
+        }
     }
 
     static struct Sent end(const char* name) {
@@ -192,9 +204,11 @@ CESTER_MAYBE_TEST(short_enable_after_write_does_not_send, sio0_txen,
 )
 
 // A second write before the transmitter takes the first byte replaces the
-// byte and the stored TXEN.
+// byte and the stored TXEN. If the transmitter looks between the last two
+// writes, the first byte is on its way already.
 CESTER_MAYBE_TEST(second_write_replaces_latch, sio0_txen,
     begin(TXEN_ON);
+    waitReload();
     SIO0_DR = 0;
     SIO0_CR = TXEN_OFF;
     SIO0_DR = 0;
