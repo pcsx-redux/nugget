@@ -200,12 +200,14 @@ psyqo::CDRomDevice::BlockingAction::~BlockingAction() {
     Hardware::CPU::IMask.set(Hardware::CPU::IRQ::CDRom);
 }
 
-psyqo::CDRomDevice::MaskedIRQ::MaskedIRQ() {
+psyqo::CDRomDevice::MaskedIRQ::MaskedIRQ() : m_wasSet(Hardware::CPU::IMask.isSet(Hardware::CPU::IRQ::CDRom)) {
     Hardware::CPU::IMask.clear(Hardware::CPU::IRQ::CDRom);
     Hardware::CPU::flushWriteQueue();
 }
 
-psyqo::CDRomDevice::MaskedIRQ::~MaskedIRQ() { Hardware::CPU::IMask.set(Hardware::CPU::IRQ::CDRom); }
+psyqo::CDRomDevice::MaskedIRQ::~MaskedIRQ() {
+    if (m_wasSet) Hardware::CPU::IMask.set(Hardware::CPU::IRQ::CDRom);
+}
 
 void psyqo::CDRomDevice::actionComplete() {
     auto callback = eastl::move(m_callback);
@@ -223,6 +225,8 @@ void psyqo::CDRomDevice::ActionBase::setCallback(eastl::function<void(bool)> &&c
 }
 void psyqo::CDRomDevice::ActionBase::setSuccess(bool success) { m_device->m_success = success; }
 bool psyqo::CDRomDevice::ActionBase::dataReady(const Response &) {
+    // A drive that refused to pause, or was not told to, goes on reading.
+    if (m_device->m_lateReply) return false;
     Kernel::abort("Action::dataReady() not implemented - spurious interrupt?");
 }
 bool psyqo::CDRomDevice::ActionBase::complete(const Response &) {

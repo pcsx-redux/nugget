@@ -366,6 +366,10 @@ class CDRomDevice final : public CDRom {
      * structure, so care must be taken to ensure no other read operation
      * is active when the parser is used.
      *
+     * The drive may still be reading after a failed read. Its sectors do not
+     * disturb the other actions, but another read could take them for its own
+     * and abort, so call `reset` before trying again.
+     *
      * @param sector The sector to start reading from.
      * @param count The number of sectors to read.
      * @param buffer The buffer to read the sectors into.
@@ -568,8 +572,9 @@ class CDRomDevice final : public CDRom {
       protected:
         Action(const char *const name) : ActionBase(name) {}
         void registerMe(CDRomDevice *device) {
-            device->switchAction(this);
+            // First, since a late sector can come in as soon as there is an action.
             m_device = device;
+            device->switchAction(this);
         }
 
         void setState(S state) { m_device->m_state = static_cast<uint8_t>(state); }
@@ -618,9 +623,16 @@ class CDRomDevice final : public CDRom {
         GPU &m_gpu;
     };
 
+    // Keeps the interrupt out while a command is sent: one that comes in between
+    // would select another register bank, and the command would be lost. Leaves the
+    // interrupt as it was, since a timer can start an action in the middle of a
+    // blocking one, which has it masked.
     struct MaskedIRQ {
         MaskedIRQ();
         ~MaskedIRQ();
+
+      private:
+        const bool m_wasSet;
     };
 };
 
