@@ -96,8 +96,10 @@ static void __attribute__((section(".ramtext"))) padAbort(int pad) {
     uint8_t* padBuffer = *padBufferPtr;
     padBuffer[0] = 0xff;
 
-    if (s_disable_slotChangeOnAbort) {
-        SIOS[0].ctrl = SIO_CTRL_DTR | (pad ? SIO_CTRL_PORTSEL : 0x0000);
+    // The retail kernel selects the other port for a moment. Some games patch
+    // that out.
+    if (!s_disable_slotChangeOnAbort) {
+        SIOS[0].ctrl = SIO_CTRL_DTR | (pad ? 0x0000 : SIO_CTRL_PORTSEL);
         busyloop(10);
     }
     SIOS[0].ctrl = 0;

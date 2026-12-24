@@ -223,6 +223,7 @@ for (const s of ['edges-clipping', 'line-endpoints-mask-bit', 'edge-walker-stres
 // run, so a new test cannot be left out by accident.
 const SKIPS = [
     'bios/memcard-files/memcard-files|writes to the card in slot 1; the farm runs the slot 2 build',
+    'bios/pad-empty-port/pad-empty-port|the emulator logs the accesses to SIO0, so it only runs there',
     'bios/card-write-error/card-write-error|a save state makes the card report the write error, so it only runs in the emulator',
     'mdec/bsdec/bsdec|needs a captured bs-in.bin staged beside it',
     'cpu/bcc-bits/bcc-bits|probe: prints timings, no verdict',
