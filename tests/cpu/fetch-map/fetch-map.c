@@ -47,8 +47,9 @@ SOFTWARE.
 // clang-format off
 
 // Where the CPU can run code from. Each target is called once, with `jr $ra`
-// and a nop there if something can be written to it. A fetch that nothing
-// answers raises an instruction bus error, with EPC at the target.
+// and a nop there if something can be written to it. A fetch outside of every
+// region's window raises an instruction bus error, with EPC at the target. The
+// expansion regions are left out: what is read there depends on the console.
 //
 // A vblank interrupt ends the pass if the code at a target never comes back.
 
@@ -92,7 +93,7 @@ CESTER_BODY(
         *s_imask = mask;
         uint32_t got = s_trap.count ? excCode() : s_trap.regs[V0] == 1 ? NONE : LOST;
         // CE keeps the value from the exception before
-        if (got == want && (want == NONE || (s_trap.epc == target && !(s_trap.cause >> 31) && s_trap.badv == BADV_BEFORE))) return;
+        if (!s_beforeBad && got == want && (want == NONE || (s_trap.epc == target && !(s_trap.cause >> 31) && s_trap.badv == BADV_BEFORE))) return;
         s_bad++;
         ramsyscall_printf("  %08x: expected %x, got %x, EPC %08x, Cause %08x, BadVaddr %08x\n", target, want, got, s_trap.epc, s_trap.cause, s_trap.badv);
     }
@@ -117,10 +118,12 @@ CESTER_TEST(ram, fetch_map,
 
 // DMA and SPU registers can hold code.
 CESTER_MAYBE_TEST(registers, fetch_map,
-    uint32_t bcr = *s_bcr;
+    uint32_t bcr = s_bcr[0];
+    uint32_t chcr = s_bcr[1];
     put((uint32_t)s_bcr);
     callThrough((uint32_t)s_bcr, NONE);
-    *s_bcr = bcr;
+    s_bcr[0] = bcr;
+    s_bcr[1] = chcr;
     uint16_t old[4];
     for (unsigned i = 0; i < 4; i++) old[i] = s_voice[i];
     s_voice[0] = OP_JR(RA) & 0xffff;
@@ -135,6 +138,8 @@ CESTER_MAYBE_TEST(registers, fetch_map,
 CESTER_MAYBE_TEST(scratchpad, fetch_map,
     put(0x1f800000);
     put(0x1f8003f8);
+    cester_assert_uint_eq(OP_JR(RA), *(volatile uint32_t *)0x1f800000);
+    cester_assert_uint_eq(OP_JR(RA), *(volatile uint32_t *)0x9f8003f8);
     callThrough(0x1f800000, IBE);
     callThrough(0x1f8003f8, IBE);
     cester_assert_uint_eq(0, s_bad);
