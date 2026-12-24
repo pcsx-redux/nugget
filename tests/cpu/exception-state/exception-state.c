@@ -237,7 +237,7 @@ CESTER_MAYBE_TEST(other_cause_ce, exception_state,
 // branch can sit in the slot of another one, taken or not, and then the slot
 // is its own.
 CESTER_MAYBE_TEST(branch_taken_bit, exception_state,
-    enum { LINK = 1, LOAD = 2, CU0 = 4 };
+    enum { LINK = 1, LOAD = 2 };
     static const struct { uint32_t branch, second; unsigned want, how; } arms[] = {
         {OP_BEQ(0, 0, 6), 0, 0xc, 0}, {OP_BNE(0, 0, 6), 0, 0x8, 0},
         {OP_J, 0, 0xc, 0}, {OP_JR(A1), 0, 0xc, 0},
@@ -246,7 +246,7 @@ CESTER_MAYBE_TEST(branch_taken_bit, exception_state,
         // t0 is 0, with a load of 1 on its way
         {OP_BEQ(T0, 0, 6), 0, 0xc, LOAD}, {OP_BNE(T0, 0, 6), 0, 0x8, LOAD},
         // bc0f and bc0t: the condition of cop0 reads as false
-        {0x41000006u, 0, 0xc, CU0}, {0x41010006u, 0, 0x8, CU0},
+        {0x41000006u, 0, 0xc, 0}, {0x41010006u, 0, 0x8, 0},
         {OP_BEQ(0, 0, 6), OP_BEQ(0, 0, 4), 0xc, 0}, {OP_BEQ(0, 0, 6), OP_BNE(0, 0, 4), 0x8, 0},
         {OP_BNE(0, 0, 6), OP_BEQ(0, 0, 4), 0xc, 0}, {OP_BNE(0, 0, 6), OP_BNE(0, 0, 4), 0x8, 0}};
     s_data[0] = 1;
@@ -257,7 +257,6 @@ CESTER_MAYBE_TEST(branch_taken_bit, exception_state,
         s_trap.t0 = 0;
         s_trap.in[0] = (uint32_t)s_data;
         s_trap.in[1] = at(seg, 12);
-        if (arms[arm].how == CU0) s_trap.sr |= 0x10000000;
         nops(3);
         op(arms[arm].how == LINK ? OP_ADDIU(RA, 0, 1) : OP_NOP);
         op(arms[arm].how == LOAD ? OP_LW(T0, 0, A0) : OP_NOP);
