@@ -94,7 +94,8 @@ void SPD_SelectSubsong(unsigned subsong);
 extern int SPD_ChangeOrderNextTick;
 extern unsigned SPD_NextOrder;
 
-// Set master volume (0-65535). Defaults to 0x3800 (14336).
+// Set master volume (0-0x3fff). Defaults to 0x3800 (14336).
+// Anything above 0x3fff, the SPU's loudest, is taken as 0x3fff.
 // Not reset by subsequent SPD_Load calls.
 void SPD_SetMasterVolume(uint32_t volume);
 

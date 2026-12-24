@@ -161,3 +161,18 @@ CESTER_TEST(spdplayer_play_after_silence, test_instance,
     cester_assert_uint_eq(0x1000, rate);
     cester_assert_uint_eq(0xc000, ctrl);
 )
+
+CESTER_TEST(spdplayer_master_volume, test_instance,
+    // The main volume registers take 0 to 3fff; from 4000 they are negative,
+    // and from 8000 they sweep.
+    static const uint32_t set[5] = {0, 0x1234, 0x3fff, 0x4000, 65535};
+    static const uint16_t expected[5] = {0, 0x1234, 0x3fff, 0x3fff, 0x3fff};
+    for (unsigned i = 0; i < 5; i++) {
+        SPD_SetMasterVolume(set[i]);
+        uint16_t left = SPU_VOL_MAIN_LEFT, right = SPU_VOL_MAIN_RIGHT;
+        ramsyscall_printf("master_volume: %u writes %04x %04x\n", set[i], left, right);
+        cester_assert_uint_eq(expected[i], left);
+        cester_assert_uint_eq(expected[i], right);
+    }
+    SPD_SetMasterVolume(0x3800);
+)

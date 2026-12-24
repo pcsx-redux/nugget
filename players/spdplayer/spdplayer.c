@@ -574,9 +574,11 @@ void SPD_Poll() {
 }
 
 void SPD_SetMasterVolume(uint32_t volume) {
+    // The register takes more as a negative volume, or as a sweep.
+    if (volume > 0x3fff) volume = 0x3fff;
     s_masterVolume = volume;
-    SPU_VOL_MAIN_LEFT = (int16_t)volume;
-    SPU_VOL_MAIN_RIGHT = (int16_t)volume;
+    SPU_VOL_MAIN_LEFT = volume;
+    SPU_VOL_MAIN_RIGHT = volume;
 }
 
 void SPD_PlaySoundEffect(unsigned voice, unsigned sampleID, uint16_t pitch, int16_t volume) {
