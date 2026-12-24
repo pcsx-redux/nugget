@@ -482,7 +482,7 @@ CESTER_TEST(gpu_count_control, dma_ram_edge,
     cester_assert_int_eq(64, s_matching);
 )
 // Across the 2MB end: the next words are at address 0.
-CESTER_MAYBE_TEST(gpu_from_edge, dma_ram_edge,
+CESTER_TEST(gpu_from_edge, dma_ram_edge,
     vramToRam(EDGE, 5, "gpu_from_edge");
     cester_assert_int_eq(1, s_finished);
     cester_assert_uint_eq(0u, s_dicr);
@@ -490,14 +490,14 @@ CESTER_MAYBE_TEST(gpu_from_edge, dma_ram_edge,
     cester_assert_int_eq(32, s_good);
     cester_assert_int_eq(32, s_new);
 )
-CESTER_MAYBE_TEST(gpu_to_edge, dma_ram_edge,
+CESTER_TEST(gpu_to_edge, dma_ram_edge,
     ramToVram(EDGE, 6, "gpu_to_edge");
     cester_assert_int_eq(1, s_finished);
     cester_assert_uint_eq(0u, s_dicr);
     cester_assert_uint_eq(0x200060u, s_madr);
     cester_assert_int_eq(32, s_good);
 )
-CESTER_MAYBE_TEST(spu_from_edge, dma_ram_edge,
+CESTER_TEST(spu_from_edge, dma_ram_edge,
     spuToRam(EDGE, 7, "spu_from_edge");
     cester_assert_int_eq(1, s_finished);
     cester_assert_uint_eq(0u, s_dicr);
@@ -505,7 +505,7 @@ CESTER_MAYBE_TEST(spu_from_edge, dma_ram_edge,
     cester_assert_int_eq(32, s_good);
     cester_assert_int_eq(32, s_new);
 )
-CESTER_MAYBE_TEST(spu_to_edge, dma_ram_edge,
+CESTER_TEST(spu_to_edge, dma_ram_edge,
     ramToSpu(EDGE, 8, "spu_to_edge");
     cester_assert_int_eq(1, s_finished);
     cester_assert_uint_eq(0u, s_dicr);
@@ -513,7 +513,7 @@ CESTER_MAYBE_TEST(spu_to_edge, dma_ram_edge,
     cester_assert_int_eq(32, s_good);
 )
 // Zero in a BCR field.
-CESTER_MAYBE_TEST(otc_zero, dma_ram_edge,
+CESTER_TEST(otc_zero, dma_ram_edge,
     otcCount(0, "otc_zero");
     cester_assert_int_eq(1, s_finished);
     cester_assert_uint_eq(0u, s_dicr);
@@ -745,7 +745,7 @@ CESTER_TEST(mdec_control, dma_ram_edge,
     cester_assert_int_eq(MDEC_OUT, s_good);
     cester_assert_cmp(changes, >, 16);
 )
-CESTER_MAYBE_TEST(mdec_in_edge, dma_ram_edge,
+CESTER_TEST(mdec_in_edge, dma_ram_edge,
     mdecFrom(EDGE, "mdec_in_edge");
     cester_assert_int_eq(1, s_finished);
     cester_assert_int_eq(1, s_finished1);
@@ -754,7 +754,7 @@ CESTER_MAYBE_TEST(mdec_in_edge, dma_ram_edge,
     cester_assert_uint_eq(0x200060u, s_madr);
     cester_assert_int_eq(MDEC_OUT, s_good);
 )
-CESTER_MAYBE_TEST(mdec_out_edge, dma_ram_edge,
+CESTER_TEST(mdec_out_edge, dma_ram_edge,
     mdecTo(EDGE, "mdec_out_edge");
     cester_assert_int_eq(1, s_finished);
     cester_assert_int_eq(1, s_finished1);
@@ -844,7 +844,7 @@ static void mdecSplit(uint32_t bcr1, int moved1, uint32_t bcr2, int moved2, cons
     cester_assert_int_eq(0, wrong);
 }
 )
-CESTER_MAYBE_TEST(mdec_split_32_32, dma_ram_edge,
+CESTER_TEST(mdec_split_32_32, dma_ram_edge,
     mdecSplit(0x00010020, 4, 0x000f0020, 508,
               "1.1.1.1.1.1.1.1222222222222222245454545454545456");
 )
@@ -852,27 +852,27 @@ CESTER_MAYBE_TEST(mdec_split_4_32, dma_ram_edge,
     mdecSplit(0x00010004, 8, 0x000f0020, 452,
               "010101010101011222222222222222244545454545454556");
 )
-CESTER_MAYBE_TEST(mdec_split_4_24, dma_ram_edge,
+CESTER_TEST(mdec_split_4_24, dma_ram_edge,
     mdecSplit(0x00010004, 8, 0x00150018, 500,
               "010101010101012222222222222222454545454545454567");
 )
-CESTER_MAYBE_TEST(mdec_split_4_4, dma_ram_edge,
+CESTER_TEST(mdec_split_4_4, dma_ram_edge,
     mdecSplit(0x00010004, 8, 0x007f0004, 504,
               "010101010101012222222222222222454545454545454567");
 )
-CESTER_MAYBE_TEST(mdec_split_16_4, dma_ram_edge,
+CESTER_TEST(mdec_split_16_4, dma_ram_edge,
     mdecSplit(0x00040004, 32, 0x007c0004, 480,
               "010101012222222222222222454545454545454567676767");
 )
-CESTER_MAYBE_TEST(mdec_split_16_32, dma_ram_edge,
+CESTER_TEST(mdec_split_16_32, dma_ram_edge,
     mdecSplit(0x00040004, 32, 0x000f0020, 452,
               "010101012222222222222222454545454545454567676767");
 )
-CESTER_MAYBE_TEST(mdec_split_16_16, dma_ram_edge,
+CESTER_TEST(mdec_split_16_16, dma_ram_edge,
     mdecSplit(0x00010010, 32, 0x001f0010, 480,
               "010101012222222222222222454545454545454567676767");
 )
-CESTER_MAYBE_TEST(mdec_split_32_4, dma_ram_edge,
+CESTER_TEST(mdec_split_32_4, dma_ram_edge,
     mdecSplit(0x00010020, 4, 0x00780004, 508,
               "1.1.1.1.1.1.1.1222222222222222245454545454545456");
 )
@@ -900,21 +900,21 @@ static void mdecSplit24(uint32_t bcr1, int moved1, uint32_t bcr2, int moved2) {
     cester_assert_int_eq(moved2, got2);
 }
 )
-CESTER_MAYBE_TEST(mdec_split24_32_32, dma_ram_edge,
+CESTER_TEST(mdec_split24_32_32, dma_ram_edge,
     mdecSplit24(0x00010020, 62, 0x00170020, 706);
 )
-CESTER_MAYBE_TEST(mdec_split24_4_32, dma_ram_edge,
+CESTER_TEST(mdec_split24_4_32, dma_ram_edge,
     mdecSplit24(0x00010004, 4, 0x00170020, 712);
 )
-CESTER_MAYBE_TEST(mdec_split24_4_24, dma_ram_edge,
+CESTER_TEST(mdec_split24_4_24, dma_ram_edge,
     mdecSplit24(0x00010004, 4, 0x001f0018, 726);
 )
-CESTER_MAYBE_TEST(mdec_split24_8_8, dma_ram_edge,
+CESTER_TEST(mdec_split24_8_8, dma_ram_edge,
     mdecSplit24(0x00010008, 14, 0x005f0008, 754);
 )
-CESTER_MAYBE_TEST(mdec_split24_48_16, dma_ram_edge,
+CESTER_TEST(mdec_split24_48_16, dma_ram_edge,
     mdecSplit24(0x00030010, 6, 0x002d0010, 762);
 )
-CESTER_MAYBE_TEST(mdec_split24_64_32, dma_ram_edge,
+CESTER_TEST(mdec_split24_64_32, dma_ram_edge,
     mdecSplit24(0x00020020, 34, 0x00160020, 734);
 )
