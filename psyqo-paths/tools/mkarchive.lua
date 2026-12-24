@@ -35,13 +35,14 @@ to be formatted as follows:
     ]
 }
 The 'files' array can contain any number of file objects, each with a 'path'
-property pointing to the file to be included in the archive. The script will
+property pointing to the file to be included in the archive, and an optional
+'hash' property, a number to use instead of the hash of its path. The script will
 compress the files using the UCL-NRV2E algorithm and write the resulting archive
 to a specified output file.
 
 Using PCSX-Redux as a CLI tool, one can run the script as follows:
 
-./PCSX-Redux -cli -dofile mkarchive.lua -exec "mkarchive('index.json', 'output.arc') PCSX.Quit()"
+./PCSX-Redux -cli -dofile mkarchive.lua -exec "mkarchive('index.json', 'output.arc') PCSX.quit()"
 
 The archive format is designed to be really efficient for the PSX. Using the
 format for other platforms is definitely possible, but the specification
@@ -58,7 +59,12 @@ The index is a header, and a list of files.
 The archive header format is as follows:
 - 8 bytes: "PSX-ARC1" (ASCII) - This is the magic number for the archive
 - 3 bytes: number of files in the archive (24-bit unsigned integer)
-- 1 byte: decompression margin in 16-bytes blocks + 1 (8-bit unsigned integer) - This is the number of 16-byte blocks that the decompressor will read past the end of the compressed data, to ensure that it has enough data to decompress the last block. This is only relevant for the UCL-NRV2E compression method, and is ignored for other methods.
+- 1 byte: decompression margin (8-bit unsigned integer) - The archive manager decompresses in place, with the
+  compressed data at the end of a buffer which has (this + 1) * 16 bytes more than the decompressed file, so that
+  what is written never catches up with what is still to be read. It is used for every compressed file, whatever
+  the method, so it has to be enough for the one which needs the most. For UCL-NRV2E, this script measures it.
+  A file which needs more than fits here is stored uncompressed instead. For LZ4, (compressed size >> 8) + 32 bytes
+  are always enough.
 - 4 bytes: total size of the archive (in sectors, 32-bit unsigned integer)
 
 Then, there are the file entries, one for each file in the archive. Each entry is
@@ -73,6 +79,9 @@ formatted as follows:
         - 0: no compression
         - 1: UCL-NRV2E compression
         - 2: LZ4 compression
+        - 3: stream - raw sectors stored as-is, such as an STR movie, to be read
+             directly instead of loaded. The first 32 bits of this bitfield, the
+             decompressed size and the padding, are then the number of sectors.
 
 Importantly, the entries are sorted by hash, not by file path. This is to ensure that
 the index can be loaded straight in memory, and the files can be accessed randomly
@@ -167,7 +176,7 @@ can also be seen as two 32-bit integers. Then, for each field:
     - 10 bits for the compressed size in sectors means we can store up to 1024
         sectors, which is 2MB. Again, this is the size of the RAM of the PSX.
     - 3 bits for the compression method means we can store up to 8 different
-        compression methods. We are currently only defining the values 0, 1, and 2,
+        compression methods. We are currently only defining the values 0 to 3,
         but we are leaving the rest for future use. This also completes the 64-bit
         bitfield, meaning we can store the whole thing in a single 64-bit integer.
 
@@ -288,7 +297,8 @@ function mkarchive(index, out)
             error('mkarchive: missing file path in index entry')
         end
 
-        index[k].hash = v.hash or Support.extra.djbHash(v.path)
+        -- 64 bits even for a number from the JSON file: bit operations on a plain number only see 32 of them.
+        index[k].hash = ffi.cast('uint64_t', v.hash or Support.extra.djbHash(v.path))
     end
 
     local zeroBuffer = ffi.new('uint8_t[?]', 2048, 0)
@@ -299,8 +309,11 @@ function mkarchive(index, out)
 
     out:wSeek(indexSectors * 2048)
 
+    -- Older versions of PCSX-Redux return the margin with twice the size saved added to it. This file needs a few
+    -- bytes of margin, and saves almost all of its size.
+    local marginHasSaving = PCSX.Misc.uclGetOverlapMargin(PCSX.Misc.uclPack(string.rep('\0', 4096)), 4096) > 4096
+
     local maxMargin = 0
-    local maxMarginPath = nil
 
     for k, v in ipairs(index) do
         print('Packing', v.path)
@@ -311,15 +324,28 @@ function mkarchive(index, out)
         index[k].offset = out:wTell() / 2048
         local srcData = file:readToSlice(file:size())
         local compressedData = PCSX.Misc.uclPack(srcData)
-        local margin = PCSX.Misc.uclGetOverlapMargin(compressedData, file:size())
-        if margin > maxMargin then
-            maxMargin = margin
-            maxMarginPath = path
-        end
         local compressedSize = #compressedData
         local compressedSectors = math.ceil((compressedSize + 2047) / 2048)
         local decompressedSectors = math.ceil((index[k].decompressedSize + 2047) / 2048)
-        if compressedSectors >= decompressedSectors then
+        local compress = compressedSectors < decompressedSectors
+        if compress then
+            -- Only a file stored compressed is decompressed in place.
+            local margin = PCSX.Misc.uclGetOverlapMargin(compressedData, index[k].decompressedSize)
+            if marginHasSaving then margin = margin - 2 * (index[k].decompressedSize - compressedSize) end
+            -- The header stores the margin in the top byte of the file count word, in blocks of 16 bytes. A file
+            -- which needs more would overwrite its compressed data before reading it, so it is stored as it is.
+            if margin >= 256 * 16 then
+                compress = false
+                if index[k].decompressedSize > 1023 * 2048 then
+                    error('mkarchive: ' .. path .. ' needs a decompression margin of ' .. margin ..
+                        ' bytes, more than the archive header holds, and is too large to be stored uncompressed')
+                end
+                print('', 'stored uncompressed: decompression margin of ' .. margin .. ' bytes')
+            elseif margin > maxMargin then
+                maxMargin = margin
+            end
+        end
+        if not compress then
             compressedSize = index[k].decompressedSize
             local padding = compressedSize % 2048
             out:writeMoveSlice(srcData)
@@ -351,14 +377,6 @@ function mkarchive(index, out)
     out:wSeek(0)
     out:write('PSX-ARC1')
     local margin = math.floor(maxMargin / 16)
-    -- The header stores the margin in the top byte of the file count word, so
-    -- anything past 255 blocks gets truncated and the decompressor would
-    -- overwrite compressed data it hasn't read yet.
-    if margin > 255 then
-        error('mkarchive: decompression margin of ' .. maxMargin ..
-            ' bytes does not fit in the archive header (255 blocks max), largest margin came from ' ..
-            tostring(maxMarginPath))
-    end
     local field = bit.bor(bit.band(fileCount, 0xffffff), bit.lshift(margin, 24))
     out:writeU32(field)
     out:writeU32(totalSize)
