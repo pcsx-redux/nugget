@@ -98,6 +98,7 @@ TESTS=(
     "gpustat-cmd-ready;gpu/gpustat-cmd-ready/gpustat-cmd-ready;interpreter dynarec;$CESTER;"
     "shello-cards;bios/shello-cards/shello-cards;interpreter dynarec;^All tests passed!;"
     "shello-bootline;bios/shello-bootline/shello-bootline;interpreter dynarec;^All tests passed!;"
+    "shello-cdcheck;bios/shello-cdcheck/shello-cdcheck;interpreter dynarec;^All disc checker checks passed;-exec dofile('tests/bios/shello-cdcheck/setup.lua');300"
     "shell-480i-wait;bios/shell-480i-wait/shell-480i-wait;interpreter dynarec;$CESTER;"
     "sio-reset;sio/reset/sio-reset;interpreter dynarec;^SIORST-PASS;"
     "sio1-misc;sio/sio1-misc/sio1-misc;interpreter dynarec;^SIO1MISC-PASS;"

@@ -227,6 +227,7 @@ const SKIPS = [
     'cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints timings, no verdict',
     'cdrom/edc-probe/edc-probe|probe: needs the bad-sector disc, prints what the drive does, no verdict',
     'psyqo/cdrom/cdrom|needs its own disc',
+    'bios/shello-cdcheck/shello-cdcheck|needs its own disc',
     'cdrom/str-player/str-player|needs its own disc',
     'cdrom/archive/archive|needs its own disc',
     'cdrom/commands/cdrom-commands|needs the disc from cdrom/common/create-test-iso.lua',

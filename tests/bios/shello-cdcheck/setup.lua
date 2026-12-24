@@ -1,0 +1,12 @@
+-- A disc the checker takes for a game.
+local out = Support.File.buffer()
+local builder = PCSX.isoBuilder(out)
+builder:writeLicense()
+local root = builder:createRoot(1)
+local content = Support.File.buffer()
+content:write('PS-X EXE')
+content:rSeek(0)
+builder:createFile(root, 'PSX.EXE', content)
+builder:close()
+out:rSeek(0)
+PCSX.CDRom.setIso(PCSX.openIso(out))
