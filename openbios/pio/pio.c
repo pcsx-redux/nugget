@@ -38,19 +38,21 @@ struct pioInfo {
 static const struct pioInfo *preHookInfo = (const struct pioInfo *)0x1f000080;
 static const struct pioInfo *postHookInfo = (const struct pioInfo *)0x1f000000;
 
-extern const char *_reset;
+// The entry point's label. Its address tells a BIOS image from one linked to
+// run out of a cartridge or RAM.
+extern const char _reset[];
 static int is_running_from_rom() { return _reset == (const char *)0xbfc00000; }
 
 static const char *const licenseText = "Licensed by Sony Computer Entertainment Inc.";
 
 void runExp1PreHook() {
-#ifndef OPENBIOS_BOARD_SYS573
+#if !defined(OPENBIOS_BOARD_SYS573) && !defined(OPENBIOS_BOARD_ZN1) && !defined(OPENBIOS_BOARD_ZN2)
     if (is_running_from_rom() && (strcmp(preHookInfo->signature, licenseText) == 0)) preHookInfo->vector();
 #endif
 }
 
 void runExp1PostHook() {
-#ifndef OPENBIOS_BOARD_SYS573
+#if !defined(OPENBIOS_BOARD_SYS573) && !defined(OPENBIOS_BOARD_ZN1) && !defined(OPENBIOS_BOARD_ZN2)
     if (is_running_from_rom() && (strcmp(postHookInfo->signature, licenseText) == 0)) postHookInfo->vector();
 #endif
 }
