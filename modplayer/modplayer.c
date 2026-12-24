@@ -327,6 +327,9 @@ void MOD_Relocate(uint8_t* s1) {
     const uint8_t* s2 = MOD_ModuleData;
     size_t i;
 
+    MOD_RowPointer = s1 + (MOD_RowPointer - MOD_ModuleData);
+    MOD_ModuleData = s1;
+
     if (s1 < s2) {
         for (i = 0; i < n; i++) *s1++ = *s2++;
     } else if (s1 > s2) {
@@ -334,8 +337,6 @@ void MOD_Relocate(uint8_t* s1) {
         s2 += n;
         for (i = 0; i < n; i++) *--s1 = *--s2;
     }
-
-    MOD_ModuleData = s1;
 }
 
 static const uint8_t MOD_SineTable[32] = {

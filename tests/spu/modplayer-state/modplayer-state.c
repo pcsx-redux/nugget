@@ -421,6 +421,28 @@ CESTER_TEST(modplayer_loop_cut_short, test_instance,
     cester_assert_uint_eq(3, plays);
 )
 
+CESTER_TEST(modplayer_relocate_down, test_instance,
+    // The use modplayer.h gives: relocate to the start of the buffer the file
+    // was loaded in. The order table comes 952 bytes into it, so this moves
+    // the song down, and it has to play on from its new place.
+    uint8_t *order = s_module + 952;
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0);
+    setCell(1, 0, 1, 214, 0, 0);
+    loadModule();
+    MOD_Poll();
+    const uint8_t *row0 = MOD_RowPointer - (order - s_module);
+    MOD_Relocate(s_module);
+    int moved = MOD_ModuleData == s_module;
+    int rowMoved = MOD_RowPointer == row0;
+    __builtin_memset(s_module + 132 + 4 * 0x100, 0xff, 952);
+    for (unsigned i = 0; i < 6; i++) MOD_Poll();
+    ramsyscall_printf("relocate_down: data %p, row %p, buffer %p\n", MOD_ModuleData, MOD_RowPointer, s_module);
+    cester_assert_int_eq(1, moved);
+    cester_assert_int_eq(1, rowMoved);
+    cester_assert_int_eq(214, s_channelData[0].period);
+)
+
 CESTER_TEST(modplayer_stereo_eight_channels, test_instance,
     // The format puts channels 1 and 4 on the left and 2 and 3 on the right,
     // and 5 to 8 the same way: L R R L L R R L.

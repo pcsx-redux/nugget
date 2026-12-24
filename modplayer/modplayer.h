@@ -128,7 +128,8 @@ extern uint32_t MOD_SampleRateScale;
 // external source. The number of bytes needed for the
 // player will be returned by MOD_Load. Call MOD_Relocate
 // with a new memory buffer that has at least this many bytes.
-// Caller is responsible for managing the memory.
+// Caller is responsible for managing the memory. No MOD_Poll
+// may run during the call.
 // It is fine to reuse the same buffer as the original input,
 // if you wish to simply realloc it after relocating it,
 // provided your realloc implementation guarantees that the
