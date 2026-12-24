@@ -120,6 +120,7 @@ const TESTS = [
     'gte-latency-perspective;gte/latency-perspective/gte-latency-perspective',
     'gte-latency-singles;gte/latency-singles/gte-latency-singles',
     'gte-read-delay;gte/read-delay/gte-read-delay',
+    'gte-store-delay-branch;gte/store-delay-branch/gte-store-delay-branch',
     'gte-write-to-use;gte/write-to-use/gte-write-to-use',
     'icache;cpu/icache/icache',
     'io-map;cpu/io-map/io-map',
