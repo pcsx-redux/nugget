@@ -117,7 +117,7 @@ class StrStreamAction : public CDRomDevice::Action<StrStreamState> {
         m_error = false;
         registerMe(device);
         setCallback([this](bool success) {
-            if (m_player) m_player->cdDone(success);
+            m_player->cdDone(success);
         });
         setState(StrStreamState::SETLOC);
         eastl::atomic_signal_fence(eastl::memory_order_release);
@@ -133,14 +133,6 @@ class StrStreamAction : public CDRomDevice::Action<StrStreamState> {
     void requestPause(bool wait) {
         Kernel::fastEnterCriticalSection();
         if (streaming() && (m_reading || !wait)) pauseFromISR();
-        Kernel::fastLeaveCriticalSection();
-    }
-    // The player stops waiting for the drive. Whatever still comes in only serves to
-    // bring the drive to a stop, and never reaches the player.
-    void abandon() {
-        Kernel::fastEnterCriticalSection();
-        m_player = nullptr;
-        if (streaming()) pauseFromISR();
         Kernel::fastLeaveCriticalSection();
     }
     void pauseFromISR() {
@@ -223,7 +215,6 @@ class StrStreamAction : public CDRomDevice::Action<StrStreamState> {
             setSuccess(true);
             return true;
         }
-        // Null only in the states that do not use it.
         const StrPlayer *player = m_player;
         switch (getState()) {
             case StrStreamState::SETLOC: {
@@ -270,8 +261,8 @@ class StrStreamAction : public CDRomDevice::Action<StrStreamState> {
     static constexpr uint32_t c_lbaReach = 64;
     // Nobody would take the answer to a command sent after an error.
     bool streaming() const { return getState() == StrStreamState::STREAMING && !m_error; }
-    bool stopping() const { return !m_player || m_player->m_stopping; }
-    StrPlayer *m_player = nullptr;  // null once it stopped waiting for the drive
+    bool stopping() const { return m_player->m_stopping; }
+    StrPlayer *m_player = nullptr;
     uint32_t m_rawLba = 0;
     bool m_pending = false;
     bool m_reading = false;  // the first sector came in
@@ -732,7 +723,9 @@ psyqo::paths::StrPlayer::Status psyqo::paths::StrPlayer::frame() {
 
 // If no sector has come in for a few seconds, the drive ran off the end of the
 // file onto something that raises no interrupt (audio sectors, or nothing), or it
-// stopped answering. It gets as long again to pause; after that nothing waits for it.
+// stopped answering. It gets as long again to pause; after that the player gives up on it.
+// Three seconds are plenty for that: a Pause takes a tenth of one. They are just enough for
+// the first sector when the motor was stopped, which came after up to 2.9.
 void psyqo::paths::StrPlayer::checkStall() {
     if (!m_cdRunning) return;
     // Read first: the interrupt handler can move it past an older frame count.
@@ -740,9 +733,10 @@ void psyqo::paths::StrPlayer::checkStall() {
     eastl::atomic_signal_fence(eastl::memory_order_acquire);
     if (m_gpu.getLiveFrameCount() - last < 3 * m_gpu.getRefreshRate()) return;
     if (m_pauseForced) {
-        s_streamAction.abandon();
         m_failed = true;
-        m_cdRunning = false;
+        // This calls cdDone() from the main loop, unless that is already about to come.
+        m_cdrom.cancel();
+        while (m_cdRunning) Kernel::Internal::pumpCallbacks();
         return;
     }
     if (cutShort()) m_failed = true;
