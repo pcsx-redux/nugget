@@ -651,8 +651,11 @@ int dev_bu_rename(struct File *file, const char *oldName, struct File *unused, c
     mcResetStatus();
     if (!buDevInit(deviceId)) return 1;
 
+    // What the card will have as the name must not be there yet.
+    char storedName[21];
+    setName(storedName, newName);
     syscall_setDeviceStatus(0);
-    if (buNextFileInternal(deviceId, 0, newName) != -1) {
+    if (buNextFileInternal(deviceId, 0, storedName) != -1) {
         file->errno = PSXEEXIST;
         return 1;
     }
@@ -666,7 +669,7 @@ int dev_bu_rename(struct File *file, const char *oldName, struct File *unused, c
         bitmap[i] = 0;
     }
     char *entryToUpdate = g_buDirEntries[port][index].name;
-    setName(entryToUpdate, newName);
+    setName(entryToUpdate, storedName);
     bitmap[index] = 0x51;
     if (buWriteTOC(deviceId, bitmap) != 0) {
         setName(entryToUpdate, oldName);

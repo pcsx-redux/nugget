@@ -920,6 +920,29 @@ CESTER_TEST(card_rename, ti,
         CHECK(2, error2);
         CHECK(0, r3);
         CHECK(0x11, error3);
+        // Two names that are the same in their first 20 characters.
+        format();
+        create(X20, 1);
+        create(FILE_B, 1);
+        r = CU(rename)(path(PORT, FILE_B), path(PORT, X25));
+        error1 = CU(getErrno)();
+        int same20 = entryIs(2, 0x51, 0x2000, 0xffff, X20);
+        OBS("C27", "to 25 characters of which 20 exist %x, error %x, the same name twice %d", r, error1, same20);
+        // The retail kernel stores 22 characters, and the rest over its memory.
+        if (isOpenBiosPresent()) {
+            CHECK(0, r);
+            CHECK(0x11, error1);
+            CHECK(1, entryIs(2, 0x51, 0x2000, 0xffff, FILE_B));
+            CHECK(1, list(X20));
+            // Nor to its own name.
+            r = CU(rename)(path(PORT, X20), path(PORT, X25));
+            CHECK(0, r);
+        }
+        // Creating a file compares all of the name, and stores 20 characters.
+        format();
+        create(X20, 1);
+        int fd = create(X25, 1);
+        OBS("C13", "create with 25 characters of which 20 exist %d, files %d", fd, list(X20));
     }
 )
 
