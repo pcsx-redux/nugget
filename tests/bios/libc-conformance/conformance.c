@@ -45,6 +45,7 @@ SOFTWARE.
 // clang-format off
 CESTER_BODY(
 uint32_t bioscall(uint32_t table, uint32_t index, ...);
+void bioscallRegisters(uint32_t index, uint32_t *registers);
 static int g_qcmpCount;
 static int intCmp(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
 static int qCmp(const void *a, const void *b) { g_qcmpCount++; return (*(const int *)a >> 8) - (*(const int *)b >> 8); }
@@ -178,6 +179,39 @@ CESTER_TEST(memset_memcpy_memchr, test_instance,
     cester_assert_ptr_equal((void *)A(0x2e, hay, 'l', 1), NULL);
     cester_assert_ptr_equal((void *)A(0x2e, hay, 'l', 3), (void *)(hay + 2));
     cester_assert_ptr_equal((void *)A(0x2e, 0, 'a', 4), NULL);
+)
+
+// What the memory functions leave in the registers. Private Collection -
+// Tokimeki Memorial (Japan) calls a function without its argument right after
+// memcpy, and so gives it the a0 memcpy has left.
+CESTER_TEST(memory_functions_registers, test_instance,
+    static uint8_t buffer[64];
+    const uint32_t s = (uint32_t)buffer;
+    const uint32_t d = s + 32;
+    // The function, a0, a1, a2, then v0, v1, a0, a1, a2 after the call. v1 is
+    // 0x1111 and a3 0x3333 before it.
+    const uint32_t calls[][9] = {
+        {0x2a, d, s, 20, d, d, d + 20, s + 20, 0},
+        {0x2a, d, s, 0, d, d, d, s, 0},
+        {0x2a, 0, s, 20, 0, 0x1111, 0, s, 20},
+        {0x2b, d, 0x141, 20, d, d, d + 20, 0x41, 0},
+        {0x2b, d, 0x41, 0, 0, 0x1111, d, 0x41, 0},
+        {0x2b, 0, 0x41, 20, 0, 0x1111, 0, 0x41, 20},
+        {0x27, s, d, 20, s, s, s + 20, d + 20, 0},
+        {0x27, s, d, 0, s, s, s, d, 0},
+        {0x27, 0, d, 20, 0, 0x1111, 0, d, 20},
+        {0x28, d, 20, 7, d, d, d + 20, 0, 7},
+        {0x28, d, 0, 7, 0, 0x1111, d, 0, 7},
+        {0x28, 0, 20, 7, 0, 0x1111, 0, 20, 7},
+        {0x2c, d, s, 20, d, d, d + 20, s + 20, 0},
+        {0x2c, s + 8, s, 20, s + 8, s + 8, s + 7, s - 1, 0xffffffff},
+    };
+    for (unsigned i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
+        uint32_t registers[6] = {0, 0x1111, calls[i][1], calls[i][2], calls[i][3], 0x3333};
+        bioscallRegisters(calls[i][0], registers);
+        for (unsigned j = 0; j < 5; j++) cester_assert_uint_eq(calls[i][4 + j], registers[j]);
+        cester_assert_uint_eq(0x3333, registers[5]);
+    }
 )
 
 CESTER_TEST(memmove, test_instance,
