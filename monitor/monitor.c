@@ -97,8 +97,10 @@ static struct {
     struct Registers *ctx;
     /* BadVaddr captured at the last fault (struct Registers has no slot for it). */
     uint32_t badVaddr;
-    /* Running DCIC image + the armed data-watch address, so SET_BP/CLR_BP can
-       add/remove one breakpoint kind and the stop path can report the watch. */
+    /* The target's DCIC, taken over at the stop and written back as the last
+       step of the resume; SET_BP and CLR_BP change this copy. The register is
+       0 whenever the monitor runs, so its own accesses never set off a
+       breakpoint. watchAddr is what a data watch stop reports. */
     uint32_t dcic;
     uint32_t watchAddr;
     /* Set when WRITE_MEM or LOAD wrote memory since the last resume. */
@@ -175,6 +177,7 @@ static inline __attribute__((noreturn)) void monitorResume(void) {
         s_mon.memWritten = 0;
         syscall_flushCache();
     }
+    writeDCIC(s_mon.dcic);
     syscall_returnFromException();
 }
 
@@ -368,7 +371,7 @@ static int cmdSetReg(const uint16_t *p) {
 }
 
 /* SET_BP [kind:u16][addr:u32][mask:u32] -> ACK.
-   kind: 0 exec, 1 data-read, 2 data-write, 3 data-rw. */
+   kind: 0 exec, 1 data-read, 2 data-write, 3 data-rw. Armed by the resume. */
 static int cmdSetBp(const uint16_t *p) {
     uint16_t kind = p[0];
     uint32_t addr = rd32(p, 1);
@@ -387,7 +390,8 @@ static int cmdSetBp(const uint16_t *p) {
     } else {
         return MON_EBADCMD;
     }
-    writeDCIC(s_mon.dcic);
+    /* A status bit left from an earlier match would pass for this one's. */
+    s_mon.dcic &= ~DCIC_STATUS;
     return 0;
 }
 
@@ -400,7 +404,6 @@ static int cmdClrBp(const uint16_t *p) {
         s_mon.dcic &= ~(DCIC_DAE | DCIC_DR | DCIC_DW);
     }
     if ((s_mon.dcic & (DCIC_PCE | DCIC_DAE)) == 0) s_mon.dcic = 0; /* drop master enable */
-    writeDCIC(s_mon.dcic);
     return 0;
 }
 
@@ -548,11 +551,21 @@ static __attribute__((noreturn)) void monitorStop(struct Registers *r, uint16_t 
 
 /* ---- exception entry ---- */
 
+/* ExcCodes 4-7, 9-12 as a bit mask: AdEL, AdES, IBE, DBE, Bp, RI, CpU, Ov. */
+#define MON_SLOT_EXCMASK 0x1ef0
+
 /* What the monitor owns, for either entry below. `r` is the current thread's
    register frame with the whole context in it. Returns for exceptions that
    are not the monitor's; when it owns one it never returns (it resumes the
    target or enters the command loop). */
 static __attribute__((noinline)) void monitorTake(struct Registers *r) {
+    /* The debug unit is off from here to the resume, or to the return below. A
+       fault in the command loop finds the register already 0, and the target's
+       value in s_mon. */
+    uint32_t dcic = readDCIC();
+    writeDCIC(0);
+    if (s_mon.running) s_mon.dcic = dcic;
+
     uint32_t excode = CAUSE_EXCCODE(r->Cause);
 
     /* While RUNNING with MON_FEAT_WATCHDOG, every interrupt kicks; with
@@ -573,10 +586,8 @@ static __attribute__((noinline)) void monitorTake(struct Registers *r) {
             }
             monitorStop(r, MON_STOP_BREAKPOINT, insn, 0);
         } else {
-            /* No `break` at EPC: a cop0 hardware breakpoint. Disable the debug
-               unit first (design section 10), then report. */
-            uint32_t dcic = readDCIC();
-            writeDCIC(0);
+            /* No `break` at EPC: a cop0 hardware breakpoint. It stays off
+               until the host arms it again. */
             s_mon.dcic = 0;
             if (dcic & DCIC_DA) {
                 monitorStop(r, MON_STOP_DATA_WATCH, s_mon.watchAddr, 0);
@@ -586,12 +597,10 @@ static __attribute__((noinline)) void monitorTake(struct Registers *r) {
         }
     }
 
-    if (excode == EXCCODE_ADEL || excode == EXCCODE_ADES) {
-        monitorStop(r, MON_STOP_FAULT, excode, readBadVaddr());
-    }
-    if (excode == EXCCODE_IBE || excode == EXCCODE_DBE || excode == EXCCODE_RI || excode == EXCCODE_CPU ||
-        excode == EXCCODE_OVF) {
-        monitorStop(r, MON_STOP_FAULT, excode, 0);
+    /* Bp is dealt with above, so what the mask has left are the faults. */
+    if ((MON_SLOT_EXCMASK >> excode) & 1) {
+        int address = (excode == EXCCODE_ADEL) | (excode == EXCCODE_ADES);
+        monitorStop(r, MON_STOP_FAULT, excode, address ? readBadVaddr() : 0);
     }
 
     /* An interrupt while a target runs, with the host's STOP on the link:
@@ -603,6 +612,7 @@ static __attribute__((noinline)) void monitorTake(struct Registers *r) {
     }
 
     /* Syscall (8), any other interrupt, anything else: not ours. */
+    writeDCIC(dcic);
 }
 
 /* Entry 1, the kernel's chain: a priority-0 verifier, prepended ahead of the
@@ -642,9 +652,6 @@ struct HandlerInfo s_monitorHandler = {
 uint32_t monitorSlotStack[MONITOR_SLOT_STACK_WORDS] __attribute__((used, aligned(8)));
 
 void __attribute__((used, noinline)) monitorSlotDispatch(void) { monitorTake(currentRegs()); }
-
-/* ExcCodes 4-7, 9-12 as a bit mask: AdEL, AdES, IBE, DBE, Bp, RI, CpU, Ov. */
-#define MON_SLOT_EXCMASK 0x1ef0
 
 #define MON_STR_(x) #x
 #define MON_STR(x) MON_STR_(x)
