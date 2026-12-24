@@ -756,6 +756,24 @@ CESTER_TEST(open_long_paths, test_instance,
     }
 )
 
+// 127 characters are a path, version included. A "?" behind the end of a name
+// matches, which makes a path of any length for a file that is there.
+CESTER_TEST(open_the_longest_paths, test_instance,
+    if (!s_haveDisc || (findRecord("SYSTEM.CNF;1") < 0) || !isOpenBiosPresent()) return;
+    static char name[6 + 140];
+    for (int withVersion = 0; withVersion < 2; withVersion++) {
+        const char * const file = withVersion ? "cdrom:\\SYSTEM.CNF;1" : "cdrom:\\SYSTEM.CNF";
+        // Without a version, open adds two characters.
+        int longest = withVersion ? 127 : 125;
+        for (int length = 120; length <= 130; length++) {
+            memset(name, '?', sizeof(name));
+            memcpy(name, file, strlen(file));
+            name[6 + length] = 0;
+            checkEq(length <= longest ? 0 : PSXENOENT, tryOpen(name));
+        }
+    }
+)
+
 // The drive model of the emulator decides how a seek past the end fails.
 CESTER_TEST(read_past_the_end, test_instance,
     if (!s_ourDisc || !pcsx_present()) return;

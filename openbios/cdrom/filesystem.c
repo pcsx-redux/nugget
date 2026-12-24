@@ -244,15 +244,11 @@ int dev_cd_open(struct File *file, const char *filename, int mode) {
     // Not on the stack, which belongs to the caller and can be small.
     static char canonicalFilename[PATH_SIZE];
     int id = -1;
-    // Room for the version as well.
-    if (strlen(filename) < (sizeof(canonicalFilename) - 2)) {
+    const char *const version = strchr(filename, ';') ? "" : ";1";
+    if ((strlen(filename) + strlen(version)) < sizeof(canonicalFilename)) {
         char *ptr = canonicalFilename;
         while ((*ptr++ = toupper(*filename++)));
-
-        ptr = canonicalFilename;
-        char c;
-        while (((c = *ptr++) != 0) && (c != ';'));
-        if (c == 0) strcat(canonicalFilename, ";1");
+        strcat(canonicalFilename, version);
         id = findDirectoryEntryForFilename(0, canonicalFilename);
     }
     if (id == -1) {
