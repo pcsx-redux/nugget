@@ -511,6 +511,38 @@ CESTER_TEST(modplayer_sound_effect_during_poll, test_instance,
     cester_assert_int_eq(4032, effect);
 )
 
+CESTER_TEST(modplayer_cut_at_tick_0, test_instance,
+    // EC0: "with x=0, nothing is heard".
+    buildModule();
+    setCell(0, 0, 1, 428, 0xe, 0xc0);
+    playThroughRow(0);
+    cester_assert_uint_eq(0, MOD_GetChannelVolume(0));
+    cester_assert_uint_eq(0, SPU_VOICES[0].volumeLeft);
+)
+
+CESTER_TEST(modplayer_note_delay, test_instance,
+    // ED3 starts the row's note on tick 3, and until then the previous one
+    // plays on at its own rate. ED0 starts it on tick 0, and ED6 at speed 6
+    // never does. Period 214 is 1539.
+    static const uint8_t expected[13] = {1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3};
+    static const uint16_t rates[6] = {769, 769, 769, 1539, 1539, 1539};
+    uint8_t keyOns[19];
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0);
+    setCell(1, 0, 1, 214, 0xe, 0xd3);
+    setCell(2, 0, 1, 428, 0xe, 0xd0);
+    setCell(3, 0, 1, 428, 0xe, 0xd6);
+    keyOnsAfterRow0("note_delay", keyOns, 19);
+    for (unsigned i = 0; i < 13; i++) cester_assert_uint_eq(expected[i], keyOns[i]);
+    cester_assert_uint_eq(3, keyOns[18]);
+    playThroughRow(1);
+    for (unsigned i = 0; i < 6; i++) {
+        uint16_t rate = SPU_VOICES[0].sampleRate;
+        cester_assert_uint_eq(rates[i], rate);
+        MOD_Poll();
+    }
+)
+
 CESTER_TEST(modplayer_fine_slide_limits, test_instance,
     // E1F and E2F on every row stop at the ends of the period table, 108 and
     // 907 over all finetunes, where 1xx and 2xx stop too.

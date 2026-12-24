@@ -600,6 +600,14 @@ static void MOD_UpdateEffect() {
                         if (MOD_Tick != effectNibble2) break;
                         channelData->volume = 0;
                         SPUSetVoiceVolume(channel, 0, 0);
+                        break;
+                    case 13:  // delay sample
+                        if (MOD_Tick != effectNibble2) break;
+                        if ((((rowPointer[0] & 0x0f) << 8) | rowPointer[1]) == 0) break;
+                        SPUKeyOnInstrument(channel, channelData->sampleID);
+                        channelData->keyOns++;
+                        setChannelPeriod(channel, channelData->period);
+                        break;
                 }
                 break;
         }
@@ -642,6 +650,8 @@ static int MOD_UpdateRow() {
         int32_t newPeriod;
         uint8_t fx;
         effectNibble1 &= 0x0f;
+        // EDx starts the row's note on tick x, in MOD_UpdateEffect.
+        int delayed = (effectNibble1 == 14) && (effectNibble3 == 13) && (effectNibble2 != 0) && (period != 0);
 
         // samplePos is where the channel's sample starts, like ProTracker's n_start: a sample number
         // resets it, and 9xx (xx * 256 MOD sample bytes, 900 reusing the channel's last offset) adds
@@ -687,13 +697,18 @@ static int MOD_UpdateRow() {
             }
             // A slide needs a note to start from: without one, start at the target.
             if (((effectNibble1 != 3) && (effectNibble1 != 5)) || (channelData->period == 0)) {
-                SPUKeyOnInstrument(channel, channelData->sampleID);
-                channelData->keyOns++;
+                if (!delayed) {
+                    SPUKeyOnInstrument(channel, channelData->sampleID);
+                    channelData->keyOns++;
+                } else {
+                    // The previous note plays on until then.
+                    setChannelPeriod(channel, channelData->period);
+                }
                 channelData->period = MOD_PeriodTable[channelData->note];
             }
         }
         // An arpeggio or a vibrato on the previous row leaves the voice off its note.
-        setChannelPeriod(channel, channelData->period);
+        if (!delayed) setChannelPeriod(channel, channelData->period);
 
         switch (effectNibble1) {
             case 3:  // glissando
@@ -819,6 +834,11 @@ static int MOD_UpdateRow() {
                         if (volume < 0) volume = 0;
                         channelData->volume = volume;
                         setChannelVolume(channel, volume);
+                        break;
+                    case 12:  // cut sample, the later ticks are in MOD_UpdateEffect
+                        if (effectNibble2 != 0) break;
+                        channelData->volume = 0;
+                        SPUSetVoiceVolume(channel, 0, 0);
                         break;
                     case 14:  // delay pattern
                         MOD_PatternDelay = effectNibble2;
