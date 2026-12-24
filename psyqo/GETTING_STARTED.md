@@ -62,7 +62,7 @@ mips install 16.2.0
 ## Docker
 For users who don't want to modify their environments, it is possible to use [Docker](https://www.docker.com/) to run the mips toolchain. There are two scripts provided at the root of this repository, called `dockermake.sh` for Unix users and `dockermake.bat` for Windows users.
 
-These scripts will behave like the `make` command, running in the same directory where the command was run. It'll be in a Linux environment with an adequate mips toolchain to use.
+These scripts will behave like the `make` command, running in the same directory where the command was run. It'll be in a Linux environment with an adequate mips toolchain to use. The container sees the closest directory that holds both the script and the one the command was run from: this repository itself, or your project when this repository is a subdirectory of it.
 
 # Creating a project.
 
@@ -108,7 +108,7 @@ CXXFLAGS = -std=c++20
 include third_party/nugget/psyqo/psyqo.mk
 ```
 
-Once done, you can simply run `make` (or use the `dockermake` script) in your project root to create the application. This should create the binary called `hello.ps-exe`, which you can then run in the emulator of your choice, or on the real hardware using for example [unirom](https://github.com/JonathanDotCel/unirom8_bootdisc_and_firmware_for_ps1) and [nops](https://github.com/JonathanDotCel/NOTPSXSerial).
+Once done, you can simply run `make` (or `third_party/nugget/dockermake.sh`, `third_party\nugget\dockermake.bat` on Windows) in your project root to create the application. This should create the binary called `hello.ps-exe`, which you can then run in the emulator of your choice, or on the real hardware using for example [unirom](https://github.com/JonathanDotCel/unirom8_bootdisc_and_firmware_for_ps1) and [nops](https://github.com/JonathanDotCel/NOTPSXSerial).
 
 See the [examples](examples) directory for more complex project structures you can use. Since the examples are subfolders of the psyqo library, their `Makefile`s will have a different method to include the file `psyqo.mk`, but that's otherwise the only difference.
 

@@ -22,7 +22,7 @@ Any recent project needs automated testing. Having source code available for all
 
 ## Building
 
-The currently supported build method for this project requires docker. You can use the `dockermake.sh` script at the root of the repository as a replacement for the `make` command, and use the `Makefile` present here. Under Windows, the `build.bat` can be used. If using [Visual Studio Code](https://code.visualstudio.com/), one can use the task "make_openbios" to compile: CTRL-P then `task make_openbios` to compile.
+The currently supported build method for this project requires docker. You can use the `dockermake.sh` script at the root of the repository as a replacement for the `make` command, and use the `Makefile` present here. `build.sh` here does just that, and `build.bat` is its counterpart for Windows. Any other option goes to `../dockermake.sh`, or `..\dockermake.bat`, run from this directory.
 
 It is also possible to build using any PS1 compatible compiler, but this isn't the current method used in the CI, so it's mostly untested. Check [PSYQo's getting started](../psyqo/GETTING_STARTED.md) document to install such toolchain in case docker isn't an acceptable solution to build this project.
 
