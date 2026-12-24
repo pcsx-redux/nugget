@@ -604,6 +604,26 @@ CESTER_TEST(modplayer_period_off_table, test_instance,
     }
 )
 
+CESTER_TEST(modplayer_slide_volume_target, test_instance,
+    // 501 with a note slides to that note, at the speed of the last 3xx, and
+    // doesn't restart the sample. 304 takes 428 to 408 on the row's 5 later
+    // ticks, 501 goes on to 388, and the volume drops from 63 to 58.
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0);
+    setCell(1, 0, 0, 404, 3, 0x04);
+    setCell(2, 0, 0, 214, 5, 0x01);
+    playThroughRow(2);
+    int before = s_channelData[0].period;
+    for (unsigned i = 0; i < 5; i++) MOD_Poll();
+    int after = s_channelData[0].period;
+    unsigned keyOns = MOD_GetChannelKeyOns(0), volume = MOD_GetChannelVolume(0);
+    ramsyscall_printf("slide_volume_target: %d, then %d, key-ons %u, volume %u\n", before, after, keyOns, volume);
+    cester_assert_int_eq(408, before);
+    cester_assert_int_eq(388, after);
+    cester_assert_uint_eq(1, keyOns);
+    cester_assert_uint_eq(58, volume);
+)
+
 CESTER_TEST(modplayer_slide_without_target, test_instance,
     // 304 on a channel that never had a target has nowhere to slide to.
     buildModule();

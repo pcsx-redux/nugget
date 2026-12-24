@@ -717,6 +717,8 @@ static int MOD_UpdateRow() {
                 if (effectNibble23 != 0) {
                     channelData->slideSpeed = effectNibble23;
                 }
+                /* fall through */
+            case 5:  // glissando at the last speed, with a volume slide
                 if (period != 0) {
                     channelData->slideTo = MOD_PeriodTable[channelData->note];
                 }
