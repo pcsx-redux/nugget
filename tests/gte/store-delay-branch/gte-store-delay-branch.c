@@ -56,25 +56,24 @@ SOFTWARE.
 
 CESTER_BODY(
 #define SLOWNOPS "nop\nnop\nnop\nnop\n"
-#define OLD_D "li $t0, 2\nmtc2 $t0, $9\n" SLOWNOPS "li $t0, 3\n"
+#define OLD_D "li $t0, 2\nmtc2 $t0, $9\nmtc2 $0, $25\n" SLOWNOPS "li $t0, 3\n"
 #define OLD_C "li $t0, 5\nctc2 $t0, $2\n" SLOWNOPS "li $t0, 7\n"
 #define WRITE_D "mtc2 $t0, $9\n"
 #define WRITE_C "ctc2 $t0, $2\n"
 #define READ_D "mfc2 %0, $9\nnop\nnop\n"
 #define READ_C "cfc2 %0, $2\nnop\nnop\n"
 #define SQUARE "cop2 0xa00028\nnop\nnop\nmfc2 %0, $25\nnop\nnop\n"
-#define TAKEN(slot) "b 1f\n" slot "li $t0, 99\n1:\n"
+#define WRITE_OTHER "mtc2 $t0, $10\n"
+#define TAKEN(slot) "b 1f\n" slot "nop\n1:\n"
 
-    // The second call of each runs from the i-cache.
+    // Each runs twice in a row. The second time all of it comes from the i-cache, whatever the caller evicts: a miss
+    // right after the use gives the write the time to land.
 #define ARM(name, code)                                                                                     \
-    static uint32_t name##Once(void) {                                                                      \
-        uint32_t r;                                                                                         \
-        __asm__ volatile(".set push\n.set noreorder\n" code ".set pop\n" : "=&r"(r) : : "t0");              \
-        return r;                                                                                           \
-    }                                                                                                       \
     static uint32_t name(void) {                                                                            \
-        (void)name##Once();                                                                                 \
-        uint32_t r = name##Once();                                                                          \
+        uint32_t r;                                                                                         \
+        __asm__ volatile(".set push\n.set noreorder\nli $t1, 2\n2:\n" code                                  \
+                         "addiu $t1, -1\nbnez $t1, 2b\nnop\n.set pop\n"                                     \
+                         : "=&r"(r) : : "t0", "t1");                                                        \
         ramsyscall_printf("%s: %d\n", #name, r);                                                            \
         return r;                                                                                           \
     }
@@ -91,6 +90,9 @@ CESTER_BODY(
     ARM(squareAtTarget, OLD_D TAKEN(WRITE_D) SQUARE)
     ARM(squareOneLater, OLD_D TAKEN(WRITE_D) "nop\n" SQUARE)
     ARM(squareTwoLater, OLD_D TAKEN(WRITE_D) "nop\nnop\n" SQUARE)
+    // A write to a register that has no effect on MAC1 counts like a nop.
+    ARM(squareAfterOther, OLD_D TAKEN(WRITE_D) WRITE_OTHER SQUARE)
+    ARM(squareAfterNopAndOther, OLD_D TAKEN(WRITE_D) "nop\n" WRITE_OTHER SQUARE)
 
     static uint32_t s_sr;
 )
@@ -109,6 +111,7 @@ CESTER_TEST(two_instructions_are_enough, gte_store_delay_branch,
     cester_assert_uint_eq(3, readAfterBranch());
     cester_assert_uint_eq(7, controlTwoLater());
     cester_assert_uint_eq(9, squareTwoLater());
+    cester_assert_uint_eq(9, squareAfterNopAndOther());
 )
 
 CESTER_TEST(read_in_the_delay_slot, gte_store_delay_branch,
@@ -122,4 +125,5 @@ CESTER_MAYBE_TEST(write_in_the_delay_slot, gte_store_delay_branch,
     cester_assert_uint_eq(5, controlOneLater());
     cester_assert_uint_eq(4, squareAtTarget());
     cester_assert_uint_eq(4, squareOneLater());
+    cester_assert_uint_eq(4, squareAfterOther());
 )
