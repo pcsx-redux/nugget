@@ -60,6 +60,7 @@ MuteAction s_muteAction;
 
 void psyqo::CDRomDevice::mute(eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::mute called with pending action");
+    MaskedIRQ masked;
     s_muteAction.start(this, eastl::move(callback));
 }
 
@@ -103,6 +104,7 @@ UnmuteAction s_unmuteAction;
 
 void psyqo::CDRomDevice::unmute(eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::unmute called with pending action");
+    MaskedIRQ masked;
     s_unmuteAction.start(this, eastl::move(callback));
 }
 

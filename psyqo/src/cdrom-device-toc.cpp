@@ -68,6 +68,7 @@ GetTNAction s_getTNAction;
 
 void psyqo::CDRomDevice::getTOCSize(unsigned *size, eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::getTOCSize called with pending action");
+    MaskedIRQ masked;
     s_getTNAction.start(this, size, eastl::move(callback));
 }
 
@@ -150,6 +151,7 @@ ReadTOCAction s_readTOCAction;
 
 void psyqo::CDRomDevice::readTOC(MSF *toc, unsigned size, eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::readTOC called with pending action");
+    MaskedIRQ masked;
     s_readTOCAction.start(this, toc, size, eastl::move(callback));
 }
 
