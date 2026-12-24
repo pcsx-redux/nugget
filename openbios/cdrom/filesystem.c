@@ -37,7 +37,11 @@ SOFTWARE.
 #include "openbios/cdrom/helpers.h"
 #include "openbios/kernel/util.h"
 
-char g_cdromCWD[128];
+// The retail kernels have no bound on any of these copies of a path. A path
+// that does not fit names no file here.
+#define PATH_SIZE 128
+
+char g_cdromCWD[PATH_SIZE];
 
 struct PathTableEntry {
     uint32_t ID, parentID, LBA;
@@ -45,8 +49,9 @@ struct PathTableEntry {
 };
 
 struct DirectoryEntry {
-    uint32_t maybeID, LBA, size;
-    char name[12];
+    uint32_t LBA, size;
+    // ISO 9660 level 1 has up to 14 characters, version included.
+    char name[16];
 };
 
 static int s_rootDirectorySector;
@@ -124,6 +129,7 @@ static int readDirectory(int entryID) {
         entry->LBA = load32Unaligned(ptr, 2);
         entry->size = load32Unaligned(ptr, 10);
         uint8_t nameSize = ptr[32];
+        if (nameSize >= sizeof(entry->name)) nameSize = sizeof(entry->name) - 1;
         memcpy(entry->name, ptr + 33, nameSize);
         entry->name[nameSize] = 0;
         entry++;
@@ -165,7 +171,10 @@ static int findNextDirectory(int directoryID, char *name) {
     return directoryID;
 }
 static int findDirectoryEntryForFilename(int id, const char *filename) {
-    static char fullFilename[128];
+    static char fullFilename[PATH_SIZE];
+    unsigned size = strlen(filename);
+    if (filename[0] != '\\') size += strlen(g_cdromCWD) + 1;
+    if (size >= sizeof(fullFilename)) return -1;
     if (filename[0] == '\\') {
         strcpy(fullFilename, filename);
     } else {
@@ -175,16 +184,13 @@ static int findDirectoryEntryForFilename(int id, const char *filename) {
     }
 
     int depth = 0;
-    const char *src = fullFilename;
-    char localName[44];
+    char *src = fullFilename;
     int directoryID = 1;
-
-    localName[0] = 0;
 
     while (1) {
         int isDirectory = 0;
 
-        char *dst = localName;
+        char *localName = src + 1;
         while (1) {
             char c = *++src;
 
@@ -195,10 +201,8 @@ static int findDirectoryEntryForFilename(int id, const char *filename) {
                 isDirectory = 0;
                 break;
             }
-
-            *dst++ = c;
         }
-        *dst = 0;
+        *src = 0;
 
         if (isDirectory) {
             directoryID = findNextDirectory(directoryID, localName);
@@ -235,17 +239,21 @@ int dev_cd_open(struct File *file, const char *filename, int mode) {
         return -1;
     }
 
-    char canonicalFilename[32];
-    char *ptr = canonicalFilename;
-    while ((*ptr++ = toupper(*filename++)));
+    // Not on the stack, which belongs to the caller and can be small.
+    static char canonicalFilename[PATH_SIZE];
+    int id = -1;
+    // Room for the version as well.
+    if (strlen(filename) < (sizeof(canonicalFilename) - 2)) {
+        char *ptr = canonicalFilename;
+        while ((*ptr++ = toupper(*filename++)));
 
-    ptr = canonicalFilename;
-    char c;
-    while (((c = *ptr++) != 0) && (c != ';'));
-    if (c == 0) strcat(canonicalFilename, ";1");
-
-    int id;
-    if ((id = findDirectoryEntryForFilename(0, canonicalFilename)) == -1) {
+        ptr = canonicalFilename;
+        char c;
+        while (((c = *ptr++) != 0) && (c != ';'));
+        if (c == 0) strcat(canonicalFilename, ";1");
+        id = findDirectoryEntryForFilename(0, canonicalFilename);
+    }
+    if (id == -1) {
         file->errno = PSXENOENT;
         return -1;
     }
@@ -284,7 +292,7 @@ int dev_cd_read(struct File *file, void *buffer_, int size) {
 static int s_cdFirstFileErrno;
 static int s_cdFirstFileSkipDirectoryCheck;
 static int s_cdFirstFileDirectoryEntryID;
-static char s_cdFirstFilePattern[21];
+static char s_cdFirstFilePattern[PATH_SIZE];
 
 struct DirEntry *dev_cd_firstFile(struct File *file, const char *filename, struct DirEntry *entry) {
     if (!cdromReadPathTable()) {
@@ -292,20 +300,24 @@ struct DirEntry *dev_cd_firstFile(struct File *file, const char *filename, struc
         return NULL;
     }
     char *ptr = s_cdFirstFilePattern;
-    if (strlen(filename) == 0) {
-        while (ptr < (s_cdFirstFilePattern + sizeof(s_cdFirstFilePattern) - 1)) *ptr++ = '?';
-        *ptr = 0;
-    } else {
-        char c;
-        while ((c = *filename++)) {
-            if (c == '*') break;
+    // A "*" extends the pattern to 20 characters, directory included, so in a
+    // directory it misses the longer names. The retail kernels do the same.
+    char *const wildcardEnd = s_cdFirstFilePattern + 20;
+    char c = '*';
+    if (*filename) {
+        while ((c = *filename++) && (c != '*')) {
+            if (ptr == (s_cdFirstFilePattern + sizeof(s_cdFirstFilePattern) - 1)) {
+                s_cdFirstFilePattern[0] = 0;
+                s_cdFirstFileErrno = PSXENOENT;
+                return NULL;
+            }
             *ptr++ = toupper(c);
         }
-        if (c == '*') {
-            while (ptr < (s_cdFirstFilePattern + sizeof(s_cdFirstFilePattern) - 1)) *ptr++ = '?';
-        }
-        *ptr = 0;
     }
+    if (c == '*') {
+        while (ptr < wildcardEnd) *ptr++ = '?';
+    }
+    *ptr = 0;
     s_foundDirectoryEntry = 0;
     s_cdFirstFileSkipDirectoryCheck = 1;
     entry = dev_cd_nextFile(file, entry);
@@ -345,7 +357,7 @@ struct DirEntry *dev_cd_nextFile(struct File *file, struct DirEntry *entry) {
 int dev_cd_chdir(struct File *file, char *name) {
     char *ptr = g_cdromCWD;
     char c;
-    while ((c = *name++)) *ptr++ = toupper(c);
+    while ((c = *name++) && (ptr < (g_cdromCWD + sizeof(g_cdromCWD) - 1))) *ptr++ = toupper(c);
     *ptr = 0;
     return cdromReadPathTable();
 }
