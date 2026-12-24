@@ -157,16 +157,18 @@ int dev_bu_open(struct File *file, const char *path, int mode) {
             entry->nextBlock = -1;
             if (blockCount > 1) entry->allocState = 0x53;
             if (!buWriteTOC(deviceId, bitmap)) break;
-            while (firstIndex) {  // yes, that's broken... it'll do an infinite loop
+            // A write failed, so the blocks are free again. By its code, the
+            // retail kernel clears each link before it reads it, and never
+            // gets out of here.
+            while (firstIndex != -1) {
                 entry = &buEntries[firstIndex];
+                firstIndex = entry->nextBlock;
                 entry->nextBlock = -1;
-                firstIndex = entry->nextBlock;  // yes, I shit you not
                 entry->allocState = 0xa0;
                 entry->fileSize = 0;
             }
             file->errno = PSXEBUSY;
-            blockCount++;
-            prevIndex = index;
+            return 1;
         }
     } else {
         syscall_setDeviceStatus(0);

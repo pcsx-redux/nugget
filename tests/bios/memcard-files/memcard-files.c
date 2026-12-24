@@ -57,8 +57,11 @@ SOFTWARE.
 // In the emulator the kernel is OpenBIOS, which goes to another sector.
 #ifdef PCSX_TESTS
 #define CESTER_MAYBE_TEST CESTER_SKIP_TEST
+// For what never returns on the retail kernel.
+#define CESTER_OPENBIOS_TEST CESTER_TEST
 #else
 #define CESTER_MAYBE_TEST CESTER_TEST
+#define CESTER_OPENBIOS_TEST CESTER_SKIP_TEST
 #endif
 
 #undef unix
@@ -182,6 +185,13 @@ CESTER_BODY(
     }
 
     static int position(int fd) { return CU(lseek)(fd, 0, 1); }
+
+    // Stands in for the kernel's sector write, and refuses one of the calls.
+    static int (*s_realWrite)(int, int, uint8_t *);
+    static int s_refused = -1;
+    static int refusingWrite(int port, int sector, uint8_t *buffer) {
+        return s_refused-- == 0 ? 0 : s_realWrite(port, sector, buffer);
+    }
 )
 
 CESTER_TEST(prepare_the_card, ti,
@@ -446,6 +456,44 @@ CESTER_TEST(sector_event_lasts_one_frame, ti,
             cester_assert_int_eq(1, holds(s_buffer, 500));
             cester_assert_int_eq(waits[arm] < 600 ? 1 : 0, hw);
             cester_assert_int_eq(0, again);
+        }
+    }
+)
+
+// Creating a file writes its directory entries, the last ones first. If one of
+// those writes fails, the call fails and the blocks are still free.
+CESTER_OPENBIOS_TEST(create_with_a_failing_write, ti,
+    cester_assert_int_eq(1, s_ready);
+    if (s_ready) {
+        const char *name = MEMCARD_PORT == 0 ? "bu00:BIMEMTEST-THREE" : "bu10:BIMEMTEST-THREE";
+        void **table = CU(getB0Table)();
+        s_realWrite = table[0x4e];
+        for (int refused = 0; refused < 3; refused++) {
+            s_refused = refused;
+            table[0x4e] = refusingWrite;
+            int fd = syscall_open(name, PSXF_CREAT | (3 << 16));
+            table[0x4e] = s_realWrite;
+            int left = s_refused;
+            // Some entries are on the card now, without the first one.
+            drain(s_bu);
+            CU(cardLoad)(PORT);
+            int loaded = waitFor(s_bu);
+            cester_assert_int_eq(DONE, loaded);
+            int fd2 = syscall_open(name, PSXF_CREAT | (3 << 16));
+            if (fd2 >= 0) syscall_close(fd2);
+            int entries = 0;
+            for (int s = 1; s < 16; s++) {
+                if (sectorRead(PORT, s, s_frame) != DONE) continue;
+                entries = entries * 4 + (s_frame[0] >> 4 == 5 ? s_frame[0] & 3 : 0);
+            }
+            int erased = CU(erase)(name);
+            LOG("MCF create, write %d refused (%d): %d, again %d, entries %x, erase %d\n", refused, left, fd, fd2, entries, erased);
+            cester_assert_int_eq(-1, left);
+            cester_assert_int_eq(-1, fd);
+            cester_assert_int_ge(fd2, 0);
+            // Two bits for each block: the file from above, then this one.
+            cester_assert_int_eq(0x5b << 22, entries);
+            cester_assert_int_eq(1, erased);
         }
     }
 )
