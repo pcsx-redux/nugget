@@ -67,6 +67,7 @@ struct SPUChannelData {
     uint8_t sampleID;
     int8_t vibrato;
     uint8_t fx[4];
+    uint16_t lastNote;   // the last entry of note's finetune row in MOD_PeriodTable
     uint32_t samplePos;  // MOD samples can be up to 128kB long
     uint16_t sampleOffset;
     uint8_t keyOns;
@@ -238,7 +239,7 @@ static uint32_t loadInternal(const struct MODFileFormat* module, const uint8_t* 
     uint32_t currentSpuAddress = 0x1010;
     for (unsigned i = 0; i < 31; i++) {
         s_spuInstrumentData[i].baseAddress = currentSpuAddress >> 4;
-        s_spuInstrumentData[i].finetune = module->samples[i].finetune;
+        s_spuInstrumentData[i].finetune = module->samples[i].finetune & 0x0f;
         s_spuInstrumentData[i].volume = module->samples[i].volume;
         uint16_t length = module->samples[i].lenarr[0] * 0x100 + module->samples[i].lenarr[1];
         // These match the sample layout of modconv, see SPUInstrumentAddress.
@@ -394,8 +395,11 @@ const uint16_t MOD_PeriodTable[36 * 16] = {
     216, 203, 192, 181, 171, 161, 152, 144, 136, 128, 121, 114,  // octave 3 tune -1
 };
 
-#define SETVOICESAMPLERATE(channel, newPeriod) \
-    SPUSetVoiceSampleRate(channel, ((((7093789 / (newPeriod * 2)) << 12) / 44100) * MOD_SampleRateScale) >> 12)
+static void setChannelPeriod(unsigned channel, int32_t period) {
+    // A channel that hasn't played a note yet has no period.
+    if (period < 1) return;
+    SPUSetVoiceSampleRate(channel, ((((7093789 / (period * 2)) << 12) / 44100) * MOD_SampleRateScale) >> 12);
+}
 
 static void setChannelVolume(unsigned channel, uint32_t volume) {
     volume <<= 8;
@@ -405,6 +409,12 @@ static void setChannelVolume(unsigned channel, uint32_t volume) {
     } else {
         SPUSetVoiceVolume(channel, volume, volume);
     }
+}
+
+static void setNote(struct SPUChannelData* channelData, unsigned sampleID, unsigned note) {
+    unsigned row = s_spuInstrumentData[sampleID].finetune * 36;
+    channelData->note = row + note;
+    channelData->lastNote = row + 35;
 }
 
 static void MOD_UpdateEffect() {
@@ -417,6 +427,7 @@ static void MOD_UpdateEffect() {
         uint8_t effectNibble3 = effectNibble23 >> 4;
 
         uint8_t arpeggioTick;
+        unsigned note;
         int32_t newPeriod;
         int16_t volume;
         uint16_t slideTo;
@@ -431,32 +442,27 @@ static void MOD_UpdateEffect() {
                 if (effectNibble23 == 0) break;
                 arpeggioTick = MOD_Tick;
                 arpeggioTick %= 3;
-                switch (arpeggioTick) {
-                    case 0:
-                        newPeriod = channelData->period;
-                        break;
-                    case 1:
-                        newPeriod = MOD_PeriodTable[channelData->note + effectNibble3];
-                        break;
-                    case 2:
-                        newPeriod = MOD_PeriodTable[channelData->note + effectNibble2];
-                        break;
+                newPeriod = channelData->period;
+                if ((arpeggioTick != 0) && (newPeriod != 0)) {
+                    note = channelData->note + (arpeggioTick == 1 ? effectNibble3 : effectNibble2);
+                    if (note > channelData->lastNote) note = channelData->lastNote;
+                    newPeriod = MOD_PeriodTable[note];
                 }
-                SETVOICESAMPLERATE(channel, newPeriod);
+                setChannelPeriod(channel, newPeriod);
                 break;
             case 1:  // portamento up
                 newPeriod = channelData->period;
                 newPeriod -= effectNibble23;
                 if (newPeriod < 108) newPeriod = 108;
                 channelData->period = newPeriod;
-                SETVOICESAMPLERATE(channel, newPeriod);
+                setChannelPeriod(channel, newPeriod);
                 break;
             case 2:  // portamento down
                 newPeriod = channelData->period;
                 newPeriod += effectNibble23;
                 if (newPeriod > 907) newPeriod = 907;
                 channelData->period = newPeriod;
-                SETVOICESAMPLERATE(channel, newPeriod);
+                setChannelPeriod(channel, newPeriod);
                 break;
             case 5:
                 volume = channelData->volume;
@@ -473,6 +479,7 @@ static void MOD_UpdateEffect() {
             case 3:  // glissando
                 newPeriod = channelData->period;
                 slideTo = channelData->slideTo;
+                if (slideTo == 0) break;
                 if (newPeriod < slideTo) {
                     newPeriod += channelData->slideSpeed;
                     if (newPeriod > slideTo) newPeriod = slideTo;
@@ -481,7 +488,7 @@ static void MOD_UpdateEffect() {
                     if (newPeriod < slideTo) newPeriod = slideTo;
                 }
                 channelData->period = newPeriod;
-                SETVOICESAMPLERATE(channel, newPeriod);
+                setChannelPeriod(channel, newPeriod);
                 break;
             case 6:
                 volume = channelData->volume;
@@ -526,7 +533,7 @@ static void MOD_UpdateEffect() {
                 newValue += channelData->fx[1] & 0x0f;
                 if (newValue >= 32) newValue -= 64;
                 channelData->vibrato = newValue;
-                SETVOICESAMPLERATE(channel, newPeriod);
+                setChannelPeriod(channel, newPeriod);
                 break;
             case 7:  // tremolo
                 // fx[0] is the tremolo position, fx[2] holds speed (low) and depth (high),
@@ -664,12 +671,16 @@ static void MOD_UpdateRow() {
 
         if (period != 0) {
             int periodIndex;
-            // Scan the whole finetune 0 row, down to C-1 at index 0. A period that
-            // isn't in it leaves periodIndex at -1.
-            for (periodIndex = 35; periodIndex >= 0; periodIndex--) {
-                if (MOD_PeriodTable[periodIndex] == period) break;
+            // Scan the finetune 0 row from B-3 down to C-1 at index 0, and take the
+            // nearest note for a period that isn't in it.
+            for (periodIndex = 35; periodIndex > 0; periodIndex--) {
+                if (MOD_PeriodTable[periodIndex] >= period) break;
             }
-            channelData->note = periodIndex + s_spuInstrumentData[channelData->sampleID].finetune * 36;
+            if ((periodIndex < 35) && (MOD_PeriodTable[periodIndex] > period) &&
+                ((MOD_PeriodTable[periodIndex] - period) > (period - MOD_PeriodTable[periodIndex + 1]))) {
+                periodIndex++;
+            }
+            setNote(channelData, channelData->sampleID, periodIndex);
             fx = channelData->fx[3];
             if ((fx & 0x0f) < 4) {
                 channelData->vibrato = 0;
@@ -677,13 +688,14 @@ static void MOD_UpdateRow() {
             if ((fx >> 4) < 4) {
                 channelData->fx[0] = 0;
             }
-            if ((effectNibble1 != 3) && (effectNibble1 != 5)) {
+            // A slide needs a note to start from: without one, start at the target.
+            if (((effectNibble1 != 3) && (effectNibble1 != 5)) || (channelData->period == 0)) {
                 SPUKeyOnInstrument(channel, channelData->sampleID);
                 channelData->keyOns++;
                 channelData->period = MOD_PeriodTable[channelData->note];
             }
             newPeriod = channelData->period;
-            SETVOICESAMPLERATE(channel, newPeriod);
+            setChannelPeriod(channel, newPeriod);
         }
 
         switch (effectNibble1) {
@@ -748,14 +760,16 @@ static void MOD_UpdateRow() {
                     case 1:  // fineslide up
                         newPeriod = channelData->period;
                         newPeriod -= effectNibble2;
+                        if (newPeriod < 108) newPeriod = 108;
                         channelData->period = newPeriod;
-                        SETVOICESAMPLERATE(channel, newPeriod);
+                        setChannelPeriod(channel, newPeriod);
                         break;
                     case 2:  // fineslide down
                         newPeriod = channelData->period;
                         newPeriod += effectNibble2;
+                        if (newPeriod > 907) newPeriod = 907;
                         channelData->period = newPeriod;
-                        SETVOICESAMPLERATE(channel, newPeriod);
+                        setChannelPeriod(channel, newPeriod);
                         break;
                     case 4:  // set vibrato waveform
                         fx = channelData->fx[3];
@@ -863,9 +877,9 @@ static void playNote(unsigned channel, unsigned sampleID, unsigned note, int vol
     SPU_VOICES[channel].volumeRight = volume;
     SPUSetStartAddress(channel, SPUInstrumentAddress(sampleID, channelData->samplePos));
     SPUKeyOnInstrument(channel, sampleID);
-    channelData->note = note = note + s_spuInstrumentData[sampleID].finetune * 36;
-    int32_t newPeriod = channelData->period = MOD_PeriodTable[note];
-    SETVOICESAMPLERATE(channel, newPeriod);
+    setNote(channelData, sampleID, note);
+    int32_t newPeriod = channelData->period = MOD_PeriodTable[channelData->note];
+    setChannelPeriod(channel, newPeriod);
 }
 
 void MOD_PlayNote(unsigned channel, unsigned sampleID, unsigned note, int16_t volume) {

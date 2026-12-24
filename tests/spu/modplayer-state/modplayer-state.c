@@ -364,3 +364,76 @@ CESTER_TEST(modplayer_sound_effect_during_poll, test_instance,
     cester_assert_int_eq(0, music);
     cester_assert_int_eq(4032, effect);
 )
+
+CESTER_TEST(modplayer_fine_slide_limits, test_instance,
+    // E1F and E2F on every row stop at the ends of the period table, 108 and
+    // 907 over all finetunes, where 1xx and 2xx stop too.
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0);
+    for (unsigned r = 1; r < 32; r++) setCell(r, 0, 0, 0, 0xe, 0x1f);
+    playThroughRow(31);
+    int up = s_channelData[0].period;
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0);
+    for (unsigned r = 1; r < 40; r++) setCell(r, 0, 0, 0, 0xe, 0x2f);
+    playThroughRow(39);
+    int down = s_channelData[0].period;
+    ramsyscall_printf("fine_slide_limits: up %d, down %d\n", up, down);
+    cester_assert_int_eq(108, up);
+    cester_assert_int_eq(907, down);
+)
+
+CESTER_TEST(modplayer_arpeggio_past_b3, test_instance,
+    // An arpeggio from B-3, the last note, stays on it: period 113 is 2915.
+    uint16_t rates[3];
+    buildModule();
+    setCell(0, 0, 1, 113, 0, 0x47);
+    ratesFromStart("arpeggio_past_b3", rates, 3);
+    for (unsigned i = 0; i < 3; i++) cester_assert_uint_eq(2915, rates[i]);
+)
+
+CESTER_TEST(modplayer_period_off_table, test_instance,
+    // Periods that aren't in the table play its nearest note: 1712, C-0,
+    // plays C-1, 100 plays B-3, and 427 plays C-2.
+    static const uint16_t periods[4] = {1712, 100, 427, 405};
+    static const uint16_t expected[4] = {856, 113, 428, 404};
+    for (unsigned i = 0; i < 4; i++) {
+        buildModule();
+        setCell(0, 0, 1, periods[i], 0, 0);
+        playThroughRow(0);
+        int period = s_channelData[0].period;
+        ramsyscall_printf("period_off_table: %u plays %d\n", periods[i], period);
+        cester_assert_int_eq(expected[i], period);
+    }
+)
+
+CESTER_TEST(modplayer_slide_without_target, test_instance,
+    // 304 on a channel that never had a target has nowhere to slide to.
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0);
+    for (unsigned r = 1; r < 32; r++) setCell(r, 0, 0, 0, 3, 0x10);
+    playThroughRow(31);
+    MOD_Poll();
+    int period = s_channelData[0].period;
+    ramsyscall_printf("slide_without_target: %d\n", period);
+    cester_assert_int_eq(428, period);
+)
+
+CESTER_TEST(modplayer_slide_first_note, test_instance,
+    // 304 with a channel's first note: there is nothing to slide from, so the
+    // note starts at its target. An arpeggio or a vibrato on a channel that
+    // never played does nothing.
+    buildModule();
+    setCell(0, 0, 1, 428, 3, 0x04);
+    setCell(0, 1, 0, 0, 0, 0x47);
+    setCell(0, 2, 0, 0, 4, 0x4f);
+    playThroughRow(0);
+    for (unsigned i = 0; i < 6; i++) MOD_Poll();
+    unsigned keyOns = MOD_GetChannelKeyOns(0);
+    int period = s_channelData[0].period;
+    uint16_t rate = SPU_VOICES[0].sampleRate;
+    ramsyscall_printf("slide_first_note: key-ons %u, period %d, rate %u\n", keyOns, period, rate);
+    cester_assert_uint_eq(1, keyOns);
+    cester_assert_int_eq(428, period);
+    cester_assert_uint_eq(769, rate);
+)
