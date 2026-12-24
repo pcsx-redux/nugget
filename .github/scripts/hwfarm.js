@@ -281,6 +281,7 @@ const SKIPS = [
     'cdrom/cd-sector-overlap/cd-sector-overlap|probe: needs the disc from cdrom/common/create-test-iso.lua or a game disc, prints which sector the data port gives when the next one arrives, no verdict',
     'cdrom/edc-probe/edc-probe|probe: needs the bad-sector disc, prints what the drive does, no verdict',
     'psyqo/cdrom/cdrom|needs its own disc',
+    'bios/shello-cdcheck/shello-cdcheck|needs its own disc',
     'cdrom/str-player/str-player|needs its own disc',
     'cdrom/archive/archive|needs its own disc',
     'bios/cd-boot/cd-boot|needs to be booted from its own discs',
