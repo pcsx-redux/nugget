@@ -25,6 +25,7 @@ test-kernel-dma.cpp \
 test-realloc.cpp \
 test-decoder.cpp \
 test-cxxglue.cpp \
+test-task.cpp \
 
 CXXFLAGS = -std=c++20
 LDFLAGS += -Wl,--defsym=__stack_reserve=0x8000
