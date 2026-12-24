@@ -153,6 +153,37 @@ CESTER_TEST(psmplayer_poll_interval, test_instance,
     cester_assert_uint_le(fastOff, 1);
 )
 
+CESTER_TEST(psmplayer_pitch_bend, test_instance,
+    // The full bend is 2 semitones: 4096 * 2^(2/12) is 4598 and 4096 *
+    // 2^(-2/12) is 3649, and 100 cents of fine tune is a semitone, 4340. One
+    // cent is 2.4 there. 50 cents is half of one, 4216.
+    static const int16_t cents[5] = {200, -200, 100, 50, -50};
+    static const uint32_t expected[5] = {4598, 3649, 4340, 4216, 3979};
+    for (unsigned i = 0; i < 5; i++) {
+        uint32_t pitch = computePitch(60, 60, 0, cents[i]);
+        uint32_t off = distance(pitch, expected[i]);
+        ramsyscall_printf("pitch_bend: %d cents, %u for %u\n", cents[i], pitch, expected[i]);
+        cester_assert_uint_le(off, 3);
+    }
+)
+
+CESTER_TEST(psmplayer_pitch_high, test_instance,
+    // Four octaves and more above the center, the voice plays as fast as it
+    // can, with a fine tune or without.
+    uint16_t plain = computePitch(108, 60, 0, 0), sharp = computePitch(108, 60, 1, 0);
+    uint16_t flat = computePitch(108, 60, -1, 0), top = computePitch(127, 0, 127, 200);
+    // Just above the limit, a bend down still brings it back below: 2 octaves
+    // and -1 semitone is 4096 * 2^(23/12), 15464.
+    uint32_t bent = computePitch(84, 60, 0, -100);
+    ramsyscall_printf("pitch_high: %04x %04x %04x %04x, bent %u\n", plain, sharp, flat, top, bent);
+    uint32_t off = distance(bent, 15464);
+    cester_assert_uint_eq(0x3fff, plain);
+    cester_assert_uint_eq(0x3fff, sharp);
+    cester_assert_uint_eq(0x3fff, flat);
+    cester_assert_uint_eq(0x3fff, top);
+    cester_assert_uint_le(off, 9);
+)
+
 CESTER_TEST(psmplayer_loop_point, test_instance,
     // END goes back to the LOOP_POINT: the note after it plays again on every
     // tenth poll.

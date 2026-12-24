@@ -153,6 +153,18 @@ static uint16_t computePitch(uint8_t note, uint8_t center, int8_t shift, int16_t
     int diff = (int)note - (int)center;
     int octaves, semi;
 
+    // Take the whole semitones out of the fine tune (shift, in cents) and the
+    // pitch bend (in cents), which leaves -50 to 49 cents to interpolate.
+    int cents = (int)shift + (int)bendCents;
+    while (cents >= 50) {
+        cents -= 100;
+        diff++;
+    }
+    while (cents < -50) {
+        cents += 100;
+        diff--;
+    }
+
     // Floor division for negative diff
     if (diff >= 0) {
         octaves = diff / 12;
@@ -174,15 +186,13 @@ static uint16_t computePitch(uint8_t note, uint8_t center, int8_t shift, int16_t
     }
     // pitch is now the SPU pitch value (0x1000 = same frequency as center)
 
-    // Apply fine tune (shift, in cents) and pitch bend (in cents)
-    int totalCents = (int)shift + (int)bendCents;
-    if (totalCents != 0) {
-        // Approximate 2^(cents/1200) using linear interpolation.
+    if (cents != 0) {
+        // Keeps the product below in 32 bits, and is past the limit either way.
+        if (pitch > 0x7FFF) pitch = 0x7FFF;
+        // Approximate 2^(cents/1200) using linear interpolation, within a cent here.
         // ratio ~= 1 + cents * ln(2)/1200 ~= 1 + cents * 0.000578
         // In 16-bit fixed-point: multiply by (65536 + cents * 38) >> 16
-        int correction = 65536 + totalCents * 38;
-        if (correction < 0) correction = 0;
-        pitch = (pitch * (uint32_t)correction) >> 16;
+        pitch = (pitch * (uint32_t)(65536 + cents * 38)) >> 16;
     }
 
     if (pitch > 0x3FFF) pitch = 0x3FFF;
