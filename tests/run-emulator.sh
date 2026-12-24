@@ -183,7 +183,7 @@ TESTS=(
     "spu-flag07;spu/flag07/spu-flag07;interpreter dynarec;^FLAG07: PASS \(0 failures\);"
     "spu-konlatch;spu/konlatch/spu-konlatch;interpreter dynarec;^SPUKONLATCH: PASS failures=0;"
     "spu-offvoice;spu/offvoice/spu-offvoice;interpreter dynarec;^SPUOFFVOICE: PASS;"
-    "spu-revirq;spu/revirq/spu-revirq;interpreter;^REVIRQ: PASS \(0 failures\);"
+    "spu-revirq;spu/revirq/spu-revirq;interpreter dynarec;^REVIRQ: PASS \(0 failures\);"
     "cop0-write-keeps-registers;cpu/cop0-write-keeps-registers/cop0-write-keeps-registers;interpreter dynarec;$CESTER;"
     "io-map;cpu/io-map/io-map;interpreter;$CESTER;"
     "dcache;cpu/dcache/dcache;interpreter dynarec;$CESTER;"
