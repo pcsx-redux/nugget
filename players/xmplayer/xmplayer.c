@@ -1072,7 +1072,8 @@ void XM_PlaySoundEffect(unsigned voice, unsigned instrument, unsigned note, unsi
         SPU_KEY_ON_HIGH = 1u << (voice - 16);
     }
     // after the key-on, so whatever was playing on this voice does not sound at the new volume
-    SPU_VOICES[voice].volumeLeft = SPU_VOICES[voice].volumeRight = volume << 8;
+    // 0x4000 would be full volume with the phase inverted
+    SPU_VOICES[voice].volumeLeft = SPU_VOICES[voice].volumeRight = volume < 64 ? volume << 8 : 0x3fff;
     // And the next XM_Poll or sound effect must not replace this key-on.
     spuWaitKeys();
 }

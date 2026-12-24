@@ -579,3 +579,17 @@ CESTER_TEST(xmplayer_shared_key_registers, test_instance,
     cester_assert_uint_eq(0x20, off);
     cester_assert_uint_eq(1, songOff);
 )
+
+CESTER_TEST(xmplayer_sound_effect_full_volume, test_instance,
+    // The loudest a voice goes is 3fff: 4000 is -4000, full volume with the
+    // phase inverted.
+    buildSong(1, 0, 0);
+    load();
+    XM_PlaySoundEffect(10, 1, PLAIN, 64);
+    uint16_t full = SPU_VOICES[10].volumeLeft;
+    XM_PlaySoundEffect(10, 1, PLAIN, 32);
+    uint16_t half = SPU_VOICES[10].volumeLeft;
+    ramsyscall_printf("sound_effect_full_volume: %04x, half %04x\n", full, half);
+    cester_assert_uint_eq(0x3fff, full);
+    cester_assert_uint_eq(0x2000, half);
+)
