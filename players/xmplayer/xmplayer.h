@@ -155,6 +155,10 @@ unsigned XM_Load(const void* song, const uint8_t* samples);
 // even by XM_Poll. The program keeps SPU_CTRL (it has to be on), the main volume and the reverb unit, and
 // keeps its own sounds off voices 0 to XM_Channels - 1. The song's reverb setup and its reverb, noise and
 // pitch modulation flags are ignored.
+// The SPU looks at the key registers once every 1536 cycles, and only finds the last write to each of the
+// two. The song writes the low ones, for voices 0 to 15, and the high ones only if it has more than 16
+// channels. When the program keys a voice in a half the song writes, it has to call spuWaitKeys() of
+// common/hardware/spuinit.h before and after, with no XM_Poll in between.
 unsigned XM_LoadShared(const void* song, const uint8_t* samples, uint32_t spuAddress);
 
 // The playing song has been copied to another place in memory, 4-bytes aligned: carry on from there. No

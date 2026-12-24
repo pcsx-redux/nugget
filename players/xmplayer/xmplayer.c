@@ -1017,13 +1017,12 @@ void XM_Poll(void) {
     writeMasks();
     s_keyOffNext = s_keyOff & s_keyOn;
     s_keyOff &= ~s_keyOn;
-    if (s_keyOff) {
-        SPU_KEY_OFF_LOW = s_keyOff;
-        SPU_KEY_OFF_HIGH = s_keyOff >> 16;
-    }
+    // Only the halves with song voices in them: the program may have just keyed voices of its own.
+    if (s_keyOff & 0xffff) SPU_KEY_OFF_LOW = s_keyOff;
+    if (s_keyOff >> 16) SPU_KEY_OFF_HIGH = s_keyOff >> 16;
     if (s_keyOn) {
-        SPU_KEY_ON_LOW = s_keyOn;
-        SPU_KEY_ON_HIGH = s_keyOn >> 16;
+        if (s_keyOn & 0xffff) SPU_KEY_ON_LOW = s_keyOn;
+        if (s_keyOn >> 16) SPU_KEY_ON_HIGH = s_keyOn >> 16;
         for (unsigned c = 0; c < XM_Channels; c++) {
             if (!(s_keyOn & (1u << c))) continue;
             SPU_VOICES[c].volumeLeft = s_pendingVol[c][0];
