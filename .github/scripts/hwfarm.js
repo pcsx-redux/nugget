@@ -129,6 +129,7 @@ const TESTS = [
     'load-delay;cpu/load-delay/load-delay',
     'store-ahead;cpu/store-ahead/store-ahead',
     'libc;libc/libc/libc',
+    'libc-alloc;libc/alloc/libc-alloc',
     'lwl-cases;cpu/lwl-cases/lwl-cases',
     'load-timings;bus/load-timings/load-timings',
     'bus-timing;cpu/bus-timing/bus-timing',

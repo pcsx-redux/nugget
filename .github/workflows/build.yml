@@ -38,6 +38,9 @@ jobs:
       - name: No GTE command in a delay slot
         run: tools/build-checks/cop2-delay-slot/check.sh
 
+      - name: Allocator against a model, on the host
+        run: tools/build-checks/alloc/check.sh
+
       - name: OpenBIOS
         run: make -C openbios -j2 all
 
