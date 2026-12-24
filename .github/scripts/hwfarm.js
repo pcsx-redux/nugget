@@ -210,7 +210,7 @@ for (const s of ['edges-clipping', 'line-endpoints-mask-bit', 'edge-walker-stres
                  'edge-walker-precision', 'gouraud-color', 'quad-flat', 'texture-window-8-15', 'lines', 'dither', 'abr-matrix',
                  'tex-rect', 'cull-thresholds', 'tex-window-exhaustive', 'uv-boundary', 'affine', 'stride-sweep',
                  'stride-sign-cross', 'row-walk-drift', 'uv-overflow', 'slanted-gouraud', 'cull-disambiguation',
-                 'dither-semi', 'dither-classes', 'tex-depth-3', 'semi-gate'])
+                 'dither-semi', 'dither-classes', 'tex-depth-3', 'semi-gate', 'narrow-area'])
     TESTS.push(`gpu-raster-${s};gpu/raster/${s}/gpu-raster-${s}`);
 
 // ps-exe|reason. As in run-emulator.sh, a ps-exe in neither list fails the
