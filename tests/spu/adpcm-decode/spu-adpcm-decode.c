@@ -36,6 +36,7 @@ SOFTWARE.
 
 #include <stdint.h>
 
+#include "../spu-dma-write.h"
 #include "common/hardware/dma.h"
 #include "common/hardware/hwregs.h"
 #include "common/hardware/spu.h"
@@ -47,15 +48,6 @@ SOFTWARE.
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
 #include "exotic/cester.h"
-
-// The cases PCSX-Redux decodes differently, skipped when built for it.
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
-#include "../spu-dma-write.h"
 
 #define UPLOAD_ADDR 0x1080u
 #define BLOCKS 18
@@ -198,28 +190,28 @@ CESTER_TEST(shifts_without_filter, spu_adpcm_decode,
     cester_assert_int_eq(0, bad);
 )
 
-CESTER_MAYBE_TEST(filters_round_with_a_guard_bit, spu_adpcm_decode,
+CESTER_TEST(filters_round_with_a_guard_bit, spu_adpcm_decode,
     static const uint8_t kHeaders[16] = {0x16, 0x16, 0x16, 0x16, 0x27, 0x27, 0x27, 0x27,
                                          0x37, 0x37, 0x37, 0x37, 0x48, 0x48, 0x48, 0x48};
     const int bad = play("filters", kHeaders, 0x12345678);
     cester_assert_int_eq(0, bad);
 )
 
-CESTER_MAYBE_TEST(history_holds_the_clamped_sample, spu_adpcm_decode,
+CESTER_TEST(history_holds_the_clamped_sample, spu_adpcm_decode,
     static const uint8_t kHeaders[16] = {0x11, 0x11, 0x11, 0x11, 0x22, 0x22, 0x22, 0x22,
                                          0x32, 0x32, 0x32, 0x32, 0x42, 0x42, 0x42, 0x42};
     const int bad = play("clamp", kHeaders, 0x23456789);
     cester_assert_int_eq(0, bad);
 )
 
-CESTER_MAYBE_TEST(filters_5_to_15_have_no_feedback, spu_adpcm_decode,
+CESTER_TEST(filters_5_to_15_have_no_feedback, spu_adpcm_decode,
     static const uint8_t kHeaders[16] = {0x53, 0x63, 0x73, 0x83, 0x93, 0xa3, 0xb3, 0xc3,
                                          0xd3, 0xe3, 0xf3, 0x04, 0x54, 0xf4, 0x84, 0xc4};
     const int bad = play("reserved filters", kHeaders, 0x3456789a);
     cester_assert_int_eq(0, bad);
 )
 
-CESTER_MAYBE_TEST(shifts_13_to_15_leave_only_the_sign, spu_adpcm_decode,
+CESTER_TEST(shifts_13_to_15_leave_only_the_sign, spu_adpcm_decode,
     static const uint8_t kHeaders[16] = {0x0d, 0x0e, 0x0f, 0x0c, 0x1d, 0x1e, 0x1f, 0x2d,
                                          0x2e, 0x2f, 0x3d, 0x3e, 0x3f, 0x4d, 0x4e, 0x4f};
     const int bad = play("reserved shifts", kHeaders, 0x456789ab);
