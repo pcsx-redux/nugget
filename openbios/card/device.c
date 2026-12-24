@@ -254,9 +254,14 @@ static int buWriteBuffer(int deviceId, int sector, int sectorCount, char *buffer
             // write, so it is the sector before that has to go elsewhere. The
             // retail kernel does that for the first sector of a call too, where
             // the one before is not in the buffer and can be another file's.
-            if ((index > 0) && !buReallocateBrokenSectorAndRetry(deviceId, sector - 1, buffer - 0x80)) {
-                s_buOpError[port] = 1;
-                return -1;
+            if (index > 0) {
+                // This one can have failed as well.
+                int isFine = cardInfo(deviceId) && mcWaitForStatus();
+                if (!buReallocateBrokenSectorAndRetry(deviceId, sector - 1, buffer - 0x80) ||
+                    (!isFine && !buReallocateBrokenSectorAndRetry(deviceId, sector, buffer))) {
+                    s_buOpError[port] = 1;
+                    return -1;
+                }
             }
         } else if (status != 0) {
             s_buOpError[port] = status;

@@ -13,5 +13,8 @@ local function failLastWrite(field)
     end)
 end
 
+-- The sound paces the emulator, and the test mostly waits for the card.
+PCSX.settings.spu.Speed = 4
+
 PCSX.execSlots[1] = function() failLastWrite(17) end
 PCSX.execSlots[2] = function() failLastWrite(25) end

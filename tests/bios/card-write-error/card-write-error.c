@@ -101,6 +101,7 @@ CESTER_BODY(
         for (int i = 0; i < 128; i++) if (buf[i] != expected[i]) return 0;
         return 1;
     }
+    static void clearBig(void) { for (int i = 0; i < sizeof(s_big); i++) s_big[i] = 0; }
     static int put(int port, int sector, uint32_t seed) {
         fill(s_frame, seed);
         return sectorWrite(port, sector, s_frame) == DONE;
@@ -225,7 +226,10 @@ CESTER_TEST(write_error, ti,
         OBS("W3", "_card_read %x, events %04x, status %02x, calls %d %d %d %d %d", r, came, CU(cardStatus)(slot), CALLS);
         CHECK(1, r);
         CHECK(0x0001, came);
-        put(port, 100, 1);
+        // A good write ends the error. It reports it as well, so put would wait
+        // for another event.
+        syscall_mcWriteSector(port, 100, s_frame);
+        settle(1200, 0x2f);
         unhook();
         // The replacement of a sector goes bad as well.
         CU(format)(slot ? "bu10:" : "bu00:");
@@ -338,7 +342,9 @@ CESTER_TEST(write_error, ti,
             } else {
                 CHECK(64 + failed - 1, standsFor(port, 0));
                 CHECK(20 + failed - 1, what(port, 36));
-                CHECK(6, s_calls[0]);
+                // OpenBIOS asks the card three more times: after the sector that
+                // reported the error, the spare one and its entry.
+                CHECK(isOpenBiosPresent() ? 9 : 6, s_calls[0]);
                 CHECK(1, s_calls[4]);
             }
             CHECK(-1, standsFor(port, 1));
@@ -347,5 +353,139 @@ CESTER_TEST(write_error, ti,
     }
     closeCardEvents();
     syscall_closeEvent(s_writeFailed);
+    CU(stopCard)();
+)
+
+CESTER_BODY(
+    // A card with bad sectors: a write to one leaves it as it was, and the card
+    // says so with the command after it. The emulator's card takes the write in
+    // an unused sector instead.
+    #define UNUSED_SECTOR 0x3e
+    static const int16_t *s_bad;
+    static int s_lastWasBad;
+    static int s_inTheBackground;
+    static volatile int s_flagWanted;
+    static void flagLastWrite(void) {
+        if (!s_lastWasBad) return;
+        // Not from within an interrupt: whoever waits for the end does it.
+        if (s_inTheBackground) s_flagWanted = 1;
+        else failLastWrite(s_slot);
+    }
+    static int isBad(int sector) {
+        for (int i = 0; s_bad[i]; i++) {
+            // ALL_SPARES
+            if (s_bad[i] == sector || (s_bad[i] == -1 && sector >= 36 && sector < 56)) return 1;
+        }
+        return 0;
+    }
+    static int badCardWrite(int port, int sector, const uint8_t *buffer) {
+        flagLastWrite();
+        s_lastWasBad = isBad(sector);
+        s_writes++;
+        return ((int (*)(int, int, const uint8_t *))s_cardWrite)(port, s_lastWasBad ? UNUSED_SECTOR : sector, buffer);
+    }
+    static int badCardInfo(int port) {
+        flagLastWrite();
+        return ((int (*)(int))s_cardInfo)(port);
+    }
+    static uint32_t settleBad(void) {
+        uint32_t came = 0;
+        uint32_t start = lines();
+        while (since(start) < 50000 && !(came & 0xff00)) {
+            came |= poll();
+            if (s_flagWanted) {
+                s_flagWanted = 0;
+                pcsx_execSlot(s_slot + 1);
+            }
+        }
+        return came & 0xff00;
+    }
+
+    #define ALL_SPARES -1
+    // Four sectors go to the first block of the file, which is sector 64 on.
+    // Then maybe four more, and again, with other sectors bad.
+    static const struct {
+        const char *what;
+        int16_t bad[3][5];
+        int fails;  // a bit for each time
+    } s_cases[] = {
+        {"one sector", {{65}}, 0},
+        {"two in a row", {{64, 65}}, 0},
+        {"three in a row", {{64, 65, 66}}, 0},
+        {"the last two", {{66, 67}}, 0},
+        {"a sector and a spare", {{64, 36}}, 0},
+        {"a sector and three spares", {{65, 36, 37, 38}}, 0},
+        {"a sector and the entry of a spare", {{64, 16}}, 0},
+        {"two in a row, a spare and an entry", {{65, 66, 36, 17}}, 0},
+        {"a sector, then its replacement", {{64}, {64, 36}}, 0},
+        {"a sector, then its replacement and the next", {{64}, {64, 65, 36}}, 0},
+        {"a spare and its entry, which work again", {{64, 36, 16}, {64}}, 0},
+        // The old entry cannot be retired, and is found first.
+        {"a sector, then its replacement and the entry", {{64}, {64, 36, 16}}, 2},
+        // Two entries name the sector after the second time.
+        {"the same, and then the entry works again", {{64}, {64, 36, 16}, {64, 36}}, 2},
+        {"a sector and all spares", {{64, ALL_SPARES}}, 1},
+    };
+)
+
+// What a write says has to be true after the directory of the card is read
+// again, as it is when the console starts. The retail kernel loses data here:
+// it takes the second error for one of the spare sector.
+CESTER_TEST(bad_sectors, ti,
+    CU(startCard)();
+    openCardEvents();
+    volatile uint32_t *entry = (volatile uint32_t *)CU(getB0Table)() + 0x4e;
+    // In slot 1 the program waits, in slot 2 it does not.
+    for (int slot = 0; slot < 2; slot++) {
+        int port = slot << 4;
+        const char *name = slot ? "bu10:BIMEMTEST-E" : "bu00:BIMEMTEST-E";
+        s_slot = slot;
+        s_inTheBackground = slot;
+        for (int number = 0; number < sizeof(s_cases) / sizeof(s_cases[0]); number++) {
+            CU(format)(slot ? "bu10:" : "bu00:");
+            syscall_close(syscall_open(name, PSXF_CREAT | (1 << 16)));
+            int seed = 0;
+            // A program tries again when a write fails.
+            int last = s_cases[number].bad[2][0] ? 2 : s_cases[number].bad[1][0] ? 1 : 0;
+            for (int round = 0; round < last + 2; round++) {
+                int step = round > last ? last : round;
+                s_bad = s_cases[number].bad[step];
+                seed = 100 + number * 16 + round * 4;
+                for (int i = 0; i < 4; i++) fill(s_big + i * 128, seed + i);
+                int fd = syscall_open(name, PSXF_WRITE | (slot ? PSXF_ASYNC : 0));
+                s_lastWasBad = 0;
+                s_flagWanted = 0;
+                s_writes = 0;
+                poll();
+                entry[0] = (uint32_t)badCardWrite;
+                entry[-1] = (uint32_t)badCardInfo;
+                int r = syscall_write(fd, s_big, 4 * 128);
+                uint32_t came = slot ? settleBad() : 0;
+                entry[0] = s_cardWrite;
+                entry[-1] = s_cardInfo;
+                syscall_close(fd);
+                int worked = slot ? came == 0x0100 : r == 0x200;
+                OBS("W8", "%s, slot %d, round %d: write %x, events %04x, %d writes", s_cases[number].what, slot + 1, round, r, came, s_writes);
+                if (isOpenBiosPresent()) CHECK(!((s_cases[number].fails >> step) & 1), worked);
+                if (!worked) continue;
+                poll();
+                CU(cardLoad)(port);
+                uint32_t loaded = settle(50000, 0xff00) & 0xff00;
+                fd = syscall_open(name, PSXF_READ);
+                clearBig();
+                int n = syscall_read(fd, s_big, 4 * 128);
+                syscall_close(fd);
+                int good = 0;
+                for (int i = 0; i < 4; i++) good |= holds(s_big + i * 128, seed + i) << i;
+                OBS("W8", "  load %04x, read %x, the data back %x", loaded, n, good);
+                CHECK(0x0100, loaded);
+                CHECK(0x200, n);
+                if (isOpenBiosPresent()) CHECK(15, good);
+                if (round == last) break;
+            }
+        }
+        CU(format)(slot ? "bu10:" : "bu00:");
+    }
+    closeCardEvents();
     CU(stopCard)();
 )
