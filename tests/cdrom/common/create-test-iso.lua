@@ -31,13 +31,10 @@ if bootFile:failed() then error('cannot open boot executable ' .. bootPath) end
 local licenseFile
 local disc = PCSX.getCurrentIso()
 if disc and not disc:failed() then licenseFile = disc:open(0, 2352 * 16, 'RAW') end
--- Without a mounted iso the license sectors are blank Form 1 sectors, except for
--- byte 7F8h of 00:02:15, which is A5h: cdlReadN2xDMAOverread800 needs a nonzero
--- byte there to tell an over-read's padding from zero fill.
+-- Without a mounted iso the license sectors are blank Form 1 sectors.
 if not licenseFile then
     local blank = Support.NewLuaBuffer(2336 * 16)
     ffi.fill(blank.data, 2336 * 16)
-    blank.data[2336 * 15 + 8 + 0x7f8] = 0xa5
     licenseFile = Support.File.buffer()
     licenseFile:writeAt(blank, 0)
 end
@@ -90,8 +87,10 @@ while not bootFile:eof() do
     count = count + 1
 end
 
--- EDC/ECC test arms, LBA 100000 to 100103, inside the counter filler. No
--- other test reads this range. Each arm is 8 sectors, 16 apart: the 7 at
+-- EDC/ECC test arms, LBA 100000 to 100103, inside the counter filler. Besides
+-- edc-probe, only cdlReadN2xDMAOverread800 reads here, at the start of arm B,
+-- whose sectors are all valid: it needs a known nonzero byte 7F8h.
+-- Each arm is 8 sectors, 16 apart: the 7 at
 -- arm+0, +1 and +3 to +7 are good Mode 2 Form 1 sectors, the one at arm+2 is
 -- the BAD sector, and arm+8 to +15 stay counter fillers. A ReadN from the arm
 -- start shows whether the drive reads on past the BAD sector, skips it,
