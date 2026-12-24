@@ -39,8 +39,10 @@ SOFTWARE.
 // The player allocates voices 0 through (PSM_voiceCount-1) for music.
 // Voices above PSM_voiceCount are available for sound effects.
 
-// Number of hblank ticks between PSM_Poll() calls.
-// Updated when the song contains tempo changes.
+// Number of hblank ticks to wait before the next PSM_Poll() call. It
+// changes from one call to the next, as the fraction of an hblank is
+// carried over, so read it again after every call. It can be 0 when the
+// song ticks faster than the hblank.
 extern uint32_t PSM_hblanks;
 
 // Maximum voices used for music playback (default 16, set before PSM_LoadSong).

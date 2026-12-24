@@ -1,0 +1,154 @@
+/*
+
+MIT License
+
+Copyright (c) 2026 PCSX-Redux authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+*/
+
+// The real player, built into the test so its state can be read back. cester
+// includes this file again to register the tests, hence the guard.
+#ifndef PSMPLAYER_STATE_PLAYER
+#define PSMPLAYER_STATE_PLAYER
+#include "common/hardware/spuupload.h"
+#include "common/syscalls/syscalls.h"
+// Counts the bytes the player uploads to SPU RAM below the reverb work area.
+static uint32_t s_uploaded = 0;
+static void uploadCounted(uint32_t spuAddr, const uint8_t* data, uint32_t size) {
+    if (spuAddr < 0x60000) s_uploaded += size;
+    spuUploadRAM(spuAddr, data, size);
+}
+#define spuUploadRAM uploadCounted
+#include "players/psmplayer/psmplayer.c"
+#undef spuUploadRAM
+#endif
+
+#undef unix
+#define CESTER_NO_SIGNAL
+#define CESTER_NO_TIME
+#define EXIT_SUCCESS 0
+#define EXIT_FAILURE 1
+#include "exotic/cester.h"
+
+// clang-format off
+
+CESTER_BODY(
+    // A bank of one program with two tones, both a looped silent sample of 64
+    // bytes, and a song, built in memory. Tone 0 plays the first sample and
+    // tone 1 the second.
+    enum { TONES = 32 + 128 * 16, SIZES = TONES + 16 * 32, BODY = SIZES + 512, BANK_SIZE = BODY + 128 };
+    static uint8_t s_bank[BANK_SIZE] __attribute__((aligned(4)));
+    static uint32_t s_song[4 + 2 * 16];
+    static unsigned s_count;
+
+    // firstVag is the number of the first sample: 1 in a standard VAB, whose
+    // size entry 0 is empty, and 0 in the ones midi2psm writes.
+    static void loadBank(unsigned firstVag) {
+        __builtin_memset(s_bank, 0, sizeof(s_bank));
+        struct VabHdr *h = (struct VabHdr *)s_bank;
+        h->magic[0] = 'p'; h->magic[1] = 'B'; h->magic[2] = 'A'; h->magic[3] = 'V';
+        h->version = 7;
+        h->numPrograms = 1;
+        h->numTones = 2;
+        h->numVags = 2;
+        struct VagAtr *tone = (struct VagAtr *)(s_bank + TONES);
+        uint16_t *sizes = (uint16_t *)(s_bank + SIZES);
+        for (unsigned i = 0; i < 2; i++) {
+            tone[i].vol = 127;
+            tone[i].pan = 64;
+            tone[i].center = 60;
+            tone[i].max = 127;
+            tone[i].adsr1 = 0x000f;
+            tone[i].vag = firstVag + i;
+            sizes[firstVag + i] = 64 >> 3;
+            s_bank[BODY + i * 64 + 1] = 4;
+            s_bank[BODY + i * 64 + 49] = 3;
+        }
+        s_uploaded = 0;
+        PSM_LoadBank(s_bank, sizeof(s_bank));
+    }
+
+    static void startSong(uint32_t tickRate) {
+        s_song[0] = 0x004d5350;
+        s_song[1] = 1;
+        s_song[2] = tickRate;
+        s_count = 0;
+    }
+
+    static void event(unsigned delta, unsigned type, unsigned channel, uint32_t data) {
+        s_song[4 + s_count * 2] = delta | (type << 16) | (channel << 24);
+        s_song[5 + s_count * 2] = data;
+        s_count++;
+    }
+
+    static void noteOn(unsigned delta, unsigned channel, unsigned note, unsigned tone) {
+        event(delta, PSM_NOTE_ON, channel, note | (127 << 8) | (tone << 24));
+    }
+
+    static uint32_t loadSong() {
+        s_song[3] = s_count;
+        return PSM_LoadSong(s_song, 16 + s_count * 8);
+    }
+
+    // Sums the wait of the next polls, in hblanks.
+    static uint32_t hblanksOver(unsigned polls) {
+        uint32_t sum = 0;
+        for (unsigned i = 0; i < polls; i++) {
+            PSM_Poll();
+            sum += PSM_hblanks;
+        }
+        return sum;
+    }
+
+    // Lines per second of the console and the video mode the test runs on.
+    static uint32_t hblankRate() {
+        int palConsole = *((const char *)0xbfc7ff52) == 'E';
+        int pal = (GPU_STATUS & 0x00100000) != 0;
+        return pal ? (palConsole ? 15625 : 15769) : (palConsole ? 15607 : 15734);
+    }
+
+    static uint32_t distance(uint32_t a, uint32_t b) { return a > b ? a - b : b - a; }
+
+    static void waitSamples() {
+        for (unsigned i = 0; i < 64; i++) spuWaitKeys();
+    }
+)
+
+CESTER_TEST(psmplayer_poll_interval, test_instance,
+    // 960 Hz is 16.39 hblanks per tick on an NTSC console, and 20000 Hz is
+    // less than one: a thousand polls take a thousand ticks, to one hblank.
+    loadBank(0);
+    startSong(960 << 16);
+    event(0, PSM_LONG_WAIT, 0, 1005);
+    event(0, PSM_TEMPO_CHANGE, 0, 20000 << 16);
+    event(0, PSM_LONG_WAIT, 0, 5000);
+    event(0, PSM_END, 0, 0);
+    loadSong();
+    uint32_t slow = hblanksOver(1000);
+    for (unsigned i = 0; i < 10; i++) PSM_Poll();
+    uint32_t fast = hblanksOver(1000);
+    uint32_t rate = hblankRate();
+    uint32_t slowExpected = rate * 1000 / 960, fastExpected = rate * 1000 / 20000;
+    ramsyscall_printf("poll_interval: %u hblanks for %u, %u for %u\n", slow, slowExpected, fast, fastExpected);
+    uint32_t slowOff = distance(slow, slowExpected), fastOff = distance(fast, fastExpected);
+    cester_assert_uint_le(slowOff, 1);
+    cester_assert_uint_le(fastOff, 1);
+)

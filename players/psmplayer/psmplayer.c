@@ -350,6 +350,15 @@ static void SPUUpload(uint32_t spuAddr, const uint8_t* data, uint32_t size) { sp
 
 static void SPUUnMute(void) { SPU_CTRL = 0xc000; }
 
+static uint32_t s_hblankStep, s_hblankFraction;  // Q16
+
+// Carries the fraction of an hblank from tick to tick, so the song keeps its tempo.
+static void advanceHblanks(void) {
+    s_hblankFraction += s_hblankStep;
+    PSM_hblanks = s_hblankFraction >> 16;
+    s_hblankFraction &= 0xffff;
+}
+
 static void updateHblanks(void) {
     uint32_t status = GPU_STATUS;
     int isPalConsole = *((const char*)0xbfc7ff52) == 'E';
@@ -364,11 +373,24 @@ static void updateHblanks(void) {
     } else {
         hlinesPerSecond = 15734;
     }
-    if (s_tickRateFP > 0) {
-        PSM_hblanks = (hlinesPerSecond << 16) / s_tickRateFP;
-    } else {
-        PSM_hblanks = hlinesPerSecond / 50;
+    uint32_t rate = s_tickRateFP > 0 ? s_tickRateFP : 50 << 16;
+    uint32_t num = hlinesPerSecond << 16;
+    uint32_t whole = num / rate;
+    uint32_t rem = num % rate;
+    // Long division for the 16 fractional bits. rem < rate, so comparing
+    // rem against rate - rem doubles it without overflowing 32 bits.
+    uint32_t frac = 0;
+    for (unsigned i = 0; i < 16; i++) {
+        frac <<= 1;
+        if (rem >= rate - rem) {
+            rem -= rate - rem;
+            frac |= 1;
+        } else {
+            rem <<= 1;
+        }
     }
+    // Ticks of 65536 hblanks or more (rates under about 0.24 Hz) don't fit in Q16.
+    s_hblankStep = whole >= 0xffff ? 0xffff0000 : (whole << 16) | frac;
 }
 
 // ============================================================================
@@ -609,6 +631,8 @@ uint32_t PSM_LoadSong(const void* psmData, uint32_t psmSize) {
 
     // Calculate hblank timing
     updateHblanks();
+    s_hblankFraction = 0;
+    advanceHblanks();
 
     return PSM_eventCount;
 }
@@ -832,6 +856,7 @@ void PSM_Poll(void) {
     s_pendingKeyOn = 0;
     s_pendingKeyOff = 0;
     pollEvents();
+    advanceHblanks();
     if (s_pendingKeyOff) {
         SPU_KEY_OFF_LOW = s_pendingKeyOff & 0xFFFF;
         SPU_KEY_OFF_HIGH = s_pendingKeyOff >> 16;
