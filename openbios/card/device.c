@@ -34,8 +34,9 @@ SOFTWARE.
 #include "openbios/kernel/libcmisc.h"
 #include "openbios/sio0/card.h"
 
-// A card file name is up to 20 characters, plus the terminator.
-static char s_findFilePattern[21];
+// A card file name is up to 20 characters. Of a longer pattern, the next one
+// decides whether it can match, and the rest does not matter.
+static char s_findFilePattern[22];
 static int s_buNextFileIndex;
 
 static int patternMatch(const char *filename, const char *pattern) {
@@ -567,7 +568,7 @@ struct DirEntry *dev_bu_firstFile(struct File *file, const char *filename, struc
         char c;
         while ((c = *filename++)) {
             if (c == '*') break;
-            *out++ = c;
+            if (out < s_findFilePattern + 21) *out++ = c;
         }
         if (c == '*') {
             char *end = s_findFilePattern + 20;
@@ -625,6 +626,15 @@ int dev_bu_format(struct File *file) {
     return 0;
 }
 
+// The bytes behind a shorter name stay as they are, on the card too. A longer
+// one ends after 20 characters, as in open. The retail kernel copies all of it,
+// into the next directory entry.
+static void setName(char *entryName, const char *name) {
+    int i;
+    for (i = 0; (i < 20) && name[i]; i++) entryName[i] = name[i];
+    entryName[i] = 0;
+}
+
 int dev_bu_rename(struct File *file, const char *oldName, struct File *unused, const char *newName) {
     file->errno = PSXEBUSY;
     int deviceId = file->deviceId;
@@ -651,10 +661,10 @@ int dev_bu_rename(struct File *file, const char *oldName, struct File *unused, c
         bitmap[i] = 0;
     }
     char *entryToUpdate = g_buDirEntries[port][index].name;
-    strcpy(entryToUpdate, newName);
+    setName(entryToUpdate, newName);
     bitmap[index] = 0x51;
     if (buWriteTOC(deviceId, bitmap) != 0) {
-        strcpy(entryToUpdate, oldName);
+        setName(entryToUpdate, oldName);
         file->errno = PSXEBUSY;
         return 1;
     }
