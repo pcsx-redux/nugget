@@ -149,6 +149,7 @@ const TESTS = [
     'psyqo-480i-clear;psyqo/480i-clear/clear480i',
     'psyqo-480i-flip;psyqo/480i-flip/flip480i',
     'psyqo-cdda-spectrum;psyqo/cdda-waterfall-spectrum/cdda-waterfall-spectrum',
+    'psyqo-cdrom-cancel;psyqo/cdrom-cancel/cdrom-cancel',
     'psyqo-dmachain;psyqo/dmachain/dmachain',
     'psyqo-lua;psyqo/lua/psyqo-lua-tests',
     'psyqo-reinit;psyqo/reinit/reinit',

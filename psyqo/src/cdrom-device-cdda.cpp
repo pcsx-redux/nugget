@@ -268,7 +268,7 @@ void psyqo::CDRomDevice::ActionBase::queueGetLocationCallback(bool success) {
     if (!success) {
         device->m_locationPtr = nullptr;
         // The drive may still answer, after the action is gone.
-        device->m_lateReply = true;
+        device->m_lateReply = device->m_resetWaits = true;
     }
     Kernel::queueCallbackFromISR([device]() {
         auto callback = eastl::move(device->m_locationCallback);
