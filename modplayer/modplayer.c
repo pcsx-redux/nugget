@@ -396,16 +396,16 @@ const uint16_t MOD_PeriodTable[36 * 16] = {
 
 #define SETVOICESAMPLERATE(channel, newPeriod) \
     SPUSetVoiceSampleRate(channel, ((((7093789 / (newPeriod * 2)) << 12) / 44100) * MOD_SampleRateScale) >> 12)
-#define SETVOICEVOLUME(channel, volume)             \
-    volume <<= 8;                                   \
-    if (MOD_Stereo) {                               \
-        int pan = (channel & 1) ^ (channel >> 1);   \
-        int16_t left = pan == 0 ? volume : 0;       \
-        int16_t right = pan == 0 ? 0 : volume;      \
-        SPUSetVoiceVolume(channel, left, right);    \
-    } else {                                        \
-        SPUSetVoiceVolume(channel, volume, volume); \
+
+static void setChannelVolume(unsigned channel, uint32_t volume) {
+    volume <<= 8;
+    if (MOD_Stereo) {
+        int pan = (channel & 1) ^ (channel >> 1);
+        SPUSetVoiceVolume(channel, pan == 0 ? volume : 0, pan == 0 ? 0 : volume);
+    } else {
+        SPUSetVoiceVolume(channel, volume, volume);
     }
+}
 
 static void MOD_UpdateEffect() {
     const uint8_t* rowPointer = MOD_RowPointer;
@@ -468,7 +468,7 @@ static void MOD_UpdateEffect() {
                     if (volume > 63) volume = 63;
                 }
                 channelData->volume = volume;
-                SETVOICEVOLUME(channel, volume);
+                setChannelVolume(channel, volume);
                 /* fall through */
             case 3:  // glissando
                 newPeriod = channelData->period;
@@ -493,7 +493,7 @@ static void MOD_UpdateEffect() {
                     if (volume > 63) volume = 63;
                 }
                 channelData->volume = volume;
-                SETVOICEVOLUME(channel, volume);
+                setChannelVolume(channel, volume);
                 /* fall through */
             case 4:  // vibrato
                 mutation = channelData->vibrato & 0x1f;
@@ -562,7 +562,7 @@ static void MOD_UpdateEffect() {
                 channelData->fx[0] = newValue;
                 if (volume < 0) volume = 0;
                 if (volume > 63) volume = 63;
-                SETVOICEVOLUME(channel, volume);
+                setChannelVolume(channel, volume);
                 break;
             case 10:  // volume slide
                 volume = channelData->volume;
@@ -574,7 +574,7 @@ static void MOD_UpdateEffect() {
                     if (volume > 63) volume = 63;
                 }
                 channelData->volume = volume;
-                SETVOICEVOLUME(channel, volume);
+                setChannelVolume(channel, volume);
                 break;
             case 14:  // extended
                 switch (effectNibble3) {
@@ -654,7 +654,7 @@ static void MOD_UpdateRow() {
             if (volume > 63) volume = 63;
             channelData->volume = volume;
             if (effectNibble1 != 7) {
-                SETVOICEVOLUME(channel, volume);
+                setChannelVolume(channel, volume);
             }
             SPUSetStartAddress(channel, SPUInstrumentAddress(sampleID, channelData->samplePos));
         } else if (effectNibble1 == 9) {
@@ -735,7 +735,7 @@ static void MOD_UpdateRow() {
                 volume = effectNibble23;
                 if (volume > 64) volume = 63;
                 channelData->volume = volume;
-                SETVOICEVOLUME(channel, volume);
+                setChannelVolume(channel, volume);
                 break;
             case 13:  // pattern break
                 if (!MOD_ChangeRowNextTick) {
@@ -795,14 +795,14 @@ static void MOD_UpdateRow() {
                         volume += effectNibble2;
                         if (volume > 63) volume = 63;
                         channelData->volume = volume;
-                        SETVOICEVOLUME(channel, volume);
+                        setChannelVolume(channel, volume);
                         break;
                     case 11:  // fine volume down
                         volume = channelData->volume;
                         volume -= effectNibble2;
                         if (volume < 0) volume = 0;
                         channelData->volume = volume;
-                        SETVOICEVOLUME(channel, volume);
+                        setChannelVolume(channel, volume);
                         break;
                     case 14:  // delay pattern
                         MOD_PatternDelay = effectNibble2;
@@ -853,12 +853,14 @@ void MOD_Poll() {
     MOD_PatternDelay = newPatternDelay;
 }
 
-void MOD_PlayNote(unsigned channel, unsigned sampleID, unsigned note, int16_t volume) {
+static void playNote(unsigned channel, unsigned sampleID, unsigned note, int volume, uint32_t masterVolume) {
     if (volume < 0) volume = 0;
     if (volume > 63) volume = 63;
     struct SPUChannelData* const channelData = &s_channelData[channel];
     channelData->samplePos = 0;
-    SPUSetVoiceVolume(channel, volume << 8, volume << 8);
+    volume = ((volume << 8) * masterVolume) >> 16;
+    SPU_VOICES[channel].volumeLeft = volume;
+    SPU_VOICES[channel].volumeRight = volume;
     SPUSetStartAddress(channel, SPUInstrumentAddress(sampleID, channelData->samplePos));
     SPUKeyOnInstrument(channel, sampleID);
     channelData->note = note = note + s_spuInstrumentData[sampleID].finetune * 36;
@@ -866,17 +868,18 @@ void MOD_PlayNote(unsigned channel, unsigned sampleID, unsigned note, int16_t vo
     SETVOICESAMPLERATE(channel, newPeriod);
 }
 
+void MOD_PlayNote(unsigned channel, unsigned sampleID, unsigned note, int16_t volume) {
+    playNote(channel, sampleID, note, volume, s_masterVolume);
+}
+
 void MOD_PlaySoundEffect(unsigned channel, unsigned sampleID, unsigned note, int16_t volume) {
-    uint32_t prevVolume = s_masterVolume;
-    s_masterVolume = 16384;
-    MOD_PlayNote(channel, sampleID, note, volume);
-    s_masterVolume = prevVolume;
+    playNote(channel, sampleID, note, volume, 16384);
 }
 
 void MOD_SetMusicVolume(uint32_t musicVolume) {
     s_masterVolume = musicVolume;
     for (unsigned channel = 0; channel < MOD_Channels; channel++) {
-        SETVOICEVOLUME(channel, s_channelData[channel].volume);
+        setChannelVolume(channel, s_channelData[channel].volume);
     }
 }
 

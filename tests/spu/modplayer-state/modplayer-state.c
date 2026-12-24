@@ -28,8 +28,19 @@ SOFTWARE.
 // includes this file again to register the tests, hence the guard.
 #ifndef MODPLAYER_STATE_PLAYER
 #define MODPLAYER_STATE_PLAYER
+#include "common/hardware/spuinit.h"
 #include "common/syscalls/syscalls.h"
+// Called from inside the player's key waits, where a timer interrupt can land.
+static void (*s_waitHook)(void) = NULL;
+static void waitKeysHooked(void) {
+    void (*hook)(void) = s_waitHook;
+    s_waitHook = NULL;
+    if (hook) hook();
+    spuWaitKeys();
+}
+#define spuWaitKeys waitKeysHooked
 #include "modplayer/modplayer.c"
+#undef spuWaitKeys
 #endif
 
 #undef unix
@@ -42,12 +53,14 @@ SOFTWARE.
 // clang-format off
 
 CESTER_BODY(
-    // A 4 channels .hit module with one pattern, built in memory. Samples are
-    // one silent looped block each; the tests only read back the player state.
-    static uint8_t s_module[sizeof(struct MODFileFormat) + 4 * 0x100 + 16] __attribute__((aligned(4)));
+    // A .hit module with one pattern and 4 channels, or up to 8, built in
+    // memory. Samples are one silent looped block each; the tests only read
+    // back the player state.
+    static uint8_t s_module[sizeof(struct MODFileFormat) + 8 * 0x100 + 16] __attribute__((aligned(4)));
+    static unsigned s_width = 4;
 
     static uint8_t *cell(unsigned row, unsigned channel) {
-        return s_module + sizeof(struct MODFileFormat) + (row * 4 + channel) * 4;
+        return s_module + sizeof(struct MODFileFormat) + (row * s_width + channel) * 4;
     }
 
     static void setCell(unsigned row, unsigned channel, unsigned sample, unsigned period, unsigned fx, unsigned param) {
@@ -58,7 +71,8 @@ CESTER_BODY(
         c[3] = param;
     }
 
-    static void buildModule() {
+    static void buildModuleWith(unsigned channels, unsigned orders) {
+        s_width = channels;
         __builtin_memset(s_module, 0, sizeof(s_module));
         struct MODFileFormat *m = (struct MODFileFormat *)s_module;
         for (unsigned i = 0; i < 2; i++) {
@@ -66,12 +80,46 @@ CESTER_BODY(
             m->samples[i].volume = 64;
             m->samples[i].repeatLength = 1;
         }
-        m->songLength = 1;
+        m->songLength = orders;
         m->signature[0] = 'H';
         m->signature[1] = 'I';
         m->signature[2] = 'T';
-        m->signature[3] = '4';
+        m->signature[3] = '0' + channels;
     }
+
+    static void buildModule() { buildModuleWith(4, 1); }
+
+    static void loadModule() {
+        MOD_LoadEx((const struct MODFileFormat *)s_module, (const uint8_t *)-1);
+    }
+
+    // Loads the module and records voice 0's sample rate after each poll.
+    static void ratesFromStart(const char *name, uint16_t *rates, unsigned polls) {
+        loadModule();
+        ramsyscall_printf("%s:", name);
+        for (unsigned i = 0; i < polls; i++) {
+            MOD_Poll();
+            rates[i] = SPU_VOICES[0].sampleRate;
+            ramsyscall_printf(" %u", rates[i]);
+        }
+        ramsyscall_printf("\n");
+    }
+
+    // Loads the module and records which row each of the first rows played is,
+    // from the row pointer, as MOD_CurrentRow is already the next one's.
+    static void rowsFromStart(const char *name, uint8_t *rows, unsigned count) {
+        loadModule();
+        ramsyscall_printf("%s:", name);
+        for (unsigned i = 0; i < count; i++) {
+            MOD_Poll();
+            rows[i] = (MOD_RowPointer - cell(0, 0)) / (s_width * 4);
+            ramsyscall_printf(" %u", rows[i]);
+            for (unsigned t = 0; t < 5; t++) MOD_Poll();
+        }
+        ramsyscall_printf("\n");
+    }
+
+    static void pollHook(void) { MOD_Poll(); }
 
     // Runs the player until it has processed the given row: the first poll
     // plays row 0, then each row takes 6 more at the default speed.
@@ -261,4 +309,40 @@ CESTER_TEST(modplayer_offset_into_loop, test_instance,
     ramsyscall_printf("offset_into_loop: start %04x, repeat %04x\n", start, repeat);
     cester_assert_uint_eq(0x1040 >> 3, start);
     cester_assert_uint_eq(0x1020 >> 3, repeat);
+)
+
+CESTER_TEST(modplayer_music_volume, test_instance,
+    // Setting the music volume rescales the held note, and leaves the
+    // channel's own volume alone: 63 * 256 * 32768 / 65536 is 8064.
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0);
+    playThroughRow(0);
+    MOD_SetMusicVolume(32768);
+    unsigned channel = MOD_GetChannelVolume(0);
+    uint16_t left = SPU_VOICES[0].volumeLeft, right = SPU_VOICES[0].volumeRight;
+    MOD_SetMusicVolume(16384);
+    unsigned after = MOD_GetChannelVolume(0);
+    uint16_t restored = SPU_VOICES[0].volumeLeft;
+    ramsyscall_printf("music_volume: channel %u, voice %u %u, then %u, %u\n", channel, left, right, after, restored);
+    cester_assert_uint_eq(63, channel);
+    cester_assert_uint_eq(8064, left);
+    cester_assert_uint_eq(8064, right);
+    cester_assert_uint_eq(63, after);
+    cester_assert_uint_eq(4032, restored);
+)
+
+CESTER_TEST(modplayer_sound_effect_during_poll, test_instance,
+    // A poll from an interrupt in the middle of a sound effect plays the music
+    // at the music volume, here 0; the effect is at 63 * 256 / 4 = 4032.
+    buildModule();
+    setCell(0, 0, 1, 428, 0xc, 0x20);
+    MOD_SetMusicVolume(0);
+    loadModule();
+    s_waitHook = pollHook;
+    MOD_PlaySoundEffect(10, 0, 12, 63);
+    int16_t music = SPU_VOICES[0].volumeLeft, effect = SPU_VOICES[10].volumeLeft;
+    MOD_SetMusicVolume(16384);
+    ramsyscall_printf("sound_effect_during_poll: music %d, effect %d\n", music, effect);
+    cester_assert_int_eq(0, music);
+    cester_assert_int_eq(4032, effect);
 )
