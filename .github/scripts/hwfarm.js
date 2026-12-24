@@ -67,6 +67,7 @@ const TESTS = [
     'gpu-rect-flip;gpu/rect-flip/gpu-rect-flip',
     'gpu-texpage-open-bus;gpu/texpage-open-bus/gpu-texpage-open-bus',
     'gpu-dma-done;gpu/dma-done/gpu-dma-done',
+    'gpu-dma-rates;gpu/dma-rates/gpu-dma-rates',
     'gpu-dma-huge-block;gpu/dma-huge-block/gpu-dma-huge-block',
     'gpu-attribute-order;gpu/attribute-order/gpu-attribute-order',
     'gpu-attribute-order-poly;gpu/attribute-order-poly/gpu-attribute-order-poly',
