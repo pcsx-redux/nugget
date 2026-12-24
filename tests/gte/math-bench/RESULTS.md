@@ -18,7 +18,7 @@ is quoted throughout.
 
 ## Methodology
 
-Mirrors `src/mips/tests/bus/load-timings`, which is the harness in this tree that
+Mirrors `tests/bus/load-timings`, which is the harness in this tree that
 measures cycles:
 
 - **Cycle source:** root counter 2 in system-clock mode (1 tick per CPU cycle,
@@ -386,7 +386,7 @@ Scope this claim carefully: it covers **an MTC2 to a vector register
 immediately followed by the cop2 op that reads it**, 64 samples per console. It
 is not a general licence to drop `Safe`, and it says nothing about the reverse
 hazard (a cop2 op followed by a write to one of its inputs), which is what
-`src/mips/tests/gte/latency` measures.
+`tests/gte/latency` measures.
 
 ### `fastNormalizeVec3` is both slower and less accurate than a GTE-assisted route
 
@@ -466,8 +466,8 @@ measure it. It is null.
 ## Reproducing
 
 ```
-make -C src/mips/tests/gte/math-bench CPPFLAGS_Release=-O2   # primary
-make -C src/mips/tests/gte/math-bench                        # -Os variant
+make -C tests/gte/math-bench CPPFLAGS_Release=-O2   # primary
+make -C tests/gte/math-bench                        # -Os variant
 ```
 
 Submit `gte-math-bench.ps-exe` to the farm with `--run-seconds 60`. The binary
