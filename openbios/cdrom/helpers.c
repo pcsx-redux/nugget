@@ -54,11 +54,11 @@ int cdromBlockReading(int count, int sector, char* buffer) {
             return -1;
         }
 
-        while (!syscall_testEvent(g_cdEventDNE)) {
-            if (syscall_testEvent(g_cdEventERR)) {
-                syscall_exception(0x44, 0x0c);
-                return -1;
-            }
+        int seekFailed = 0;
+        while (!seekFailed && !syscall_testEvent(g_cdEventDNE)) seekFailed = syscall_testEvent(g_cdEventERR);
+        if (seekFailed) {
+            syscall_exception(0x44, 0x0c);
+            continue;
         }
 
         cyclesToWait = 99999;
