@@ -302,7 +302,10 @@ int dev_bu_read(struct File *file, void *buffer, int size) {
     int port = deviceId >= 0 ? deviceId : deviceId + 15;
     port >>= 4;
 
-    if (g_buOperation[port] != 0) return -1;
+    if (g_buOperation[port] != 0) {
+        file->errno = PSXEBUSY;
+        return -1;
+    }
     mcResetStatus();
     uint32_t offset = file->offset;
     if (((offset & 0x7f) != 0) || (offset >= file->length)) {
@@ -376,7 +379,10 @@ int dev_bu_write(struct File *file, void *buffer, int size) {
     int port = deviceId >= 0 ? deviceId : deviceId + 15;
     port >>= 4;
 
-    if (g_buOperation[port] != 0) return -1;
+    if (g_buOperation[port] != 0) {
+        file->errno = PSXEBUSY;
+        return -1;
+    }
     mcResetStatus();
     uint32_t offset = file->offset;
     if (((offset & 0x7f) != 0) || (offset >= file->length)) {
