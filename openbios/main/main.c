@@ -55,11 +55,11 @@ SOFTWARE.
 #include "openbios/shell/shell.h"
 #include "openbios/tty/tty.h"
 
-static void boot(char *systemCnfPath, char *binaryPath);
+static void boot(char *systemCnfPath, char *binaryPath, int warm);
 
-void bootThunk() {
+static void bootFromDisc(int warm) {
 #ifdef OPENBIOS_BOOT_MODE_NO_CDROM
-    boot(NULL, NULL);
+    boot(NULL, NULL, warm);
 #else
     char binaryPath[80];
     char systemCnfPath[80];
@@ -68,8 +68,31 @@ void bootThunk() {
     strcat(systemCnfPath, "SYSTEM.CNF;1");
     strcpy(binaryPath, "cdrom:");
     strcat(binaryPath, "PSX.EXE;1");
-    boot(systemCnfPath, binaryPath);
+    boot(systemCnfPath, binaryPath, warm);
 #endif
+}
+
+void bootThunk() { bootFromDisc(0); }
+
+static __attribute__((noreturn, used)) void warmBootMain() {
+    bootFromDisc(1);
+    __builtin_unreachable();
+}
+
+// A0:A0. Restarts the kernel and boots from the disc again, without the shell.
+// Called by programs that want to start over, from any stack; the kernel goes
+// back to its own, out of the way of what it is about to load.
+void warmBoot() {
+    enterCriticalSection();
+    __asm__ volatile(
+        "la   $sp, __sp\n"
+        "move $fp, $sp\n"
+        "la   $t0, %0\n"
+        "jr   $t0\n"
+        "nop\n"
+        :
+        : "i"(warmBootMain));
+    __builtin_unreachable();
 }
 
 #ifdef OPENBIOS_INSTALL_TTY_CONSOLE
@@ -384,7 +407,7 @@ static void printBoardConfiguration() {
 #endif
 }
 
-static void boot(char *systemCnfPath, char *binaryPath) {
+static void boot(char *systemCnfPath, char *binaryPath, int warm) {
     POST = 1;
     writeCOP0Status(readCOP0Status() & ~0x401);
     muteSpu();
@@ -469,7 +492,7 @@ static void boot(char *systemCnfPath, char *binaryPath) {
     installSio1Tty();
     monitorMain();
 #endif
-    startShell(7);
+    if (!warm) startShell(7);
 
 #ifndef OPENBIOS_BOOT_MODE_NO_CDROM
     POST = 8;
