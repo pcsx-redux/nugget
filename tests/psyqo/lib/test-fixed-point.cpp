@@ -404,3 +404,19 @@ TEST_CASE("FixedPoint divided by a 64-bit unsigned number") {
     v /= uint64_t(2);
     REQUIRE(v.raw() == -6144);
 }
+
+TEST_CASE("FixedPoint division at the most negative value") {
+    static_assert((FixedPoint<>(INT32_MIN, FixedPoint<>::RAW) / FixedPoint<>(2, 0)).raw() == -262144 * 4096);
+    static_assert((FixedPoint<>(262144, 0) / FixedPoint<>(INT32_MIN, FixedPoint<>::RAW)).raw() == -2048);
+    volatile int32_t lowest = INT32_MIN;
+    const FixedPoint<> low(lowest, FixedPoint<>::RAW);  // -524288
+    REQUIRE((low / FixedPoint<>(2, 0)).raw() == -262144 * 4096);
+    REQUIRE((low / FixedPoint<>(-2, 0)).raw() == 262144 * 4096);
+    REQUIRE((low / FixedPoint<>(1, 0)).raw() == INT32_MIN);
+    REQUIRE((low / low).raw() == 4096);
+    REQUIRE((FixedPoint<>(-262144, 0) / low).raw() == 2048);
+    REQUIRE((FixedPoint<>(262144, 0) / low).raw() == -2048);
+    FixedPoint<> v = low;
+    v /= FixedPoint<>(4096, 0);
+    REQUIRE(v.raw() == -128 * 4096);
+}
