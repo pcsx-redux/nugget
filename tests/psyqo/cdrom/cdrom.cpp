@@ -46,7 +46,7 @@ SOFTWARE.
 
 // Checks the CD-ROM device and the ISO9660 parser against the disc built by
 // make-disc.lua: a Mode 2 data track with a zero-byte file, a multi-sector
-// file, a long-named file and a two-sector directory, plus twelve audio
+// file, a long-named file and a three-sector directory, plus twelve audio
 // tracks so the table of contents passes ten tracks.
 
 namespace {
@@ -58,6 +58,10 @@ constexpr unsigned kTracks = 13;
 // First bytes make-disc.lua stamps into the two files read back below.
 constexpr uint8_t kBigMark = 0xb1;
 constexpr uint8_t kLongMark = 0x77;
+
+// make-disc.lua fills DATA with F00.BIN to F79.BIN, each starting with its number.
+constexpr unsigned kDataFiles = 80;
+constexpr char kLastFile[] = "F79.BIN;1";
 
 using DirEntry = psyqo::ISO9660Parser::DirEntry;
 
@@ -200,20 +204,23 @@ psyqo::Coroutine<> CDRomTest::runChecks() {
         check("long name still found by lookup",
               foundLong && lookedUp.type == DirEntry::FILE && lookedUp.LBA == longFile.LBA);
 
-        // A file in the directory's second sector is reached, which needs the
-        // multi-sector scan to round the sector count up.
+        // The 80 files of DATA take three directory sectors, so the walk and
+        // the lookup of the last file both have to read past the first.
+        unsigned dataFiles = 0;
         bool walkedData = co_await m_parser.walkDirectory(dataDir, [&](eastl::string_view name, const DirEntry &entry) {
-            if (entry.type == DirEntry::FILE) dataLastFile = entry;
+            if (entry.type == DirEntry::FILE) dataFiles++;
+            if (name == kLastFile) dataLastFile = entry;
             return false;
         });
+        check("walk reports every file", walkedData && dataFiles == kDataFiles);
         eastl::fixed_string<char, 96> deepPath = "DATA/";
-        deepPath.append(dataLastFile.name.data(), dataLastFile.name.size());
+        deepPath.append(kLastFile);
         DirEntry deep;
-        bool foundDeep = false;
-        if (walkedData && dataLastFile.type == DirEntry::FILE) {
-            foundDeep = co_await m_parser.getDirentry(deepPath, &deep);
-        }
-        check("lookup across a multi-sector directory", walkedData && foundDeep && deep.LBA == dataLastFile.LBA);
+        bool foundDeep = co_await m_parser.getDirentry(deepPath, &deep);
+        s_buffer[0] = 0;
+        bool readDeep = foundDeep && co_await m_cdrom.readSectorsForCoroutine(deep.LBA, 1, s_buffer);
+        check("lookup across a multi-sector directory",
+              readDeep && deep.LBA == dataLastFile.LBA && s_buffer[0] == kDataFiles - 1);
 
         // Two scheduled reads in one queue each read their own sector, rather
         // than both reading the last one scheduled.
