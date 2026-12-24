@@ -210,6 +210,8 @@ static void findWordItem(const char *systemCnf, void *item_, const char *name) {
         c = *systemCnf++;
         if (((c == '\r') || (c == '\n')) && !started) return;
         if (isspace(c) && !started) continue;
+        // Without a digit there is no number, and the default stays.
+        if (!isxdigit(c) && !started) return;
         started = 1;
         if (isxdigit(c)) {
             value <<= 4;
@@ -273,7 +275,13 @@ static void findStringItem(const char *systemCnf, char *const binaryPath, char *
 }
 
 static void loadSystemCnf(const char *systemCnf, struct Configuration *configuration, char *binaryPath) {
-    memset(configuration, 0, sizeof(struct Configuration));
+    // The retail kernels start from 0 for all three. Without events they then
+    // wait for the drive forever, and without threads the registers get saved
+    // to memory that is still free.
+    configuration->eventsCount = g_defaultConfiguration.eventsCount;
+    configuration->taskCount = g_defaultConfiguration.taskCount;
+    // 0 leaves the stack where the kernel has it.
+    configuration->stackBase = NULL;
     *binaryPath = 0;
     char *cmdLine = (char *)0x180;
 
