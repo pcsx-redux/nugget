@@ -520,6 +520,62 @@ CESTER_MAYBE_TEST(misaligned_jump_target, exception_state,
     cester_assert_uint_eq(0, s_bad);
 )
 
+// With a branch in the slot of a jump to an address that can't be fetched, the
+// failed fetch is the delay slot of that branch: BD is set, EPC is the branch.
+CESTER_MAYBE_TEST(branch_in_slot_of_bad_jump, exception_state,
+    static const uint32_t targets[3] = {0x1f800000u, BAD_ADDR, 2};
+    static const uint32_t branches[3] = {OP_BEQ(0, 0, 4), OP_BNE(0, 0, 4), OP_JR(A1)};
+    for (unsigned mode = 0; mode < MODES; mode++) for (unsigned arm = 0; arm < 9; arm++) {
+        uint32_t seg = modeSeg(mode);
+        uint32_t id = (arm << 4) | mode;
+        begin();
+        uint32_t target = arm / 3 == 2 ? at(seg, 20) + 2 : targets[arm / 3];
+        s_trap.in[0] = target;
+        s_trap.in[1] = at(seg, 28);
+        nops(4);
+        op(OP_JR(A0));
+        op(branches[arm % 3]);
+        while (s_n < 32) op(OP_ADDIU(V1, V1, 1));
+        ret();
+        runMode(mode);
+        ramsyscall_printf("  bad jump %x mode %d: exc %x EPC %08x (branch %08x) Cause %08x BadVaddr %08x\n", target, mode, exc(), s_trap.epc, at(seg, 5), s_trap.cause, s_trap.badv);
+        expect("exc", id, seg, arm / 3 == 2 ? ADEL : IBE, exc());
+        expect("EPC", id, seg, at(seg, 5), s_trap.epc);
+        expect("BD, BT", id, seg, arm % 3 == 1 ? 2 : 3, s_trap.cause >> 30);
+        expect("BadVaddr", id, seg, arm / 3 == 2 ? target : BADV_BEFORE, s_trap.badv);
+    }
+    cester_assert_uint_eq(0, s_bad);
+)
+
+// Code that runs past the end of RAM faults on the first address after it. When
+// that is a delay slot, BD is set and EPC is the branch.
+CESTER_MAYBE_TEST(end_of_ram, exception_state,
+    static const uint32_t last[4] = {OP_NOP, OP_LW(V0, 0, A1), OP_BEQ(0, 0, 4), OP_BNE(0, 0, 4)};
+    volatile uint32_t * const word = (volatile uint32_t *)0xa01ffffcu;
+    uint32_t saved = *word;
+    s_data[0] = NEW;
+    for (unsigned s = 0; s < 2; s++) for (unsigned arm = 0; arm < 4; arm++) {
+        uint32_t target = s_segs[s] | 0x7ffffcu;
+        *word = last[arm];
+        begin();
+        s_trap.in[0] = target;
+        s_trap.in[1] = (uint32_t)s_data;
+        nops(4);
+        op(OP_JR(A0));
+        op(OP_ADDIU(V0, 0, 5));
+        nops(4);
+        ret();
+        run(s_segs[s]);
+        expect("exc", arm, s_segs[s], IBE, exc());
+        expect("EPC", arm, s_segs[s], arm < 2 ? target + 4 : target, s_trap.epc);
+        expect("BD, BT", arm, s_segs[s], arm < 2 ? 0 : arm == 2 ? 3 : 2, s_trap.cause >> 30);
+        expect("v0", arm, s_segs[s], arm == 1 ? NEW : 5, s_trap.regs[V0]);
+        expect("BadVaddr", arm, s_segs[s], BADV_BEFORE, s_trap.badv);
+    }
+    *word = saved;
+    cester_assert_uint_eq(0, s_bad);
+)
+
 CESTER_BODY(
     // Three addius at 9, 10 and 11 add up in v0, so v0 says how far it got.
     static void bpcRun(uint32_t seg, uint32_t dcic, uint32_t bpc, uint32_t mask) {
