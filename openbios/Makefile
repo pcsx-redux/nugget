@@ -108,8 +108,8 @@ CPPFLAGS += -DNUGGET_BIOS_LONG_CALLS
 
 ifneq ($(BOARD),psx)
 # Disable cheat cart builds and CD-ROM/shell support for arcade boards.
-BOOT = rom
-BOOT_MODE = psexe
+override BOOT = rom
+override BOOT_MODE = psexe
 ifeq ($(BOARD),system573)
 CPPFLAGS += -DOPENBIOS_BOARD_SYS573
 else ifeq ($(BOARD),zn1)

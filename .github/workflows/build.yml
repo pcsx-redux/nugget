@@ -41,6 +41,9 @@ jobs:
       - name: Link settings
         run: tools/build-checks/link-settings/check.sh
 
+      - name: OpenBIOS options
+        run: tools/build-checks/openbios-options/check.sh
+
       - name: Docker scripts
         run: tools/build-checks/docker-scripts/check.sh
 
