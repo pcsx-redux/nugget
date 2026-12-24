@@ -70,7 +70,8 @@ enum BsdecError {
     BSDEC_OUTPUT_TOO_SMALL, /* out holds fewer than bsdecRlHalfwords() entries */
     /* Malformed bitstreams. out still holds a complete, DMA-able frame. */
     BSDEC_TRUNCATED,        /* ended more than a pad block early; rest padded */
-    BSDEC_OVERLONG,         /* carried more than the header's length; excess dropped */
+    BSDEC_OVERLONG,         /* a block ran past the header's length; excess dropped. Whole blocks
+                             * after that length are dropped too, but do not raise this */
 };
 
 /**
