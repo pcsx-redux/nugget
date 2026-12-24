@@ -8,6 +8,7 @@ test-trigonometry.cpp \
 test-soft-math.cpp \
 test-msf.cpp \
 test-task-queue.cpp \
+test-iso9660-parser.cpp \
 test-adler32.cpp \
 test-bezier.cpp \
 test-helix.cpp \
