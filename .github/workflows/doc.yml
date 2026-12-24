@@ -3,22 +3,20 @@ name: Documentation
 on:
   push:
     branches: [ main ]
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
   doxygen:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    outputs:
+      artifact: ${{ steps.name.outputs.artifact }}
 
     steps:
       - uses: actions/checkout@v7
@@ -31,9 +29,31 @@ jobs:
       - name: Generate
         run: doxygen Doxyfile
 
+      # One name per attempt: artifacts of earlier attempts stay in the run, and
+      # deploy-pages refuses two with the same name.
+      - id: name
+        run: echo "artifact=github-pages-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-pages-artifact@v4
         with:
+          name: ${{ steps.name.outputs.artifact }}
           path: html
+          # A failed deploy can be rerun as long as this exists. The default is one day.
+          retention-days: 30
 
+  # A job of its own, so that a failed deploy can be rerun without a new build.
+  deploy:
+    needs: doxygen
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.doxygen.outputs.artifact }}
