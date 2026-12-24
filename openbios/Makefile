@@ -151,6 +151,10 @@ ifneq ($(INSTALL_TTY_CONSOLE),)
 CPPFLAGS += -DOPENBIOS_INSTALL_TTY_CONSOLE
 endif
 
+ifneq ($(LOG_PATCHES),)
+CPPFLAGS += -DOPENBIOS_LOG_PATCHES
+endif
+
 # H2x00 resident debug monitor. Relinks OpenBIOS into a code cave of the official
 # H2700 flash for now, other boards TBD. The H2700 code cave is 128kB large, and
 # located at 0xbfc40000. The current build is slightly less than 64kB, which more
