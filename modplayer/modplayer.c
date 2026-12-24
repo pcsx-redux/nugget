@@ -694,9 +694,9 @@ static void MOD_UpdateRow() {
                 channelData->keyOns++;
                 channelData->period = MOD_PeriodTable[channelData->note];
             }
-            newPeriod = channelData->period;
-            setChannelPeriod(channel, newPeriod);
         }
+        // An arpeggio or a vibrato on the previous row leaves the voice off its note.
+        setChannelPeriod(channel, channelData->period);
 
         switch (effectNibble1) {
             case 3:  // glissando

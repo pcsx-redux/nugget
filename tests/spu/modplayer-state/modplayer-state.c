@@ -331,6 +331,29 @@ CESTER_TEST(modplayer_music_volume, test_instance,
     cester_assert_uint_eq(4032, restored);
 )
 
+CESTER_TEST(modplayer_arpeggio_returns, test_instance,
+    // C-2 with 047, then an empty row. The format says the arpeggio ends with
+    // the original note: periods 428, 339 and 285 are 769, 971 and 1155.
+    static const uint16_t expected[9] = {769, 971, 1155, 769, 971, 1155, 769, 769, 769};
+    uint16_t rates[9];
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0x47);
+    ratesFromStart("arpeggio_returns", rates, 9);
+    for (unsigned i = 0; i < 9; i++) cester_assert_uint_eq(expected[i], rates[i]);
+)
+
+CESTER_TEST(modplayer_vibrato_returns, test_instance,
+    // C-2 with 44F, then an empty row, which plays at the note's own rate.
+    uint16_t rates[8];
+    buildModule();
+    setCell(0, 0, 1, 428, 4, 0x4f);
+    ratesFromStart("vibrato_returns", rates, 8);
+    cester_assert_uint_eq(769, rates[0]);
+    cester_assert_uint_ne(769, rates[5]);
+    cester_assert_uint_eq(769, rates[6]);
+    cester_assert_uint_eq(769, rates[7]);
+)
+
 CESTER_TEST(modplayer_stereo_eight_channels, test_instance,
     // The format puts channels 1 and 4 on the left and 2 and 3 on the right,
     // and 5 to 8 the same way: L R R L L R R L.
