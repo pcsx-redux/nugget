@@ -26,6 +26,8 @@ SOFTWARE.
 
 #include <stdint.h>
 
+#include "common/hardware/counters.h"
+#include "common/hardware/pcsxhw.h"
 #include "common/psxlibc/circularbuffer.h"
 #include "common/syscalls/syscalls.h"
 
@@ -145,4 +147,23 @@ CESTER_TEST(cdevinputStoppedRawDrops, test_instance,
     resetCirc(PSXCIRC_RAW | PSXCIRC_STOPPED);
     syscall_cdevinput(&s_circ, 'z');
     cester_assert_int_eq(0, circCount());
+)
+
+// About 600 cycles in the retail kernel. On a console this isn't checked: there
+// the character goes out on the serial port of the test host.
+CESTER_TEST(putcharTime, test_instance,
+    unsigned cycles = 0;
+    if (pcsx_present()) {
+        int wasEnabled = enterCriticalSection();
+        COUNTERS[2].mode = 0x200;
+        for (int i = 0; i < 64; i++) {
+            uint16_t start = COUNTERS[2].value;
+            syscall_putchar(i == 63 ? '\n' : '.');
+            cycles += (uint16_t)(COUNTERS[2].value - start) * 8;
+        }
+        if (wasEnabled) leaveCriticalSection();
+    } else {
+        ramsyscall_printf("putcharTime: NOT CHECKED on a console\n");
+    }
+    cester_assert_uint_lt(cycles / 64, 1500);
 )

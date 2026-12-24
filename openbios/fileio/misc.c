@@ -99,7 +99,7 @@ int removeDevice(const char *name) {
     return 0;
 }
 
-struct File *getFileFromHandle(int fd) {
+__attribute__((section(".ramtext"))) struct File *getFileFromHandle(int fd) {
     if ((fd >= 0) && (fd < (sizeof(s_files) / sizeof(s_files[0])))) {
         return s_files + fd;
     }
@@ -151,7 +151,7 @@ const char *splitFilepathAndFindDevice(const char *name, struct Device **device,
     return name;
 }
 
-void cdevscan() {
+__attribute__((section(".ramtext"))) void cdevscan() {
     for (int i = 0; i < sizeof(s_files) / sizeof(s_files[0]); i++) {
         if (s_files[i].flags & 0x1000) psxioctl(i, PSXFIOCSCAN, 0);
     }
