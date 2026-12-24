@@ -276,8 +276,15 @@ int dev_cd_read(struct File *file, void *buffer_, int size) {
         return -1;
     }
 
+    // The retail kernels ask the drive for no sectors here, which fails in a
+    // way that ends in SystemError. The answer is theirs.
+    if (size == 0) {
+        file->errno = PSXEBUSY;
+        return -1;
+    }
+
     size >>= 11;
-    if ((cdromBlockGetStatus() & 0x10) || !cdromReadPathTable() || (s_currentDiscHash != file->deviceId) ||
+    if (((cdromBlockGetStatus() & 0x10) && !cdromReadPathTable()) || (s_currentDiscHash != file->deviceId) ||
         (cdromBlockReading(size, file->LBA + (file->offset >> 11), buffer) != size)) {
         file->errno = PSXEBUSY;
         return -1;
