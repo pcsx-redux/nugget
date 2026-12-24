@@ -347,6 +347,8 @@ static void spu_voice1_keyon(uint32_t spuAddr, uint16_t pitch) {
 // are excluded from the comparison entirely. Timing is tolerated; sample values
 // after alignment are not.
 #define SPU_ONSET_SKIP 15
+// Sample i of the golden, going around its period past the end.
+#define SPU_GOLDEN_AT(i) (golden[(i) < keptS ? (i) : warmupS + ((i)-warmupS) % periodS])
 static int spu_compare_golden(const char *name, const void *cap, const uint8_t *golden_file) {
     const PcmTestHeader *h = (const PcmTestHeader *)golden_file;
     const int16_t *golden = (const int16_t *)(golden_file + h->length);
@@ -377,18 +379,12 @@ static int spu_compare_golden(const char *name, const void *cap, const uint8_t *
                           (int)h->warmup, (int)h->period);
         return 1;
     }
+    int endS = keptS;
     if (keptS <= startS) {
         // The golden is shorter than the number of leading samples the comparison
-        // throws away, so the loop below runs zero iterations. Note this is not
-        // "the golden is too short" on its own - it is an interaction between two
-        // constants, and a perfectly valid capture becomes unusable the moment
-        // SPU_ONSET_SKIP grows past it. The periodicity check still does real work,
-        // so this warns rather than fails, but it must not read as a test that
-        // verified its samples against hardware, because it did not.
-        ramsyscall_printf(
-            "%s: golden is %d samples but SPU_ONSET_SKIP is %d, so NO sample is "
-            "compared against hardware - periodicity check only\n",
-            name, keptS, SPU_ONSET_SKIP);
+        // throws away, so its own samples would leave nothing to compare. The
+        // tail repeats from there on, so compare one whole period past startS.
+        endS = startS + periodS;
     }
 
     // A periodic golden matches at every rotation that differs by a whole period,
@@ -402,8 +398,8 @@ static int spu_compare_golden(const char *name, const void *cap, const uint8_t *
     for (int k = 0; k < 512; k++) {
         const int s = (k & 1) ? -((k + 1) >> 1) : (k >> 1);
         int bad = 0;
-        for (int i = startS; i < keptS; i++) {
-            if (a[(s + i) & 511] != golden[i]) bad++;
+        for (int i = startS; i < endS; i++) {
+            if (a[(s + i) & 511] != SPU_GOLDEN_AT(i)) bad++;
         }
         if (bad < bestBad) {
             bestBad = bad;
@@ -412,11 +408,11 @@ static int spu_compare_golden(const char *name, const void *cap, const uint8_t *
     }
     ramsyscall_printf("OBS spu_capture %s ring_offset=%d\n", name, bestS);
 
-    for (int i = startS; i < keptS; i++) {
+    for (int i = startS; i < endS; i++) {
         int j = (bestS + i) & 511;
-        if (a[j] != golden[i]) {
+        if (a[j] != SPU_GOLDEN_AT(i)) {
             ramsyscall_printf("%s mismatch at sample %d (ring offset %d): got 0x%04x, want 0x%04x\n", name, i, bestS,
-                              (uint16_t)a[j], (uint16_t)golden[i]);
+                              (uint16_t)a[j], (uint16_t)SPU_GOLDEN_AT(i));
             return i + 1;
         }
     }
@@ -424,7 +420,7 @@ static int spu_compare_golden(const char *name, const void *cap, const uint8_t *
     // The capture is read right after the bit 11 1->0 edge, with the SPU writing at the
     // start of the ring: there the newest samples meet the ones a lap older. A pair that
     // straddles index 0 compares two laps, so it is skipped.
-    for (int i = keptS; i < 512; i++) {
+    for (int i = endS; i < 512; i++) {
         int ri = (bestS + i) & 511, rp = (bestS + i - periodS) & 511;
         if (ri < periodS) continue;
         if (a[ri] != a[rp]) {
