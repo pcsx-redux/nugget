@@ -92,7 +92,7 @@ CESTER_BODY(
         trapRun(ALIAS(s_code, KSEG1), 1);
         *s_imask = mask;
         uint32_t got = s_trap.count ? excCode() : s_trap.regs[V0] == 1 ? NONE : LOST;
-        // CE keeps the value from the exception before
+        // CE is left to exception-state
         if (!s_beforeBad && got == want && (want == NONE || (s_trap.epc == target && !(s_trap.cause >> 31) && s_trap.badv == BADV_BEFORE))) return;
         s_bad++;
         ramsyscall_printf("  %08x: expected %x, got %x, EPC %08x, Cause %08x, BadVaddr %08x\n", target, want, got, s_trap.epc, s_trap.cause, s_trap.badv);
