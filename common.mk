@@ -97,13 +97,33 @@ $(BINDIR)Overlay%: $(BINDIR)$(TARGET).elf
 $(BINDIR)$(TARGET).$(TYPE): $(BINDIR)$(TARGET).elf
 	$(PREFIX)-objcopy $(addprefix -R , $(OVERLAYSECTION)) -O binary $< $@
 
-$(BINDIR)$(TARGET).elf: $(OBJS) $(LIBRARIES) $(EXTRA_DEPS)
+# The program is linked again when a linker script changes, or when what it is
+# linked with does: another TYPE, other LDFLAGS, another list of objects or
+# libraries. The stamp works like the ones of the flags further down. There is
+# one per output file, next to the sources, where the ones of several programs
+# do not meet, and BINDIR does not have to exist yet. A linker script the linker
+# finds through -L is not tracked.
+LINK_STAMP :=
+ifneq ($(TYPE), library)
+ifeq ($(filter 3.% 4.0 4.0.% 4.1 4.1.%,$(MAKE_VERSION)),)
+LINK_STAMP := $(subst :,_,$(subst /,_,$(BINDIR)$(TARGET))).link.dep
+LINK_NOW := CC=$(CC);TYPE=$(TYPE);LDSCRIPTS=$(LDSCRIPTS);LDFLAGS=$(LDFLAGS);OBJS=$(OBJS);LIBRARIES=$(LIBRARIES)
+ifneq ($(LINK_NOW),$(file <$(LINK_STAMP)))
+$(file >$(LINK_STAMP),$(LINK_NOW))
+endif
+endif
+endif
+
+$(BINDIR)$(TARGET).elf: $(OBJS) $(LIBRARIES) $(EXTRA_DEPS) $(wildcard $(LDSCRIPTS)) $(LINK_STAMP)
 ifneq ($(strip $(BINDIR)),)
 	mkdir -p $(BINDIR)
 endif
 	$(CC) -g -o $(BINDIR)$(TARGET).elf $(OBJS) $(LDFLAGS) $(LIBRARIES)
 
 $(BINDIR)lib$(TARGET).a: $(OBJS) $(EXTRA_DEPS)
+ifneq ($(strip $(BINDIR)),)
+	mkdir -p $(BINDIR)
+endif
 	$(AR) rcs $(BINDIR)lib$(TARGET).a $(OBJS)
 
 %.o: %.s
@@ -189,7 +209,7 @@ endif
 
 dep: $(DEPS)
 
-# `make clean all` compiles after the cleaning, also with -j. It keeps the flags
+# `make clean all` compiles after the cleaning, also with -j. It keeps the
 # stamps, which are written while this file is read, before anything runs.
 CLEAN_AND_MORE := $(if $(filter clean deepclean,$(MAKECMDGOALS)),$(filter-out clean deepclean,$(MAKECMDGOALS)))
 ifneq ($(CLEAN_AND_MORE),)
@@ -197,7 +217,7 @@ $(OBJS): | clean
 endif
 
 clean::
-	rm -f $(OBJS) $(BINDIR)*.a $(BINDIR)Overlay.* $(BINDIR)*.elf $(BINDIR)*.ps-exe $(BINDIR)*.map $(DEPS) $(if $(CLEAN_AND_MORE),,$(FLAGS_STAMPS))
+	rm -f $(OBJS) $(BINDIR)*.a $(BINDIR)Overlay.* $(BINDIR)*.elf $(BINDIR)*.ps-exe $(BINDIR)*.map $(BINDIR)$(TARGET).cpe $(BINDIR)$(TARGET).$(TYPE) $(DEPS) $(if $(CLEAN_AND_MORE),,$(FLAGS_STAMPS) $(LINK_STAMP))
 
 ifneq ($(MAKECMDGOALS), clean)
 ifneq ($(MAKECMDGOALS), deepclean)

@@ -121,6 +121,7 @@ SECTIONS {
         KEEP (*(.got))
     } > ram
 
+    . = ALIGN(4);
     __data_end = .;
     __fdata_end = .;
     __bss_start = .;
