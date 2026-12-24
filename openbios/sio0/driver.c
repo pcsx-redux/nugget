@@ -401,6 +401,7 @@ int __attribute__((section(".ramtext"))) startPad() {
     setSIO0AutoAck(1);
     setTimerAutoAck(3, 0);
     leaveCriticalSection();
+    return 1;
 }
 
 void __attribute__((section(".ramtext"))) stopPad() {
