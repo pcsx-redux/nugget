@@ -92,8 +92,10 @@ int cdromReadPathTable() {
         entry->ID = entryID;
         // Yes. I can't even.
         entry->parentID = ptr[6] + ptr[7];
-        memcpy(entry->name, ptr + 8, ptr[0]);
         unsigned entrySize = ptr[0];
+        unsigned nameSize = entrySize < sizeof(entry->name) ? entrySize : sizeof(entry->name) - 1;
+        memcpy(entry->name, ptr + 8, nameSize);
+        entry->name[nameSize] = 0;
         if (entrySize & 1) {
             ptr += entrySize + 9;
         } else {
