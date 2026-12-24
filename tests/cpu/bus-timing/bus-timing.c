@@ -72,6 +72,16 @@ static uint32_t *build(const struct Case *c) {
     *p = 0x15e00000 | ((uint32_t)(loop - (p + 1)) & 0xffff); /* bne t7,zero,loop */
     p++;
     *p++ = 0x25efffff; /* addiu t7,t7,-1 */
+    if (c->mode == 3) {
+        /* The body wrote over lines of the i-cache: flush before going back to cached code. */
+        const uint32_t flush = KSEG1(flushCache);
+        *p++ = 0x3c0c0000 | (flush >> 16);    /* lui t4,flush */
+        *p++ = 0x358c0000 | (flush & 0xffff); /* ori t4,t4,flush */
+        *p++ = 0x3042ffff;                    /* andi v0,v0,0xffff */
+        *p++ = 0x01800008;                    /* jr t4 */
+        *p++ = 0x0240f821;                    /* move ra,s2 */
+        return start;
+    }
     *p++ = 0x02400008; /* jr s2 */
     *p++ = 0x3042ffff; /* andi v0,v0,0xffff */
     return start;
@@ -96,8 +106,8 @@ static uint32_t call(uint32_t fn, uint32_t rom, uint32_t skew) {
         "la $18, 2f\n"
         "1: bnez $2, 1b\naddiu $2, $2, -1\n"
         "jr %[fn]\nnop\n2:\n.set pop\n"
-        : "+r"(v0), "+r"(t0), "+r"(t3)
-        : [fn] "r"(s0), "r"(a0), "r"(a1), "r"(a2), "r"(a3), "r"(t5), "r"(t6), "r"(t8), "r"(t9)
+        : "+r"(v0), "+r"(t0), "+r"(t3), "+r"(t5), "+r"(t6)
+        : [fn] "r"(s0), "r"(a0), "r"(a1), "r"(a2), "r"(a3), "r"(t8), "r"(t9)
         : "ra", "s2", "v1", "t1", "t2", "t4", "t7", "at", "hi", "lo", "memory");
     return v0;
 }
@@ -138,7 +148,7 @@ int main(void) {
             continue;
         }
         uint32_t fn = (uint32_t)build(c);
-        if (c->mode != 2) fn = (fn & 0x1fffffff) | 0x80000000;
+        if (c->mode < 2) fn = (fn & 0x1fffffff) | 0x80000000;
         uint32_t lo = 0xffffffff, hi = 0, first = 0, nlo = 0;
         sr = irqDisable();
         T2_MODE = 0;
