@@ -236,7 +236,7 @@ CESTER_MAYBE_TEST(other_cause_ce, exception_state,
 // the branch ran: a link, or a load that lands in the slot, doesn't count. A
 // branch can sit in the slot of another one, taken or not, and then the slot
 // is its own.
-CESTER_MAYBE_TEST(branch_taken_bit, exception_state,
+CESTER_TEST(branch_taken_bit, exception_state,
     enum { LINK = 1, LOAD = 2 };
     static const struct { uint32_t branch, second; unsigned want, how; } arms[] = {
         {OP_BEQ(0, 0, 6), 0, 0xc, 0}, {OP_BNE(0, 0, 6), 0, 0x8, 0},
