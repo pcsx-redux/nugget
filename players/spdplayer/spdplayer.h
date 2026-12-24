@@ -54,7 +54,9 @@ unsigned SPD_Check(const void* data, uint32_t size);
 // Loads the specified SPUDUMP file and gets it ready for
 // playback. Uploads sample data to SPU RAM and parses the
 // order table and pattern offsets. Returns the voice count,
-// or 0 if the file is invalid.
+// or 0 if the file is invalid. A file without an order table
+// is a single stream: it plays once, from start to end, and
+// cannot be seeked in. SPD_OrderCount is 0 then.
 unsigned SPD_Load(const void* data, uint32_t size);
 
 // Loads the specified SPUDUMP file with separate sample data.

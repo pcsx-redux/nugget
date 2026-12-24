@@ -90,6 +90,9 @@ static const uint8_t* s_fileBase = NULL;
 static uint32_t s_fileSize = 0;
 static const uint32_t* s_stream = NULL;
 static const uint32_t* s_loopPoint = NULL;
+// Where a file without an order table, played as one flat stream, ends. Patterns have an end packet.
+#define NO_STREAM_END ((const uint32_t*)0xffffffff)
+static const uint32_t* s_streamEnd = NO_STREAM_END;
 static uint32_t s_waitRemaining = 0;
 // Words of a register write packet left after an inline wait, applied once the wait is over
 static const uint32_t* s_regTail = NULL;
@@ -400,6 +403,7 @@ static unsigned loadInternal(const void* data, uint32_t size,
     s_fileSize = size;
     s_stream = NULL;
     s_loopPoint = NULL;
+    s_streamEnd = NO_STREAM_END;
     s_waitRemaining = 0;
     s_regTailCount = 0;
     SPD_VoiceCount = 24;
@@ -451,6 +455,12 @@ static unsigned loadInternal(const void* data, uint32_t size,
         if (patIdx < SPD_PatternCount) {
             s_stream = (const uint32_t*)(s_fileBase + s_patternOffsets[patIdx]);
         }
+    }
+
+    // Without one, the whole file is the stream
+    if (SPD_SubsongCount == 0) {
+        s_stream = (const uint32_t*)(s_fileBase + 16);
+        s_streamEnd = (const uint32_t*)(s_fileBase + size);
     }
 
     return SPD_VoiceCount;
@@ -539,6 +549,10 @@ void SPD_Poll() {
     // the song has, without a wait, means a loop that never waits: stop rather than spin.
     unsigned ordersWalked = 0;
     while (1) {
+        if (s_stream >= s_streamEnd) {
+            s_stream = NULL;
+            return;
+        }
         uint32_t header = readPacketHeader(s_stream);
         uint8_t type = packetType(header);
         uint32_t len = packetLength(header);

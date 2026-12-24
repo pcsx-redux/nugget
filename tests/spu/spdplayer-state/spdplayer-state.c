@@ -246,3 +246,31 @@ CESTER_TEST(spdplayer_rate_in_pattern_only, test_instance,
     cester_assert_uint_eq(at100, loaded);
     cester_assert_uint_eq(at50, none);
 )
+
+CESTER_TEST(spdplayer_flat_stream, test_instance,
+    // A file without an order table is one stream, played from its first
+    // packet to the end of the file.
+    startSong();
+    packet(PKT_TICK_RATE, 1, 60 << 16, 0, 0);
+    packet(PKT_REG_WRITE, 1, 0x00041000, 0, 0);
+    packet(PKT_WAIT, 1, 2, 0, 0);
+    packet(PKT_TICK_RATE, 1, 100 << 16, 0, 0);
+    packet(PKT_REG_WRITE, 1, 0x00040800, 0, 0);
+    // Not part of the file: what follows it in memory.
+    unsigned size = s_words * 4;
+    packet(PKT_REG_WRITE, 1, 0x00042000, 0, 0);
+    packet(PKT_WAIT, 1, 1000, 0, 0);
+    unsigned voices = SPD_Load(s_song, size);
+    uint32_t loaded = SPD_hblanks, at60 = hblankRate() / 60;
+    SPD_Poll();
+    uint16_t first = SPU_VOICES[0].sampleRate;
+    SPD_Poll();
+    SPD_Poll();
+    SPD_Poll();
+    uint16_t last = SPU_VOICES[0].sampleRate;
+    ramsyscall_printf("flat_stream: %u voices, %u hblanks, rates %04x %04x\n", voices, loaded, first, last);
+    cester_assert_uint_eq(24, voices);
+    cester_assert_uint_eq(at60, loaded);
+    cester_assert_uint_eq(0x1000, first);
+    cester_assert_uint_eq(0x0800, last);
+)
