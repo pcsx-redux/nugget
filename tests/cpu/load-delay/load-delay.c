@@ -110,7 +110,7 @@ CESTER_BODY(
     })
 
 /* Two loads of $t0 in a row: the instruction after them reads the value from before both, and
- * the one after that the second one's. */
+ * a later one the second one's. */
 #define CANCEL(first, second, last)                                                                           \
     do {                                                                                                      \
         cester_assert_uint_eq(OLD, RUN(first, "", second "\nmove $v0, $t0", "", OLD));                        \
@@ -184,7 +184,7 @@ CESTER_TEST(moves_from_coprocessors, load_delay_tests,
 
 /* A second load, or a move from a coprocessor, into the register a load is on its way
  * to cancels the first one, whose value never shows. */
-CESTER_MAYBE_TEST(cancelled_loads, load_delay_tests,
+CESTER_TEST(cancelled_loads, load_delay_tests,
     __asm__ volatile("mtc2 %0, $6\nctc2 %0, $5\nnop\nnop\nnop" : : "r"(OTHER));
     s_memory[1] = OTHER;
     CANCEL("lw $t0, 0($a0)", "lw $t0, 4($a0)", OTHER);
@@ -193,5 +193,5 @@ CESTER_MAYBE_TEST(cancelled_loads, load_delay_tests,
     CANCEL("lw $t0, 0($a0)", "cfc2 $t0, $5", OTHER);
     CANCEL("mfc0 $t0, $12", "lw $t0, 4($a0)", OTHER);
     CANCEL("mfc2 $t0, $6", "mfc0 $t0, $12", s_sr);
-    CANCEL("cfc2 $t0, $5", "lw $t0, 4($a0)", OTHER);
+    CANCEL("cfc2 $t0, $5", "lw $t0, 0($a0)", NEW);
 )

@@ -152,7 +152,7 @@ CESTER_TEST(cpu_BRANCH_BRANCH_slot, cpu_tests,
                              : "=&r"(out) : "r"(one));                            \
         out;                                                                      \
     })
-CESTER_MAYBE_TEST(cpu_untaken_BRANCH_BRANCH_slot, cpu_tests,
+CESTER_TEST(cpu_untaken_BRANCH_BRANCH_slot, cpu_tests,
     uint32_t out = UNTAKEN("bne $0, $0", "bne $0, $0, 1f");
     cester_assert_uint_eq(17, out);
     out = UNTAKEN("beq $v1, $0", "blez $v1, 1f");
@@ -185,13 +185,11 @@ CESTER_MAYBE_TEST(cpu_untaken_BRANCH_BRANCH_slot, cpu_tests,
                              : "=&r"(link) : "r"(one) : "t0", "t1", "ra");        \
         link;                                                                     \
     })
-CESTER_MAYBE_TEST(cpu_link_in_a_taken_slot, cpu_tests,
+CESTER_TEST(cpu_link_in_a_taken_slot, cpu_tests,
     uint32_t link = LINK_IN_SLOT("jal 2f");
     cester_assert_uint_eq(4, link);
     link = LINK_IN_SLOT("jalr $t1");
     cester_assert_uint_eq(4, link);
-    // the offset of these two counts from the target of the first
-    // branch as well, so the taken one goes to 2
     link = LINK_IN_SLOT("bgezal $v1, . + 8");
     cester_assert_uint_eq(4, link);
     link = LINK_IN_SLOT("bltzal $v1, . + 8");

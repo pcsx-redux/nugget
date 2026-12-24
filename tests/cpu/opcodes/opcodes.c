@@ -49,9 +49,9 @@ SOFTWARE.
 // What the CPU does with every opcode number and every operand bit that has no
 // documented meaning, and what a lo/hi write right behind a lo/hi read does.
 //
-// Every opcode runs uncached (KSEG1) and from the i-cache (KSEG0). Each
-// mismatch prints a line; the tests assert there are none, and how many
-// opcodes they went through.
+// Opcodes run uncached (KSEG1) and from the i-cache (KSEG0), except where a
+// test says otherwise. Each mismatch prints a line; the tests assert there are
+// none, and how many opcodes they went through.
 
 CESTER_BODY(
     static const uint32_t s_segs[2] = {KSEG1, KSEG0};
@@ -100,6 +100,28 @@ CESTER_BODY(
             run(s_segs[s]);
             expect("exception", opcode, s_segs[s], want, exc());
             if (want != NONE) expect("EPC", opcode, s_segs[s], at(s_segs[s], 4), s_trap.epc);
+        }
+    }
+
+    // Runs all moves, branches and commands of cop1 to cop3 with the CU bit of
+    // that coprocessor set or clear. The exceptions before leave another CE.
+    static void cop123(unsigned usable) {
+        for (unsigned cop = 1; cop < 4; cop++) for (unsigned i = 0; i < 80; i++) for (unsigned s = 0; s < 2; s++) {
+            uint32_t opcode = 0x40000000u | (cop << 26);
+            opcode |= i < 16 ? (i << 21) | (V0 << 16) | ((i & 8) ? 1 : 3 << 11) : 0x02000000u | (i - 16);
+            begin();
+            s_before.ce = cop == 1 ? 2 : 1;
+            s_trap.sr |= 0xf0000000u;
+            if (!usable) s_trap.sr &= ~(0x10000000u << cop);
+            nops(4);
+            op(opcode);
+            nops(4);
+            retBy(RA);
+            run(s_segs[s]);
+            expect("exception", opcode, s_segs[s], usable ? NONE : CPU, exc());
+            if (usable || !s_trap.count) continue;
+            expect("CE", opcode, s_segs[s], cop, causeCE());
+            expect("EPC", opcode, s_segs[s], at(s_segs[s], 4), s_trap.epc);
         }
     }
 
@@ -184,7 +206,7 @@ CESTER_MAYBE_TEST(cop0_commands, opcodes,
     cester_assert_uint_eq(0, s_bad);
 )
 
-// 10h and 30h are RFE. The others leave SR alone.
+// 10h and 30h are RFE. The others leave SR alone. KSEG0 only.
 CESTER_MAYBE_TEST(cop0_commands_and_sr, opcodes,
     for (unsigned f = 0; f < 64; f++) {
         unsigned low = f & 31;
@@ -230,6 +252,60 @@ CESTER_MAYBE_TEST(coprocessor_moves, opcodes,
         expect("rt", opcode, seg, 0x123, s_trap.regs[V0]);
     }
     cester_assert_uint_eq(0, s_bad);
+)
+
+// Which cop0 opcodes need SR.CU0: MFC0, MTC0 and RFE in user mode, and the
+// branches in kernel mode too. A reserved opcode raises its own exception
+// whatever the mode and CU0 are, and one that does nothing never raises any.
+// User mode can't run code in KSEG0 or KSEG1, so this one runs in KUSEG.
+CESTER_MAYBE_TEST(cop0_usable, opcodes,
+    static const struct { uint32_t user, cu0; } modes[4] = {{0, 0}, {0, 1}, {1, 0}, {1, 1}};
+    for (unsigned m = 0; m < 4; m++) for (unsigned i = 0; i < 48; i++) {
+        unsigned low = i - 16;
+        uint32_t opcode = i < 16 ? 0x40000000u | (i << 21) | (V0 << 16) | ((i & 8) ? 2 : 3 << 11) : 0x42000000u | low;
+        unsigned reserved = i < 16 ? i == 2 || i == 6 : low == 1 || low == 2 || low == 6 || low == 8;
+        unsigned branch = i == 8 || i == 12;
+        unsigned access = i == 0 || i == 4 || low == 0x10;
+        uint32_t want = reserved ? RI : !modes[m].cu0 && (branch || (access && modes[m].user)) ? CPU : SYS;
+        begin();
+        uint32_t sr = (s_trap.sr & 0x0fffffc0u) | (modes[m].cu0 << 28) | (modes[m].user << 3);
+        uint32_t entry = at(KUSEG, 10);
+        op(OP_LUI(V0, sr >> 16));
+        op(OP_ORI(V0, V0, sr));
+        op(OP_LUI(V1, entry >> 16));
+        op(OP_ORI(V1, V1, entry));
+        op(OP_MTC0(V0, 12));
+        nops(3);
+        op(OP_JR(V1));
+        op(0x42000010u);  // rfe
+        op(OP_NOP);
+        op(opcode);
+        nops(2);
+        op(OP_SYSCALL);
+        run(KUSEG);
+        const char * what = modes[m].user ? modes[m].cu0 ? "user mode, CU0=1" : "user mode, CU0=0" :
+                                            modes[m].cu0 ? "kernel mode, CU0=1" : "kernel mode, CU0=0";
+        expect(what, opcode, KUSEG, want, exc());
+        expect("EPC", opcode, KUSEG, at(KUSEG, want == SYS ? 14 : 11), s_trap.epc);
+        expect("CE", opcode, KUSEG, 0, want == CPU ? causeCE() : 0);
+    }
+    cester_assert_uint_eq(0, s_bad);
+    cester_assert_uint_eq(4 * 48 * 3, s_checked);
+)
+
+// The opcodes of the other coprocessors, primary opcodes 11h-13h, need their CU
+// bit, and so do the ones that do nothing.
+CESTER_TEST(cop123_without_cu_bit, opcodes,
+    cop123(0);
+    cester_assert_uint_eq(0, s_bad);
+    cester_assert_uint_eq(3 * 80 * 2 * 3, s_checked);
+)
+
+// With the bit set, none of them raises anything.
+CESTER_MAYBE_TEST(cop123_with_cu_bit, opcodes,
+    cop123(1);
+    cester_assert_uint_eq(0, s_bad);
+    cester_assert_uint_eq(3 * 80 * 2, s_checked);
 )
 
 // REGIMM: bit 0 of rt picks BLTZ or BGEZ. Only 10h and 11h write $ra.
