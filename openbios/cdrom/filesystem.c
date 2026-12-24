@@ -60,7 +60,7 @@ static uint32_t s_currentDiscHash;
 static int s_pathTableSize;
 static int s_pathTableLocation;
 static int s_pathTableCount;
-static struct PathTableEntry s_pathTable[45];
+static struct PathTableEntry s_pathTable[44];
 
 static int s_cachedDirectoryEntryID;
 static int s_directoryEntryCount;
