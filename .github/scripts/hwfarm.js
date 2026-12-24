@@ -119,6 +119,7 @@ const TESTS = [
     'gte-latency-singles;gte/latency-singles/gte-latency-singles',
     'gte-read-delay;gte/read-delay/gte-read-delay',
     'gte-write-to-use;gte/write-to-use/gte-write-to-use',
+    'fetch-map;cpu/fetch-map/fetch-map',
     'icache;cpu/icache/icache',
     'io-map;cpu/io-map/io-map',
     'irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot',
