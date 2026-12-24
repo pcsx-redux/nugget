@@ -127,6 +127,7 @@ TESTS=(
     "gte-unused-commands;gte/unused-commands/gte-unused-commands;interpreter dynarec;$CESTER;"
     "memctrl-map;bus/memctrl-map/memctrl-map;interpreter dynarec;$CESTER;"
     "gte-read-delay;gte/read-delay/gte-read-delay;interpreter dynarec;$CESTER;"
+    "fetch-map;cpu/fetch-map/fetch-map;interpreter;$CESTER;"
     "gte-store-delay-branch;gte/store-delay-branch/gte-store-delay-branch;interpreter dynarec;$CESTER;"
     "icache;cpu/icache/icache;interpreter;$CESTER;"
     "isc-const;cpu/isc-const/isc-const;interpreter dynarec;$CESTER;"
