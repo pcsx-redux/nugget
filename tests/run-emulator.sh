@@ -24,6 +24,8 @@ EMU=${1:?usage: $0 <pcsx-redux> [openbios.bin]}
 BIOS=${2:-openbios/openbios.bin}
 JOBS=${JOBS:-$(nproc)}
 TIMEOUT=${TIMEOUT:-60}
+# A run with these leaves the test's XML report behind, and fails without it.
+REPORT='-pcdrv -pcdrvbase @HOME@ -guestarg=--reporter -guestarg=xml -guestarg=--out -guestarg=report.xml'
 
 CESTER='^Synthesis: SUCCESS Tests: [0-9]+ \| Passing: [1-9][0-9]* \| Failing: 0'
 
@@ -153,7 +155,8 @@ TESTS=(
     "pcdrv;tooling/pcdrv/pcdrv;interpreter dynarec;$CESTER;-pcdrv -pcdrvbase @HOME@"
     "pcdrv-net-off;tooling/pcdrv-net-off/pcdrv-net-off;interpreter dynarec;$CESTER;-pcdrv -pcdrvbase @HOME@"
     "pcdrv-probe-off;tooling/pcdrv-probe-off/pcdrv-probe-off;interpreter dynarec;$CESTER;-no-pcdrv"
-    "psyqo;psyqo/lib/psyqo-tests;interpreter dynarec;^All tests passed!;"
+    "psyqo;psyqo/lib/psyqo-tests;interpreter dynarec;^All tests passed!;$REPORT"
+    "report-cester;tooling/pcdrv/pcdrv;interpreter dynarec;^</testsuite>;$REPORT"
     "cdda-waterfall-spectrum;psyqo/cdda-waterfall-spectrum/cdda-waterfall-spectrum;interpreter dynarec;^All tests passed!;"
     "psyqo-cdrom-status;psyqo/cdrom-status/cdrom-status;interpreter dynarec;^All CD-ROM status checks passed;-exec dofile('tests/psyqo/cdrom-status/setup.lua')"
     "psyqo-dmachain;psyqo/dmachain/dmachain;interpreter dynarec;^All 3 arms passed;"
@@ -340,6 +343,11 @@ run_one() {
     local rc=$?
     local line
     line=$(sed 's/\x1b\[[0-9;]*m//g' "$log" | tr -d '\r' | grep -aE "$token" | tail -1)
+    # Both kinds of report end by closing their root element.
+    if [[ $extra == *--out* ]] && ! tail -c 40 "$home/report.xml" 2>/dev/null | grep -qE '</(testsuite|Catch2TestRun)>'; then
+        line=
+        echo "no complete report.xml" >> "$log"
+    fi
     if [ $rc -eq 0 ] && [ -n "$line" ]; then
         echo "PASS $name ($cpu, $((SECONDS - t0))s): $line"
     else
