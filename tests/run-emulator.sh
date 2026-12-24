@@ -159,6 +159,7 @@ TESTS=(
     "psyqo-reinit;psyqo/reinit/reinit;interpreter dynarec;^All reinitialize checks passed;"
     "psyqo-cdrom;psyqo/cdrom/cdrom;interpreter dynarec;^All CDRom checks passed;-exec dofile('tests/psyqo/cdrom/make-disc.lua');120"
     "str-player-alloc;cdrom/str-player-alloc/str-player-alloc;interpreter dynarec;^str-player-alloc: all checks passed;"
+    "str-player;cdrom/str-player/str-player;interpreter dynarec;^str-player: all checks passed;-exec dofile('tests/cdrom/str-player/setup.lua');180"
     "psyqo-takeover-break;psyqo/takeover-break/takeover-break;interpreter dynarec;^takeover-break: all checks passed;"
     "psyqo-spudma;psyqo/spudma/spudma;interpreter dynarec;^All SPU DMA checks passed;"
     "psyqo-lua;psyqo/lua/psyqo-lua-tests;interpreter dynarec;^All tests passed!;"
