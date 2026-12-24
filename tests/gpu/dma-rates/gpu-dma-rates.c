@@ -31,8 +31,8 @@ SOFTWARE.
 //
 // An upload takes about 10.4 cycles per block and 1.05 per word, so 64x64 pixels
 // in the usual blocks of 16 words take 3450 cycles. A download takes about 8
-// cycles per block and 1.1 per word, but no less than 2.2 per word, or 3.1 with
-// the GPU of the SCPH-1000. The display makes no difference.
+// cycles per block and 1.1 per word, but at least 2.0 to 2.2 per word, or 2.9 to
+// 3.1 with the GPU of the SCPH-1000. The display makes no difference.
 
 #include <stdint.h>
 
@@ -145,7 +145,7 @@ static void sweep(const char *display) {
         checkTime(sizes[i].up, s_up);
         checkTime(s_old ? sizes[i].downOld : sizes[i].down, s_down);
     }
-    // 2048 pixels in other shapes. Rows of 16 pixels cost a little more.
+    // 2048 pixels in other shapes. Narrow ones cost up to a fifth more.
     for (unsigned w = 16; w <= 1024; w *= 2) {
         cester_assert_int_eq(RUNS, measure(display, w, 2048 / w, 16));
         if (w < 128) continue;
