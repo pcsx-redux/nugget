@@ -91,6 +91,7 @@ const TESTS = [
     'device-size;bus/device-size/device-size',
     'istat-bits;cpu/istat-bits/istat-bits',
     'partial-writes;bus/partial-writes/partial-writes',
+    'narrow-loads;bus/narrow-loads/narrow-loads',
     'store-load-order;bus/store-load-order/store-load-order',
     'fetch-store-order;bus/fetch-store-order/fetch-store-order',
     'cop0-data-break;cpu/cop0-data-break/cop0-data-break',

@@ -58,6 +58,7 @@ TESTS=(
     "device-size;bus/device-size/device-size;interpreter dynarec;$CESTER;"
     "istat-bits;cpu/istat-bits/istat-bits;interpreter dynarec;$CESTER;"
     "partial-writes;bus/partial-writes/partial-writes;interpreter dynarec;$CESTER;"
+    "narrow-loads;bus/narrow-loads/narrow-loads;interpreter dynarec;$CESTER;"
     "store-load-order;bus/store-load-order/store-load-order;interpreter dynarec;$CESTER;"
     "fetch-store-order;bus/fetch-store-order/fetch-store-order;interpreter dynarec;$CESTER;"
     "write-order;bus/write-order/write-order;interpreter dynarec;$CESTER;"
