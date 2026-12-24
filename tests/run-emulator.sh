@@ -150,6 +150,7 @@ TESTS=(
     "memcard;sio/memcard/memcard;interpreter;^memcard port 0: all [0-9]+ checks passed;;240"
     "memcard-bios;bios/memcard-bios/memcard-bios;interpreter;^memcard-bios port 0: all [0-9]+ checks passed;;120"
     "memcard-files;bios/memcard-files/memcard-files;interpreter;$CESTER;;120"
+    "card-write-error;bios/card-write-error/card-write-error;interpreter dynarec;$CESTER;-exec dofile('tests/bios/card-write-error/setup.lua');240"
     "memcard-pad;sio/memcard-pad/memcard-pad;interpreter;^memcard-pad port 0: all [0-9]+ checks passed;;120"
     "memcard-eject;sio/memcard-eject/memcard-eject;interpreter dynarec;^memcard-eject: all [0-9]+ checks passed;-exec dofile('tests/sio/memcard-eject/setup.lua');240"
     "memset;libc/memset/memset;interpreter dynarec;$CESTER;"

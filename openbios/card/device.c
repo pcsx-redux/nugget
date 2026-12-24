@@ -197,6 +197,7 @@ int dev_bu_close(struct File *file) {
     }
 }
 
+int g_buOpFirstSector[2];
 int g_buOpSectorStart[2];
 int g_buOpSectorCount[2];
 int g_buOpActualSector[2];
@@ -256,13 +257,11 @@ static int buWriteBuffer(int deviceId, int sector, int sectorCount, char *buffer
         if (!syscall_mcWriteSector(deviceId, actualSector, buffer)) return 0;
         int status = mcWaitForStatusAndReturnIndex();
         if (status == 4) {
-            // I don't get it... this acts as if the *previous* write failed...
-            // The buffer, sector, and index are definitely all incremented
-            // *after* this loop. Meaning any sort of write retry on broken
-            // sectors will just do utter nonsense and corrupt data.
-            actualSector = buGetReallocated(port, sector - 1);
-            if (actualSector == -1) actualSector = sector - 1;
-            if (!buReallocateBrokenSectorAndRetry(deviceId, actualSector, buffer - 0x80)) {
+            // This write is fine. A card reports a failed one with the next
+            // write, so it is the sector before that has to go elsewhere. The
+            // retail kernel does that for the first sector of a call too, where
+            // the one before is not in the buffer and can be another file's.
+            if ((index > 0) && !buReallocateBrokenSectorAndRetry(deviceId, sector - 1, buffer - 0x80)) {
                 s_buOpError[port] = 1;
                 return -1;
             }
@@ -275,22 +274,9 @@ static int buWriteBuffer(int deviceId, int sector, int sectorCount, char *buffer
         sector++;
     }
     if (!cardInfo(deviceId)) return 0;
+    // A write error of the last sector ends the call, it is not replaced.
     int status = mcWaitForStatusAndReturnIndex();
-    if (status == 4) {
-        // This time the retry is technically correct, except...
-        actualSector = buGetReallocated(port, sector - 1);
-        // ... they forgot a -1 here...
-        // There's just no way the sector reallocation system
-        // works in any meaningful way, at least while using
-        // the BIOS to write. Hopefully there's code in the
-        // SDKs that correct these horrors...?
-        if (actualSector == -1) actualSector = sector;
-        actualSector = buReallocateBrokenSectorAndRetry(deviceId, actualSector, buffer - 0x80);
-        if (actualSector == 0) {
-            s_buOpError[port] = 1;
-            return -1;
-        }
-    } else if (status != 0) {
+    if (status != 0) {
         s_buOpError[port] = status;
         return -1;
     }
@@ -320,7 +306,7 @@ int dev_bu_read(struct File *file, void *buffer, int size) {
     if ((file->flags & PSXF_ASYNC) != 0) {
         if (g_buOperation[port] != 0) return -1;  // yes, again...
         g_buOperation[port] = 2;
-        g_buOpSectorStart[port] = sectorStart;
+        g_buOpFirstSector[port] = g_buOpSectorStart[port] = sectorStart;
         g_buOpSectorCount[port] = sectorCount;
         g_buOpBuffer[port] = buffer;
         g_buOpFile[port] = file;
@@ -397,7 +383,7 @@ int dev_bu_write(struct File *file, void *buffer, int size) {
     if ((file->flags & PSXF_ASYNC) != 0) {
         if (g_buOperation[port] != 0) return -1;  // yes, again...
         g_buOperation[port] = 3;
-        g_buOpSectorStart[port] = sectorStart;
+        g_buOpFirstSector[port] = g_buOpSectorStart[port] = sectorStart;
         g_buOpSectorCount[port] = sectorCount;
         g_buOpBuffer[port] = buffer;
         g_buOpFile[port] = file;
