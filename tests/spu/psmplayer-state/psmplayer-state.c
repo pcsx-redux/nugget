@@ -222,6 +222,26 @@ CESTER_TEST(psmplayer_load_song_releases, test_instance,
     cester_assert_int_eq(0, after);
 )
 
+CESTER_TEST(psmplayer_bank_numbering, test_instance,
+    // A standard VAB numbers its samples from 1, with an empty size entry 0:
+    // both are uploaded, and tone 1 plays the second one, at 0x1050. A bank
+    // numbered from 0 loads the same way.
+    static const uint8_t first[2] = {1, 0};
+    for (unsigned i = 0; i < 2; i++) {
+        loadBank(first[i]);
+        uint32_t uploaded = s_uploaded;
+        startSong(50 << 16);
+        noteOn(0, 0, 60, 1);
+        event(100, PSM_END, 0, 0);
+        loadSong();
+        PSM_Poll();
+        uint32_t start = SPU_VOICES[0].sampleStartAddr << 3;
+        ramsyscall_printf("bank_numbering: from %u, %u bytes, tone 1 at %04x\n", first[i], uploaded, start);
+        cester_assert_uint_eq(128, uploaded);
+        cester_assert_uint_eq(0x1050, start);
+    }
+)
+
 CESTER_TEST(psmplayer_loop_point, test_instance,
     // END goes back to the LOOP_POINT: the note after it plays again on every
     // tenth poll.

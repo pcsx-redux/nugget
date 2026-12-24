@@ -120,7 +120,7 @@ struct VagAtr {
     uint16_t adsr1;  // SPU ADSR register (voice +0x08)
     uint16_t adsr2;  // SPU ADSR register (voice +0x0A)
     int16_t prog;
-    int16_t vag;  // VAG index (0-based, -1 = unused)
+    int16_t vag;  // VAG index in the size table (-1 = unused)
     int16_t reserved2[4];
 };
 
@@ -344,9 +344,12 @@ static unsigned s_numPrograms = 0;
 static unsigned s_numVags = 0;
 
 // VAG SPU RAM addresses (computed during bank load)
+// A standard VAB numbers its VAGs from 1 and has an empty size entry 0, while
+// midi2psm numbers them from 0 and leaves the entry after the last one empty.
+// Reading numVags + 1 entries covers both.
 #define MAX_VAGS 254
-static uint32_t s_vagAddrs[MAX_VAGS];  // SPU address in 8-byte units
-static uint32_t s_sampleEnd = 0;       // end of uploaded samples, rounded up to a DMA block
+static uint32_t s_vagAddrs[MAX_VAGS + 1];  // SPU address in 8-byte units
+static uint32_t s_sampleEnd = 0;           // end of uploaded samples, rounded up to a DMA block
 
 // Reverb state
 static uint32_t s_reverbMask = 0;
@@ -527,7 +530,7 @@ static void uploadVAGs(const uint16_t* vagOffsetTable, const uint8_t* vagBody) {
     uint32_t spuAddr = 0x1010;  // first usable address after capture buffers
     uint32_t bodyOffset = 0;
 
-    for (unsigned i = 0; i < s_numVags; i++) {
+    for (unsigned i = 0; i <= s_numVags; i++) {
         uint32_t vagSize = (uint32_t)vagOffsetTable[i] << 3;
         s_vagAddrs[i] = spuAddr >> 3;  // store in 8-byte units for SPU register
 
@@ -543,7 +546,7 @@ static void uploadVAGs(const uint16_t* vagOffsetTable, const uint8_t* vagBody) {
 // Compute VAG addresses without uploading (when samples are already in SPU RAM).
 static void computeVAGAddrs(const uint16_t* vagOffsetTable) {
     uint32_t spuAddr = 0x1010;
-    for (unsigned i = 0; i < s_numVags; i++) {
+    for (unsigned i = 0; i <= s_numVags; i++) {
         uint32_t vagSize = (uint32_t)vagOffsetTable[i] << 3;
         s_vagAddrs[i] = spuAddr >> 3;
         spuAddr += vagSize;
