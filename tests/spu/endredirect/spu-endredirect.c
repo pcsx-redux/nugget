@@ -121,6 +121,10 @@ static int run_case(const char *name, uint8_t endFlags, int expectMute) {
     SPU_KEY_ON_LOW = 1u << 1;
     SPU_KEY_ON_HIGH = 0;
 
+    /* The note of the case before is still in ENVX until the SPU gets to the key-on,
+       up to two samples from here, and the new one starts four after that. */
+    for (volatile int i = 0; i < 1000; i++);
+
     /* Redirect only once the voice is playing, so whatever KEY ON does to the
        repeat address has already happened. */
     uint32_t envxPolls = 0;
