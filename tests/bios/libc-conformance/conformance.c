@@ -47,6 +47,8 @@ CESTER_BODY(
 uint32_t bioscall(uint32_t table, uint32_t index, ...);
 static int g_qcmpCount;
 static int intCmp(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
+static int neverEqualCmp(const void *a, const void *b) { g_qcmpCount++; return (*(const int *)a >> 8) > (*(const int *)b >> 8) ? 1 : -1; }
+static int smallerCmp(const void *a, const void *b) { g_qcmpCount++; return -1; }
 static int qCmp(const void *a, const void *b) { g_qcmpCount++; return (*(const int *)a >> 8) - (*(const int *)b >> 8); }
 )
 
@@ -323,6 +325,31 @@ CESTER_TEST(qsort_order_and_comparisons, test_instance,
     cester_assert_int_eq(a4[1], 7683);
     cester_assert_int_eq(a4[2], 9474);
     cester_assert_int_eq(a4[3], 11520);
+)
+
+// These compare functions say "smaller" for the pivot itself. The retail qsort
+// stays inside the array all the same.
+CESTER_TEST(qsort_compare_never_says_equal, test_instance,
+    static uint32_t qheap[256];
+    syscall_userInitheap(qheap, sizeof(qheap));
+    static int a[8] = {0x7fff0000, 0x301, 0x102, 0x303, 0x104, 0x305, 0x206, 0x7fff0001};
+    static const int never[6] = {0x102, 0x104, 0x206, 0x305, 0x301, 0x303};
+    g_qcmpCount = 0;
+    A(0x31, a + 1, 6, 4, neverEqualCmp);
+    cester_assert_int_eq(g_qcmpCount, 14);
+    for (int i = 0; i < 6; i++) cester_assert_int_eq(a[i + 1], never[i]);
+
+    static int b[8] = {0x7fff0000, 1, 2, 3, 4, 5, 6, 0x7fff0001};
+    static const int smaller[6] = {5, 1, 4, 2, 6, 3};
+    g_qcmpCount = 0;
+    A(0x31, b + 1, 6, 4, smallerCmp);
+    cester_assert_int_eq(g_qcmpCount, 20);
+    for (int i = 0; i < 6; i++) cester_assert_int_eq(b[i + 1], smaller[i]);
+
+    cester_assert_int_eq(a[0], 0x7fff0000);
+    cester_assert_int_eq(a[7], 0x7fff0001);
+    cester_assert_int_eq(b[0], 0x7fff0000);
+    cester_assert_int_eq(b[7], 0x7fff0001);
 )
 
 CESTER_TEST(calloc_fail_returns_null_without_touching_low_ram, test_instance,

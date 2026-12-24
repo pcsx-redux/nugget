@@ -454,7 +454,9 @@ static void qsortRec(char *base, int lo, int hi, size_t size, int (*compar)(cons
     qsortSwap(base + (size_t)(lo + (hi - lo) / 2) * size, pivot, size);
     int i = lo, j = hi - 1;
     for (;;) {
-        while (compar(base + (size_t)i * size, pivot) < 0) i++;
+        // The bound matters when compar never says "equal": Blood Omen - Legacy of
+        // Kain (USA) has one that says "smaller" for the pivot itself.
+        while (compar(base + (size_t)i * size, pivot) < 0 && i <= j) i++;
         while (j > i && compar(base + (size_t)j * size, pivot) > 0) j--;
         if (i >= j) break;
         qsortSwap(base + (size_t)i * size, base + (size_t)j * size, size);
