@@ -400,7 +400,7 @@ const uint16_t MOD_PeriodTable[36 * 16] = {
 static void setChannelVolume(unsigned channel, uint32_t volume) {
     volume <<= 8;
     if (MOD_Stereo) {
-        int pan = (channel & 1) ^ (channel >> 1);
+        int pan = (channel ^ (channel >> 1)) & 1;
         SPUSetVoiceVolume(channel, pan == 0 ? volume : 0, pan == 0 ? 0 : volume);
     } else {
         SPUSetVoiceVolume(channel, volume, volume);

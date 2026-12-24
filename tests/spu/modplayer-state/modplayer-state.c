@@ -331,6 +331,24 @@ CESTER_TEST(modplayer_music_volume, test_instance,
     cester_assert_uint_eq(4032, restored);
 )
 
+CESTER_TEST(modplayer_stereo_eight_channels, test_instance,
+    // The format puts channels 1 and 4 on the left and 2 and 3 on the right,
+    // and 5 to 8 the same way: L R R L L R R L.
+    buildModuleWith(8, 1);
+    for (unsigned c = 0; c < 8; c++) setCell(0, c, 1, 428, 0, 0);
+    MOD_Stereo = 1;
+    playThroughRow(0);
+    MOD_Stereo = 0;
+    uint32_t left = 0, right = 0;
+    for (unsigned c = 0; c < 8; c++) {
+        if (SPU_VOICES[c].volumeLeft) left |= 1 << c;
+        if (SPU_VOICES[c].volumeRight) right |= 1 << c;
+    }
+    ramsyscall_printf("stereo_eight_channels: left %02x, right %02x\n", left, right);
+    cester_assert_uint_eq(0x99, left);
+    cester_assert_uint_eq(0x66, right);
+)
+
 CESTER_TEST(modplayer_sound_effect_during_poll, test_instance,
     // A poll from an interrupt in the middle of a sound effect plays the music
     // at the music volume, here 0; the effect is at 63 * 256 / 4 = 4032.
