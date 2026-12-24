@@ -152,3 +152,55 @@ CESTER_TEST(psmplayer_poll_interval, test_instance,
     cester_assert_uint_le(slowOff, 1);
     cester_assert_uint_le(fastOff, 1);
 )
+
+CESTER_TEST(psmplayer_loop_point, test_instance,
+    // END goes back to the LOOP_POINT: the note after it plays again on every
+    // tenth poll.
+    loadBank(0);
+    startSong(50 << 16);
+    event(0, PSM_LOOP_POINT, 0, 0);
+    event(5, PSM_USER, 0, 1);
+    event(5, PSM_END, 0, 0);
+    loadSong();
+    unsigned users = 0;
+    struct PSM_Notify n;
+    for (unsigned i = 0; i < 100; i++) {
+        PSM_Poll();
+        while (PSM_PopNotify(&n)) users++;
+    }
+    ramsyscall_printf("loop_point: %u passes, playing %d\n", users, PSM_playing);
+    cester_assert_uint_eq(10, users);
+    cester_assert_int_eq(1, PSM_playing);
+)
+
+CESTER_TEST(psmplayer_end_without_loop, test_instance,
+    // PSM.md: without a loop point, playback stops at END, and nothing past
+    // it is played.
+    loadBank(0);
+    startSong(50 << 16);
+    event(0, PSM_USER, 0, 1);
+    event(5, PSM_END, 0, 0);
+    event(0, PSM_USER, 0, 2);
+    loadSong();
+    unsigned users = 0;
+    struct PSM_Notify n;
+    for (unsigned i = 0; i < 100; i++) {
+        PSM_Poll();
+        while (PSM_PopNotify(&n)) users++;
+    }
+    ramsyscall_printf("end_without_loop: %u user events, playing %d\n", users, PSM_playing);
+    cester_assert_uint_eq(1, users);
+    cester_assert_int_eq(0, PSM_playing);
+)
+
+CESTER_TEST(psmplayer_empty_loop, test_instance,
+    // A loop that lasts no time at all stops the song rather than the program.
+    loadBank(0);
+    startSong(50 << 16);
+    event(0, PSM_LOOP_POINT, 0, 0);
+    event(0, PSM_END, 0, 0);
+    loadSong();
+    PSM_Poll();
+    ramsyscall_printf("empty_loop: playing %d\n", PSM_playing);
+    cester_assert_int_eq(0, PSM_playing);
+)

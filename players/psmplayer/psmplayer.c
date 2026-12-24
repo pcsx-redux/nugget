@@ -321,7 +321,8 @@ int PSM_PopNotify(struct PSM_Notify* out) {
 
 // Private state
 static const struct PsmEvent* s_events = NULL;
-static uint32_t s_loopEventIndex = 0;
+#define NO_LOOP_POINT 0xffffffff
+static uint32_t s_loopEventIndex = NO_LOOP_POINT;
 static uint32_t s_waitRemaining = 0;
 static int s_deltaConsumed = 0;  // armed the wait for the current event's deltaTick already
 static uint32_t s_tickRateFP = 0;
@@ -602,7 +603,7 @@ uint32_t PSM_LoadSong(const void* psmData, uint32_t psmSize) {
 
     // Reset playback state
     PSM_currentEvent = 0;
-    s_loopEventIndex = 0;
+    s_loopEventIndex = NO_LOOP_POINT;
     s_waitRemaining = 0;
     s_deltaConsumed = 0;
     s_globalTick = 0;
@@ -868,6 +869,7 @@ void PSM_Poll(void) {
 }
 
 static void pollEvents(void) {
+    int looped = 0;
     s_globalTick++;
 
     // Consume any remaining wait from previous tick
@@ -896,8 +898,14 @@ static void pollEvents(void) {
         PSM_currentEvent++;
         processEvent(ev);
 
-        // If we just hit END and looped, continue from the loop point
-        if (ev->type == PSM_END && PSM_playing) continue;
+        // If we just hit END and looped, continue from the loop point. Reaching
+        // END again without a wait means a loop that never waits: stop rather than spin.
+        if (ev->type == PSM_END) {
+            if (looped) PSM_playing = 0;
+            if (!PSM_playing) return;
+            looped = 1;
+            continue;
+        }
 
         // If LONG_WAIT added wait ticks, return
         if (s_waitRemaining > 0) {
