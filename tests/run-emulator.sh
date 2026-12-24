@@ -74,6 +74,7 @@ TESTS=(
     "gpu-rect-flip;gpu/rect-flip/gpu-rect-flip;interpreter dynarec;$CESTER;"
     "gpu-texpage-open-bus;gpu/texpage-open-bus/gpu-texpage-open-bus;interpreter dynarec;$CESTER;"
     "gpu-dma-done;gpu/dma-done/gpu-dma-done;interpreter dynarec;$CESTER;"
+    "gpu-dma-rates;gpu/dma-rates/gpu-dma-rates;interpreter dynarec;$CESTER;"
     "gpu-dma-huge-block;gpu/dma-huge-block/gpu-dma-huge-block;interpreter dynarec;$CESTER;"
     "gpu-attribute-order;gpu/attribute-order/gpu-attribute-order;interpreter dynarec;$CESTER;"
     "gpu-attribute-order-poly;gpu/attribute-order-poly/gpu-attribute-order-poly;interpreter dynarec;$CESTER;"
