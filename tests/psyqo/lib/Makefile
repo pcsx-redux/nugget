@@ -26,6 +26,8 @@ test-realloc.cpp \
 test-decoder.cpp \
 test-cxxglue.cpp \
 test-task.cpp \
+test-cdrom-loader.cpp \
+../../../psyqo-paths/src/cdrom-loader.cpp \
 
 CXXFLAGS = -std=c++20
 LDFLAGS += -Wl,--defsym=__stack_reserve=0x8000
