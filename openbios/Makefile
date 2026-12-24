@@ -213,6 +213,8 @@ endif
 # Only Release reserves the code cave. The other builds are for local
 # debugging and do not fit under it.
 LDFLAGS_Release += -Wl,--defsym=__openbios_reserve_code_cave=1
+# The compiler still adds calls to memset after LTO has dropped an unused one.
+LDFLAGS_LTO += -Wl,-u,memset
 
 include ../common.mk
 
