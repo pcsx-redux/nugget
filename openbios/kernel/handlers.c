@@ -236,7 +236,7 @@ static const void *romA0table[0xc0] = {
     warmBoot, unimplementedThunk, enqueueCDRomHandlers, dequeueCDRomHandlers, // a0
     unimplementedThunk, cdromBlockReading, cdromBlockGetStatus, buLowLevelOpCompleted, // a4
     buLowLevelOpError1, buLowLevelOpError2, buLowLevelOpError3, cardInfo, // a8
-    buReadTOC, buSetAutoFormat, buLowLevelOpError4, unimplementedThunk, // ac
+    buReadTOC, buSetAutoFormat, buLowLevelOpError4, cardWriteTest, // ac
     psxdummy, psxdummy, ioabortraw, psxdummy, // b0
     getSystemInfo, unimplementedThunk, unimplementedThunk, unimplementedThunk, // b4
     unimplementedThunk, unimplementedThunk, unimplementedThunk, unimplementedThunk, // b8

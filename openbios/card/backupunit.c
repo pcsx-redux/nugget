@@ -550,6 +550,17 @@ void buLowLevelOpError4() {
     buFinishAndTrigger(port, 0x8000);
 }
 
+int cardWriteTest(int deviceId) {
+    int port = deviceId >= 0 ? deviceId : deviceId + 15;
+    port >>= 4;
+    g_buOperation[port] = 8;
+    syscall_mcAllowNewCard();
+    // Whatever the buffer holds.
+    int ret = syscall_mcWriteSector(deviceId, 0x3f, g_buBuffer[port]);
+    if (!ret) g_buOperation[port] = 0;
+    return ret;
+}
+
 int buReadTOC(int deviceId) {
     int port = deviceId >= 0 ? deviceId : deviceId + 15;
     port >>= 4;

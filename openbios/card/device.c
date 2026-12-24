@@ -26,7 +26,6 @@ SOFTWARE.
 
 #include "common/psxlibc/device.h"
 
-#include "common/hardware/pcsxhw.h"
 #include "common/psxlibc/string.h"
 #include "common/syscalls/syscalls.h"
 #include "openbios/card/backupunit.h"
@@ -92,13 +91,6 @@ static int buDevInit(int deviceId) {
     if ((g_buBuffer[port][0] == 'M') && (g_buBuffer[port][1] == 'C')) return 1;
     if (g_buAutoFormat) return buFormat(deviceId);
     return 0;
-}
-
-static __attribute__((noreturn)) void dev_bu_unimplemented(const char *function, uint32_t ra) {
-    psxprintf("=== Unimplemented memory card function %s from %p ===\r\n", function, ra);
-    psxprintf("=== halting ===\r\n");
-    pcsx_debugbreak();
-    while (1) asm("");
 }
 
 int dev_bu_open(struct File *file, const char *path, int mode) {
@@ -502,10 +494,56 @@ int dev_bu_erase(struct File *file, const char *path) {
     return 0;
 }
 
-void dev_bu_undelete() {
-    uint32_t ra;
-    asm("move %0, $ra\n" : "=r"(ra));
-    dev_bu_unimplemented("mcUndelete", ra);
+int dev_bu_undelete(struct File *file, const char *path) {
+    file->errno = PSXEBUSY;
+    int deviceId = file->deviceId;
+    int port = deviceId >= 0 ? deviceId : deviceId + 15;
+    port >>= 4;
+
+    if (g_buOperation[port] != 0) return 1;
+
+    mcResetStatus();
+    if (!buDevInit(deviceId)) return 1;
+
+    syscall_setDeviceStatus(0);
+    if (buNextFileInternal(deviceId, 0, path) != -1) {
+        file->errno = PSXEEXIST;
+        return 1;
+    }
+    syscall_setDeviceStatus(1);
+    int index = buNextFileInternal(deviceId, 0, path);
+    syscall_setDeviceStatus(0);
+    file->errno = PSXENOENT;
+    if (index == -1) return 1;
+
+    struct BuDirectoryEntry *entries = g_buDirEntries[port];
+    int bitmap[15];
+    for (unsigned i = 0; i < 15; i++) {
+        bitmap[i] = 0;
+    }
+    bitmap[index] = 0x51;
+    // The other blocks of the file, none of which may have a new owner.
+    int block = index;
+    for (int count = (entries[index].fileSize >> 13) - 1; count > 0; count--) {
+        block = entries[block].nextBlock;
+        if ((block < 0) || (block > 14) || (bitmap[block] != 0)) return 1;
+        if (entries[block].allocState != (count == 1 ? 0xa3 : 0xa2)) return 1;
+        bitmap[block] = 0x52;
+    }
+    for (unsigned i = 0; i < 15; i++) {
+        if (bitmap[i]) entries[i].allocState -= 0x50;
+    }
+
+    if (buWriteTOC(deviceId, bitmap) != 0) {
+        for (unsigned i = 0; i < 15; i++) {
+            if (bitmap[i]) entries[i].allocState += 0x50;
+        }
+        file->errno = PSXEBUSY;
+        return 1;
+    }
+
+    file->errno = PSXENOERR;
+    return 0;
 }
 
 static int dev_bu_unsupported() { return -1; }
@@ -625,12 +663,6 @@ int dev_bu_rename(struct File *file, const char *oldName, struct File *unused, c
     return 0;
 }
 
-void dev_bu_deinit() {
-    uint32_t ra;
-    asm("move %0, $ra\n" : "=r"(ra));
-    dev_bu_unimplemented("mcDeinit", ra);
-}
-
 static const struct Device s_cardDevice = {
     .name = "bu",
     .flags = 0x14,
@@ -650,7 +682,7 @@ static const struct Device s_cardDevice = {
     .format = dev_bu_format,
     .chdir = dev_bu_unsupported,
     .rename = dev_bu_rename,
-    .deinit = dev_bu_deinit,
+    .deinit = (void (*)())psxdummy,
     .check = dev_bu_unsupported,
 };
 
