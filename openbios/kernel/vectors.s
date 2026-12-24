@@ -34,15 +34,7 @@ SOFTWARE.
    Maybe this can change later after understanding the
    patches a bit better. */
 
-/* Why did they need to have this as a subfunction...? */
-    .align 2
-    .type getCop0CauseAndEPC, @function
-getCop0CauseAndEPC:
-    mfc0  $v0, $13
-    mfc0  $v1, $14
-    jr    $ra
-    nop
-
+/* This has to come first, see psx-bios.ld. */
     .align 2
     .global exceptionHandler
     .global exceptionHandlerPatchSlot1
@@ -230,6 +222,15 @@ next_priority:
     lw    $s6, 0x24($a0)
     lw    $s7, 0x28($a0)
     move  $v0, $a1 /* *sigh...* */
+    jr    $ra
+    nop
+
+/* Why did they need to have this as a subfunction...? */
+    .align 2
+    .type getCop0CauseAndEPC, @function
+getCop0CauseAndEPC:
+    mfc0  $v0, $13
+    mfc0  $v1, $14
     jr    $ra
     nop
 
