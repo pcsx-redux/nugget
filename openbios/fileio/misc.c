@@ -125,7 +125,7 @@ struct File *findEmptyFile() {
 
 const char *splitFilepathAndFindDevice(const char *name, struct Device **device, int *deviceId) {
     // The retail kernel finds a device by a name of up to 36 characters, digits
-    // included. What does not fit is left out, and no device is found.
+    // included. The rest of a longer one is left out.
     char deviceName[37];
     char *dPtr;
     while (*name == ' ') name++;
