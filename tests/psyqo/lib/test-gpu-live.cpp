@@ -321,3 +321,23 @@ TEST_CASE("primitives are drawn right after reinitialize()", "[gpu-area]") {
         LiveGPU::flip();
     }
 }
+
+// --- Large nodes ---
+
+// The DMA must not send a node of more than 14 words from the list. Bit 23 of the link to it stops
+// the list there, and the interrupt handler sends it.
+TEST_CASE("a chain can start with a large fragment behind another one", "[gpu-large]") {
+    LiveGPU live;
+    static RawFragment<1> s_small, s_last;
+    static RawFragment<20> s_large;
+    s_small.words[0] = s_last.words[0] = 0;
+    for (auto& word : s_large.words) word = 0;
+    s_large.words[19] = 0xe1000555;
+    s_large.head = (20 << 24) | (reinterpret_cast<uintptr_t>(&s_last) & 0xffffff);
+    gpu().chain(s_small);
+    gpu().chain(&s_large, &s_last);
+    CHECK(s_small.head == ((1 << 24) | 0x800000 | (reinterpret_cast<uintptr_t>(&s_large) & 0x7fffff)));
+    gpu().sendChain();
+    gpu().waitReady();
+    CHECK((Hardware::GPU::Ctrl & uint32_t(0x7ff)) == 0x555u);
+}

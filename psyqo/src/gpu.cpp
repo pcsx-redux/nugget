@@ -542,7 +542,9 @@ void psyqo::GPU::chain(uintptr_t *first, uintptr_t *last, size_t count) {
         m_chainHeadOversized = oversized;
     } else {
         uint32_t tailValue = m_chainTailCount | (reinterpret_cast<uintptr_t>(first) & 0xffffff);
-        if (oversized || (count > (c_chainThreshold / 4))) {
+        // Of an already constructed chain, count is the size of the last node.
+        size_t firstCount = first == last ? count : *first >> 24;
+        if (oversized || (firstCount > (c_chainThreshold / 4))) {
             tailValue |= 0x00800000;
             if (oversized) tailValue |= 1;
         }
