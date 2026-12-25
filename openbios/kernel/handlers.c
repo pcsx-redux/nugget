@@ -189,6 +189,7 @@ char *psxstrstr(const char *haystack, const char *needle);
 void *psxmemcpy(void *dst, const void *src, int n);
 void *psxmemmove(void *dst, const void *src, int n);
 void *psxmemset(void *ptr, int c, int n);
+void *psxbzeroA0(void *ptr, int n);
 const void *psxmemchr(const void *s, int c, int n);
 void psxqsort(char *base, int nmemb, size_t size, int (*compar)(const char *, const char *));
 
@@ -207,7 +208,7 @@ static const void *romA0table[0xc0] = {
     // toupper/tolower (and isspace) keep the clean ASCII behaviour for 0x80..0xFF;
     // retail returns garbage read from around a table there, which is not a contract.
     psxstrstr, toupper, tolower, psxbcopy, // 24
-    psxbzero, psxbcmp, psxmemcpy, psxmemset, // 28
+    psxbzeroA0, psxbcmp, psxmemcpy, psxmemset, // 28
     psxmemmove, psxbcmp, psxmemchr, psxrand, // 2c
     psxsrand, psxqsort, unimplementedThunk /*atof*/, user_malloc, // 30
     user_free, psxlsearch, psxbsearch, wrapper_calloc, // 34

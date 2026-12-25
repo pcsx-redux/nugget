@@ -29,6 +29,7 @@ kernel/alloc.c \
 kernel/events.c \
 kernel/flushcache.s \
 kernel/handlers.c \
+kernel/libcmem.s \
 kernel/libcmisc.c \
 kernel/memory-c.c \
 kernel/memory-s.s \

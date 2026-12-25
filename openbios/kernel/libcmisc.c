@@ -242,13 +242,6 @@ char *psxstrtok(char *str, const char *delim) {
     return token;
 }
 
-const void *psxbcopy(const void *src, void *dst, int n) {
-    if (!src) return NULL;
-    if (n < 0) return src;
-    memcpy(dst, src, n);
-    return src;
-}
-
 const void *psxbzero(void *ptr, int n) {
     if (!ptr || n <= 0) return NULL;
     memset(ptr, 0, n);
@@ -395,36 +388,6 @@ char *psxstrstr(const char *haystack, const char *needle) {
         }
     }
     return NULL;
-}
-
-// A0 memcpy/memset/memchr take a signed length and guard NULL, where the clean
-// crt0/string.h versions take size_t. memset returns NULL for a non-positive
-// length, memcpy returns the destination unchanged.
-void *psxmemcpy(void *dst_, const void *src_, int n) {
-    unsigned char *dst = (unsigned char *)dst_;
-    const unsigned char *src = (const unsigned char *)src_;
-    if (dst && n > 0) {
-        for (int i = 0; i < n; i++) dst[i] = src[i];
-    }
-    return dst_;
-}
-
-// When the destination starts inside the source, retail memmove copies
-// backwards, and copies one byte more than asked: len + 1 bytes. Forwards it is
-// memcpy.
-void *psxmemmove(void *dst_, const void *src_, int n) {
-    unsigned char *dst = (unsigned char *)dst_;
-    const unsigned char *src = (const unsigned char *)src_;
-    if (!dst || n <= 0 || dst <= src || dst >= src + n) return psxmemcpy(dst_, src_, n);
-    for (int i = n; i >= 0; i--) dst[i] = src[i];
-    return dst_;
-}
-
-void *psxmemset(void *ptr, int c, int n) {
-    if (!ptr || n <= 0) return NULL;
-    unsigned char *p = (unsigned char *)ptr;
-    for (int i = 0; i < n; i++) p[i] = (unsigned char)c;
-    return ptr;
 }
 
 const void *psxmemchr(const void *s_, int c, int n) {
