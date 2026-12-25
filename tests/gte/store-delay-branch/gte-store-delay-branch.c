@@ -25,9 +25,10 @@ SOFTWARE.
 */
 
 /*
- * gte/store-delay shows that a use of a GTE register sees a new value only with
- * two or more instructions after the mtc2 or ctc2. Here a taken branch is in
- * between, or the write is in its delay slot. The branch and its delay slot
+ * gte/store-delay shows that SQR, OP, mfc2, cfc2 and swc2 see the new value of
+ * the register they use with two or more instructions after the mtc2 or ctc2,
+ * and the old one with one. Here a taken branch is in between, or the write is
+ * in its delay slot. The branch and its delay slot
  * count like any other instruction.
  */
 

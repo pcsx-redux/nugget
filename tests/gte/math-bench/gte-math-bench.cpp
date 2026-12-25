@@ -62,8 +62,8 @@ SOFTWARE.
  * prints "wrap" rather than a wrong number. Every printed delta is also
  * range-checked.
  *
- * This is a hardware-timing test: the emulator does not model GTE latency or
- * memory access costs, so the numbers only mean something on silicon. Under
+ * This is a hardware-timing test: the emulator does not model memory access
+ * costs, so the numbers only mean something on silicon. Under
  * PCSX_TESTS the benchmark is skipped and only the correctness dump runs -
  * that part IS meaningful on the emulator and is how the arms get validated
  * before a hardware run.
@@ -90,9 +90,8 @@ namespace K = psyqo::GTE::Kernels;
 //
 // psyqo::Application::run() sets CU2 for you. This benchmark deliberately does
 // not use Application (run() never returns and blocks on VBlank), so CP0.SR
-// bit 30 has to be set by hand. Without it every cop2 instruction is a no-op
-// and every GTE arm silently reads zeros - which is exactly what the first
-// emulator run showed, and is why the correctness dump exists.
+// bit 30 has to be set by hand. Without it a cop2 instruction raises a
+// coprocessor unusable exception.
 static inline void gteEnable(void) {
     uint32_t sr;
     __asm__ volatile("mfc0 %0, $12" : "=r"(sr));

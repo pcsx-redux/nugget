@@ -140,9 +140,8 @@ CESTER_TEST(edge_ir_over_max, gte_tests,
 // MAC0 overflow boundaries
 // ==========================================================================
 
-// NCLIP with values designed to overflow MAC0
-CESTER_TEST(edge_mac0_positive_overflow, gte_tests,
-    // Maximize cross product: opposing corners of 16-bit range
+// NCLIP with opposing corners of the 16-bit range and the origin
+CESTER_TEST(edge_nclip_corners_cancel_to_zero, gte_tests,
     cop2_put(12, (0x7fff << 16) | 0x7fff);  // (32767, 32767)
     cop2_put(13, (0x8000 << 16) | 0x8000);  // (-32768, -32768)
     cop2_put(14, 0x00000000);                // (0, 0)
@@ -153,16 +152,10 @@ CESTER_TEST(edge_mac0_positive_overflow, gte_tests,
     cop2_get(24, mac0);
     flag = gte_read_flag();
     // SX0*(SY1-SY2) + SX1*(SY2-SY0) + SX2*(SY0-SY1)
-    // = 32767*(-32768) + (-32768)*(0-32767) + 0
-    // = -1073709056 + (-32768)*(-32767)
-    // = -1073709056 + 1073709056 = 0... hmm, that's zero
-    // Actually: 32767*(-32768-0) + (-32768)*(0-32767) + 0*(32767-(-32768))
-    // = 32767*(-32768) + (-32768)*(-32767)
+    // = 32767*(-32768) + (-32768)*(-32767) + 0
     // = -1073709056 + 1073709056 = 0
-    // Need asymmetric triangle for overflow
-    ramsyscall_printf("MAC0 overflow test: MAC0=%d FLAG=0x%08x (F16=%u F15=%u)\n",
+    ramsyscall_printf("NCLIP corners: MAC0=%d FLAG=0x%08x (F16=%u F15=%u)\n",
                       mac0, flag, (flag >> 16) & 1, (flag >> 15) & 1);
-    // Cancels to zero - no actual overflow despite the test name
     cester_assert_int_eq(0, mac0);
     cester_assert_uint_eq(0x00000000, flag);
 )

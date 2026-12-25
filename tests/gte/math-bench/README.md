@@ -72,8 +72,8 @@ loudly, it flatters the CPU.
 
 Note the GTE is enabled by hand (`CU2` in `CP0.SR`) because this program does
 not use `psyqo::Application` - `Application::run()` never returns and blocks on
-VBlank. Without that, every cop2 instruction is a silent no-op and every GTE
-arm reads zeros, which is exactly what the first emulator run showed.
+VBlank. Without that, a cop2 instruction raises a coprocessor unusable
+exception.
 
 ## Build
 
@@ -93,8 +93,9 @@ Upload the `.ps-exe` to hardware and capture serial. The binary parks in an
 infinite loop after printing, so a farm run ends `TIMEOUT`; the proof is a
 populated `serial.log`, not the verdict.
 
-On the emulator the timings are meaningless - Redux models neither GTE latency
-nor memory access costs - and the instrument check says so in-band. Use the
+On the emulator the timings are meaningless - Redux makes GTE reads and
+commands wait for a running command, but does not model memory access costs -
+and the instrument check says so in-band. Use the
 emulator to validate the correctness dump, hardware for the numbers.
 
 ## Built, but not run, with the other tests

@@ -34,7 +34,8 @@ so `stall=14.93` is 15:
 | GPF                      | 5      |
 | GPL                      | 5      |
 
-These are the cycle counts in the psx-spx command list, all 23 of them.
+These are the cycle counts in the psx-spx command list, for all 22 commands
+(MVMVA has two rows).
 NCCS reads 17.09 rather than 16.93 on both consoles: 10 cycles over the
 block, not a whole cycle per command.
 

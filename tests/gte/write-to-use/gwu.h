@@ -45,9 +45,10 @@ SOFTWARE.
  *
  * The last column of each cell is the cached result from SCPH-1000, -1001,
  * -5501 (two) -7001 and -9002 (see RESULTS.md). A letter that is the same
- * at every A is checked against it, and the program returns 1 on any
- * difference; '?' marks a letter that moves with A or between consoles,
- * which is printed and not checked. The uncached pass is printed only.
+ * at every A is checked against it. The program returns 2 when only X
+ * letters differ, and 1 on any other difference. '?' marks a letter that
+ * moves with A or between consoles, which is printed and not checked. The
+ * uncached pass is printed only.
  */
 
 #pragma once
