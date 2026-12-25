@@ -488,8 +488,7 @@ void psyqo::GPU::downloadFromVRAM(uint16_t *data, Rect region) {
 void psyqo::GPU::downloadFromVRAM(uint16_t *data, Rect region, eastl::function<void()> &&callback,
                                   DMA::DmaCallback dmaCallback) {
     if (hasNoPixels(region)) {
-        Kernel::assert(dmaCallback == DMA::FROM_MAIN_LOOP, "Empty DMA transfer with ISR callback aren't supported");
-        Kernel::queueCallback(eastl::move(callback));
+        completeWithoutTransfer(eastl::move(callback), dmaCallback);
         return;
     }
     uintptr_t ptr = reinterpret_cast<uintptr_t>(data);
