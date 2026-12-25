@@ -79,14 +79,6 @@ KernelEventFunction allocateEventFunction(eastl::function<void()>&& lambda) {
     __builtin_unreachable();
 }
 
-int printfStub(const char* fmt, ...) {
-    va_list args;
-    va_start(args, fmt);
-    int r = vxprintf([](const char* data, int size, void*) { syscall_write(1, data, size); }, nullptr, fmt, args);
-    va_end(args);
-    return r;
-}
-
 eastl::array<eastl::function<bool(uint32_t)>, 16> s_breakHandlers;
 eastl::fixed_vector<eastl::function<bool(uint32_t)>, 4> s_psyqoBreakHandlers;
 
@@ -115,6 +107,14 @@ void psyqo::Kernel::queuePsyqoBreakHandler(eastl::function<bool(uint32_t)>&& han
 bool psyqo::Kernel::isKernelTakenOver() { return s_tookOverKernel; }
 
 extern "C" {
+// What the A0 printf call becomes. The monitor's A0 dispatcher also calls it.
+int psyqoPrintf(const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    int r = vxprintf([](const char* data, int size, void*) { syscall_write(1, data, size); }, nullptr, fmt, args);
+    va_end(args);
+    return r;
+}
 void psyqoExceptionHandler(uint32_t ireg) {
     constexpr uint32_t start = static_cast<uint32_t>(psyqo::Kernel::IRQ::VBlank);
     constexpr uint32_t end = static_cast<uint32_t>(psyqo::Kernel::IRQ::Max);
@@ -148,7 +148,7 @@ void psyqo::Kernel::takeOverKernel() {
         for (unsigned i = 0; i < 4; i++) exceptionHandler[i] = psyqoExceptionVector[i];
         uint32_t* const handlers = reinterpret_cast<uint32_t*>(0xa0);
         // We want to redirect printf, but nothing else.
-        uintptr_t printfAddr = reinterpret_cast<uintptr_t>(printfStub);
+        uintptr_t printfAddr = reinterpret_cast<uintptr_t>(psyqoPrintf);
         uint16_t hi = printfAddr >> 16;
         uint16_t lo = printfAddr & 0xffff;
         if (lo >= 0x8000) hi++;
@@ -401,7 +401,9 @@ void psyqo::Kernel::Internal::prepare(Application& application) {
     dicr |= 0x800000;
     Hardware::CPU::DICR = dicr;
 
-    for (auto& i : getInitializers()) i(application);
+    // Not a range for: an initializer can add another one, to run after all the others.
+    auto& initializers = getInitializers();
+    for (unsigned i = 0; i < initializers.size(); i++) initializers[i](application);
 }
 
 namespace {

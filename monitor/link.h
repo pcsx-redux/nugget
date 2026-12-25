@@ -36,8 +36,12 @@ SOFTWARE.
 #include "monitor/link-sio1.h"
 #elif defined(MONITOR_LINK_FT232H)
 #include "monitor/link-ft232h.h"
+#elif defined(MONITOR_LINK_EXTERNAL)
+/* The unit that includes this has defined the link functions itself, and
+   MONITOR_LINK_IS_STREAM for a byte link (psyqo/src/monitor-transport.cpp). */
 #else
-#error "no monitor link selected: define MONITOR_LINK_ATCONS, MONITOR_LINK_SIO1 or MONITOR_LINK_FT232H"
+#error \
+    "no monitor link selected: define MONITOR_LINK_ATCONS, MONITOR_LINK_SIO1, MONITOR_LINK_FT232H or MONITOR_LINK_EXTERNAL"
 #endif
 
 /* A byte link (MONITOR_LINK_IS_STREAM) carries the DESIGN 2a stream: console
