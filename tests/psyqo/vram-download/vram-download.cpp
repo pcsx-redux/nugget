@@ -323,6 +323,8 @@ bool TestScene::checkFile(const char* name, Rect region, bool is24bits) {
 void TestScene::dumps() {
     if (!s_hasHost) {
         ramsyscall_printf("no PCDRV host, the dumps are not checked\n");
+        // The emulator has one, with -pcdrv.
+        if (pcsx_present()) m_failures++;
         return;
     }
     const auto& mode = c_modes[m_mode];
