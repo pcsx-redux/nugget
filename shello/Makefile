@@ -1,5 +1,9 @@
 TARGET = shello
 TYPE = ps-exe
+# ps1-packer, from PCSX-Redux: the one it builds when this directory is part of
+# its tree, or the one in PATH.
+PS1PACKER ?= $(or $(firstword $(wildcard ../../../ps1-packer ../../../ps1-packer.exe)),ps1-packer)
+
 
 SRCS = \
 crt0.s \
@@ -51,7 +55,7 @@ blip.o: ../shell/blip.hit
 # The symbols are named after the C shell's, so openbios links either one.
 ifeq ($(PACK_SHELL),true)
 shello.bin: shello.ps-exe
-	../../../ps1-packer shello.ps-exe -tload 0x80030000 -raw -o shello.bin
+	$(PS1PACKER) shello.ps-exe -tload 0x80030000 -raw -o shello.bin
 else
 shello.bin: shello.elf
 	$(PREFIX)-objcopy -O binary -R .PSX_EXE_Header $< $@

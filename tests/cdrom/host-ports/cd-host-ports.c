@@ -31,16 +31,6 @@ SOFTWARE.
 
 #include <stdint.h>
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include "common/syscalls/syscalls.h"
 
 #undef unix
@@ -169,7 +159,7 @@ CESTER_TEST(mask_and_status_banks, cd_host_ports,
 // PRMWRDY goes to 0 with the 16th parameter byte. The flags follow a counter
 // that wraps at 32: a 17th byte sets PRMWRDY again, and after the 32nd the
 // FIFO reports empty.
-CESTER_MAYBE_TEST(parameter_fifo_depth, cd_host_ports,
+CESTER_TEST(parameter_fifo_depth, cd_host_ports,
     static uint8_t flags[49];
     cdpBank(0);
     flags[0] = CDP_REG(0) & 0x18;
@@ -194,7 +184,7 @@ CESTER_MAYBE_TEST(parameter_fifo_depth, cd_host_ports,
 // CLRPRM works every time when it is written alone or together with the cause
 // bits. In a second write right behind a first one it is often lost: this
 // is printed only, since the number changes from one power-on to the next.
-CESTER_MAYBE_TEST(clear_parameters, cd_host_ports,
+CESTER_TEST(clear_parameters, cd_host_ports,
     int left[4];
     for (int way = 0; way < 4; way++) {
         left[way] = 0;
@@ -226,7 +216,7 @@ CESTER_MAYBE_TEST(clear_parameters, cd_host_ports,
 // same 16 bytes again. RSLRRDY is 0 only once the exact length of the answer
 // has been read. One read more sets it again, and it comes back to 0 after
 // 32 more reads.
-CESTER_MAYBE_TEST(result_fifo_depth, cd_host_ports,
+CESTER_TEST(result_fifo_depth, cd_host_ports,
     static uint8_t value[40];
     static uint8_t ready[41];
     int cause = leaveVersionPending();
@@ -257,7 +247,7 @@ CESTER_MAYBE_TEST(result_fifo_depth, cd_host_ports,
 // and writable, result ready.
 // Auto increment on: the bytes come from 1F801800h to 1F801803h, and the load
 // takes one byte out of the result FIFO.
-CESTER_MAYBE_TEST(wide_loads, cd_host_ports,
+CESTER_TEST(wide_loads, cd_host_ports,
     cester_assert_uint_eq(0, s_dev5 & 0x2000);
     int cause0 = leaveVersionPending();
     autoIncrement(0);
@@ -291,7 +281,7 @@ CESTER_MAYBE_TEST(wide_loads, cd_host_ports,
 // Auto increment off: a wide store writes every one of its bytes, low byte
 // first, to the addressed register. ADDRESS keeps the last one, and no other
 // register is touched: 0100h does not start command 01h.
-CESTER_MAYBE_TEST(wide_stores_fixed, cd_host_ports,
+CESTER_TEST(wide_stores_fixed, cd_host_ports,
     uint32_t r;
     r = wideStore(0, 2, 0x0102);
     cester_assert_uint_eq(0x100ff, r);
@@ -312,7 +302,7 @@ CESTER_MAYBE_TEST(wide_stores_fixed, cd_host_ports,
 // Auto increment on: the bytes go to consecutive registers, and the bank
 // written by byte 0 already applies to byte 1. 0100h selects bank 0 and
 // starts GetStat; 00150001h selects bank 1 and sets HINTMSK to 15h.
-CESTER_MAYBE_TEST(wide_stores_step, cd_host_ports,
+CESTER_TEST(wide_stores_step, cd_host_ports,
     uint32_t r;
     r = wideStore(1, 2, 0x0100);
     cester_assert_uint_eq(0x003ff, r);
@@ -323,7 +313,7 @@ CESTER_MAYBE_TEST(wide_stores_step, cd_host_ports,
 
 // Halfword stores to PARAMETER push two bytes each: the FIFO is full after
 // eight. Eight byte stores leave it half full.
-CESTER_MAYBE_TEST(halfword_parameters, cd_host_ports,
+CESTER_TEST(halfword_parameters, cd_host_ports,
     uint32_t half = 0;
     uint32_t byte = 0;
     cdpBank(0);

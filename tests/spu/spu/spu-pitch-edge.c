@@ -33,33 +33,6 @@ INCLUDE_PCM(pitch_edge_fmod_high_pitch_clip);
 CESTER_BODY(
 static uint16_t s_pitch_edge_ref[512];
 
-static uint32_t spu_pitch_edge_hash_capture(void) {
-    uint32_t h = 2166136261u;
-    for (int i = 0; i < 512; i++) {
-        h ^= (uint16_t)s_capture[i];
-        h *= 16777619u;
-    }
-    return h;
-}
-
-static void spu_pitch_edge_observe(const char *name) {
-    int16_t min = (int16_t)s_capture[0];
-    int16_t max = (int16_t)s_capture[0];
-    unsigned changes = 0;
-    for (int i = 1; i < 512; i++) {
-        int16_t v = (int16_t)s_capture[i];
-        if (v < min) min = v;
-        if (v > max) max = v;
-        if (s_capture[i] != s_capture[i - 1]) changes++;
-    }
-    ramsyscall_printf("OBS spu_pitch_edge golden %s.test.pcm hash=0x%08x "
-                      "first=0x%04x mid=0x%04x last=0x%04x "
-                      "min=0x%04x max=0x%04x changes=%u\n",
-                      name, spu_pitch_edge_hash_capture(), s_capture[0],
-                      s_capture[256], s_capture[511], (uint16_t)min,
-                      (uint16_t)max, changes);
-}
-
 static void spu_pitch_edge_copy_sample(uint32_t spuAddr, const uint8_t *sample64) {
     for (int i = 0; i < 64; i++) s_upload[i] = sample64[i];
     for (int i = 64; i < 128; i++) s_upload[i] = 0xaa;
@@ -137,11 +110,18 @@ static void spu_pitch_edge_run_fmod(const uint8_t *modSample64,
         cester_assert_int_eq(0, spu_compare_golden(#name, s_capture, name)); \
     } while (0)
 #else
-#define SPU_PITCH_EDGE_ASSERT_GOLDEN(name) spu_pitch_edge_observe(#name)
+#define SPU_PITCH_EDGE_ASSERT_GOLDEN(name) ((void)0)
+#endif
+
+// Skipped until there is a golden to compare with.
+#if defined(SPU_DUMP) || SPU_PITCH_EDGE_GOLDENS_AVAILABLE
+#define SPU_PITCH_EDGE_GOLDEN_TEST CESTER_TEST
+#else
+#define SPU_PITCH_EDGE_GOLDEN_TEST CESTER_SKIP_TEST
 #endif
 
 #define SPU_PITCH_EDGE_TEST(NAME, PITCH) \
-CESTER_TEST(pitch_edge_##NAME, spu_tests, \
+SPU_PITCH_EDGE_GOLDEN_TEST(pitch_edge_##NAME, spu_tests, \
     run_voice1_with_sample(kAdpcmTriangle, (PITCH)); \
     SPU_PITCH_EDGE_ASSERT_GOLDEN(pitch_edge_##NAME); \
 )
@@ -176,22 +156,22 @@ SPU_PITCH_EDGE_CLIP_TEST(7fff_clip, 0x7fff)
 SPU_PITCH_EDGE_CLIP_TEST(8000_signed, 0x8000)
 SPU_PITCH_EDGE_CLIP_TEST(ffff_signed, 0xffff)
 
-CESTER_TEST(pitch_edge_fmod_disabled_control, spu_tests,
+SPU_PITCH_EDGE_GOLDEN_TEST(pitch_edge_fmod_disabled_control, spu_tests,
     spu_pitch_edge_run_fmod(kAdpcmSine394Hz, 0x0400, kAdpcmSine, 0x1000, 0);
     SPU_PITCH_EDGE_ASSERT_GOLDEN(pitch_edge_fmod_disabled_control);
 )
 
-CESTER_TEST(pitch_edge_fmod_sine_sweep, spu_tests,
+SPU_PITCH_EDGE_GOLDEN_TEST(pitch_edge_fmod_sine_sweep, spu_tests,
     spu_pitch_edge_run_fmod(kAdpcmSine394Hz, 0x0400, kAdpcmSine, 0x1000, 1);
     SPU_PITCH_EDGE_ASSERT_GOLDEN(pitch_edge_fmod_sine_sweep);
 )
 
-CESTER_TEST(pitch_edge_fmod_square_edges, spu_tests,
+SPU_PITCH_EDGE_GOLDEN_TEST(pitch_edge_fmod_square_edges, spu_tests,
     spu_pitch_edge_run_fmod(kAdpcmSquare, 0x1000, kAdpcmSine, 0x2000, 1);
     SPU_PITCH_EDGE_ASSERT_GOLDEN(pitch_edge_fmod_square_edges);
 )
 
-CESTER_TEST(pitch_edge_fmod_high_pitch_clip, spu_tests,
+SPU_PITCH_EDGE_GOLDEN_TEST(pitch_edge_fmod_high_pitch_clip, spu_tests,
     spu_pitch_edge_run_fmod(kAdpcmSquare, 0x1000, kAdpcmSine, 0x4000, 1);
     SPU_PITCH_EDGE_ASSERT_GOLDEN(pitch_edge_fmod_high_pitch_clip);
 )

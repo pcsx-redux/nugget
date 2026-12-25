@@ -13,15 +13,15 @@ LDFLAGS += \
 
 include $(PSYQOLUADIR)../psyqo/psyqo.mk
 
-$(PSYQOLUADIR)libpsyqo-lua.a:
+$(PSYQOLUADIR)libpsyqo-lua.a: FORCE
 	$(MAKE) -C $(PSYQOLUADIR) BUILD=$(BUILD) CPPFLAGS_$(BUILD)="$(CPPFLAGS_$(BUILD))" LDFLAGS_$(BUILD)="$(LDFLAGS_$(BUILD))"
 
-$(PSYQOLUADIR)../third_party/psxlua/src/liblua.a:
+$(PSYQOLUADIR)../third_party/psxlua/src/liblua.a: FORCE
 	$(MAKE) -C $(PSYQOLUADIR)../third_party/psxlua/ psx
 
 clean::
 	$(MAKE) -C $(PSYQOLUADIR) clean
 	$(MAKE) -C $(PSYQOLUADIR)../third_party/psxlua/ clean
 
-.PHONY: clean $(PSYQOLUADIR)libpsyqo-lua.a $(PSYQOLUADIR)../third_party/psxlua/src/liblua.a
+.PHONY: clean FORCE
 endif

@@ -24,6 +24,8 @@ EMU=${1:?usage: $0 <pcsx-redux> [openbios.bin]}
 BIOS=${2:-openbios/openbios.bin}
 JOBS=${JOBS:-$(nproc)}
 TIMEOUT=${TIMEOUT:-60}
+# A run with these leaves the test's XML report behind, and fails without it.
+REPORT='-pcdrv -pcdrvbase @HOME@ -guestarg=--reporter -guestarg=xml -guestarg=--out -guestarg=report.xml'
 
 CESTER='^Synthesis: SUCCESS Tests: [0-9]+ \| Passing: [1-9][0-9]* \| Failing: 0'
 
@@ -36,6 +38,8 @@ TESTS=(
     "kernel-heap;bios/kernel-heap/kernel-heap;interpreter dynarec;$CESTER;"
     "kernel-setconf;bios/kernel-setconf/kernel-setconf;interpreter dynarec;$CESTER;"
     "kernel-files;bios/kernel-files/kernel-files;interpreter dynarec;$CESTER;"
+    "cd-conformance;bios/cd-conformance/cd-conformance;interpreter dynarec;$CESTER;-exec dofile('tests/bios/cd-conformance/make-disc.lua')('full');240"
+    "cd-conformance-no-disc;bios/cd-conformance/cd-conformance;interpreter dynarec;$CESTER;"
     "tty-circ;bios/tty-circ/tty-circ;interpreter dynarec;$CESTER;"
     "libc-conformance;bios/libc-conformance/libc-conformance;interpreter dynarec;$CESTER;"
     "cop0;cpu/cop0/cop0;interpreter;$CESTER;-debugger"
@@ -107,7 +111,6 @@ TESTS=(
     "cd-command-overlap;cdrom/command-overlap/cd-command-overlap;interpreter dynarec;$CESTER;"
     "alloc-tracker;tooling/alloc-tracker/alloc-tracker;interpreter;^alloc-tracker: all [0-9]+ checks passed;-debugger"
     "get-random;tooling/get-random/get-random;interpreter dynarec;^get-random: PASS$;"
-    "report-scratchpad;tooling/report-scratchpad/report-scratchpad;interpreter dynarec;$CESTER;"
     "stack-bounds;tooling/stack-bounds/stack-bounds;interpreter;^stack-bounds: PASS;"
     "stack-bounds-churn;tooling/stack-bounds-churn/stack-bounds-churn;interpreter;^stack-bounds-churn: PASS;"
     "stack-bounds-heap-quiet;tooling/stack-bounds-heap-quiet/stack-bounds-heap-quiet;interpreter;^stack-bounds-heap-quiet: PASS;"
@@ -127,6 +130,7 @@ TESTS=(
     "gte-unused-commands;gte/unused-commands/gte-unused-commands;interpreter dynarec;$CESTER;"
     "memctrl-map;bus/memctrl-map/memctrl-map;interpreter dynarec;$CESTER;"
     "gte-read-delay;gte/read-delay/gte-read-delay;interpreter dynarec;$CESTER;"
+    "fetch-map;cpu/fetch-map/fetch-map;interpreter;$CESTER;"
     "gte-store-delay-branch;gte/store-delay-branch/gte-store-delay-branch;interpreter dynarec;$CESTER;"
     "icache;cpu/icache/icache;interpreter;$CESTER;"
     "isc-const;cpu/isc-const/isc-const;interpreter dynarec;$CESTER;"
@@ -148,13 +152,19 @@ TESTS=(
     "memcard;sio/memcard/memcard;interpreter;^memcard port 0: all [0-9]+ checks passed;;240"
     "memcard-bios;bios/memcard-bios/memcard-bios;interpreter;^memcard-bios port 0: all [0-9]+ checks passed;;120"
     "memcard-files;bios/memcard-files/memcard-files;interpreter;$CESTER;;120"
+    "card-conformance;bios/card-conformance/card-conformance;interpreter dynarec;$CESTER;-exec PCSX.settings.emulator.Mcd2Inserted=false;240"
+    "card-conformance-no-writes;bios/card-conformance-no-writes/card-conformance-no-writes;interpreter dynarec;$CESTER;-exec PCSX.settings.emulator.Mcd1Inserted=false;120"
+    "card-write-error;bios/card-write-error/card-write-error;interpreter dynarec;$CESTER;-exec dofile('tests/bios/card-write-error/setup.lua');240"
+    "pad-empty-port;bios/pad-empty-port/pad-empty-port;interpreter;$CESTER;-debugger -exec dofile('tests/bios/pad-empty-port/setup.lua')"
+    "ack-wait;bios/ack-wait/ack-wait;interpreter dynarec;$CESTER;"
     "memcard-pad;sio/memcard-pad/memcard-pad;interpreter;^memcard-pad port 0: all [0-9]+ checks passed;;120"
     "memcard-eject;sio/memcard-eject/memcard-eject;interpreter dynarec;^memcard-eject: all [0-9]+ checks passed;-exec dofile('tests/sio/memcard-eject/setup.lua');240"
     "memset;libc/memset/memset;interpreter dynarec;$CESTER;"
     "pcdrv;tooling/pcdrv/pcdrv;interpreter dynarec;$CESTER;-pcdrv -pcdrvbase @HOME@"
     "pcdrv-net-off;tooling/pcdrv-net-off/pcdrv-net-off;interpreter dynarec;$CESTER;-pcdrv -pcdrvbase @HOME@"
     "pcdrv-probe-off;tooling/pcdrv-probe-off/pcdrv-probe-off;interpreter dynarec;$CESTER;-no-pcdrv"
-    "psyqo;psyqo/lib/psyqo-tests;interpreter dynarec;^All tests passed!;"
+    "psyqo;psyqo/lib/psyqo-tests;interpreter dynarec;^All tests passed!;$REPORT"
+    "report-cester;tooling/pcdrv/pcdrv;interpreter dynarec;^</testsuite>;$REPORT"
     "cdda-waterfall-spectrum;psyqo/cdda-waterfall-spectrum/cdda-waterfall-spectrum;interpreter dynarec;^All tests passed!;"
     "psyqo-cdrom-status;psyqo/cdrom-status/cdrom-status;interpreter dynarec;^All CD-ROM status checks passed;-exec dofile('tests/psyqo/cdrom-status/setup.lua')"
     "psyqo-dmachain;psyqo/dmachain/dmachain;interpreter dynarec;^All 3 arms passed;"
@@ -178,7 +188,18 @@ TESTS=(
     "spu-adpcm-decode;spu/adpcm-decode/spu-adpcm-decode;interpreter dynarec;$CESTER;"
     "spu-volsweep;spu/volsweep/spu-volsweep;interpreter;^SPUVOLSWEEP: PASS \(0 failures\);"
     "spu-irqrefire;spu/irqrefire/spu-irqrefire;interpreter;^SPUIRQREFIRE: PASS \(0 failures\);"
+    "spu-endx;spu/endx/spu-endx;interpreter dynarec;^SPUENDX: PASS;"
+    "spu-endmute;spu/endmute/spu-endmute;interpreter dynarec;^SPUENDMUTE: PASS;"
+    "spu-endredirect;spu/endredirect/spu-endredirect;interpreter dynarec;^SPUENDREDIRECT: PASS;"
+    "spu-flag07;spu/flag07/spu-flag07;interpreter dynarec;^FLAG07: PASS \(0 failures\);"
+    "spu-konlatch;spu/konlatch/spu-konlatch;interpreter dynarec;^SPUKONLATCH: PASS failures=0;"
+    "spu-offvoice;spu/offvoice/spu-offvoice;interpreter dynarec;^SPUOFFVOICE: PASS;"
+    "spu-revirq;spu/revirq/spu-revirq;interpreter dynarec;^REVIRQ: PASS \(0 failures\);"
     "cop0-write-keeps-registers;cpu/cop0-write-keeps-registers/cop0-write-keeps-registers;interpreter dynarec;$CESTER;"
+    "io-map;cpu/io-map/io-map;interpreter;$CESTER;"
+    "dcache;cpu/dcache/dcache;interpreter dynarec;$CESTER;"
+    "mdec-status;mdec/status/mdec-status;interpreter dynarec;$CESTER;"
+    "msan;tooling/msan/msan;interpreter dynarec;$CESTER;"
     "timers;timers/timers/timers;interpreter dynarec;$CESTER;"
     "timers-irq-modes;timers/irq-modes/timers-irq-modes;interpreter dynarec;$CESTER;"
     "sio1-ack;sio/sio1-ack/sio1-ack;interpreter dynarec;$CESTER;"
@@ -191,10 +212,33 @@ for s in edges-clipping line-endpoints-mask-bit edge-walker-stress texture-basic
          uv-overflow slanted-gouraud dither-semi dither-classes tex-depth-3 semi-gate narrow-area; do
     TESTS+=("gpu-raster-$s;gpu/raster/$s/gpu-raster-$s;interpreter;$CESTER;")
 done
+# Booted from its disc by the kernel, see run_one. The disc's SYSTEM.CNF, and
+# what the program has to find: EvCBs, TCBs, stack top, stack pointer, a0,
+# arguments. The kernel's own stack pointer is not fixed.
+while read -r variant events threads stack sp argc args; do
+    TESTS+=("cd-boot-$variant;bios/cd-boot/cd-boot;interpreter dynarec;^cd-boot: events $events threads $threads \(safe\) stack $stack sp $sp a0 $argc a1 0 args \[$args\]$;-fastboot -exec dofile('tests/bios/cd-conformance/make-disc.lua')('$variant')")
+done <<'END'
+full 12 5 801ffe00 801ffe00 1
+none 10 4 801fff00 801fff00 1
+args 12 5 801ffe00 801ffe00 1 one two
+loadexec 12 5 801ffe00 801fff00 1 loadexec
+event 12 4 00000000 801f[0-9a-f]{4} 1
+tcb 10 5 00000000 801f[0-9a-f]{4} 1
+boot 10 4 00000000 801f[0-9a-f]{4} 1
+blank 10 4 00000000 801f[0-9a-f]{4} 1
+junk 10 4 00000000 801f[0-9a-f]{4} 1
+END
 PROBE='^SUMMARY name=[^ ]+ passed=[1-9][0-9]* failed=0'
-TESTS+=("2mb-vram-bank-probe-1mb;gpu/2mb-vram/bank-probe/bank-probe;interpreter;$PROBE;")
-TESTS+=("2mb-vram-clut-y-fold-1mb;gpu/2mb-vram/clut-y-fold/clut-y-fold;interpreter;$PROBE;")
-for d in bank-probe clut-y-fold drawing-area-y drawing-offset-y gate-flip-queued primitives-cross texpage-upper transfer-h-quirk \
+# These two exit 0 with one bank and with two, so each run also names the bank
+# it has to find: an open gate reads open bus with 1MB and the second bank with
+# 2MB, and clut-y-fold draws a fourth time only when the second bank is there.
+BANK='^RESULT bank-probe summary lower_ok=1 gate0=mirror gate1='
+FOLD='^SUMMARY name=clut-y-fold passed='
+TESTS+=("2mb-vram-bank-probe-1mb;gpu/2mb-vram/bank-probe/bank-probe;interpreter;${BANK}open-bus$;")
+TESTS+=("2mb-vram-bank-probe;gpu/2mb-vram/bank-probe/bank-probe;interpreter;${BANK}real$;-2mbvram")
+TESTS+=("2mb-vram-clut-y-fold-1mb;gpu/2mb-vram/clut-y-fold/clut-y-fold;interpreter;${FOLD}3 failed=0;")
+TESTS+=("2mb-vram-clut-y-fold;gpu/2mb-vram/clut-y-fold/clut-y-fold;interpreter;${FOLD}4 failed=0;-2mbvram")
+for d in drawing-area-y drawing-offset-y gate-flip-queued primitives-cross texpage-upper transfer-h-quirk \
          transfer-wrap-y vram-blit-y vram-transfers-y; do
     TESTS+=("2mb-vram-$d;gpu/2mb-vram/$d/$d;interpreter;$PROBE;-2mbvram")
 done
@@ -208,16 +252,16 @@ SKIPS=(
     "cpu/bus-timing/bus-timing|hardware timings to within 4 cycles, which the emulator does not reproduce"
     "cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints CD command timings, no verdict"
     "cpu/cop0-sr/cop0-sr|hardware probe: prints what each SR bit does, no verdict, and ends in the ROM through BEV"
-    "cdrom/commands/cdrom-commands|needs the disc from cdrom/common/create-test-iso.lua and the CD-ROM code from pcsx-redux#1129"
-    "cdrom/reading/cdrom-reading|needs the disc from cdrom/common/create-test-iso.lua and the CD-ROM code from pcsx-redux#1129"
-    "cdrom/playback/cdrom-playback|needs the disc from cdrom/common/create-test-iso.lua and the CD-ROM code from pcsx-redux#1129"
-    "cdrom/race/cdrom-race|needs the disc from cdrom/common/create-test-iso.lua and the CD-ROM code from pcsx-redux#1129"
-    "cdrom/errors/cdrom-errors|needs the disc from cdrom/common/create-test-iso.lua and the CD-ROM code from pcsx-redux#1129"
+    "cdrom/no-disc/cd-no-disc|the emulator answers most commands without a disc as if there was one"
+    "cdrom/commands/cdrom-commands|needs the full-size disc from cdrom/common/create-test-iso.lua, run by the pcsx-redux gtests"
+    "cdrom/reading/cdrom-reading|needs the full-size disc from cdrom/common/create-test-iso.lua, run by the pcsx-redux gtests"
+    "cdrom/playback/cdrom-playback|needs the full-size disc from cdrom/common/create-test-iso.lua, run by the pcsx-redux gtests"
+    "cdrom/race/cdrom-race|needs the full-size disc from cdrom/common/create-test-iso.lua, run by the pcsx-redux gtests"
+    "cdrom/errors/cdrom-errors|needs the full-size disc from cdrom/common/create-test-iso.lua and Lua that moves the lid, run by the pcsx-redux gtests"
     "cdrom/edc-probe/edc-probe|hardware probe: needs the disc from cdrom/common/create-test-iso.lua, prints what the drive does with bad EDC/ECC sectors, no verdict"
     "dma/modes/dma-modes|hardware probe: prints DMA register states per sync mode, loops forever, no verdict"
     "dma/priority/dma-priority|hardware probe: prints DMA arbitration timings, loops forever, no verdict"
     "spu/wide-writes/spu-wide-writes|hardware probe: prints SPU write miss counts, loops forever, no verdict"
-    "cpu/dcache/dcache|emulator gap: the BIU d-cache-as-scratchpad modes are not modelled"
     "gpu/dma-chain-polygons/dma-chain-polygons|probe: loops forever, no verdict"
     "gpu/nop/gpu-nop|probe: loops forever, no verdict"
     "gpu/fifo/gpu-fifo|hardware probe: prints FIFO readings, no verdict"
@@ -232,13 +276,6 @@ SKIPS=(
     "cpu/mult-timing/mult-timing|hardware probe: the emulator does not model multiply latency, prints timings, no verdict"
     "gte/timing/gte-timing|hardware probe: prints GTE command timings, no verdict"
     "pocketstation/memmap/pocketstation-memmap|needs a PocketStation in a card slot (every assert is hardware-only)"
-    "spu/endx/spu-endx|needs the SPU from pcsx-redux#2077 in the dev AppImage"
-    "spu/endmute/spu-endmute|needs the ENVX end-block fix in pcsx-redux"
-    "spu/flag07/spu-flag07|needs the ADPCM flag-byte repeat fix in pcsx-redux"
-    "spu/revirq/spu-revirq|needs the reverb-area IRQ in pcsx-redux"
-    "spu/endredirect/spu-endredirect|needs the end-block redirect from pcsx-redux#2355 in the dev AppImage"
-    "spu/konlatch/spu-konlatch|needs the key-on timeline in pcsx-redux"
-    "spu/offvoice/spu-offvoice|needs the SPU from pcsx-redux#2077 in the dev AppImage"
     "spu/upload-tail/spu-upload-tail|hardware probe: prints per-arm tail loss across wait strategies, verdict only on its own controls"
     "spu/modplayer-upload-tail/modplayer-upload-tail|hardware probe: prints per-arm tail loss across wait strategies, verdict only on its own controls"
     "bus/mmio-partial-writes/mmio-partial-writes|probe: loops forever, no verdict"
@@ -247,7 +284,6 @@ SKIPS=(
     "cpu/bcc-store/bcc-store|hardware probe: prints where each BCC/IsC store goes, no verdict"
     "cpu/spad-isc/spad-isc|hardware probe: prints what scratchpad accesses do under each BCC/IsC, no verdict"
     "cpu/isc-bus/isc-bus|hardware probe: prints bus errors and i-cache hits for unmapped addresses under IsC, no verdict"
-    "cpu/io-map/io-map|needs the bus errors of unused I/O, control and expansion addresses, which the emulator does not raise"
     "cpu/bus-boundary/bus-boundary|hardware probe: prints bus errors and values at memory-map edges and RAM_SIZE windows, no verdict"
     "bios/pad-timeout/pad-timeout|times the retail kernel's controller driver at places it finds by their instructions, which OpenBIOS does not have"
     "cdrom/decoder-regs/cd-decoder-regs|needs subfunction 71h of command 19h, which the emulator answers with an error"
@@ -258,14 +294,12 @@ SKIPS=(
     "dma/f8fc/dma-f8fc|hardware probe: prints 1F8010F8h/1F8010FCh around DMA transfers, no verdict"
     "bus/exp2-width/exp2-width|hardware probe: prints every access width to the EXP2 region, no verdict"
     "gpu/info8/gpu-info8|hardware probe: prints GP1(10h) index 08h readings, no verdict"
-    "mdec/status/mdec-status|no case passes in the emulator yet: MDEC1 always reads 0 there"
     "mdec/roundtrip/mdec-roundtrip|rig: needs a job file over pcdrv, writes the decoded output back, no verdict"
     "gpu/scanline-timing/scanline-timing|hardware probe: prints scanline and frame lengths, loops forever, no verdict"
     "spu/capring/spu-capring|hardware probe: prints capture ring readings, no verdict"
     "spu/envx/spu-envx|hardware probe: prints ENVX readings beside the expected values, always exits 0"
     "spu/revread/revread|hardware probe: graded on the digital audio tap, loops forever, no verdict"
     "spu/revstream/revstream|reverb stimulus for the digital audio tap: loops forever, no verdict"
-    "tooling/msan/msan|needs the msan fix from pcsx-redux#2203 in the dev AppImage"
     "tooling/msan-trip/msan-trip|expects exit 1, run by the pcsx-redux gtests"
     "tooling/stack-bounds-trip/stack-bounds-trip|expects exit 251, run by the pcsx-redux gtests"
     "tooling/stack-bounds-heap/stack-bounds-heap|expects exit 251, run by the pcsx-redux gtests"
@@ -276,12 +310,14 @@ SKIPS=(
     "bios/memcard-bios-slot2/memcard-bios-slot2|the memcard-bios test built for slot 2, for the farm console whose test card is there"
     "bios/memcard-files-slot2/memcard-files-slot2|the memcard-files test built for slot 2, for the farm console whose test card is there"
     "bios/format-no-card/format-no-card|needs slot 2 empty, and the emulator has a card in it"
+    "bios/card-conformance-slot2/card-conformance-slot2|the card-conformance test built for slot 2, for the farm console whose test card is there"
     "bios/rom-speed/rom-speed|measures the console's ROM and waits for a DUART that is not there; the emulator does neither"
     "sio/card-commands-slot2/card-commands-slot2|the card-commands test built for slot 2, for the farm console whose test card is there"
     "sio/pad-config-port2/pad-config-port2|the pad-config test built for port 2, for the farm console whose DualShock 2 is there"
     "sio/ds2-buttons/ds2-buttons|needs a DualShock 2 on port 2"
     "sio/memcard-pad-slot2/memcard-pad-slot2|the memcard-pad test built for slot 2, for the farm console whose test card is there"
-    "tooling/pcdrv-net/pcdrv-net|needs a TCP echo peer on 127.0.0.1:37373, run by the pcsx-redux gtests"
+    "tooling/pcdrv-net/pcdrv-net|needs a TCP echo peer on 127.0.0.1:37373, which no CI job sets up"
+    "tooling/report-scratchpad/report-scratchpad|checks nothing unless PCSX_TEST_REPORT_DIR is set, run by the pcsx-redux gtests with it set"
     "tooling/pcdrv-args/pcdrv-args|needs -guestarg arguments, run by the pcsx-redux gtests"
     "sio/multitap/multitap|needs -shmdisplay host input and multitap from pcsx-redux#2471, run by the pcsx-redux gtests"
     "sio/tapcard/tapcard|needs a setup-*.lua arm and tap memory cards in pcsx-redux, run by the pcsx-redux gtests"
@@ -327,12 +363,20 @@ run_one() {
     local home="$LOGS/home-$name-$cpu"
     mkdir -p "$home"
     extra=${extra//@HOME@/$home}
+    # A test that skips the shell of the BIOS boots from the disc it made.
+    local load=(-loadexe "tests/$exe.ps-exe")
+    [[ $extra == *-fastboot* ]] && load=()
     # shellcheck disable=SC2086
     HOME="$home" XDG_CONFIG_HOME="$home/.config" timeout -k 10 "$limit" "$EMU" -no-ui -run -stdout -testmode "-$cpu" \
-        "${BIOSFLAG[@]}" $extra -loadexe "tests/$exe.ps-exe" > "$log" 2>&1
+        "${BIOSFLAG[@]}" $extra ${load[@]+"${load[@]}"} > "$log" 2>&1
     local rc=$?
     local line
     line=$(sed 's/\x1b\[[0-9;]*m//g' "$log" | tr -d '\r' | grep -aE "$token" | tail -1)
+    # Both kinds of report end by closing their root element.
+    if [[ $extra == *--out* ]] && ! tail -c 40 "$home/report.xml" 2>/dev/null | grep -qE '</(testsuite|Catch2TestRun)>'; then
+        line=
+        echo "no complete report.xml" >> "$log"
+    fi
     if [ $rc -eq 0 ] && [ -n "$line" ]; then
         echo "PASS $name ($cpu, $((SECONDS - t0))s): $line"
     else

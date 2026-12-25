@@ -28,7 +28,6 @@ SOFTWARE.
 
 #include <stdint.h>
 
-#include "common/hardware/pcsxhw.h"
 #include "common/kernel/events.h"
 #include "common/psxlibc/setjmp.h"
 #include "common/psxlibc/string.h"
@@ -48,13 +47,11 @@ int32_t g_buBroken[2][20];
 
 static int s_buCurrentState[2];
 static int s_buCurrentSector[2];
-
-static __attribute__((noreturn)) void buUnimplemented(const char *function, int op) {
-    psxprintf("=== Unimplemented backup unit function %s, op %i ===\r\n", function, op);
-    psxprintf("=== halting ===\r\n");
-    pcsx_debugbreak();
-    while (1) asm("");
-}
+static int s_buReplacement[2];
+static int s_buRetired[2];
+// The sector to replace is this many before the current one, 1 or 0.
+static int s_buBehind[2];
+static int s_buCurrentFailed[2];
 
 static void buClear() {
     g_buOperation[1] = 0;
@@ -89,23 +86,54 @@ static int buVerifySectorChecksum(uint8_t *buffer) {
     return buffer[0x7f] == checksum;
 }
 
+// Sectors 16 to 35 each name a broken sector, and sectors 36 to 55 hold the data
+// of those. Returns the first entry that is free, or -1.
+static int buFindReplacement(int port) {
+    for (int index = 0; index < 20; index++) {
+        if (g_buBroken[port][index] == -1) return index;
+    }
+    return -1;
+}
+
+// g_buBroken only gets the sector when the card has this.
+static uint8_t *buMakeBrokenEntry(int port, int32_t sector) {
+    uint8_t *buffer = g_buBuffer[port];
+    psxbzero(buffer, 0x80);
+    memcpy(buffer, &sector, 4);
+    buComputeSectorChecksum(buffer);
+    return buffer;
+}
+
+// A card reports a failed write with the next command, so this asks it after the
+// write. What the write itself reports, 4, is about the one before.
+static int buWriteAndCheck(int deviceId, int sector, uint8_t *buffer) {
+    if (!syscall_mcWriteSector(deviceId, sector, buffer)) return 0;
+    int status = mcWaitForStatusAndReturnIndex();
+    if ((status != 0) && (status != 4)) return 0;
+    return cardInfo(deviceId) && mcWaitForStatus();
+}
+
+// When the sector had a replacement already, that one is what failed. Its entry
+// names the replacement itself then, or a read would find it before the new one.
+// The retail kernel leaves it, and names the replacement in the new entry. There
+// is more than one such entry when a call before failed in between.
 int buReallocateBrokenSectorAndRetry(int deviceId, int sector, char *buffer) {
     int port = deviceId >= 0 ? deviceId : deviceId + 15;
+    port >>= 4;
 
-    for (int index = 0; index < 20; index++) {
-        int32_t *broken = &g_buBroken[port][index];
-        if (*broken == -1) continue;
-        *broken = -2;
-        if (!syscall_mcWriteSector(deviceId, index + 16 + 20, buffer) && !mcWaitForStatus()) {
-            return buReallocateBrokenSectorAndRetry(deviceId, sector, buffer);  // what...?
+    int index;
+    while ((index = buFindReplacement(port)) != -1) {
+        if (buWriteAndCheck(deviceId, index + 36, (uint8_t *)buffer) &&
+            buWriteAndCheck(deviceId, index + 16, buMakeBrokenEntry(port, sector))) {
+            g_buBroken[port][index] = sector;
+            int retired;
+            while ((retired = buGetReallocated(port, sector)) != (index + 36)) {
+                if (!buWriteAndCheck(deviceId, retired - 20, buMakeBrokenEntry(port, retired))) return 0;
+                g_buBroken[port][retired - 36] = retired;
+            }
+            return 1;
         }
-        *broken = sector;
-        buffer = g_buBuffer[port];
-        psxbzero(buffer, 0x80);
-        memcpy(buffer, broken, 4);
-        buComputeSectorChecksum(buffer);
-        if (syscall_mcWriteSector(deviceId, index + 16, buffer)) return mcWaitForStatus();
-        break;
+        g_buBroken[port][index] = -2;  // no good either
     }
 
     return 0;
@@ -304,6 +332,60 @@ void buFinishAndTrigger(int port, int spec) {
     syscall_deliverEvent(EVENT_BU, spec);
 }
 
+static int buWriteSpare(int deviceId, int port) {
+    int index = buFindReplacement(port);
+    if (index == -1) return 0;
+    s_buReplacement[port] = index;
+    s_buCurrentState[port] = 1;
+    return syscall_mcWriteSector(deviceId, index + 36, (uint8_t *)g_buOpBuffer[port] - s_buBehind[port] * 0x80);
+}
+
+// The next entry to retire, or the current sector when there is none left.
+static int buRetireNext(int deviceId, int port, int sector) {
+    int retired = s_buRetired[port] = buGetReallocated(port, sector);
+    if (retired != (s_buReplacement[port] + 36)) {
+        s_buCurrentState[port] = 5;
+        return syscall_mcWriteSector(deviceId, retired - 20, buMakeBrokenEntry(port, retired));
+    }
+    if (!s_buCurrentFailed[port]) return 2;
+    s_buCurrentFailed[port] = 0;
+    s_buBehind[port] = 0;
+    // Nothing replaces what went past the end of the file.
+    if (buRelativeToAbsoluteSector(port, g_buOpFile[port]->LBA, g_buOpSectorStart[port]) == -1) return 2;
+    return buWriteSpare(deviceId, port);
+}
+
+// What buReallocateBrokenSectorAndRetry does, for operation 5: each time a
+// command of it has ended, this starts the next one. Even states are the end of
+// a question to the card, and odd ones that of a write, which one follows.
+// Returns 0 when the transfer has failed, and 2 when it can go on.
+static int buReplacementStep(int deviceId, int port, int isFine) {
+    int index = s_buReplacement[port];
+    int32_t *broken = g_buBroken[port];
+    int sector = buRelativeToAbsoluteSector(port, g_buOpFile[port]->LBA, g_buOpSectorStart[port] - s_buBehind[port]);
+    int state = s_buCurrentState[port]++;
+    if ((state & 1) && isFine) return syscall_cardInfoInternal(deviceId);
+    switch (state) {
+        case 0:  // the current sector
+            s_buCurrentFailed[port] = !isFine;
+            return buWriteSpare(deviceId, port);
+        case 2:  // the spare sector
+            if (!isFine) break;
+            return syscall_mcWriteSector(deviceId, index + 16, buMakeBrokenEntry(port, sector));
+        case 4:  // its entry
+            if (!isFine) break;
+            broken[index] = sector;
+            return buRetireNext(deviceId, port, sector);
+        case 5:
+        case 6:  // the entry of a replacement that failed
+            if (!isFine) return 0;
+            broken[s_buRetired[port] - 36] = s_buRetired[port];
+            return buRetireNext(deviceId, port, sector);
+    }
+    broken[index] = -2;  // no good either
+    return buWriteSpare(deviceId, port);
+}
+
 void buLowLevelOpCompleted() {
     g_mcOverallSuccess = 1;
     int deviceId = syscall_mcGetLastDevice();
@@ -343,9 +425,18 @@ void buLowLevelOpCompleted() {
             }
             break;
         }
-        case 6:
+        case 5: {
+            int result = buReplacementStep(deviceId, port, 1);
+            if (!result) {
+                g_mcOverallSuccess = 0;
+                g_mcErrors[0] = 1;
+                buFinishAndTrigger(port, 0x8000);
+            }
+            if (result != 2) break;
+            s_buCurrentState[port] = 0;
             g_buOperation[port] = 3;
             // fallthrough
+        }
         case 3: {
             if (--g_buOpSectorCount[port] == 0) {
                 g_mcOverallSuccess = 0;
@@ -454,20 +545,6 @@ void buLowLevelOpCompleted() {
                     break;
             }
             break;
-        case 5:
-            buUnimplemented("buLowLevelOpCompleted", g_buOperation[port]);
-            g_buOperation[port] = 6;
-            // brokensomething?
-            psxbzero(buffer, 0x80);
-            // memcpy(buffer, ...?)
-            buComputeSectorChecksum(buffer);
-            // if (!syscall_mcWriteSector(deviceId, ...?, buffer))
-            {
-                g_mcOverallSuccess = 0;
-                g_mcErrors[0] = 1;
-                buFinishAndTrigger(port, 0x8000);
-            }
-            break;
         default:
             g_mcOverallSuccess = 0;
             g_mcErrors[0] = 1;
@@ -477,11 +554,12 @@ void buLowLevelOpCompleted() {
 }
 
 void buLowLevelOpError1() {
-    g_mcErrors[0] = 1;
     int deviceId = syscall_mcGetLastDevice();
     int port = deviceId >= 0 ? deviceId : deviceId + 15;
     port >>= 4;
 
+    if ((g_buOperation[port] == 5) && buReplacementStep(deviceId, port, 0)) return;
+    g_mcErrors[0] = 1;
     if (g_buOperation[port]) buFinishAndTrigger(port, 0x8000);
 }
 
@@ -501,6 +579,49 @@ void buLowLevelOpError3() {
     port >>= 4;
 
     if (g_buOperation[port]) buFinishAndTrigger(port, 0x2000);
+}
+
+// The write that just ended is fine, but the card says that the one before it
+// was not.
+void buLowLevelOpError4() {
+    g_mcErrors[3] = 1;
+    int deviceId = syscall_mcGetLastDevice();
+    int port = deviceId >= 0 ? deviceId : deviceId + 15;
+    port >>= 4;
+
+    if (g_buOperation[port] == 0) return;
+    if (g_buOperation[port] == 3) {
+        // With the first sector of a transfer, the error is not from in here,
+        // and what went past the end of the file has no sector to replace.
+        if ((g_buOpSectorStart[port] == g_buOpFirstSector[port]) ||
+            (buRelativeToAbsoluteSector(port, g_buOpFile[port]->LBA, g_buOpSectorStart[port] - 1) == -1)) {
+            g_mcErrors[3] = 0;
+            buLowLevelOpCompleted();
+            return;
+        }
+        // The current one can have failed as well.
+        g_buOperation[port] = 5;
+        s_buCurrentState[port] = 0;
+        s_buBehind[port] = 1;
+        g_mcErrors[3] = 0;
+        if (syscall_cardInfoInternal(deviceId)) return;
+    } else if (g_buOperation[port] == 5) {
+        g_mcErrors[3] = 0;
+        if (buReplacementStep(deviceId, port, 1)) return;
+    }
+    g_mcErrors[3] = 1;
+    buFinishAndTrigger(port, 0x8000);
+}
+
+int cardWriteTest(int deviceId) {
+    int port = deviceId >= 0 ? deviceId : deviceId + 15;
+    port >>= 4;
+    g_buOperation[port] = 8;
+    syscall_mcAllowNewCard();
+    // Whatever the buffer holds.
+    int ret = syscall_mcWriteSector(deviceId, 0x3f, g_buBuffer[port]);
+    if (!ret) g_buOperation[port] = 0;
+    return ret;
 }
 
 int buReadTOC(int deviceId) {

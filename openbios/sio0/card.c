@@ -228,7 +228,7 @@ int __attribute__((section(".ramtext"))) mcWriteHandler() {
                 g_mcLastPort = g_mcPortFlipping;
                 g_skipErrorOnNewCard = 0;  // whyyyy
                 g_mcFlags[g_mcPortFlipping] = 1;
-                syscall_buLowLevelOpError3();
+                syscall_buLowLevelOpError4();
                 deliverEvent(EVENT_CARD, 0x8001);
                 g_mcGotError = 1;
             }

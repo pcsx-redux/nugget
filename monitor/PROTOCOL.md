@@ -144,7 +144,8 @@ The DTL-H2700 ATCONS block sits behind EXP2 at `0x1F802000`.
 port, its EEPROM set to CPU-style FIFO mode; the host sees a serial port
 whose rate setting is ignored.
 
-Of the presets, only `orion` has run on hardware (SCPH-1001 and SCPH-7502).
+Of the presets, only `orion`, `powerreplay` and `picodev-usb` have run on
+hardware.
 
 | Register | Address | Width | Use |
 |----------|---------|-------|-----|
@@ -155,9 +156,9 @@ Of the presets, only `orion` has run on hardware (SCPH-1001 and SCPH-7502).
   first.
 - Addresses: `MONITOR_FT232H_BOARD` selects a preset from
   `monitor/hosts/ft232h-boards.mk` (`psx232h-a20`, `psx232h-a0`,
-  `picodev-usb`, `picodev-uart`, `piodev-lite`, `orion`), or `MONITOR_FT232H_DATA`,
-  `MONITOR_FT232H_STATUS` and `MONITOR_FT232H_EXP1_CONFIG` are passed
-  directly. With no setting the link uses `0xBF000000` / `0xBF100000` and
+  `picodev-usb`, `picodev-uart`, `piodev-lite`, `orion`, `powerreplay`), or
+  `MONITOR_FT232H_DATA`, `MONITOR_FT232H_STATUS` and
+  `MONITOR_FT232H_EXP1_CONFIG` are passed directly. With no setting the link uses `0xBF000000` / `0xBF100000` and
   EXP1 config `(23 << 16) | 0x2422`.
 - Link init writes `MONITOR_FT232H_EXP1_CONFIG`, when defined, to the EXP1
   delay/size register (`0x1F801008`). Nothing else is initialised.
@@ -701,6 +702,34 @@ BPCM cop0r11) and one data breakpoint (BDA cop0r5, mask BDAM cop0r9), both
 controlled by DCIC (cop0r7). No instruction is patched, so breakpoints work
 on read-only memory.
 
+Breakpoints are live only while the target runs. The monitor keeps a copy of
+the target's DCIC:
+
+- When it takes a stop, the monitor reads DCIC into the copy and writes 0 to
+  the register, before any access to the target's memory. SET_BP and CLR_BP
+  write BPC, BPCM, BDA and BDAM at once, but change only the copy of DCIC. RUN
+  and CONT write the copy to the register as their last step, after the ACK
+  and the instruction cache flush.
+- A host can therefore rely on this: in HALTED, READ_MEM, WRITE_MEM, LOAD and
+  every other command run to their reply whatever breakpoints are set, also
+  when a breakpoint covers the address, or the monitor itself.
+- Breakpoints set before a RUN are live from its first instruction. They stay
+  set across software breaks, faults, STOP and the PCDRV calls served in
+  between, and across the interrupts the monitor passes on to the kernel. Only
+  CLR_BP, a hardware stop or the target itself takes them away.
+- A target that writes DCIC itself finds its value again after a stop, unless
+  the host used SET_BP or CLR_BP. Its value also lives on into the next RUN; a
+  CLR_BP of both kinds first starts that one with none. What DCIC held before
+  the first RUN is dropped.
+- The way into the monitor and out of it runs with the breakpoints live: the
+  kernel's exception entry and return, the monitor's slot entry, which also
+  sees every interrupt it passes on, and the last instructions of a resume. A
+  breakpoint that covers what they use breaks inside them, and the context of
+  the target can be lost. That is the code and data of the kernel and the
+  monitor (the first 64 KiB of RAM, and the BIOS ROM with OpenBIOS), the link's
+  status register (`0x1F801054` on SIO1), and, for a read breakpoint, the word
+  at the PC of an interrupt or syscall, which the kernel reads.
+
 SET_BP `kind`:
 
 | kind | Type | Registers | DCIC bits set |
@@ -728,14 +757,14 @@ reports.
 
 - `mask = 0xFFFFFFFF` matches the exact address; clearing mask bits widens
   the match.
-- SET_BP ORs its bits into the running DCIC image. Setting a second data
-  kind without CLR_BP keeps the first kind's DR/DW bits; clear first to
-  change kind.
+- SET_BP ORs its bits into the DCIC copy and clears the status bits there.
+  Setting a second data kind without CLR_BP keeps the first kind's DR/DW bits;
+  clear first to change kind.
 - CLR_BP kind 0 clears PCE. Any other kind clears DAE, DR and DW. When
-  neither PCE nor DAE remains, DCIC is written as 0.
-- A hardware stop disarms the whole debug unit: DCIC is written 0 and the
-  monitor's DCIC image is cleared, so the exec and the data breakpoint are
-  both off, whichever one fired. BPC, BPCM, BDA and BDAM keep their values.
+  neither PCE nor DAE remains, the whole DCIC copy becomes 0.
+- A hardware stop disarms the whole debug unit: the monitor's DCIC copy is
+  cleared, so the exec and the data breakpoint are both off, whichever one
+  fired. BPC, BPCM, BDA and BDAM keep their values.
   The host re-arms with SET_BP before CONT.
 - The stop reason of a hardware stop is decided by DCIC status bit 2 (DA) as
   read at the stop: DA set is DATA_WATCH, DA clear is BREAKPOINT. The enable
@@ -771,7 +800,7 @@ Exception dispatch:
 | ExcCode | Condition | Action |
 |---------|-----------|--------|
 | 9 (BP) | Word at resume PC has function field `0x0D` (`break`) | Software break, decoded below |
-| 9 (BP) | Otherwise | Hardware breakpoint: DCIC written 0; DATA_WATCH if DCIC status bit 2 (DA) was set, else BREAKPOINT |
+| 9 (BP) | Otherwise | Hardware breakpoint: DCIC copy cleared; DATA_WATCH if DCIC status bit 2 (DA) was set, else BREAKPOINT |
 | 4, 5 (AdEL, AdES) | - | FAULT, a = ExcCode, b = BadVaddr |
 | 6, 7, 10, 11, 12 (IBE, DBE, RI, CpU, Ov) | - | FAULT, a = ExcCode, b = 0 |
 | 0 (Int) | RUNNING, a byte waiting on the link, and a `0x00` among the bytes drained (section 5) | STOPPED INTERRUPT, a = 0, b = 0 |
@@ -940,7 +969,7 @@ OpenBIOS calls `monitorMain()`:
 1. Prints the banner on the kernel tty (the ATCONS byte channel, or console
    text on a byte link).
 2. Initialises the link.
-3. Clears the halted context, BadVaddr, DCIC image and watch address.
+3. Clears the halted context, BadVaddr, DCIC copy and watch address.
 4. Computes the BIOS checksum for HELLO and PONG (section 7).
 5. Hooks the kernel (below).
 6. Executes `break 4, 1`: the handler sends HELLO and enters the command
@@ -1037,6 +1066,6 @@ anything when OpenBIOS is absent or older than the version that added it.
 - Cause.BD handling. For an exception in a branch delay slot the resume PC
   is the branch, and the monitor decodes the word there, so a `break` in a
   delay slot is not recognised as a software break: it is handled as a
-  hardware breakpoint (DCIC written 0, STOPPED BREAKPOINT with a = 0).
+  hardware breakpoint (disarmed, STOPPED BREAKPOINT with a = 0).
 - Instruction check: any word whose low 6 bits are `0x0D` counts as a
   `break`; the primary opcode is not checked.

@@ -363,7 +363,7 @@ CESTER_AFTER_ALL(mdec_status,
 
 // With the output drained, bits 18-16 name the block being read from the
 // input: 4=Cr, 5=Cb, 0..3=Y1..Y4, and always 4 in mono.
-CESTER_MAYBE_TEST(current_block_input, mdec_status,
+CESTER_TEST(current_block_input, mdec_status,
     static const uint8_t field[6] = {4, 5, 0, 1, 2, 3};
     tables(2, 2);
     for (int k = 1; k < 14; k++) {
@@ -382,7 +382,7 @@ CESTER_MAYBE_TEST(current_block_input, mdec_status,
 
 // They keep naming the decoder's block while output waits, not the block being
 // read: with one macroblock decoded and Y1 next to be read, they say Y2.
-CESTER_MAYBE_TEST(current_block_with_output, mdec_status,
+CESTER_TEST(current_block_with_output, mdec_status,
     tables(2, 2);
     int h = 0;
     for (int b = 0; b < 6; b++) {
@@ -417,7 +417,7 @@ CESTER_MAYBE_TEST(current_block_with_output, mdec_status,
 // While the decoder still waits for input, Status.bit27 is set as long as there
 // are more than 25 words of output. The remaining words can still be read. It
 // does not change more than once on the way down, however long the output is.
-CESTER_MAYBE_TEST(output_request_level, mdec_status,
+CESTER_TEST(output_request_level, mdec_status,
     static const uint32_t cmds[14] = {CMD_4BPP, CMD_4BPP, CMD_4BPP, CMD_4BPP, CMD_8BPP, CMD_8BPP, CMD_8BPP, CMD_8BPP,
         CMD_15BPP, CMD_15BPP, CMD_15BPP, CMD_24BPP, CMD_24BPP, CMD_24BPP};
     static const uint8_t blocks[14] = {3, 4, 7, 12, 1, 2, 3, 12, 3, 6, 30, 3, 6, 30};
@@ -437,7 +437,7 @@ CESTER_MAYBE_TEST(output_request_level, mdec_status,
 
 // The same level on the way up: 24 words of output, some of them read, then the
 // input for one more 4bpp block of 8 words. 25 words do not set it, 26 do.
-CESTER_MAYBE_TEST(output_request_rise, mdec_status,
+CESTER_TEST(output_request_rise, mdec_status,
     tables(2, 2);
     for (int read = 0; read < 9; read++) {
         // Three short blocks, then two of 64 halfwords. The first 32 words end
@@ -464,7 +464,7 @@ CESTER_MAYBE_TEST(output_request_rise, mdec_status,
 
 // Once all parameters are used, it is set for any amount of output, and clears
 // for the last word only.
-CESTER_MAYBE_TEST(output_request_at_the_end, mdec_status,
+CESTER_TEST(output_request_at_the_end, mdec_status,
     static const uint32_t cmds[12] = {CMD_4BPP, CMD_4BPP, CMD_4BPP, CMD_4BPP, CMD_4BPP, CMD_8BPP, CMD_8BPP, CMD_8BPP,
         CMD_15BPP, CMD_15BPP, CMD_24BPP, CMD_24BPP};
     static const uint8_t blocks[12] = {1, 2, 3, 4, 12, 1, 3, 12, 6, 30, 6, 30};
@@ -485,7 +485,7 @@ CESTER_MAYBE_TEST(output_request_at_the_end, mdec_status,
 
 // Input is taken 32 words at a time: 31 complete blocks do not start the
 // decoder, the 32nd word does.
-CESTER_MAYBE_TEST(input_in_32_words, mdec_status,
+CESTER_TEST(input_in_32_words, mdec_status,
     tables(2, 2);
     flatBlocks(0x40, 64);
     reset(ENABLE);
@@ -503,7 +503,7 @@ CESTER_MAYBE_TEST(input_in_32_words, mdec_status,
 
 // So a parameter count that is no multiple of 32 is decoded as if rounded up,
 // with whatever the input FIFO held in those places before.
-CESTER_MAYBE_TEST(output_past_the_end, mdec_status,
+CESTER_TEST(output_past_the_end, mdec_status,
     static const uint8_t counts[] = {1, 2, 5, 16, 31, 32, 33, 48, 63, 64, 65, 96};
     tables(2, 2);
     for (unsigned c = 0; c < sizeof(counts); c++) {
@@ -532,7 +532,7 @@ CESTER_MAYBE_TEST(output_past_the_end, mdec_status,
 
 // In colour the made-up blocks rarely end on a macroblock. The MDEC then stays
 // busy with no output: 32 blocks are five macroblocks, and Cr and Cb of a sixth.
-CESTER_MAYBE_TEST(output_past_the_end_colour, mdec_status,
+CESTER_TEST(output_past_the_end_colour, mdec_status,
     tables(2, 2);
     flatBlocks(0x40, 32);
     decode(CMD_8BPP, 32, s_b, 2000);
@@ -552,7 +552,7 @@ CESTER_MAYBE_TEST(output_past_the_end_colour, mdec_status,
 // comes, each block of the next commands then starts with the first pixel row of
 // the block before, and goes on with rows 2 to 8 of the block after. The last one
 // is the last block but one. A reset ends it. An even number does no harm.
-CESTER_MAYBE_TEST(odd_mono_block_count, mdec_status,
+CESTER_TEST(odd_mono_block_count, mdec_status,
     static const uint32_t cmds[2] = {CMD_4BPP, CMD_8BPP};
     uint32_t *old = s_b;
     uint32_t *first = s_b + 200;
@@ -613,7 +613,7 @@ CESTER_MAYBE_TEST(odd_mono_block_count, mdec_status,
 )
 
 // The quant table is stored in the order of the coefficients in the stream.
-CESTER_MAYBE_TEST(quant_table_order, mdec_status,
+CESTER_TEST(quant_table_order, mdec_status,
     for (int model = 0; model < 2; model++) {
         tables(1, 1);
         for (int i = 0; i < 64; i++) {
@@ -648,7 +648,7 @@ CESTER_MAYBE_TEST(quant_table_order, mdec_status,
 
 // The first table is for Y1..Y4, the second for both Cr and Cb, and MDEC(2)
 // with bit 0 clear leaves the second alone.
-CESTER_MAYBE_TEST(quant_table_split, mdec_status,
+CESTER_TEST(quant_table_split, mdec_status,
     static const uint8_t luma[4] = {1, 1, 4, 2};
     static const uint8_t chroma[4] = {1, 4, 1, 1};
     tables(1, 1);
@@ -684,7 +684,7 @@ CESTER_MAYBE_TEST(quant_table_split, mdec_status,
 // Commands 0 and 4 to 7 take no parameters. They copy bits 25-28 to status bits
 // 23-26 and bits 0-15 unchanged to status bits 0-15. Bits 16-24 do nothing.
 // MDEC(1) is the control: same echo, but busy and counting.
-CESTER_MAYBE_TEST(commands_without_function, mdec_status,
+CESTER_TEST(commands_without_function, mdec_status,
     static const uint32_t bits[] = {0, 1 << 25, 1 << 26, 1 << 27, 1 << 28, 0x1e000000, 0x01ff0000, 0x1fff0000};
     for (uint32_t cmd = 0; cmd < 8; cmd++) {
         if (cmd == 2 || cmd == 3) continue;
@@ -707,7 +707,7 @@ CESTER_MAYBE_TEST(commands_without_function, mdec_status,
 )
 
 // MDEC(2) and MDEC(3) echo bits 25-28 as well; only bit 0 of MDEC(2) counts.
-CESTER_MAYBE_TEST(table_commands, mdec_status,
+CESTER_TEST(table_commands, mdec_status,
     static const uint32_t bits[] = {0, 1 << 25, 1 << 26, 1 << 27, 1 << 28, 0x1e000000, 0x01ff0000, 0x1fff0000};
     for (int i = 0; i < 128; i++) s_quant[i] = 1;
     for (int b = 0; b < 8; b++) {
@@ -733,7 +733,7 @@ CESTER_MAYBE_TEST(table_commands, mdec_status,
 
 // The unused command bits change nothing in the picture either, and commands 0
 // and 4 to 7 leave the tables alone.
-CESTER_MAYBE_TEST(unused_bits_and_picture, mdec_status,
+CESTER_TEST(unused_bits_and_picture, mdec_status,
     static const uint8_t cmds[5] = {0, 4, 5, 6, 7};
     tables(1, 1);
     int n = fullBlocks(5, 1, 30, 1, -1);
@@ -775,7 +775,7 @@ CESTER_MAYBE_TEST(unused_bits_and_picture, mdec_status,
 // DC only, quant 2: the block level is v/4, ties rounded towards zero, plus 128.
 // 4bpp and 15bpp round that 8bit level to nearest and stop at the maximum.
 // Signed output is the unsigned one with the top bit of each value inverted.
-CESTER_MAYBE_TEST(output_depth_rounding, mdec_status,
+CESTER_TEST(output_depth_rounding, mdec_status,
     static const uint32_t cmds[5] = {CMD_8BPP, CMD_8BPP | 0x04000000, CMD_4BPP, CMD_4BPP | 0x04000000, CMD_15BPP};
     int wrong[5] = {0, 0, 0, 0, 0};
     tables(2, 2);
@@ -825,7 +825,7 @@ CESTER_MAYBE_TEST(output_depth_rounding, mdec_status,
 // half. With q_scale 0 the level counts double and stays as it is. All 63 AC
 // entries hold the same level and the scale table is flat, so half a unit
 // moves the first pixel by about 8.
-CESTER_MAYBE_TEST(ac_rounding, mdec_status,
+CESTER_TEST(ac_rounding, mdec_status,
     static const uint8_t arms[9][3] = {{1, 1, 60}, {1, 2, 30}, {1, 3, 20}, {3, 1, 20}, {1, 8, 7}, {8, 1, 7}, {5, 3, 4}, {1, 16, 3}, {0, 1, 4}};
     // First pixel, from 0, for half units 1, 3, 5... and for 2, 4, 6... of a
     // q_scale 0 level. The second row is for the negative ones.
@@ -869,7 +869,7 @@ CESTER_MAYBE_TEST(ac_rounding, mdec_status,
 
 // Command bit 25 sets bit 15 of every 15bpp pixel and does nothing at the other
 // depths. Bit 26 inverts the top bit of each component.
-CESTER_MAYBE_TEST(signed_and_bit15, mdec_status,
+CESTER_TEST(signed_and_bit15, mdec_status,
     static const uint32_t cmds[4] = {CMD_15BPP, CMD_24BPP, CMD_8BPP, CMD_4BPP};
     static const uint32_t set[4] = {0x80008000, 0, 0, 0};
     static const uint32_t invert[4] = {0x42104210, 0x80808080, 0x80808080, 0x88888888};
@@ -900,7 +900,7 @@ CESTER_MAYBE_TEST(signed_and_bit15, mdec_status,
 
 // Mono output wraps at 9 bits before it saturates at 8, so the brightest pixels
 // of an overdriven block come out black and the darkest white.
-CESTER_MAYBE_TEST(mono_wrap, mdec_status,
+CESTER_TEST(mono_wrap, mdec_status,
     static const uint32_t expected[4][2] = {
         {0xffff0000, 0x4f6a9bdc}, {0x246596b1, 0xffff0000}, {0xdc9b6a4f, 0x0000ffff}, {0x0000ffff, 0xb1966524}};
     tables(2, 2);
@@ -916,7 +916,7 @@ CESTER_MAYBE_TEST(mono_wrap, mdec_status,
 )
 
 // A block with all 64 coefficients needs no FE00h after it.
-CESTER_MAYBE_TEST(full_block_without_end, mdec_status,
+CESTER_TEST(full_block_without_end, mdec_status,
     tables(1, 1);
     s_words = decode(CMD_24BPP, fullBlocks(77, 1, 30, 1, -1), s_a, 2000);
     cester_assert_int_eq(192, s_words);
@@ -930,7 +930,7 @@ CESTER_MAYBE_TEST(full_block_without_end, mdec_status,
 )
 
 // Bits 0-2 of the scale table entries are not used, bit 3 is.
-CESTER_MAYBE_TEST(scale_table_low_bits, mdec_status,
+CESTER_TEST(scale_table_low_bits, mdec_status,
     tables(1, 1);
     int n = fullBlocks(99, 8, 40, 1, -1);
     s_words = decode(CMD_24BPP, n, s_a, 2000);
@@ -957,6 +957,7 @@ CESTER_MAYBE_TEST(scale_table_low_bits, mdec_status,
 // or a mix with the old status, and a write to MDEC0 is nearly always lost. With
 // the code in the i-cache and the write buffer empty, 6 nops are enough and 5
 // are not. After two reads of MDEC1 it is over.
+// Not in the emulator, whose reset takes no time.
 CESTER_MAYBE_TEST(reset_takes_time, mdec_status,
     static const MdecCode reads[5] = {mdec_reset_read_0, mdec_reset_read_3, mdec_reset_read_5, mdec_reset_read_6, mdec_reset_read_16};
     static const MdecCode commands[7] = {mdec_reset_command_0, mdec_reset_command_1, mdec_reset_command_2, mdec_reset_command_3, mdec_reset_command_6, mdec_reset_command_16, mdec_reset_command_reads};
@@ -1002,7 +1003,7 @@ CESTER_MAYBE_TEST(reset_takes_time, mdec_status,
 
 // MDEC0 ignores the access width. It takes the whole register, moved up by 8
 // bits per byte of address offset, so a byte store can start a command.
-CESTER_MAYBE_TEST(narrow_command_stores, mdec_status,
+CESTER_TEST(narrow_command_stores, mdec_status,
     static const MdecCode stores[7] = {mdec_sw0, mdec_sh0, mdec_sb0, mdec_sb1, mdec_sh2, mdec_sb2, mdec_sb3};
     static const uint8_t shifts[7] = {0, 0, 0, 8, 16, 16, 24};
     static const char *const names[7] = {"sw+0", "sh+0", "sb+0", "sb+1", "sh+2", "sb+2", "sb+3"};
@@ -1031,7 +1032,7 @@ CESTER_MAYBE_TEST(narrow_command_stores, mdec_status,
 
 // A reset keeps the quant and scale tables, also in the middle of a decode. The
 // first decode comes right after the uploads, without a reset.
-CESTER_MAYBE_TEST(reset_keeps_tables, mdec_status,
+CESTER_TEST(reset_keeps_tables, mdec_status,
     reset(ENABLE);
     for (int i = 0; i < 64; i++) {
         s_quant[i] = 1 + (i & 7);
@@ -1081,6 +1082,7 @@ CESTER_MAYBE_TEST(reset_keeps_tables, mdec_status,
 // returns what the CPU bus held last, here the word loaded just before. The
 // output of the next decode is complete, also when the port is read while the
 // decoder is at its first block.
+// Not in the emulator, which returns the last output word again.
 CESTER_MAYBE_TEST(empty_output_read, mdec_status,
     static uint32_t word;
     static const uint32_t values[3] = {0x13572468, 0xeca9db97, 0};
@@ -1129,7 +1131,7 @@ CESTER_MAYBE_TEST(empty_output_read, mdec_status,
 
 // Bits 0-28 of a write to MDEC1 do nothing, whether the MDEC is idle or in the
 // middle of a decode.
-CESTER_MAYBE_TEST(control_bits_without_function, mdec_status,
+CESTER_TEST(control_bits_without_function, mdec_status,
     tables(2, 2);
     int n = fullBlocks(7, 2, 10, 1, -1);
     s_words = decode(CMD_15BPP, n, s_a, 2000);
@@ -1172,6 +1174,7 @@ CESTER_MAYBE_TEST(control_bits_without_function, mdec_status,
 // parameters of the last command have been sent and all its output was read, and
 // only padding is left to go through. Once the bit is clear, the same command
 // works.
+// Not in the emulator, where the busy bit does not stay set for that long.
 CESTER_MAYBE_TEST(command_while_busy, mdec_status,
     tables(2, 2);
     int h = 0;
@@ -1230,7 +1233,7 @@ CESTER_MAYBE_TEST(command_while_busy, mdec_status,
 // are single CPU reads at 15bpp. Single CPU reads at the other depths, once the
 // decoder has had to wait for room, can return wrong words; how many depends on
 // the timing, so those are printed.
-CESTER_MAYBE_TEST(slow_reads, mdec_status,
+CESTER_TEST(slow_reads, mdec_status,
     static const uint32_t cmds[4] = {CMD_4BPP, CMD_8BPP, CMD_24BPP, CMD_15BPP};
     static const uint16_t sizes[4] = {128, 256, 384, 256};
     tables(2, 2);

@@ -708,7 +708,7 @@ CESTER_TEST(aliases, icache_tests,
  * ran, a jump and its delay slot, are filled. The same code in RAM fills the
  * whole line (fill_pattern).
  * ========================================================================= */
-CESTER_MAYBE_TEST(rom_is_cached, icache_tests,
+CESTER_TEST(rom_is_cached, icache_tests,
     uint32_t addr = 0;
     ramsyscall_printf("=== ROM code ===\n");
     for (uint32_t a = 0xbfc10000; a < 0xbfc18000; a += 16) {
@@ -1055,9 +1055,10 @@ CESTER_MAYBE_TEST(gpu_dma_keeps_stale_cache, icache_tests,
  * the sector buffer holds. That may not be code, so there is no call after the
  * flush: RAM and the cached word are compared instead.
  *
- * Skipped in emulator runs: PCSX-Redux flushes the lines on DMA3 and DMA4.
+ * The DMA3 and DMA4 cases are skipped in emulator runs: PCSX-Redux flushes
+ * the lines on those.
  * ========================================================================= */
-CESTER_MAYBE_TEST(mdec_dma_keeps_stale_cache, icache_tests,
+CESTER_TEST(mdec_dma_keeps_stale_cache, icache_tests,
     mdec_black();
     dev_routine();
     UNCACHED(dev_seq)(1, 0x00010004, 0x01000200, s_results);

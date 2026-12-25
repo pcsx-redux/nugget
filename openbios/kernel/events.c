@@ -55,7 +55,7 @@ int initEvents(int count) {
     return size;
 }
 
-int getFreeEvCBSlot(void) {
+__attribute__((section(".ramtext"))) int getFreeEvCBSlot(void) {
     struct EventInfo *ptr, *end;
     int slot = 0;
 
@@ -70,7 +70,7 @@ int getFreeEvCBSlot(void) {
     return -1;
 }
 
-uint32_t openEvent(uint32_t class, uint32_t spec, uint32_t mode, void (*handler)()) {
+__attribute__((section(".ramtext"))) uint32_t openEvent(uint32_t class, uint32_t spec, uint32_t mode, void (*handler)()) {
     int slot = getFreeEvCBSlot();
     if (slot == -1) return -1;
 
@@ -100,19 +100,19 @@ __attribute__((section(".ramtext"))) void deliverEvent(uint32_t class, uint32_t 
     }
 }
 
-int enableEvent(uint32_t event) {
+__attribute__((section(".ramtext"))) int enableEvent(uint32_t event) {
     struct EventInfo *ptr = __globals.events + (event & 0xffff);
     if (ptr->flags != 0) ptr->flags = EVENT_FLAG_ENABLED;
     return 1;
 }
 
-int disableEvent(uint32_t event) {
+__attribute__((section(".ramtext"))) int disableEvent(uint32_t event) {
     struct EventInfo *ptr = __globals.events + (event & 0xffff);
     if (ptr->flags != 0) ptr->flags = EVENT_FLAG_DISABLED;
     return 1;
 }
 
-int closeEvent(uint32_t event) {
+__attribute__((section(".ramtext"))) int closeEvent(uint32_t event) {
     struct EventInfo *ptr = __globals.events + (event & 0xffff);
     ptr->flags = EVENT_FLAG_FREE;
     return 1;
@@ -132,7 +132,7 @@ __attribute__((section(".ramtext"))) void undeliverEvent(uint32_t class, uint32_
     }
 }
 
-int testEvent(uint32_t event) {
+__attribute__((section(".ramtext"))) int testEvent(uint32_t event) {
     struct EventInfo *ptr = __globals.events + (event & 0xffff);
     if (ptr->flags == EVENT_FLAG_PENDING) {
         ptr->flags = EVENT_FLAG_ENABLED;

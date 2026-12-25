@@ -114,7 +114,7 @@ void dev_tty_init() {
     s_circ.start = s_circ.end = NULL;
 }
 
-int dev_tty_open(struct File *file, const char *filename, int mode) {
+__attribute__((section(".ramtext"))) int dev_tty_open(struct File *file, const char *filename, int mode) {
     POST = 0x0c;
     if (file->deviceId < 2) {
         file->flags |= PSXF_SCAN2;
@@ -126,7 +126,7 @@ int dev_tty_open(struct File *file, const char *filename, int mode) {
     }
 }
 
-static int ttyGetChar() {
+static __attribute__((section(".ramtext"))) int ttyGetChar() {
     if ((*s_atconsStatPtr & 0x10) != 0) {
         int c = s_atconsStatPtr[2];
         s_atconsIRQPtr[0] = 0x20;
@@ -137,7 +137,7 @@ static int ttyGetChar() {
     return 0;
 }
 
-static void ttyPutChar(int c) {
+static __attribute__((section(".ramtext"))) void ttyPutChar(int c) {
     while (s_circ.flags & PSXCIRC_STOPPED) syscall_cdevscan();
     while ((*s_atconsStatPtr & 8) == 0) syscall_cdevscan();
     s_atconsStatPtr[2] = c;
@@ -145,7 +145,7 @@ static void ttyPutChar(int c) {
     flushWriteQueue();
 }
 
-int dev_tty_action(struct File *file, enum FileAction action) {
+__attribute__((section(".ramtext"))) int dev_tty_action(struct File *file, enum FileAction action) {
     int count = file->count;
     switch (action) {
         case PSXREAD:
@@ -177,7 +177,7 @@ int dev_tty_action(struct File *file, enum FileAction action) {
     return count;
 }
 
-int dev_tty_ioctl(struct File *file, int req, int arg) {
+__attribute__((section(".ramtext"))) int dev_tty_ioctl(struct File *file, int req, int arg) {
     int c;
     switch (req) {
         case PSXFIOCSCAN:

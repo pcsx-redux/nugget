@@ -8,7 +8,9 @@
 //
 // Run from the repository root, after `make -C tests all` (no PCSX_TESTS: the
 // hardware runs every case, including the ones gated off for the emulator).
-// HWTEST_TOKEN has to be set. With names, only those suites are submitted.
+// HWTEST_TOKEN has to be set. With names, only those suites are submitted, and
+// the exit code is 1 when they did not all pass. A name that is not in TESTS
+// submits nothing and exits 2. Without names the verdict is in the results file.
 //
 // The farm is a post-merge lane, never a gate. All six consoles share one
 // runner, and on its incident paths (heartbeat_timeout, lease_timeout,
@@ -40,6 +42,7 @@ const TESTS = [
     'kernel-heap;bios/kernel-heap/kernel-heap',
     'kernel-setconf;bios/kernel-setconf/kernel-setconf',
     'kernel-files;bios/kernel-files/kernel-files',
+    'cd-conformance;bios/cd-conformance/cd-conformance',
     'tty-circ;bios/tty-circ/tty-circ',
     'libc-conformance;bios/libc-conformance/libc-conformance',
     'kernel-lib;bios/kernel-lib/kernel-lib',
@@ -122,6 +125,7 @@ const TESTS = [
     'gte-read-delay;gte/read-delay/gte-read-delay',
     'gte-store-delay-branch;gte/store-delay-branch/gte-store-delay-branch',
     'gte-write-to-use;gte/write-to-use/gte-write-to-use',
+    'fetch-map;cpu/fetch-map/fetch-map',
     'icache;cpu/icache/icache',
     'io-map;cpu/io-map/io-map',
     'irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot',
@@ -174,8 +178,10 @@ const TESTS = [
     'sio0-txen-latch;sio/txen-latch/sio0-txen-latch',
     'setmem;bios/setmem/setmem',
     'pad-timeout;bios/pad-timeout/pad-timeout',
+    'ack-wait;bios/ack-wait/ack-wait',
     'cd-host-ports;cdrom/host-ports/cd-host-ports',
     'cd-command-overlap;cdrom/command-overlap/cd-command-overlap',
+    'cd-no-disc;cdrom/no-disc/cd-no-disc',
     'cd-decoder-regs;cdrom/decoder-regs/cd-decoder-regs',
     'cop0-write-keeps-registers;cpu/cop0-write-keeps-registers/cop0-write-keeps-registers',
     'str-player-alloc;cdrom/str-player-alloc/str-player-alloc',
@@ -192,6 +198,9 @@ const TESTS = [
     'memcard-bios;bios/memcard-bios/memcard-bios;memcard-slot1',
     'memcard-bios-slot2;bios/memcard-bios-slot2/memcard-bios-slot2;memcard-slot2',
     'memcard-files-slot2;bios/memcard-files-slot2/memcard-files-slot2;memcard-slot2',
+    // The other slot has to be empty.
+    'card-conformance;bios/card-conformance/card-conformance;memcard-slot1',
+    'card-conformance-slot2;bios/card-conformance-slot2/card-conformance-slot2;memcard-slot2',
     // It needs slot 2 empty, and fails without calling format when something
     // answers there. The feature keeps it off the consoles with a card in slot 2.
     'format-no-card;bios/format-no-card/format-no-card;memcard-slot1',
@@ -221,6 +230,9 @@ for (const s of ['edges-clipping', 'line-endpoints-mask-bit', 'edge-walker-stres
 // run, so a new test cannot be left out by accident.
 const SKIPS = [
     'bios/memcard-files/memcard-files|writes to the card in slot 1; the farm runs the slot 2 build',
+    'bios/card-conformance-no-writes/card-conformance-no-writes|for a console whose slots are not known; card-conformance has the same cases and more',
+    'bios/pad-empty-port/pad-empty-port|the emulator logs the accesses to SIO0, so it only runs there',
+    'bios/card-write-error/card-write-error|a save state makes the card report the write error, so it only runs in the emulator',
     'mdec/bsdec/bsdec|needs a captured bs-in.bin staged beside it',
     'cpu/bcc-bits/bcc-bits|probe: prints timings, no verdict',
     'cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints timings, no verdict',
@@ -228,6 +240,7 @@ const SKIPS = [
     'psyqo/cdrom/cdrom|needs its own disc',
     'cdrom/str-player/str-player|needs its own disc',
     'cdrom/archive/archive|needs its own disc',
+    'bios/cd-boot/cd-boot|needs to be booted from its own discs',
     'cdrom/commands/cdrom-commands|needs the disc from cdrom/common/create-test-iso.lua',
     'cdrom/reading/cdrom-reading|needs the disc from cdrom/common/create-test-iso.lua',
     'cdrom/playback/cdrom-playback|needs the disc from cdrom/common/create-test-iso.lua',
@@ -295,12 +308,15 @@ const SKIPS = [
     'psyqo/cdrom-status/cdrom-status|opens and closes the lid from the emulator (setup.lua)',
     'tooling/profiler/profiler|fixture for the emulator call-path profiler, checks nothing itself, no hardware verdict',
 ];
-for (const d of ['bank-probe', 'clut-y-fold', 'display-area-y', 'drawing-area-y', 'drawing-offset-y', 'fast-fill-h-quirk', 'fast-fill-y',
-                 'gp1-09-matrix', 'primitives-cross', 'transfer-h-quirk', 'vram-blit-y', 'vram-transfers-y']) {
+for (const d of ['display-area-y', 'fast-fill-h-quirk', 'fast-fill-y', 'gp1-09-matrix']) {
     SKIPS.push(`gpu/2mb-vram/${d}/${d}|probe for 2MB-VRAM hardware: loops forever, no verdict`);
 }
-for (const d of ['gate-flip-queued', 'texpage-upper', 'transfer-wrap-y']) {
+for (const d of ['drawing-area-y', 'drawing-offset-y', 'gate-flip-queued', 'primitives-cross', 'texpage-upper',
+                 'transfer-h-quirk', 'transfer-wrap-y', 'vram-blit-y', 'vram-transfers-y']) {
     SKIPS.push(`gpu/2mb-vram/${d}/${d}|needs 2MB-VRAM hardware, the pinned consoles have 1MB`);
+}
+for (const d of ['bank-probe', 'clut-y-fold']) {
+    SKIPS.push(`gpu/2mb-vram/${d}/${d}|only reports whether there is a second VRAM bank, and the pinned consoles have 1MB`);
 }
 
 // Ticket failure codes that say nothing about the program. The lower-case
@@ -441,6 +457,12 @@ async function run(argv) {
         if (argv[i] === '--out') out = argv[++i];
         else only.push(argv[i]);
     }
+    const names = new Set(TESTS.map((t) => t.split(';')[0]));
+    const unknown = only.filter((name) => !names.has(name));
+    if (unknown.length) {
+        console.error(`not in TESTS: ${unknown.join(' ')}`);
+        process.exit(2);
+    }
     const problems = only.length ? [] : listed('tests');
     problems.forEach((p) => console.log(p));
     if (problems.length) {
@@ -525,6 +547,9 @@ async function run(argv) {
     const summary = summarize(results);
     fs.writeFileSync(out, JSON.stringify({ summary, results }, null, 2));
     console.log(`\n${summary.state}: ${summary.description}`);
+    // The nightly job runs without names and reads the results file; a
+    // nonzero exit there would fail its step.
+    if (only.length && summary.state !== 'success') process.exitCode = 1;
 }
 
 module.exports = { classify, summarize, listed, refusal, TESTS, SKIPS, REVISION };

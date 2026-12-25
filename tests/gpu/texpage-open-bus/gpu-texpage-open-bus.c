@@ -31,16 +31,6 @@ SOFTWARE.
  * quads, the page set by GP0(E1h) and by the quad's own attribute.
  */
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include <stdint.h>
 
 #include "../common/gpu-readback.h"
@@ -174,13 +164,13 @@ CESTER_TEST(lowerPageIsDrawn, openbus,
 )
 
 // Transfers see the same: Y=512 is Y=0, or FFFFh with GP1(09h) bit 0 set on v2.
-CESTER_MAYBE_TEST(upperHalfReadsAllOnes, openbus,
+CESTER_TEST(upperHalfReadsAllOnes, openbus,
     cester_assert_uint_eq(0x3210, s_upper[0]);
     cester_assert_uint_eq(s_v0 ? 0x3210 : 0xffff, s_upper[2]);
 )
 
 // Both set: all-ones texels on v2, drawn like any others. No change on v0.
-CESTER_MAYBE_TEST(missingPageIsAllOnes, openbus,
+CESTER_TEST(missingPageIsAllOnes, openbus,
     for (int i = 0; i < 6; i++) {
         int arm = GATE | BIT11;
         cester_assert_uint_eq(s_v0 ? W * W : 0, s_lower[arm][i >> 1][i & 1]);

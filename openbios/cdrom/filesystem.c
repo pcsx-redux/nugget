@@ -37,7 +37,11 @@ SOFTWARE.
 #include "openbios/cdrom/helpers.h"
 #include "openbios/kernel/util.h"
 
-char g_cdromCWD[128];
+// The retail kernels have no bound on any of these copies of a path. A path
+// that does not fit names no file here.
+#define PATH_SIZE 128
+
+char g_cdromCWD[PATH_SIZE];
 
 struct PathTableEntry {
     uint32_t ID, parentID, LBA;
@@ -45,17 +49,19 @@ struct PathTableEntry {
 };
 
 struct DirectoryEntry {
-    uint32_t maybeID, LBA, size;
-    char name[12];
+    uint32_t LBA, size;
+    // ISO 9660 level 1 has up to 14 characters, version included.
+    char name[16];
 };
 
 static int s_rootDirectorySector;
+// Of the disc the path table is from. 0 when loading it from another one failed.
 static uint32_t s_currentDiscHash;
 
 static int s_pathTableSize;
 static int s_pathTableLocation;
 static int s_pathTableCount;
-static struct PathTableEntry s_pathTable[45];
+static struct PathTableEntry s_pathTable[44];
 
 static int s_cachedDirectoryEntryID;
 static int s_directoryEntryCount;
@@ -64,18 +70,19 @@ static struct DirectoryEntry s_cachedDirectoryEntry[40];
 static int s_foundDirectoryEntry;
 
 int cdromReadPathTable() {
+    s_currentDiscHash = 0;
     if (cdromBlockReading(1, 16, g_readBuffer) != 1) return 0;
     if (strncmp(g_readBuffer + 1, "CD001", 5) != 0) return 0;
 
     const uint32_t *const buffer = (uint32_t *)g_readBuffer;
     s_pathTableSize = buffer[132 / 4];
     s_rootDirectorySector = load32Unaligned(buffer, 158);
-    s_currentDiscHash = buffer[80 / 4];
+    uint32_t hash = buffer[80 / 4];
     uint32_t lba = s_pathTableLocation = buffer[140 / 4];
 
     if (cdromBlockReading(1, lba, g_readBuffer) != 1) return 0;
     for (const uint32_t *ptr = buffer; ((uint8_t *)ptr) < (g_readBuffer + sizeof(g_readBuffer)); ptr++)
-        s_currentDiscHash ^= *ptr;
+        hash ^= *ptr;
 
     const uint8_t *ptr = g_readBuffer;
     struct PathTableEntry *entry = s_pathTable;
@@ -87,8 +94,10 @@ int cdromReadPathTable() {
         entry->ID = entryID;
         // Yes. I can't even.
         entry->parentID = ptr[6] + ptr[7];
-        memcpy(entry->name, ptr + 8, ptr[0]);
         unsigned entrySize = ptr[0];
+        unsigned nameSize = entrySize < sizeof(entry->name) ? entrySize : sizeof(entry->name) - 1;
+        memcpy(entry->name, ptr + 8, nameSize);
+        entry->name[nameSize] = 0;
         if (entrySize & 1) {
             ptr += entrySize + 9;
         } else {
@@ -99,7 +108,15 @@ int cdromReadPathTable() {
     }
     s_cachedDirectoryEntryID = 0;
     s_pathTableCount = entryID - 1;
+    s_currentDiscHash = hash ? hash : 1;  // 0 means that nothing is loaded
     return 1;
+}
+
+// The drive reports an open lid once, so a load that failed is tried again.
+static int checkPathTable() {
+    int isLost = (s_currentDiscHash == 0) && (s_pathTableCount != 0);
+    if (!(cdromBlockGetStatus() & 0x10) && !isLost) return 1;
+    return cdromReadPathTable();
 }
 
 static int findDirectoryID(int parentID, const char *name) {
@@ -124,6 +141,7 @@ static int readDirectory(int entryID) {
         entry->LBA = load32Unaligned(ptr, 2);
         entry->size = load32Unaligned(ptr, 10);
         uint8_t nameSize = ptr[32];
+        if (nameSize >= sizeof(entry->name)) nameSize = sizeof(entry->name) - 1;
         memcpy(entry->name, ptr + 33, nameSize);
         entry->name[nameSize] = 0;
         entry++;
@@ -165,7 +183,10 @@ static int findNextDirectory(int directoryID, char *name) {
     return directoryID;
 }
 static int findDirectoryEntryForFilename(int id, const char *filename) {
-    static char fullFilename[128];
+    static char fullFilename[PATH_SIZE];
+    unsigned size = strlen(filename);
+    if (filename[0] != '\\') size += strlen(g_cdromCWD) + 1;
+    if (size >= sizeof(fullFilename)) return -1;
     if (filename[0] == '\\') {
         strcpy(fullFilename, filename);
     } else {
@@ -175,16 +196,13 @@ static int findDirectoryEntryForFilename(int id, const char *filename) {
     }
 
     int depth = 0;
-    const char *src = fullFilename;
-    char localName[44];
+    char *src = fullFilename;
     int directoryID = 1;
-
-    localName[0] = 0;
 
     while (1) {
         int isDirectory = 0;
 
-        char *dst = localName;
+        char *localName = src + 1;
         while (1) {
             char c = *++src;
 
@@ -195,10 +213,8 @@ static int findDirectoryEntryForFilename(int id, const char *filename) {
                 isDirectory = 0;
                 break;
             }
-
-            *dst++ = c;
         }
-        *dst = 0;
+        *src = 0;
 
         if (isDirectory) {
             directoryID = findNextDirectory(directoryID, localName);
@@ -214,7 +230,7 @@ static int findDirectoryEntryForFilename(int id, const char *filename) {
             continue;
         }
 
-        if (readDirectory(directoryID) == 0) {
+        if (readDirectory(directoryID) != 1) {
             // Cannot read directory directoryID
             break;
         }
@@ -230,22 +246,22 @@ static int findDirectoryEntryForFilename(int id, const char *filename) {
 }
 
 int dev_cd_open(struct File *file, const char *filename, int mode) {
-    if ((cdromBlockGetStatus() & 0x10) && !cdromReadPathTable()) {
+    if (!checkPathTable()) {
         file->errno = PSXEBUSY;
         return -1;
     }
 
-    char canonicalFilename[32];
-    char *ptr = canonicalFilename;
-    while ((*ptr++ = toupper(*filename++)));
-
-    ptr = canonicalFilename;
-    char c;
-    while (((c = *ptr++) != 0) && (c != ';'));
-    if (c == 0) strcat(canonicalFilename, ";1");
-
-    int id;
-    if ((id = findDirectoryEntryForFilename(0, canonicalFilename)) == -1) {
+    // Not on the stack, which belongs to the caller and can be small.
+    static char canonicalFilename[PATH_SIZE];
+    int id = -1;
+    const char *const version = strchr(filename, ';') ? "" : ";1";
+    if ((strlen(filename) + strlen(version)) < sizeof(canonicalFilename)) {
+        char *ptr = canonicalFilename;
+        while ((*ptr++ = toupper(*filename++)));
+        strcat(canonicalFilename, version);
+        id = findDirectoryEntryForFilename(0, canonicalFilename);
+    }
+    if (id == -1) {
         file->errno = PSXENOENT;
         return -1;
     }
@@ -266,8 +282,15 @@ int dev_cd_read(struct File *file, void *buffer_, int size) {
         return -1;
     }
 
+    // The retail kernels ask the drive for no sectors here, which fails in a
+    // way that ends in SystemError. The answer is theirs.
+    if (size == 0) {
+        file->errno = PSXEBUSY;
+        return -1;
+    }
+
     size >>= 11;
-    if ((cdromBlockGetStatus() & 0x10) || !cdromReadPathTable() || (s_currentDiscHash != file->deviceId) ||
+    if (!checkPathTable() || (s_currentDiscHash != file->deviceId) ||
         (cdromBlockReading(size, file->LBA + (file->offset >> 11), buffer) != size)) {
         file->errno = PSXEBUSY;
         return -1;
@@ -284,28 +307,34 @@ int dev_cd_read(struct File *file, void *buffer_, int size) {
 static int s_cdFirstFileErrno;
 static int s_cdFirstFileSkipDirectoryCheck;
 static int s_cdFirstFileDirectoryEntryID;
-static char s_cdFirstFilePattern[21];
+static uint32_t s_cdFirstFileDiscHash;
+static char s_cdFirstFilePattern[PATH_SIZE];
 
 struct DirEntry *dev_cd_firstFile(struct File *file, const char *filename, struct DirEntry *entry) {
     if (!cdromReadPathTable()) {
         s_cdFirstFileErrno = PSXEBUSY;
         return NULL;
     }
+    s_cdFirstFileDiscHash = s_currentDiscHash;
     char *ptr = s_cdFirstFilePattern;
-    if (strlen(filename) == 0) {
-        while (ptr < (s_cdFirstFilePattern + sizeof(s_cdFirstFilePattern) - 1)) *ptr++ = '?';
-        *ptr = 0;
-    } else {
-        char c;
-        while ((c = *filename++)) {
-            if (c == '*') break;
+    // A "*" extends the pattern to 20 characters, directory included, so in a
+    // directory it misses the longer names. The retail kernels do the same.
+    char *const wildcardEnd = s_cdFirstFilePattern + 20;
+    char c = '*';
+    if (*filename) {
+        while ((c = *filename++) && (c != '*')) {
+            if (ptr == (s_cdFirstFilePattern + sizeof(s_cdFirstFilePattern) - 1)) {
+                s_cdFirstFilePattern[0] = 0;
+                s_cdFirstFileErrno = PSXENOENT;
+                return NULL;
+            }
             *ptr++ = toupper(c);
         }
-        if (c == '*') {
-            while (ptr < (s_cdFirstFilePattern + sizeof(s_cdFirstFilePattern) - 1)) *ptr++ = '?';
-        }
-        *ptr = 0;
     }
+    if (c == '*') {
+        while (ptr < wildcardEnd) *ptr++ = '?';
+    }
+    *ptr = 0;
     s_foundDirectoryEntry = 0;
     s_cdFirstFileSkipDirectoryCheck = 1;
     entry = dev_cd_nextFile(file, entry);
@@ -314,18 +343,10 @@ struct DirEntry *dev_cd_firstFile(struct File *file, const char *filename, struc
 }
 
 struct DirEntry *dev_cd_nextFile(struct File *file, struct DirEntry *entry) {
-    int status = cdromBlockGetStatus();
-    if (status & 0x10) {
-        uint32_t oldHash = s_currentDiscHash;
-        if (!cdromReadPathTable()) {
-            s_cdFirstFileErrno = PSXEBUSY;
-            return NULL;
-        }
-        if (s_currentDiscHash != oldHash) {
-            s_currentDiscHash = oldHash;
-            s_cdFirstFileErrno = PSXEBUSY;
-            return NULL;
-        }
+    // On another disc there is no next one, until the next firstfile.
+    if (!checkPathTable() || (s_currentDiscHash != s_cdFirstFileDiscHash)) {
+        s_cdFirstFileErrno = PSXEBUSY;
+        return NULL;
     }
     if ((!s_cdFirstFileSkipDirectoryCheck) && (s_cachedDirectoryEntryID != s_cdFirstFileDirectoryEntryID)) return NULL;
     s_cdFirstFileSkipDirectoryCheck = 0;
@@ -345,7 +366,7 @@ struct DirEntry *dev_cd_nextFile(struct File *file, struct DirEntry *entry) {
 int dev_cd_chdir(struct File *file, char *name) {
     char *ptr = g_cdromCWD;
     char c;
-    while ((c = *name++)) *ptr++ = toupper(c);
+    while ((c = *name++) && (ptr < (g_cdromCWD + sizeof(g_cdromCWD) - 1))) *ptr++ = toupper(c);
     *ptr = 0;
     return cdromReadPathTable();
 }

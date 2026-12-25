@@ -135,13 +135,14 @@ static void voices_park(void) {
 
 static int s_failures;
 
-/* Bursts starting in one lap-long window, offset by a sixteenth of a lap so a
-   tap that hits right at the restart cannot land on the window's edge. */
+/* Bursts starting in one lap-long window. The taps come at multiples of 512
+   steps, or up to 128 steps after one, so the window starts and ends 256 steps
+   after one, where a few ticks of phase cannot move a tap across its edge. */
 static int bursts_in_one_lap(int count) {
     const uint32_t lap = 16384u * 192u;
     int n = 0;
     for (int i = 0; i < count && i < MAX_EVENTS; i++)
-        if (s_events[i] >= lap / 16 && s_events[i] < lap + lap / 16) n++;
+        if (s_events[i] >= lap / 64 && s_events[i] < lap + lap / 64) n++;
     return n;
 }
 

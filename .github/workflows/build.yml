@@ -41,6 +41,15 @@ jobs:
       - name: Allocator against a model, on the host
         run: tools/build-checks/alloc/check.sh
 
+      - name: Link settings
+        run: tools/build-checks/link-settings/check.sh
+
+      - name: OpenBIOS options
+        run: tools/build-checks/openbios-options/check.sh
+
+      - name: Docker scripts
+        run: tools/build-checks/docker-scripts/check.sh
+
       - name: OpenBIOS
         run: make -C openbios -j2 all
 
@@ -64,6 +73,9 @@ jobs:
       - name: Tests
         run: make -C tests -j2 all PCSX_TESTS=true
 
+      - name: Nothing changed, nothing linked
+        run: tools/build-checks/relink/check.sh
+
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -80,6 +92,12 @@ jobs:
 
       - name: Run tests
         run: tests/run-emulator.sh "$GITHUB_WORKSPACE/squashfs-root/AppRun" openbios/openbios.bin
+
+      - name: Monitor tests
+        run: |
+          monitor/tests/slot-null/check.sh
+          monitor/tests/protocol/run.sh "$GITHUB_WORKSPACE/squashfs-root/AppRun" openbios/openbios.bin \
+            monitor/hosts/retail/monitor-retail.ps-exe
 
       - name: FastDebug shadow stack
         # Rebuilds psyqo instrumented, so it has to come after everything

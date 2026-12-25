@@ -262,7 +262,7 @@ CESTER_TEST(cpuTransfersInEveryDirection, gp1details,
 )
 
 // 1200 lines hold four vblanks, or five.
-CESTER_MAYBE_TEST(bit9OfTheRangeCounts, gp1details,
+CESTER_TEST(bit9OfTheRangeCounts, gp1details,
     cester_assert_uint_ge(s_irqs[R_NORMAL], 4);
     cester_assert_uint_ge(s_irqs[R_UNUSED], 4);
     cester_assert_uint_eq(0, s_irqs[R_Y2_BIT9]);
@@ -271,7 +271,7 @@ CESTER_MAYBE_TEST(bit9OfTheRangeCounts, gp1details,
 
 // With bit 0 clear line 512 is line 0. With it set, a v2 GPU with 1 MB drops
 // the write and reads FFFFh.
-CESTER_MAYBE_TEST(onlyBit0OfTheSizeCounts, gp1details,
+CESTER_TEST(onlyBit0OfTheSizeCounts, gp1details,
     for (int i = 0; i < GATES; i++) {
         int open = !s_v0 && i >= G_BIT0;
         cester_assert_uint_eq((open ? 0x1111 : 0x2222), s_low[i]);

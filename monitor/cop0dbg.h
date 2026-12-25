@@ -69,10 +69,12 @@ static inline uint32_t readDCIC(void) {
     __asm__ volatile("mfc0 %0, $7\nnop\n" : "=r"(v));
     return v;
 }
-static inline void writeDCIC(uint32_t v) { __asm__ volatile("mtc0 %0, $7\nnop\n" : : "r"(v)); }
+/* A memory barrier, so that no access moves to the side where the debug unit is armed. */
+static inline void writeDCIC(uint32_t v) { __asm__ volatile("mtc0 %z0, $7\nnop\n" : : "Jr"(v) : "memory"); }
 
 /* DCIC bit fields (psx-spx cpuspecifications.md). Without TR a match only sets
-   the status bits (0..4) instead of trapping to the cop0-break vector. */
+   the status bits (0..5) instead of trapping to the cop0-break vector. */
+#define DCIC_STATUS 0x3fu   /* status bits: which break it was */
 #define DCIC_DA (1u << 2)   /* status: the break was a BDA data break */
 #define DCIC_DE (1u << 23)  /* master debug enable */
 #define DCIC_PCE (1u << 24) /* program counter breakpoint enable */

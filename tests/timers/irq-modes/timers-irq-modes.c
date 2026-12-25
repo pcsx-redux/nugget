@@ -139,7 +139,7 @@ CESTER_MAYBE_TEST(toggle_irq_every_second_hit, irq_modes,
  * for a target write. The new target is written while COUNT is below it, or a
  * whole lap through FFFFh would come first. Its period of 902 shows it is used.
  */
-CESTER_MAYBE_TEST(one_shot_irq_once, irq_modes,
+CESTER_TEST(one_shot_irq_once, irq_modes,
     for (int n = 0; n < 3; n++) {
         struct Seen first = runTimer("one-shot", n, 1000, HIT, HITS(100));
         IREG = 0;
@@ -180,7 +180,7 @@ CESTER_MAYBE_TEST(one_shot_rearmed_by_mode_or_count, irq_modes,
 )
 
 /* With both conditions enabled one-shot gives one interrupt in all, whichever condition is first. */
-CESTER_MAYBE_TEST(one_shot_shared_by_both_conditions, irq_modes,
+CESTER_TEST(one_shot_shared_by_both_conditions, irq_modes,
     for (int n = 0; n < 3; n++) {
         struct Seen repeat = runTimer("both-repeat", n, 1000, TM_IRQ_TARGET | TM_IRQ_OVERFLOW | TM_IRQ_REPEAT, WRAPS(5));
         struct Seen once = runTimer("both-once", n, 1000, TM_IRQ_TARGET | TM_IRQ_OVERFLOW, WRAPS(5));

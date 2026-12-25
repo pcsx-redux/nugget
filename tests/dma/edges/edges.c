@@ -899,7 +899,7 @@ CESTER_TEST(bus_error_bit_edge, dma_edges,
 
 // Counting down past 0 continues at FFFFFCh, outside RAM: bit 15 set, those
 // words are not written, and the top of RAM is untouched.
-CESTER_MAYBE_TEST(wrap_below_zero, dma_edges,
+CESTER_TEST(wrap_below_zero, dma_edges,
     wrap(0x00000008u, 8);
     P("WRAP below0 DICR=%08x word0=%08x topUntouched=%d\n", wrapDicr, wrapWord0, wrapTopUntouched());
     cester_assert_uint_eq(0x00008000u, wrapDicr & 0x00008000u);
@@ -918,7 +918,7 @@ CESTER_TEST(wrap_no_underflow, dma_edges,
 // ---- zero lengths ----
 
 // BC = 0 means 10000h words.
-CESTER_MAYBE_TEST(zero_bc_otc, dma_edges,
+CESTER_TEST(zero_bc_otc, dma_edges,
     zeroLenOtc(0);
     P("ZERO bc=0 written=%u guard=%08x\n", zlWritten, zlGuard);
     cester_assert_uint_eq(0x10000u, zlWritten);
