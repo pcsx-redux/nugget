@@ -275,7 +275,7 @@ void psyqo::GPU::initialize(const psyqo::GPU::Configuration &config) {
 }
 
 void psyqo::GPU::checkOTCAndTriggerCallback() {
-    auto &OTCs = m_OTCs[m_parity ^ 1];
+    auto &OTCs = m_OTCs[m_OTCsIndex ^ 1];
     if (!OTCs.empty()) {
         auto &otc = OTCs.front();
         DMA_CTRL[DMA_GPUOTC].MADR = uint32_t(otc.start);
@@ -579,6 +579,7 @@ void psyqo::GPU::sendChain(eastl::function<void()> &&callback, DMA::DmaCallback 
     Kernel::assert(!m_dmaCallback, "Only one GPU DMA transfer at a time is permitted");
     Kernel::assert((ptr & 3) == 0, "Unaligned DMA transfer");
     m_chainHead = m_chainTail = nullptr;
+    m_OTCsIndex ^= 1;
     m_fromISR = dmaCallback == DMA::FROM_ISR;
     m_dmaCallback = eastl::move(callback);
     uint32_t head = *chainHead;
@@ -738,7 +739,9 @@ void psyqo::GPU::pumpCallbacks() {
     }
 }
 
-void psyqo::GPU::scheduleOTC(uintptr_t *start, uint32_t count) { m_OTCs[m_parity].emplace_back(start, count); }
+void psyqo::GPU::scheduleOTC(uintptr_t *start, uint32_t count) {
+    m_OTCs[m_OTCsIndex].emplace_back(start, count);
+}
 
 uint32_t psyqoFrameCounter = 0;
 

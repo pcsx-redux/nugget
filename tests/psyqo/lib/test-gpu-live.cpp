@@ -135,6 +135,168 @@ TEST_CASE("an upload started from the callback of an empty chain runs no timer t
     });
 }
 
+// --- Ordering tables ---
+
+namespace {
+
+using Table = OrderingTable<8>;
+
+constexpr int16_t c_x = 64, c_y = 100;
+
+// Adds 1 to the red of one pixel, so the pixel holds how many times it was drawn.
+struct Marker : RawFragment<4> {
+    Marker() {
+        words[0] = 0xe1000420;  // Blend mode 1, B + F, and draw on displayed lines too.
+        words[1] = 0x62000008;
+        words[2] = (uint32_t(c_y) << 16) | c_x;
+        words[3] = (1 << 16) | 1;
+    }
+};
+
+// In the buffer that was current when it was drawn, so in either.
+unsigned drawn() { return (LiveGPU::readPixel(c_x, c_y) & 31) + (LiveGPU::readPixel(c_x, c_y + 256) & 31); }
+
+void resetDrawn() {
+    // As in Marker: in interlaced modes, fills skip the displayed lines otherwise.
+    struct DrawOnDisplayedLines {
+        uint32_t word = 0xe1000400;
+    };
+    gpu().sendPrimitive(DrawOnDisplayedLines());
+    for (int16_t y : {c_y, int16_t(c_y + 256)}) {
+        Prim::FastFill fill;
+        fill.rect = {.pos = {{.x = c_x, .y = y}}, .size = {{.w = 16, .h = 1}}};
+        gpu().sendPrimitive(fill);
+    }
+}
+
+// Each bucket links to the one before, and the first ends the list.
+bool isClear(const Table& table) {
+    if (table.m_table[0].head != 0xffffff) return false;
+    for (unsigned i = 1; i <= 8; i++) {
+        if (table.m_table[i].head != (reinterpret_cast<uintptr_t>(&table.m_table[i - 1]) & 0xffffff)) return false;
+    }
+    return true;
+}
+
+void upload() {
+    static const uint16_t s_pixels[2] = {0, 0};
+    gpu().uploadToVRAM(s_pixels, Rect{.pos = {{.x = 640, .y = 0}}, .size = {{.w = 2, .h = 1}}});
+}
+
+// Sending a table that was not cleared again may never end, so this clears it then.
+bool checkCleared(const char* what, Table& table) {
+    INFO(what);
+    bool clear = isClear(table);
+    CHECK(clear);
+    if (!clear) table.clear();
+    return clear;
+}
+
+void checkFrames() {
+    static Table s_a, s_b;
+    static Marker s_first, s_second;
+    s_a.clear();
+    s_b.clear();
+    resetDrawn();
+    LiveGPU::flip();
+
+    // One table is sent during the frame and filled again, the other goes out with the flip.
+    s_a.insert(s_first, 3);
+    gpu().chain(s_a);
+    gpu().sendChain();
+    checkCleared("sent during the frame", s_a);
+    s_b.insert(s_second, 3);
+    gpu().chain(s_b);
+    s_a.insert(s_first, 3);
+    LiveGPU::flip();
+    gpu().waitChainIdle();
+    checkCleared("sent by the flip", s_b);
+    CHECK(!isClear(s_a));
+
+    // A frame without a chain, and an upload in it, leave the filled table alone.
+    LiveGPU::flip();
+    upload();
+    CHECK(!isClear(s_a));
+    s_a.clear();
+    s_a.insert(s_first, 3);
+    gpu().chain(s_a);
+    // So does an upload between the two calls.
+    upload();
+    CHECK(!isClear(s_a));
+    LiveGPU::flip();
+    gpu().waitChainIdle();
+    checkCleared("sent by the last flip", s_a);
+    CHECK(drawn() == 3u);
+}
+
+}  // namespace
+
+TEST_CASE("sendChain() clears the ordering table it sent", "[ot]") {
+    LiveGPU live;
+    static Table s_table;
+    static Marker s_marker;
+    resetDrawn();
+    for (unsigned pass = 1; pass <= 2; pass++) {
+        s_table.insert(s_marker, 3);
+        gpu().chain(s_table);
+        gpu().sendChain();
+        CHECK(drawn() == pass);
+        if (!checkCleared("sendChain", s_table)) break;
+    }
+}
+
+TEST_CASE("an ordering table sent during a frame is not cleared in the next one", "[ot-late]") {
+    LiveGPU live;
+    static Table s_table;
+    static Marker s_marker;
+    s_table.insert(s_marker, 3);
+    gpu().chain(s_table);
+    gpu().sendChain();
+    s_table.clear();
+    LiveGPU::flip();
+    resetDrawn();
+    s_table.insert(s_marker, 3);
+    upload();
+    CHECK(!isClear(s_table));
+    gpu().chain(s_table);
+    gpu().sendChain();
+    CHECK(drawn() == 1u);
+}
+
+TEST_CASE("ordering tables sent by sendChain() and by the flip are cleared once each", "[ot-frames]") {
+    LiveGPU live;
+    checkFrames();
+}
+
+TEST_CASE("ordering tables are cleared in interlaced modes too", "[ot-480i]") {
+    LiveGPU live;
+    gpu().reinitialize(LiveGPU::config(GPU::Interlace::INTERLACED));
+    checkFrames();
+    gpu().reinitialize(LiveGPU::config());
+}
+
+TEST_CASE("a chain sent from the callback of another one has its ordering table cleared", "[ot-isr]") {
+    LiveGPU live;
+    static Table s_a, s_b;
+    static Marker s_first, s_second;
+    static volatile bool s_sent;
+    s_sent = false;
+    resetDrawn();
+    s_a.insert(s_first, 3);
+    s_b.insert(s_second, 3);
+    gpu().chain(s_a);
+    gpu().sendChain(
+        []() {
+            gpu().chain(s_b);
+            gpu().sendChain([]() { s_sent = true; }, DMA::FROM_ISR);
+        },
+        DMA::FROM_ISR);
+    CHECK(waitWithoutPumping([]() { return s_sent; }));
+    checkCleared("the first chain", s_a);
+    checkCleared("the second chain", s_b);
+    CHECK(drawn() == 2u);
+}
+
 // --- Drawing without a flip ---
 
 TEST_CASE("primitives are drawn right after initialize()", "[gpu-area]") {

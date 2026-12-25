@@ -497,7 +497,9 @@ class GPU {
      * @brief Chains an ordering table to the next DMA chain transfer.
      *
      * @details This method will chain an ordering table to the next DMA chain transfer. The ordering table
-     * will be cleared automatically after the transfer is complete.
+     * will be cleared automatically after the transfer is complete, before the callback of `sendChain` is called.
+     * It can be filled again from then on. During the transfer, nothing may be inserted into it: with the transfer of
+     * the frame flip, which overlaps the next frame, this takes one table per value of `getParity`.
      *
      * @param table The ordering table to chain.
      */
@@ -748,7 +750,9 @@ class GPU {
         uintptr_t *start;
         uint32_t count;
     };
+    // The tables of the chain being built, and of the one being sent. Each sendChain() swaps them.
     eastl::fixed_list<ScheduledOTC, 32> m_OTCs[2];
+    unsigned m_OTCsIndex = 0;
     uintptr_t *m_chainNext = nullptr;
 
     uint16_t m_lastHSyncCounter = 0;
