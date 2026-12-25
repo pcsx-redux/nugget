@@ -62,6 +62,16 @@ class TaskDemoScene final : public psyqo::Scene {
 TaskDemo taskDemo;
 TaskDemoScene taskDemoScene;
 
+// Takes the first line off the text. A line ends with LF or CR LF, and the
+// last one may have no end at all.
+eastl::string_view takeLine(eastl::string_view& text) {
+    auto pos = text.find('\n');
+    auto line = text.substr(0, pos);
+    text.remove_prefix(pos == eastl::string_view::npos ? text.length() : pos + 1);
+    if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+    return line;
+}
+
 }  // namespace
 
 void TaskDemo::prepare() {
@@ -146,15 +156,7 @@ void TaskDemoScene::frame() {
         eastl::string_view systemcnf = {reinterpret_cast<const char *>(taskDemo.m_buffer), taskDemo.m_systemCnfSize};
         unsigned lineNumber = 0;
         while (!systemcnf.empty()) {
-            auto pos = systemcnf.find('\r');
-            if (pos == eastl::string_view::npos) {
-                pos = systemcnf.length();
-            }
-            auto line = systemcnf.substr(0, pos);
-            systemcnf.remove_prefix(pos + 1);
-            if (systemcnf[0] == '\n') {
-                systemcnf.remove_prefix(1);
-            }
+            auto line = takeLine(systemcnf);
             psyqo::Vertex v = {{.x = 4, .y = 64}};
             v.y += lineNumber * 16;
             lineNumber++;
