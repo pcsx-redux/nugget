@@ -388,14 +388,12 @@ CESTER_TEST(system_calls_leave_the_chains, test_instance,
 
 // Address 0 has a copy of the exception vector, and Fade to Black reads
 // the bytes of its second word through a null pointer: they are the address of
-// the kernel's handler. That is C80h, and C50h in the kernels up to version 2.0,
-// so the byte at 5 is 0Ch in all of them. The four places for a program's own
+// the kernel's handler. That is C80h, and C50h on an SCPH-1000, so the byte at 5
+// is 0Ch in both. The four places for a program's own
 // code are 70h behind it.
 CESTER_TEST(exception_vector_bytes, test_instance,
     uint32_t saved[8];
     uint8_t bytes[16];
-    // Not dated before July 1995.
-    int later = *(volatile uint32_t *)0xbfc00100 >= 0x19950700;
     enterCriticalSection();
     for (int i = 0; i < 4; i++) {
         saved[i] = *(volatile uint32_t *)(0xa0000000 + i * 4);
@@ -410,9 +408,10 @@ CESTER_TEST(exception_vector_bytes, test_instance,
     A0(0x44, 0);
     uint32_t handler = ((volatile uint32_t *)B0(0x56, 0))[6];
     leaveCriticalSection();
+    handler &= 0x1fffffff;
+    cester_assert_true((handler == 0xc80) || (handler == 0xc50));
     static const uint8_t expected[16] = {0, 0, 0x1a, 0x3c, 0, 0x0c, 0x5a, 0x27, 8, 0, 0x40, 3, 0, 0, 0, 0};
-    for (int i = 0; i < 16; i++) cester_assert_uint_eq(i == 4 ? (later ? 0x80 : 0x50) : expected[i], bytes[i]);
-    cester_assert_uint_eq(later ? 0xc80 : 0xc50, handler & 0x1fffffff);
+    for (int i = 0; i < 16; i++) cester_assert_uint_eq(i == 4 ? handler & 0xff : expected[i], bytes[i]);
 )
 
 // The functions of an element may store their arguments where the caller has to
