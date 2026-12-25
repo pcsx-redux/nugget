@@ -224,6 +224,8 @@ void TestScene::frame() {
     unanswered("no answer to the first command, stop()", 0, true);
     unanswered("no answer to the read command, stop()", 3, true);
 
+    // PCSX-Redux can show a character twice when an interrupt falls on the BIOS call that prints it.
+    psyqo::Kernel::fastEnterCriticalSection();
     if (s_failures == 0) ramsyscall_printf("str-player: all checks passed\n");
     finish(s_failures != 0);
 }
