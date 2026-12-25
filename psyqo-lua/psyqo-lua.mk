@@ -1,3 +1,7 @@
+ifneq ($(word 2,$(CURDIR)),)
+$(error nugget cannot build in a path with a space: $(CURDIR))
+endif
+
 ifndef PSYQOLUADIR
 PSYQOLUADIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 

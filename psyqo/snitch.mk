@@ -1,3 +1,7 @@
+ifneq ($(word 2,$(CURDIR)),)
+$(error nugget cannot build in a path with a space: $(CURDIR))
+endif
+
 ifndef SNITCHDIR
 SNITCHDIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))snitch/
 

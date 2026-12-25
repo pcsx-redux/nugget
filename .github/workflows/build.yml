@@ -50,6 +50,9 @@ jobs:
       - name: Link settings
         run: tools/build-checks/link-settings/check.sh
 
+      - name: A project of its own
+        run: tools/build-checks/own-project/check.sh
+
       - name: OpenBIOS options
         run: tools/build-checks/openbios-options/check.sh
 
