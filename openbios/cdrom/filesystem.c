@@ -81,8 +81,7 @@ int cdromReadPathTable() {
     uint32_t lba = s_pathTableLocation = buffer[140 / 4];
 
     if (cdromBlockReading(1, lba, g_readBuffer) != 1) return 0;
-    for (const uint32_t *ptr = buffer; ((uint8_t *)ptr) < (g_readBuffer + sizeof(g_readBuffer)); ptr++)
-        hash ^= *ptr;
+    for (const uint32_t *ptr = buffer; ((uint8_t *)ptr) < (g_readBuffer + sizeof(g_readBuffer)); ptr++) hash ^= *ptr;
 
     const uint8_t *ptr = g_readBuffer;
     struct PathTableEntry *entry = s_pathTable;

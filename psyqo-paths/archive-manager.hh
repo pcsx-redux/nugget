@@ -280,9 +280,7 @@ class ArchiveManager {
      * @param entry The IndexEntry object for the file.
      * @return uint32_t The LBA of the first sector of the file on the disc.
      */
-    uint32_t getIndexEntrySectorStart(const IndexEntry *entry) const {
-        return m_filesLBA + entry->getSectorOffset();
-    }
+    uint32_t getIndexEntrySectorStart(const IndexEntry *entry) const { return m_filesLBA + entry->getSectorOffset(); }
 
     /**
      * @brief Set the Buffer object for the next read operation.

@@ -165,9 +165,7 @@ int psxread(int fd, void* buffer, int size) {
     return ret;
 }
 
-static __attribute__((noinline, long_call)) void reportOffset() {
-    romsyscall_printf("offset not on block boundary");
-}
+static __attribute__((noinline, long_call)) void reportOffset() { romsyscall_printf("offset not on block boundary"); }
 
 // What runs for every character written to the console is in RAM. From the ROM
 // one took 5000 cycles, where the retail kernel takes 600.
