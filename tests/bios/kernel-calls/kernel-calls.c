@@ -902,7 +902,8 @@ CESTER_TEST(flush_cache, test_instance,
 )
 
 // Files opened with bit 12 have their device asked before each read and write,
-// and by C(16h). AddDrv flushes the cache, through the A table.
+// and by C(16h). The first kernel, on the SCPH-1000, has no A(B4h) and asks
+// nothing here. AddDrv flushes the cache, through the A table.
 CESTER_TEST(devices_are_scanned, test_instance,
     static char buffer[4];
     s_flushCache = A0TABLE[0x44];
@@ -917,7 +918,7 @@ CESTER_TEST(devices_are_scanned, test_instance,
     C0(0x16, 0);
     B0(0x34, plain, buffer, 4);
     B0(0x33, plain, 0, 0);
-    int log = LOG_IS(SCAN + scanned, SCAN + scanned, READ + 4);
+    int log = A0TABLE[0xb4] ? LOG_IS(SCAN + scanned, SCAN + scanned, READ + 4) : LOG_IS(READ + 4);
     B0(0x36, scanned);
     B0(0x36, plain);
     programsStop();

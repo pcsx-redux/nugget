@@ -292,6 +292,13 @@ static int chainLength(int priority) {
 }
 )
 
+// A debugger may have an element in the first chain too. SetConf makes the
+// chains anew, with the kernel's own elements only.
+CESTER_BEFORE_ALL(test_instance,
+    enterCriticalSection();
+    A0(0x9c, 16, 4, 0x801fff00);
+)
+
 // An exception that is neither an interrupt nor a system call delivers an event
 // and calls A(40h). The kernel leaves the address of the instruction in the
 // thread's block, so a program can step over it, or take the call back to it.
@@ -659,7 +666,8 @@ CESTER_TEST(enqueue_the_kernel_handlers, test_instance,
     C0(0x0a, 1, 0);
     IMASK = 0x7ff;
     C0(0x00, 1);
-    uint32_t left = IMASK;
+    // The upper half is not there, and a console reads it as anything.
+    uint32_t left = IMASK & 0xffff;
     IMASK = mask;
     uint32_t target = COUNTERS[1].target & 0xffff;
     uint32_t mode = COUNTERS[1].mode & 0x3ff;
