@@ -181,6 +181,16 @@ const CardDirectory::Save *CardDirectory::find(const char *name) const {
     return nullptr;
 }
 
+bool CardDirectory::isTaken(const char *name) const {
+    for (int slot = 0; slot < capacity - 1; slot++) {
+        if (isValid(frames[slot]) && (frames[slot].bytes[0] == (IN_USE | FIRST)) &&
+            sameName(nameOf(frames[slot]), name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void CardDirectory::remove(const Save &save, Writes *writes) {
     // The links stay, which is what makes the save recoverable.
     for (int i = 0; i < save.count; i++) {
@@ -191,7 +201,7 @@ void CardDirectory::remove(const Save &save, Writes *writes) {
 }
 
 bool CardDirectory::restore(const Save &save, Writes *writes) {
-    if (find(save.name)) return false;
+    if (isTaken(save.name)) return false;
     for (int i = save.count - 1; i >= 0; i--) {
         const int slot = save.blocks[i] - 1;
         setState(slot, IN_USE | position(slot));
@@ -201,7 +211,7 @@ bool CardDirectory::restore(const Save &save, Writes *writes) {
 }
 
 bool CardDirectory::insert(const Save &save, const Frame &first, uint8_t *blocks, Writes *writes) {
-    if (find(save.name) || (freeBlocks() < save.count)) return false;
+    if (isTaken(save.name) || (freeBlocks() < save.count)) return false;
 
     // Blocks that hold nothing go first, so that deleted saves stay recoverable
     // for as long as there is other room.
