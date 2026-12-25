@@ -127,7 +127,8 @@ class SPU {
      * multiple of `ADPCM_BLOCK_SIZE`.
      * @param callback The function to call once the transfer has completed.
      * @param dmaCallback Whether to call it from the interrupt handler, or from
-     * the main loop.
+     * the main loop. From the interrupt handler, it may capture two words at
+     * most, see `DMA::DmaCallback`.
      */
     void dmaWrite(uint32_t spuAddress, const void* ramAddress, size_t dataSize, eastl::function<void()>&& callback,
                   DMA::DmaCallback dmaCallback = DMA::FROM_MAIN_LOOP);

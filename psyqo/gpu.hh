@@ -335,7 +335,8 @@ class GPU {
      * callback will be called. If `dmaCallback` is set to `FROM_ISR`, the
      * callback will be called from the interrupt handler, and care must be
      * taken to properly synchronize variable changes. Please use the EASTL's
-     * `atomic_signal_fence` function for this purpose. If `dmaCallback`
+     * `atomic_signal_fence` function for this purpose. Such a callback may
+     * capture two words at most, see `DMA::DmaCallback`. If `dmaCallback`
      * is set to `FROM_MAIN_LOOP`, the callback will be called in the same
      * execution context as the main loop, and it is therefore safe to access
      * variables there. The callback will thus be called between calls to the
@@ -371,6 +372,7 @@ class GPU {
      * @brief Sends a fragment to the GPU as a non-blocking call.
      *
      * @details See the non-blocking variant of `uploadToVRAM` for more information about asynchronous transfers.
+     * With `DMA::FROM_ISR`, the callback may capture two words at most.
      *
      * @param fragment The fragment to send to the GPU.
      * @param callback The callback to call upon completion.
@@ -535,7 +537,8 @@ class GPU {
      *
      * @details See the non-blocking variant of `uploadToVRAM` for more information about asynchronous transfers.
      * Without anything chained, there is no transfer. The callback is called from the main loop as usual, or, for
-     * `DMA::FROM_ISR`, before this method returns, with interrupts disabled.
+     * `DMA::FROM_ISR`, before this method returns, with interrupts disabled. With `DMA::FROM_ISR`, the callback may
+     * capture two words at most.
      * @param callback The callback to call upon completion.
      * @param dmaCallback `DMA::FROM_MAIN_LOOP` or `DMA::FROM_ISR`.
      */

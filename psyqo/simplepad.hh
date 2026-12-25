@@ -88,6 +88,10 @@ class SimplePad {
      * of the root `Scene` object. Also, there can be interference with
      * the BIOS' memory card functions, so this method is explicit to be
      * called in the right order. It aborts if the kernel was taken over.
+     *
+     * Call it only once: each call adds another callback to every frame.
+     * `start` also runs when a scene on top of the root one gets popped, so
+     * check that its reason is `StartReason::Create`.
      */
     void initialize();
 

@@ -37,6 +37,13 @@ namespace DMA {
 
 /**
  * @brief Where the callback of a DMA transfer is called from.
+ *
+ * @details A callback for `FROM_ISR` may capture two words at most: two
+ * pointers, or `this` and an integer. `eastl::function` puts larger captures on
+ * the heap, and the interrupt handler would free them, maybe in the middle of a
+ * `malloc` of the main program, which corrupts the heap. Capture a pointer to a
+ * structure instead. For the same reason, the callback itself must not allocate
+ * nor free memory. Captures of a callback for `FROM_MAIN_LOOP` can have any size.
  */
 enum DmaCallback {
     FROM_ISR,        ///< From the interrupt handler, as soon as the transfer ends, or at once if there is nothing to send.
@@ -303,7 +310,9 @@ uint32_t openEvent(uint32_t classId, uint32_t spec, uint32_t mode, eastl::functi
  * registered will be called sequentially during the dispatcher
  * interrupt handler. Note this means the callbacks will be
  * called from the interrupt handler, with the same restrictions
- * as for any other interrupt handler. There are 4 slots per channel,
+ * as for any other interrupt handler, one of them being that it must
+ * not allocate nor free memory. The captures of the callback itself can
+ * have any size, as it stays registered. There are 4 slots per channel,
  * and it aborts when they are all in use. The completion interrupt of
  * the channel has to be enabled in `DICR` separately.
  *
