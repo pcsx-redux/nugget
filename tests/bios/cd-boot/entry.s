@@ -33,5 +33,11 @@ SOFTWARE.
    returns, and nothing it does needs its .bss cleared. */
 _start:
     move  $a2, $sp
+    or    $a3, $s1, $s2
+    or    $a3, $a3, $s3
+    or    $a3, $a3, $s4
+    or    $a3, $a3, $s5
+    or    $a3, $a3, $s6
+    or    $a3, $a3, $s7
     j     main
     nop

@@ -28,6 +28,8 @@ SOFTWARE.
 // SYSTEM.CNF of the disc turned into. The discs come from
 // ../cd-conformance/make-disc.lua. With "loadexec" on its boot line the program
 // starts the second copy of itself with LoadExec, and that one prints.
+// s1-s7 are all bits set in any of these registers at the entry. Ayrton Senna
+// Kart Duel 2 (Europe) counts on nulls there.
 
 #include "common/hardware/pcsxhw.h"
 #include "common/syscalls/syscalls.h"
@@ -46,7 +48,7 @@ static int isLoadExec(void) {
     return 1;
 }
 
-int main(int argc, char** argv, uint32_t sp) {
+int main(int argc, char** argv, uint32_t sp, uint32_t saved) {
     if (isLoadExec() && (sp != LOADEXEC_STACK)) {
         bioscall(0xa0, 0x51, "cdrom:\\exe\\main.exe", LOADEXEC_STACK, 0, 0, 0);
     }
@@ -59,8 +61,8 @@ int main(int argc, char** argv, uint32_t sp) {
     uint32_t threadTable = *(volatile uint32_t*)0x110 & 0x1fffffff;
     uint32_t block = bioscall(0xb0, 0x00, 0x40, 0, 0, 0, 0) & 0x1fffffff;
     int safe = block && (block < 0x10000) && ((block >= (threadTable + 0xc0)) || ((block + 0x40) <= threadTable));
-    ramsyscall_printf("cd-boot: events %x threads %x (%s) stack %08x sp %08x a0 %x a1 %x args [%s]\n", events, threads,
-                      safe ? "safe" : "no memory", stack, sp, argc, argv, s_commandLine);
+    ramsyscall_printf("cd-boot: events %x threads %x (%s) stack %08x sp %08x a0 %x a1 %x s1-s7 %x args [%s]\n", events,
+                      threads, safe ? "safe" : "no memory", stack, sp, argc, argv, saved, s_commandLine);
     pcsx_exit(0);
     while (1);
 }
