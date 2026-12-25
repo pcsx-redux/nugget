@@ -44,7 +44,10 @@ struct Disc {
     ISO9660Parser parser{&cdrom};
     ArchiveManager archive;
     // An index of one sector, then "raw" and "packed", a sector each.
-    Disc() {
+    // base is the LBA the index counts from: the archive, or 0 for the
+    // start of the disc.
+    Disc(uint32_t base = c_archive) {
+        const uint32_t start = c_archive - base;
         cdrom.addFile("TEST.ARC;1", c_archive, 3 * 2048);
         uint32_t* index = reinterpret_cast<uint32_t*>(FakeCDRom::sector(c_archive));
         __builtin_memcpy(index, "PSX-ARC1", 8);
@@ -56,8 +59,8 @@ struct Disc {
         const uint64_t raw = djb::hash<uint64_t>("raw");
         const uint64_t packed = djb::hash<uint64_t>("packed");
         const bool rawFirst = raw < packed;
-        entry(index + (rawFirst ? 4 : 8), raw, 6, 0, 1, 0);
-        entry(index + (rawFirst ? 8 : 4), packed, 4, padding, 2, 2);
+        entry(index + (rawFirst ? 4 : 8), raw, 6, 0, start + 1, 0);
+        entry(index + (rawFirst ? 8 : 4), packed, 4, padding, start + 2, 2);
         __builtin_memcpy(FakeCDRom::sector(c_archive + 1), "stored", 6);
         __builtin_memcpy(FakeCDRom::sector(c_archive + 2) + padding, lz4, sizeof(lz4));
     }
@@ -123,6 +126,17 @@ TEST_CASE("ArchiveManager initialized from an LBA reads from there", "[archive]"
     unsigned calls = 0;
     d.archive.readFile("raw", d.cdrom, [&](Buffer<uint8_t>&&) { calls++; });
     CHECK(calls == 1);
+    CHECK(d.cdrom.m_lastLBA == c_archive + 1);
+}
+
+TEST_CASE("ArchiveManager reads the archive of the authoring tool", "[archive]") {
+    Disc d(0);
+    REQUIRE(d.initialize(c_archive) == 1);
+    CHECK(d.archive.getIndexEntrySectorStart(d.archive.getIndexEntry("raw")) == c_archive + 1);
+    d.archive.readFile("raw", d.cdrom, [&](Buffer<uint8_t>&& data) {
+        REQUIRE(data.size() == 6);
+        CHECK(__builtin_memcmp(data.data(), "stored", 6) == 0);
+    });
     CHECK(d.cdrom.m_lastLBA == c_archive + 1);
 }
 

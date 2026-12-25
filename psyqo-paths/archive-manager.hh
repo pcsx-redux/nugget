@@ -160,8 +160,9 @@ class ArchiveManager {
         // compressed data to align it to a 2048 byte boundary, and
         // allows in-place decompression of the data.
         uint32_t getPadding() const { return entry.get<PaddingField>(); }
-        // Return the offset from the beginning of the archive to the compressed data in sectors.
-        // This includes the index sectors at the beginning of the archive.
+        // Return the sector the file starts at. mkarchive counts from the start of
+        // the archive, the authoring tool from the start of the disc;
+        // getIndexEntrySectorStart() gives the LBA for both.
         uint32_t getSectorOffset() const { return entry.get<SectorOffsetField>(); }
         // Return the size of the compressed data in sectors. For uncompressed
         // data, this is the same as the size of the data in bytes, just rounded
@@ -189,6 +190,8 @@ class ArchiveManager {
      * already knows the LBA of the archive. Note that using exclusively the
      * second overload means the iso9660 filesystem parsing code will not be
      * used, which is a further reduction in the final binary's code footprint.
+     * The archive can be one of `mkarchive`, or the one that PCSX-Redux's
+     * `authoring` tool puts at LBA 23.
      * The callback is always called exactly once, with false if the archive was
      * not found or could not be read. The scheduled variants fail their task then.
      */
@@ -275,10 +278,10 @@ class ArchiveManager {
      * @brief Get the LBA of the first sector of the file in the archive.
      *
      * @param entry The IndexEntry object for the file.
-     * @return uint32_t The LBA of the first sector of the file in the archive.
+     * @return uint32_t The LBA of the first sector of the file on the disc.
      */
     uint32_t getIndexEntrySectorStart(const IndexEntry *entry) const {
-        return m_archiveDirentry.LBA + entry->getSectorOffset();
+        return m_filesLBA + entry->getSectorOffset();
     }
 
     /**
@@ -397,6 +400,7 @@ class ArchiveManager {
     Buffer<uint8_t> m_data;
     Buffer<IndexEntry> m_index;
     ISO9660Parser::DirEntry m_archiveDirentry;
+    uint32_t m_filesLBA = 0;  // what the sector offsets of the index count from
     CDRom::ReadRequest m_request;
     eastl::string_view m_archiveName;
     bool m_pending = false;
