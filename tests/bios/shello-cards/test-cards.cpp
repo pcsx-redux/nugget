@@ -295,6 +295,29 @@ TEST_CASE("entries that make no sense", "[cards]") {
     }
 }
 
+TEST_CASE("a damaged save keeps its name", "[cards]") {
+    Card card;
+    bool done;
+    int writes;
+    static CardDirectory directory;
+    insert(&card, 'A', 2, -1, &done, &writes);
+    insert(&card, 'B', 1, -1, &done, &writes);
+    change(&card, 'A', false, -1, &done, &writes);
+    // B is in block 3, and now its size says two blocks.
+    card.frames[2].bytes[5] = 0x40;
+    card.frames[2].bytes[127] ^= 0x20 ^ 0x40;
+    CHECK(insert(&card, 'B', 1, -1, &done, &writes) == nullptr);
+    CHECK_FALSE(done);
+    // The same for A, which is on the card a second time, deleted.
+    card.frames[2].bytes[10] = 'A';
+    card.frames[2].bytes[127] ^= 'A' ^ 'B';
+    card.load(&directory);
+    CHECK(directory.saveCount() == 1);
+    CHECK(change(&card, 'A', true, -1, &done, &writes) == nullptr);
+    CHECK_FALSE(done);
+    CHECK(card.frames[0].bytes[0] == 0xa1);
+}
+
 TEST_CASE("two deleted saves that lead to the same block", "[cards]") {
     Card card;
     bool done;

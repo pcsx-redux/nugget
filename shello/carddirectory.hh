@@ -76,15 +76,18 @@ class CardDirectory {
     int freeBlocks() const;
     // Finds a save which is not deleted.
     const Save *find(const char *name) const;
+    // Counts the saves that parse() left out too, because their blocks make no
+    // sense. A game that looks for the name would find that one, or either.
+    bool isTaken(const char *name) const;
 
     // Each of these changes frames, and says what to write. The saves are stale
     // afterwards, until the next parse().
     void remove(const Save &save, Writes *writes);
-    // False if a save of that name exists by now.
+    // False if the name is taken by now.
     bool restore(const Save &save, Writes *writes);
     // Makes room for a save from another card, given its first directory entry.
-    // Its data goes in blocks. False if there is not enough room, or if a save
-    // of that name exists.
+    // Its data goes in blocks. False if there is not enough room, or if the name
+    // is taken.
     bool insert(const Save &save, const Frame &first, uint8_t *blocks, Writes *writes);
 
     static void freeFrame(Frame *frame);

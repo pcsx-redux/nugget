@@ -38,6 +38,10 @@ static constexpr int OFFSET_ICON_FLAG = 2;
 static constexpr int OFFSET_TITLE = 4;
 static constexpr int OFFSET_PALETTE = 0x60;
 
+// How many looks at a card that could not be read go by before the next try: one,
+// then twice as many each time, up to this. That is about a quarter of a minute.
+static constexpr int MAX_PAUSE = 128;
+
 static bool same(const CardDirectory::Frame &a, const CardDirectory::Frame &b) {
     return __builtin_memcmp(a.bytes, b.bytes, sizeof(a.bytes)) == 0;
 }
@@ -86,6 +90,8 @@ psyqo::Coroutine<> Cards::run() {
 // Looks at one more entry of the directory each time, to notice another card.
 psyqo::Coroutine<> Cards::watch(int slot) {
     auto &card = m_cards[slot];
+    auto &retry = m_retries[slot];
+    bool again = false;
     if (card.state != State::Reading) {
         auto &watched = m_watched[slot];
         const bool ready = card.state == State::Ready;
@@ -99,10 +105,23 @@ psyqo::Coroutine<> Cards::watch(int slot) {
             co_return;
         } else if (card.state != State::Empty) {
             // Still the same card that makes no sense, as far as anyone can tell.
-            co_return;
+            if ((card.state != State::Broken) || (error != Error::OK)) co_return;
+            // It does answer, so it may have been halfway in the slot before. A card
+            // that is really broken would keep the port busy with this, hence the pause.
+            if (retry.looks > 0) {
+                retry.looks--;
+                co_return;
+            }
+            retry.looks = retry.pause;
+            if (retry.pause < MAX_PAUSE) retry.pause *= 2;
+            again = true;
         }
     }
-    card.state = State::Reading;
+    // Nothing changes on screen for another try, unless it works.
+    if (!again) {
+        card.state = State::Reading;
+        retry = {};
+    }
     card.state = co_await load(slot);
     if (card.state == State::Ready) co_await loadInfo(slot);
 }
@@ -249,7 +268,7 @@ psyqo::Coroutine<Cards::Result> Cards::writeEntries(int slot, const CardDirector
 psyqo::Coroutine<Cards::Result> Cards::copy(int from, const CardDirectory::Save *save, int to) {
     auto &source = m_cards[from].directory;
     auto &target = m_cards[to].directory;
-    if (target.find(save->name)) co_return Result::Exists;
+    if (target.isTaken(save->name)) co_return target.find(save->name) ? Result::Exists : Result::Damaged;
     CardDirectory::Writes writes;
     uint8_t blocks[SAVES];
     if (!target.insert(*save, source.frames[save->blocks[0] - 1], blocks, &writes)) co_return Result::NoRoom;
@@ -308,7 +327,7 @@ psyqo::Coroutine<Cards::Result> Cards::perform() {
         result = co_await checkUnchanged(other, nullptr);
         if (result == Result::NoOtherCard) co_return result;
         if (result == Result::Done) result = co_await copy(slot, &save, other);
-        if ((result == Result::Exists) || (result == Result::NoRoom)) co_return result;
+        if ((result == Result::Exists) || (result == Result::Damaged) || (result == Result::NoRoom)) co_return result;
         m_cards[other].state = State::Reading;
         if (result != Result::Done) co_return result;
         if (m_operation == Operation::Copy) co_return result;
@@ -319,7 +338,9 @@ psyqo::Coroutine<Cards::Result> Cards::perform() {
     }
     CardDirectory::Writes writes;
     if (m_operation == Operation::Restore) {
-        if (!card.directory.restore(save, &writes)) co_return Result::Exists;
+        if (!card.directory.restore(save, &writes)) {
+            co_return card.directory.find(save.name) ? Result::Exists : Result::Damaged;
+        }
     } else {
         card.directory.remove(save, &writes);
     }

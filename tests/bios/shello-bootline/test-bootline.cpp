@@ -106,3 +106,19 @@ TEST_CASE("stays inside of the file", "[bootline]") {
     CHECK(small[8] == 'g');
     CHECK(small[11] == 'd');
 }
+
+TEST_CASE("a word cut by the end of the sector does not count", "[bootline]") {
+    static char cnf[2060];
+    for (auto& c : cnf) c = ' ';
+    static const char line[] = "\nBOOT = cdrom:\\MAIN.EXE;1TAIL\r\n";
+    char path[64];
+    // The sector ends right behind the 1.
+    char* start = cnf + 2048 - (sizeof(line) - 1 - 6);
+    for (size_t i = 0; i < sizeof(line) - 1; i++) start[i] = line[i];
+    CHECK(shello::bootLineLength(cnf, sizeof(cnf)) == size_t(start - cnf) + 7);
+    CHECK(shello::parseBootLine(cnf, shello::bootLineLength(cnf, sizeof(cnf)), path, sizeof(path)) ==
+          BootLine::MISSING);
+    // The same bytes, when that is all there is.
+    CHECK(shello::bootLineLength(cnf, 2048) == 2048u);
+    CHECK(shello::parseBootLine(cnf, 2048, path, sizeof(path)) == BootLine::FOUND);
+}

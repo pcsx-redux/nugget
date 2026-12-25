@@ -231,6 +231,8 @@ tcb 10 5 00000000 801f[0-9a-f]{4} 1
 boot 10 4 00000000 801f[0-9a-f]{4} 1
 blank 10 4 00000000 801f[0-9a-f]{4} 1
 junk 10 4 00000000 801f[0-9a-f]{4} 1
+long 10 5 801ffe00 801ffe00 1
+noequal 10 5 801ffe00 801ffe00 1
 END
 PROBE='^SUMMARY name=[^ ]+ passed=[1-9][0-9]* failed=0'
 # These two exit 0 with one bank and with two, so each run also names the bank

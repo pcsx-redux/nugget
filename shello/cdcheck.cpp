@@ -68,6 +68,22 @@ psyqo::Coroutine<> CDChecker::probe() {
     }
 }
 
+psyqo::Coroutine<> CDChecker::recheck() {
+    // The drive says that the lid is open until it is asked with the lid closed,
+    // so the first answer covers all the time since the verdict. A lid opening
+    // right now can answer in place of the status, with an error.
+    uint8_t status = 0;
+    m_confirmed = co_await m_cdrom.getStatus(&status) && ((status & 0x10) == 0);
+    // A worn switch can say so again and again: after two more checks, a lid that
+    // is closed now has to do.
+    if (!m_confirmed && (m_rechecks >= 2)) m_confirmed = !co_await isLidOpen();
+    m_rechecks++;
+    if (m_confirmed) co_return;
+    m_failure = Failure::None;
+    m_state = State::Checking;
+    co_await probe();
+}
+
 psyqo::Coroutine<> CDChecker::waitForLid() {
     const bool inEmulator = pcsx_present();
     unsigned polls = 0;
@@ -180,15 +196,17 @@ psyqo::Coroutine<CDChecker::Failure> CDChecker::examineFiles() {
 
     DirEntry entry;
     if (!co_await m_isoParser.getDirentry("SYSTEM.CNF;1", &entry)) co_return Failure::Unreadable;
-    // The BIOS falls back to PSX.EXE without a SYSTEM.CNF, or with an empty one.
-    if ((entry.type != DirEntry::FILE) || (entry.size == 0)) {
+    // The BIOS falls back to PSX.EXE without a SYSTEM.CNF, but not with an empty one.
+    if (entry.type != DirEntry::FILE) {
         if (!co_await m_isoParser.getDirentry("PSX.EXE;1", &entry)) co_return Failure::Unreadable;
         co_return (entry.type == DirEntry::FILE) ? Failure::None : Failure::NotAGame;
     }
 
-    const uint32_t size = entry.size < sizeof(m_sector) ? entry.size : sizeof(m_sector);
+    if (entry.size == 0) co_return Failure::NoBootLine;
+
     if (!co_await m_cdrom.readSectorsForCoroutine(entry.LBA, 1, m_sector)) co_return Failure::Unreadable;
-    auto line = parseBootLine(reinterpret_cast<const char *>(m_sector), size, m_bootPath, sizeof(m_bootPath));
+    const char *cnf = reinterpret_cast<const char *>(m_sector);
+    auto line = parseBootLine(cnf, bootLineLength(cnf, entry.size), m_bootPath, sizeof(m_bootPath));
     if (line == BootLine::MISSING) co_return Failure::NoBootLine;
     if (line == BootLine::UNKNOWN) co_return Failure::None;
 

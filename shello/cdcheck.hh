@@ -70,6 +70,14 @@ class CDChecker {
     // Kicks off the probe coroutine; call once from createScene().
     void start();
 
+    // Once there is a verdict of Success: makes sure that the lid stayed closed
+    // since. isConfirmed() says so soon after, or else the check starts again.
+    void confirm() {
+        m_coroutine = recheck();
+        m_coroutine.resume();
+    }
+    bool isConfirmed() const { return m_confirmed; }
+
     // Lends the drive to somebody else, who has to wait until lent() says so.
     void borrow() { m_borrowed = true; }
     // The drive reports a closed lid only once, so a borrower that saw it has to say so.
@@ -88,6 +96,7 @@ class CDChecker {
 
   private:
     psyqo::Coroutine<> probe();
+    psyqo::Coroutine<> recheck();
     psyqo::Coroutine<> waitForLid();
     psyqo::Coroutine<bool> isLidOpen();
     psyqo::Coroutine<Failure> examine();
@@ -104,6 +113,8 @@ class CDChecker {
     psyqo::Coroutine<> m_coroutine;
     bool m_borrowed = false;
     bool m_lent = false;
+    bool m_confirmed = false;
+    unsigned m_rechecks = 0;
     State m_state = State::Checking;
     Failure m_failure = Failure::None;
     char m_bootPath[64] = {};
