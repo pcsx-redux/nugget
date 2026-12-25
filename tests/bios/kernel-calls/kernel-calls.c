@@ -960,6 +960,24 @@ CESTER_TEST(devices_can_come_back, test_instance,
     cester_assert_int_eq(1, found);
 )
 
+// A(98h) adds the serial console, which edits lines, and A(99h) one that does
+// nothing.
+CESTER_TEST(two_consoles, test_instance,
+    int results[2];
+    uint32_t flags[2] = {0, 0};
+    consoleStart("");
+    for (int i = 0; i < 2; i++) {
+        B0(0x48, "tty");
+        results[i] = A0(0x98 + i, 0);
+        for (int j = 0; j < 10; j++) if (DEVICES[j].name && nameIs(DEVICES[j].name, "tty")) flags[i] = DEVICES[j].flags;
+    }
+    consoleStop();
+    cester_assert_int_eq(1, results[0]);
+    cester_assert_int_eq(1, results[1]);
+    cester_assert_uint_eq(PSXDTTYPE_CHAR | PSXDTTYPE_CONS, flags[0]);
+    cester_assert_uint_eq(PSXDTTYPE_CHAR, flags[1]);
+)
+
 // The functions of the devices, called directly. No other unit than 0 and 1 of
 // the serial console opens.
 CESTER_TEST(device_functions, test_instance,

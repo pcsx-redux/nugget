@@ -247,6 +247,16 @@ static const char * makePath(const char * a, const char * b, const char * c) {
     return s_path;
 }
 
+// The events for the CD-ROM in the kernel's table of them.
+static int countCDEvents(void) {
+    const uint32_t * event = *(const uint32_t **) 0x120;
+    int count = 0;
+    for (uint32_t i = 0; i < *(uint32_t *) 0x124 / 0x1c; i++, event += 7) {
+        if ((event[0] == 0xf0000003) && event[1]) count++;
+    }
+    return count;
+}
+
 static void fillBuffer(void) { memset(s_buffer, 0xa5, sizeof(s_buffer)); }
 // How much of the buffer was written.
 static int writtenBytes(void) {
@@ -577,6 +587,29 @@ CESTER_TEST(device_functions, test_instance,
     checkEq(0, A0(0x63, &file, &entry));
     checkEq(1, A0(0x64, &file, "\\"));
     checkEq(0, A0(0x62, &file, "NOFILE", &entry));
+)
+
+// _96_remove closes the five events, takes the handlers out, and leaves the
+// interrupts off. _96_init brings the events and the handlers back.
+CESTER_TEST(remove_and_init, test_instance,
+    if (!s_haveDisc) return;
+    int before = countCDEvents();
+    A0(0x72, 0);
+    int offAfterRemove = !enterCriticalSection();
+    leaveCriticalSection();
+    int removed = countCDEvents();
+    int dequeued = A0(0xa3, 0);
+    A0(0x71, 0);
+    int offAfterInit = !enterCriticalSection();
+    leaveCriticalSection();
+    checkEq(5, before);
+    checkEq(1, offAfterRemove);
+    checkEq(0, removed);
+    checkEq(0, offAfterInit);
+    checkEq(5, countCDEvents());
+    checkEq(0, dequeued);
+    checkEq(1, readSectors(1, 16, s_buffer));
+    checkEq(0, B0(0x40, "cdrom:\\"));
 )
 
 CESTER_TEST(read_a_file, test_instance,
