@@ -87,6 +87,7 @@ void setupTransfer(uint32_t spuAddress, const void* ramAddress, size_t dataSize,
 }  // namespace
 
 void psyqo::SPU::dmaWrite(const uint32_t spuAddress, const void* ramAddress, const size_t dataSize, size_t blockSize) {
+    Kernel::assert((DMA_CTRL[DMA_SPU].CHCR & (1 << 24)) == 0, "SPU::dmaWrite called during another SPU DMA transfer");
     blockSize = validateTransfer(spuAddress, ramAddress, dataSize, blockSize);
     setupTransfer(spuAddress, ramAddress, dataSize, blockSize);
     Kernel::dmaReleaseBarrier();
@@ -207,6 +208,8 @@ void psyqo::SPU::silenceChannels(const uint32_t channelMask) {
 void psyqo::SPU::initialize() {
     SBUS_DEV4_CTRL = 1 | 0b1110 << 4 | 1 << 8 | 1 << 12 | 1 << 13 | 0b1001 << 16 | 0 << 24 | 1 << 29;
     DPCR |= 1 << 19;
+    // Whatever ran before may have left a transfer behind.
+    dmaStop(DMA_SPU);
 
     SPU_CTRL = 0;
 

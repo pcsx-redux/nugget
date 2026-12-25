@@ -53,6 +53,9 @@ SOFTWARE.
 //   stop     psyqo dmaWrite, then the mode put back to stop at once
 //   rawstop  the drained writer without its drain, the known loss
 //
+// And a synchronous transfer in the middle of an asynchronous one, which has to
+// abort the program instead of ending the first one early.
+//
 // stop and rawstop are positive controls, printed but not judged: rawstop
 // loses its tail on silicon and shows the readback can see a loss, stop is
 // the caller-side variant. Each case runs three times and prints its loss.
@@ -64,7 +67,7 @@ SOFTWARE.
 // Exit codes: 0 pass, 1 timeout, 2 out of order or wrong context, 3 data
 // mismatch, 4 the readback control failed, so the data check means nothing,
 // 5 back to back data loss, 6 the back to back readback control failed,
-// 7 a short transfer took too long.
+// 7 a short transfer took too long, 8 a transfer was started over another one.
 
 #include <stdint.h>
 
@@ -80,6 +83,7 @@ SOFTWARE.
 #include "psyqo/kernel.hh"
 #include "psyqo/scene.hh"
 #include "psyqo/spu.hh"
+#include "tests/psyqo/lib/aborts.hh"
 
 namespace {
 
@@ -496,6 +500,24 @@ void TestScene::frame() {
     if (s_shortResult == 7) {
         ramsyscall_printf("SHORT TRANSFERS TOO SLOW\n");
         finish(7);
+    }
+
+    // In transfer mode 0 the SPU asks for no data, so this one is under way until it is stopped.
+    SPU_CTRL = SPU_CTRL & ~0x0030;
+    DMA_CTRL[DMA_SPU].MADR = reinterpret_cast<uintptr_t>(s_filler);
+    DMA_CTRL[DMA_SPU].BCR = (4 << 16) | 16;
+    DMA_CTRL[DMA_SPU].CHCR = 0x01000201;
+    const bool busy = (DMA_CTRL[DMA_SPU].CHCR & 0x01000000) != 0;
+    const bool refused = aborts([]() { psyqo::SPU::dmaWrite(kB2BDummy, s_b2bDummy, sizeof(s_b2bDummy)); });
+    dmaStop(DMA_SPU);
+    ramsyscall_printf("a transfer over another one: under way %d, refused %d  %s\n", busy, refused,
+                      busy && refused ? "PASS" : "FAIL");
+    if (!busy || !refused) finish(8);
+    // initialize() is for any state, also that of a program that left one behind.
+    DMA_CTRL[DMA_SPU].CHCR = 0x01000201;
+    if (aborts([]() { psyqo::SPU::initialize(); })) {
+        ramsyscall_printf("initialize() ABORTED\n");
+        finish(8);
     }
 
     ramsyscall_printf("All SPU DMA checks passed\n");

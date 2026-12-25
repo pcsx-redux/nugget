@@ -101,7 +101,9 @@ class SPU {
     /**
      * @brief Synchronously uploads data to the SPU's sound RAM.
      *
-     * @details Blocks until the transfer completes. All sizes are in bytes.
+     * @details Blocks until the transfer completes. All sizes are in bytes. This
+     * aborts the program while another transfer is under way, such as one of the
+     * asynchronous overload: wait for its callback.
      *
      * @param spuAddress The destination address in sound RAM. Must be 8 byte
      * aligned, and the transfer has to fit within `SOUND_RAM_SIZE`.
