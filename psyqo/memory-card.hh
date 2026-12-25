@@ -152,6 +152,8 @@ class MemoryCard {
     Error probeBlocking(Port port);
 
     // --- Callback variants -------------------------------------------------
+    // One transfer at a time: from the call until its callback runs, another
+    // call of any kind is an error, and asserts.
     void readSector(Port port, uint16_t sector, void *buffer, eastl::function<void(Error)> &&callback);
     void writeSector(Port port, uint16_t sector, const void *buffer, eastl::function<void(Error)> &&callback);
 
@@ -288,10 +290,9 @@ class MemoryCard {
     volatile bool m_done = false;
     volatile Error m_result = Error::OK;
     bool m_blocking = false;
-    eastl::function<void(Error)> m_callback;
     uint32_t m_event = 0;
-    // Async retry bookkeeping: the user's callback is preserved in m_userCallback
-    // across the internal retries, while m_callback is reused to drive each attempt.
+    // Async retry bookkeeping: the user's callback stays in m_userCallback across
+    // the internal retries.
     eastl::function<void(Error)> m_userCallback;
     Action m_retryAction = Action::None;
     unsigned m_attempt = 0;
