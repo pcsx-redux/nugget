@@ -46,11 +46,11 @@ namespace DMA {
  * nor free memory. Captures of a callback for `FROM_MAIN_LOOP` can have any size.
  */
 enum DmaCallback {
-    FROM_ISR,        ///< From the interrupt handler, as soon as the transfer ends, or at once if there is nothing to send.
+    FROM_ISR,  ///< From the interrupt handler, as soon as the transfer ends, or at once if there is nothing to send.
     FROM_MAIN_LOOP,  ///< From the main thread, the next time callbacks are pumped.
 };
 
-}
+}  // namespace DMA
 
 class Application;
 

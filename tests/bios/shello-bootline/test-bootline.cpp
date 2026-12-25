@@ -49,7 +49,7 @@ Parsed parse(const char (&cnf)[N]) {
     return ret;
 }
 
-bool found(const Parsed &parsed, eastl::string_view path) {
+bool found(const Parsed& parsed, eastl::string_view path) {
     return (parsed.result == BootLine::FOUND) && (path == parsed.path);
 }
 

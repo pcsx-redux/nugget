@@ -65,7 +65,7 @@ CoroutineDemoScene coroutineDemoScene;
 
 // Takes the first line off the text. A line ends with CR LF, LF, or CR, and the
 // last one may have no end at all.
-eastl::string_view takeLine(eastl::string_view& text) {
+eastl::string_view takeLine(eastl::string_view &text) {
     auto pos = text.find_first_of("\r\n");
     auto line = text.substr(0, pos);
     text.remove_prefix(line.length());

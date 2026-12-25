@@ -751,9 +751,7 @@ void psyqo::GPU::pumpCallbacks() {
     }
 }
 
-void psyqo::GPU::scheduleOTC(uintptr_t *start, uint32_t count) {
-    m_OTCs[m_OTCsIndex].emplace_back(start, count);
-}
+void psyqo::GPU::scheduleOTC(uintptr_t *start, uint32_t count) { m_OTCs[m_OTCsIndex].emplace_back(start, count); }
 
 uint32_t psyqoFrameCounter = 0;
 

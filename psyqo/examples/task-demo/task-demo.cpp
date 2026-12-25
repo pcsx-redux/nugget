@@ -157,7 +157,7 @@ void TaskDemoScene::frame() {
     taskDemo.m_font.print(taskDemo.gpu(), taskDemo.m_text, {{.x = 4, .y = 32}}, {.r = 255, .g = 255, .b = 255});
 
     if (taskDemo.m_done) {
-        eastl::string_view systemcnf = {reinterpret_cast<const char *>(taskDemo.m_buffer), taskDemo.m_systemCnfSize};
+        eastl::string_view systemcnf = {reinterpret_cast<const char*>(taskDemo.m_buffer), taskDemo.m_systemCnfSize};
         unsigned lineNumber = 0;
         while (!systemcnf.empty()) {
             auto line = takeLine(systemcnf);

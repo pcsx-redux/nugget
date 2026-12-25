@@ -115,8 +115,8 @@ class FontBase {
      * method.
      * @param gpu The GPU object.
      * @param location The location of the font in VRAM. x has to be a multiple of 64. The first eight
-     * texels of the first glyph, which are two pixels of the VRAM, also hold the palette which the print methods change.
-     * This is why the space has to be the first one.
+     * texels of the first glyph, which are two pixels of the VRAM, also hold the palette which the print methods
+     * change. This is why the space has to be the first one.
      * @param glyphSize The size of each glyph in the font, in texels.
      */
     void initialize(GPU& gpu, Vertex location, Vertex glyphSize);
