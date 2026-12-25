@@ -47,13 +47,9 @@ struct Triangle {
     Triangle(Color c) : command(0x20000000 | (c.packed & 0x00ffffff)) {}
 
     /**
-     * @brief Copies the command of another primitive, with a color added.
-     *
-     * @details The bits of `c` are ORed into the color of `other`, so this only
-     * gives `c` when that one is black. The transparency is copied. The other
-     * fields are not.
+     * @brief Copies another primitive, with another color.
      */
-    Triangle(const Triangle& other, Color c) : command(other.command | (c.packed & 0x00ffffff)) {}
+    Triangle(const Triangle& other, Color c) : Triangle(other) { setColor(c); }
     Triangle& setColor(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
         command = 0x20000000 | (c.packed & 0x00ffffff) | wasSemiTrans;
@@ -112,13 +108,11 @@ struct TexturedTriangle {
     TexturedTriangle(Color c) : command(0x24000000 | (c.packed & 0x00ffffff)) {}
 
     /**
-     * @brief Copies the command of another primitive, with a color added.
-     *
-     * @details The bits of `c` are ORed into the color of `other`, so this only
-     * gives `c` when that one is black. The transparency is copied. The other
-     * fields are not.
+     * @brief Copies another primitive, with another color.
      */
-    TexturedTriangle(const TexturedTriangle& other, Color c) : command(other.command | (c.packed & 0x00ffffff)) {}
+    TexturedTriangle(const TexturedTriangle& other, Color c) : TexturedTriangle(other) {
+        command = (command & 0xff000000) | (c.packed & 0x00ffffff);
+    }
     TexturedTriangle& setColor(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
         command = 0x24000000 | (c.packed & 0x00ffffff) | wasSemiTrans;
@@ -163,13 +157,9 @@ struct GouraudTriangle {
     GouraudTriangle(Color c) : command(0x30000000 | (c.packed & 0x00ffffff)) {}
 
     /**
-     * @brief Copies the command of another primitive, with a color added.
-     *
-     * @details The bits of `c` are ORed into the first color of `other`, so
-     * this only gives `c` when that one is black. The transparency is copied.
-     * The other fields are not.
+     * @brief Copies another primitive, with another color for its first vertex.
      */
-    GouraudTriangle(const GouraudTriangle& other, Color c) : command(other.command | (c.packed & 0x00ffffff)) {}
+    GouraudTriangle(const GouraudTriangle& other, Color c) : GouraudTriangle(other) { setColorA(c); }
     GouraudTriangle& setColorA(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
         command = 0x30000000 | (c.packed & 0x00ffffff) | wasSemiTrans;
@@ -312,14 +302,11 @@ struct GouraudTexturedTriangle {
     GouraudTexturedTriangle(Color c) : command(0x34000000 | (c.packed & 0x00ffffff)) {}
 
     /**
-     * @brief Copies the command of another primitive, with a color added.
-     *
-     * @details The bits of `c` are ORed into the first color of `other`, so
-     * this only gives `c` when that one is black. The transparency is copied.
-     * The other fields are not.
+     * @brief Copies another primitive, with another color for its first vertex.
      */
-    GouraudTexturedTriangle(const GouraudTexturedTriangle& other, Color c)
-        : command(other.command | (c.packed & 0x00ffffff)) {}
+    GouraudTexturedTriangle(const GouraudTexturedTriangle& other, Color c) : GouraudTexturedTriangle(other) {
+        command = (command & 0xff000000) | (c.packed & 0x00ffffff);
+    }
     GouraudTexturedTriangle& setColorA(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
         command = 0x34000000 | (c.packed & 0x00ffffff) | wasSemiTrans;

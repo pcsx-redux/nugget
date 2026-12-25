@@ -415,11 +415,23 @@ void psyqo::GPU::uploadToVRAM(const uint16_t *data, Rect rect) {
     Kernel::dmaAcquireBarrier();
 }
 
+// With nothing to send there is no interrupt to do this. The caller can be an
+// interrupt handler itself, so whether interrupts are enabled has to stay as it is.
+static void completeWithoutTransfer(eastl::function<void()> &&callback, psyqo::DMA::DmaCallback dmaCallback) {
+    auto status = psyqo::Kernel::Internal::getCop0Status();
+    psyqo::Kernel::fastEnterCriticalSection();
+    if (dmaCallback == psyqo::DMA::FROM_ISR) {
+        callback();
+    } else {
+        psyqo::Kernel::queueCallbackFromISR(eastl::move(callback));
+    }
+    psyqo::Kernel::Internal::setCop0Status(status);
+}
+
 void psyqo::GPU::uploadToVRAM(const uint16_t *data, Rect region, eastl::function<void()> &&callback,
                               DMA::DmaCallback dmaCallback) {
     if (hasNoPixels(region)) {
-        Kernel::assert(dmaCallback == DMA::FROM_MAIN_LOOP, "Empty DMA transfer with ISR callback aren't supported");
-        Kernel::queueCallback(eastl::move(callback));
+        completeWithoutTransfer(eastl::move(callback), dmaCallback);
         return;
     }
     uintptr_t ptr = reinterpret_cast<uintptr_t>(data);
@@ -476,8 +488,7 @@ void psyqo::GPU::sendFragment(const uint32_t *data, size_t count) {
 void psyqo::GPU::sendFragment(const uint32_t *data, size_t count, eastl::function<void()> &&callback,
                               DMA::DmaCallback dmaCallback) {
     if (count == 0) {
-        Kernel::assert(dmaCallback == DMA::FROM_MAIN_LOOP, "Empty DMA transfer with ISR callback aren't supported");
-        Kernel::queueCallback(eastl::move(callback));
+        completeWithoutTransfer(eastl::move(callback), dmaCallback);
         return;
     }
     uintptr_t ptr = reinterpret_cast<uintptr_t>(data);
@@ -530,6 +541,7 @@ void psyqo::GPU::chain(uintptr_t *first, uintptr_t *last, size_t count) {
 }
 
 void psyqo::GPU::sendChain() {
+    if (!m_chainHead) return;
     bool done = false;
     sendChain(
         [&done]() {
@@ -546,6 +558,10 @@ void psyqo::GPU::sendChain() {
 
 void psyqo::GPU::sendChain(eastl::function<void()> &&callback, DMA::DmaCallback dmaCallback) {
     auto chainHead = m_chainHead;
+    if (!chainHead) {
+        completeWithoutTransfer(eastl::move(callback), dmaCallback);
+        return;
+    }
     uintptr_t ptr = reinterpret_cast<uintptr_t>(chainHead);
     *m_chainTail = m_chainTailCount | 0xffffff;
     Kernel::assert(!m_dmaCallback, "Only one GPU DMA transfer at a time is permitted");

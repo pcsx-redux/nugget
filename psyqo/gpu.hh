@@ -336,7 +336,9 @@ class GPU {
      * specified by the `region` parameter. Must be 4 bytes aligned, and stay
      * valid until the callback is called.
      * @param region The region in VRAM to upload the pixels to. The number of
-     * pixels has to be even. The bounds are not checked.
+     * pixels has to be even. The bounds are not checked. With an empty region
+     * there is no transfer, and with `FROM_ISR` the callback is then called
+     * before this method returns, with interrupts disabled.
      * @param callback The callback to call upon completion.
      * @param dmaCallback `DMA::FROM_MAIN_LOOP` or `DMA::FROM_ISR`.
      */
@@ -511,7 +513,7 @@ class GPU {
      * @brief Immediately sends the current DMA chain
      *
      * @details This method will immediately send the current DMA chain to the GPU, and block until completion.
-     * At least one fragment has to be chained, which is not checked. Timers and callbacks run in the meantime.
+     * Without anything chained, it does nothing. Timers and callbacks run in the meantime.
      */
     void sendChain();
 
@@ -519,7 +521,8 @@ class GPU {
      * @brief Initiates the transfer of the current DMA chain.
      *
      * @details See the non-blocking variant of `uploadToVRAM` for more information about asynchronous transfers.
-     * At least one fragment has to be chained, which is not checked.
+     * Without anything chained, there is no transfer. The callback is called from the main loop as usual, or, for
+     * `DMA::FROM_ISR`, before this method returns, with interrupts disabled.
      * @param callback The callback to call upon completion.
      * @param dmaCallback `DMA::FROM_MAIN_LOOP` or `DMA::FROM_ISR`.
      */

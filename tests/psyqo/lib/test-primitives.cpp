@@ -28,8 +28,10 @@ SOFTWARE.
 #include "psyqo/primitives/control.hh"
 #include "psyqo/primitives/lines.hh"
 #include "psyqo/primitives/misc.hh"
+#include "psyqo/primitives/quads.hh"
 #include "psyqo/primitives/rectangles.hh"
 #include "psyqo/primitives/sprites.hh"
+#include "psyqo/primitives/triangles.hh"
 #include "snitch_all.hpp"
 
 using namespace psyqo;
@@ -153,4 +155,33 @@ TEST_CASE("Color::user stays out of the command byte", "[color-user]") {
     Prim::FastFill fill;
     fill.setColor(c);
     CHECK(firstWord(fill) == 0x02102030u);
+}
+
+// --- Copies in another color ---
+
+template <typename P>
+void checkRecolored(const char* name, uint32_t flags = 0x02000000) {
+    INFO(name);
+    P original;
+    uint32_t words[sizeof(P) / 4];
+    for (unsigned i = 0; i < sizeof(P) / 4; i++) words[i] = 0x01010101 * (i + 0x10);
+    // The command stays what it is, semi transparent, and without a blend of the texture.
+    words[0] = (firstWord(original) & 0xff000000) | flags | 0x123456;
+    __builtin_memcpy(&original, words, sizeof(P));
+    const P copy(original, Color{.packed = 0xff818283});
+    uint32_t copied[sizeof(P) / 4];
+    __builtin_memcpy(copied, &copy, sizeof(P));
+    REQUIRE(copied[0] == ((words[0] & 0xff000000) | 0x818283));
+    for (unsigned i = 1; i < sizeof(P) / 4; i++) REQUIRE(copied[i] == words[i]);
+}
+
+TEST_CASE("Triangles and quads copied in another color keep the rest") {
+    checkRecolored<Prim::Triangle>("Triangle");
+    checkRecolored<Prim::TexturedTriangle>("TexturedTriangle", 0x03000000);
+    checkRecolored<Prim::GouraudTriangle>("GouraudTriangle");
+    checkRecolored<Prim::GouraudTexturedTriangle>("GouraudTexturedTriangle", 0x03000000);
+    checkRecolored<Prim::Quad>("Quad");
+    checkRecolored<Prim::TexturedQuad>("TexturedQuad", 0x03000000);
+    checkRecolored<Prim::GouraudQuad>("GouraudQuad");
+    checkRecolored<Prim::GouraudTexturedQuad>("GouraudTexturedQuad", 0x03000000);
 }

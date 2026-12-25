@@ -44,7 +44,7 @@ namespace Prim {
  * settings but the dithering and the displayed area, also for what follows.
  * Send this primitive again before sprites that come after one.
  */
-struct TPage {
+struct alignas(uint32_t) TPage {
     TPage() : command(0xe100) {}
     PrimPieces::TPageAttr attr;
 
@@ -52,6 +52,7 @@ struct TPage {
     uint16_t command;
 };
 static_assert(sizeof(TPage) == sizeof(uint32_t), "TPage is not 32 bits");
+static_assert(alignof(TPage) == alignof(uint32_t), "TPage is not sent as a word");
 
 /**
  * @brief The DrawingAreaStart primitive.
