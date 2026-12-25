@@ -346,6 +346,78 @@ class GPU {
                       DMA::DmaCallback dmaCallback = DMA::FROM_MAIN_LOOP);
 
     /**
+     * @brief Downloads a part of the VRAM to a buffer as a blocking call.
+     *
+     * @details The GPU first completes everything it was sent before this
+     * call. As with `uploadToVRAM`, there can't be another GPU transfer at the
+     * same time, and that includes the chain which a frame flip starts: call
+     * `waitChainIdle` first.
+     * @param data Where to store the 16-bpp pixels, aligned to 4 bytes. The
+     * pixels come in pairs: if the area of the region is an odd number, one
+     * more is written, with an undefined value.
+     * @param region The region in VRAM to download the pixels from.
+     */
+    void downloadFromVRAM(uint16_t *data, Rect region);
+
+    /**
+     * @brief Downloads a part of the VRAM to a buffer as a non-blocking call.
+     *
+     * @details The download is performed in the background. See the
+     * non-blocking variant of `uploadToVRAM` for more information about
+     * asynchronous transfers, and the blocking variant of this method for
+     * more information about downloads.
+     * @param data Where to store the pixels.
+     * @param region The region in VRAM to download the pixels from.
+     * @param callback The callback to call upon completion.
+     * @param dmaCallback `DMA::FROM_MAIN_LOOP` or `DMA::FROM_ISR`.
+     */
+    void downloadFromVRAM(uint16_t *data, Rect region, eastl::function<void()> &&callback,
+                          DMA::DmaCallback dmaCallback = DMA::FROM_MAIN_LOOP);
+
+    /**
+     * @brief Returns the region of the VRAM that is on display.
+     *
+     * @details The frame there is complete once the GPU is done with what the
+     * last frame flip waited for, which `downloadFromVRAM` takes care of. The
+     * size is in 16-bit VRAM units: with `ColorMode::C24BITS`, the width is one
+     * and a half times the number of pixels.
+     */
+    Rect getDisplayRegion() const;
+
+    /**
+     * @brief Returns the color mode of the display.
+     */
+    ColorMode getColorMode() const { return m_24bits ? ColorMode::C24BITS : ColorMode::C15BITS; }
+
+    /**
+     * @brief Writes the picture on display to a host file through PCDRV.
+     *
+     * @details This is a screenshot, as an uncompressed BMP file, which any
+     * image viewer opens. It can be called from `Scene::frame`: it waits for
+     * the current chain and for the drawing to complete, so the picture is a
+     * whole frame. In interlaced mode, which has a single buffer, one line out
+     * of two is from the frame before. The call blocks until the file is
+     * written, which takes about 14 seconds for 320x240 over a serial port at
+     * 115200 bauds, with the interrupts off for most of that time. Timers and
+     * callbacks still run in between, and can't start a GPU transfer. The
+     * function needs a bit more than 4kB of stack.
+     * @param path The name of the file.
+     * @return False if the file could not be created or a write fell short.
+     */
+    bool dumpDisplayPCDRV(const char *path);
+
+    /**
+     * @brief Writes a part of the VRAM to a host file through PCDRV.
+     *
+     * @details This is the same as `dumpDisplayPCDRV`, for any region, and
+     * always as 15-bit colors. The top bit of each pixel is in the file too.
+     * @param path The name of the file.
+     * @param region The region in VRAM to write, all of it by default.
+     * @return False if the file could not be created or a write fell short.
+     */
+    bool dumpVRAMPCDRV(const char *path, Rect region = {{{{.x = 0, .y = 0}}}, {{{.x = 1024, .y = 512}}}});
+
+    /**
      * @brief Immediately sends a fragment to the GPU. This is a blocking operation.
      * See the fragments.hh file for more information.
      *
@@ -697,6 +769,7 @@ class GPU {
     void sendFragment(const uint32_t *data, size_t count);
     void sendFragment(const uint32_t *data, size_t count, eastl::function<void()> &&callback,
                       DMA::DmaCallback dmaCallback);
+    bool dumpPCDRV(const char *path, Rect region, bool as24bits);
     void scheduleNormalDMA(uintptr_t data, size_t count);
     void scheduleChainedDMA(uintptr_t head);
     void chain(uintptr_t *first, uintptr_t *last, size_t count);
@@ -740,6 +813,8 @@ class GPU {
 
     uint16_t m_lastHSyncCounter = 0;
     bool m_interlaced = false;
+    bool m_24bits = false;
+    int16_t m_displayY = 0;
     bool m_fromISR = false;
     bool m_flushCacheAfterDMA = false;
     // Whether the node m_chainNext points at is an oversized packet. The flag lives in bit 0 of the

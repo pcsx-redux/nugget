@@ -173,6 +173,8 @@ const TESTS = [
     'psyqo-spudma;psyqo/spudma/spudma',
     'psyqo-spuinit;psyqo/spuinit/spuinit',
     'psyqo-spukeys;psyqo/spukeys/spukeys',
+    // Checks the transfers only: the pictures need a PCDRV host.
+    'psyqo-vram-download;psyqo/vram-download/vram-download',
     'spu;spu/spu/spu',
     'spu-adpcm-decode;spu/adpcm-decode/spu-adpcm-decode',
     'spu-endmute;spu/endmute/spu-endmute',
