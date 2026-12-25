@@ -37,6 +37,8 @@ SOFTWARE.
      req1:   as host, but a neGcon in slot A and slots B to D empty, the
              setup a real tap was measured with; only the replay of that
              measurement runs.
+   The setup-*.lua scripts load src/mips/tests/sio/..., their path in a
+   pcsx-redux checkout.
    The tap follows psx-spx, "Controller and Memory Card Multitap Adaptor". */
 
 #ifndef PCSX_TESTS
