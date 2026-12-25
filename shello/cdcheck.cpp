@@ -74,6 +74,10 @@ psyqo::Coroutine<> CDChecker::recheck() {
     // right now can answer in place of the status, with an error.
     uint8_t status = 0;
     m_confirmed = co_await m_cdrom.getStatus(&status) && ((status & 0x10) == 0);
+    // A worn switch can say so again and again: after two more checks, a lid that
+    // is closed now has to do.
+    if (!m_confirmed && (m_rechecks >= 2)) m_confirmed = !co_await isLidOpen();
+    m_rechecks++;
     if (m_confirmed) co_return;
     m_failure = Failure::None;
     m_state = State::Checking;

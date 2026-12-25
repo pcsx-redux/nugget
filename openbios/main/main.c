@@ -441,13 +441,12 @@ static void loadConfiguration(const char *systemCnfPath, const char *binaryPath)
     } else {
         psxprintf("setup file    : %s\n", systemCnfPath);
         SETJMPFATAL(0x38f);
-        int sysCnfSize = syscall_read(fd, g_readBuffer, sizeof(g_readBuffer));
+        int sysCnfSize = syscall_read(fd, g_readBuffer, READ_BUFFER_SIZE);
         // An empty file is an error to read. As in the retail kernel, it names no
         // file to boot, and PSX.EXE does not take its place.
         if (sysCnfSize < 0) sysCnfSize = 0;
-        // Leaves room for the terminator. A word that the end of the buffer may
-        // have cut in half goes with it.
-        if (sysCnfSize == sizeof(g_readBuffer)) {
+        // A word that the end of the buffer may have cut in half is left out.
+        if ((sysCnfSize == READ_BUFFER_SIZE) && (getFileFromHandle(fd)->length > READ_BUFFER_SIZE)) {
             do sysCnfSize--;
             while (sysCnfSize && g_readBuffer[sysCnfSize] && !isspace(g_readBuffer[sysCnfSize]));
         }

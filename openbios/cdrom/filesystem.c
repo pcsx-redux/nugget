@@ -81,12 +81,12 @@ int cdromReadPathTable() {
     uint32_t lba = s_pathTableLocation = buffer[140 / 4];
 
     if (cdromBlockReading(1, lba, g_readBuffer) != 1) return 0;
-    for (const uint32_t *ptr = buffer; ((uint8_t *)ptr) < (g_readBuffer + sizeof(g_readBuffer)); ptr++) hash ^= *ptr;
+    for (const uint32_t *ptr = buffer; ((uint8_t *)ptr) < (g_readBuffer + READ_BUFFER_SIZE); ptr++) hash ^= *ptr;
 
     const uint8_t *ptr = g_readBuffer;
     struct PathTableEntry *entry = s_pathTable;
     int entryID = 1;
-    while ((ptr < g_readBuffer + sizeof(g_readBuffer)) && (entryID <= sizeof(s_pathTable) / sizeof(s_pathTable[0]))) {
+    while ((ptr < g_readBuffer + READ_BUFFER_SIZE) && (entryID <= sizeof(s_pathTable) / sizeof(s_pathTable[0]))) {
         if (!ptr[0]) break;
         entry->LBA = load32Unaligned(ptr, 2);
         // ...why? it's literally the array entry number.
@@ -134,7 +134,7 @@ static int readDirectory(int entryID) {
     struct DirectoryEntry *entry = s_cachedDirectoryEntry;
     int count = 0;
     uint8_t *ptr = g_readBuffer;
-    while ((ptr < (g_readBuffer + sizeof(g_readBuffer))) &&
+    while ((ptr < (g_readBuffer + READ_BUFFER_SIZE)) &&
            (entry < s_cachedDirectoryEntry + sizeof(s_cachedDirectoryEntry) / sizeof(s_cachedDirectoryEntry[0])) &&
            ptr[0]) {
         entry->LBA = load32Unaligned(ptr, 2);

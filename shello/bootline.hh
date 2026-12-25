@@ -62,6 +62,11 @@ inline BootLine parseBootLine(const char *cnf, size_t length, char *out, size_t 
     while ((p < end) && isSpace(*p)) p++;
     if ((p >= end) || (*p == 0)) return BootLine::MISSING;
 
+    // The BIOS keeps 127 characters, device included, and drops a longer path.
+    size_t total = 0;
+    while ((total < size_t(end - p)) && !isEol(p[total]) && !isSpace(p[total])) total++;
+    if (total > 127) return BootLine::MISSING;
+
     static constexpr char c_device[] = "CDROM";
     for (unsigned i = 0; i < 5; i++, p++) {
         if ((p >= end) || (upper(*p) != c_device[i])) return BootLine::UNKNOWN;

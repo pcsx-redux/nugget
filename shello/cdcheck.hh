@@ -114,6 +114,7 @@ class CDChecker {
     bool m_borrowed = false;
     bool m_lent = false;
     bool m_confirmed = false;
+    unsigned m_rechecks = 0;
     State m_state = State::Checking;
     Failure m_failure = Failure::None;
     char m_bootPath[64] = {};
