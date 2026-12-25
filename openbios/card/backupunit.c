@@ -591,7 +591,10 @@ void buLowLevelOpError3() {
 // was not.
 void buLowLevelOpError4() {
     // Unless the card refused this one too, and maybe tells of that only now.
-    if (g_mcWriteRefused) {
+    // A program can call this through A(AEh) at any time, so it counts once.
+    int refused = g_mcWriteRefused;
+    g_mcWriteRefused = 0;
+    if (refused) {
         buLowLevelOpError1();
         return;
     }
