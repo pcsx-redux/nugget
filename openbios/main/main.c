@@ -494,8 +494,8 @@ static void boot(char *systemCnfPath, char *binaryPath, int warm) {
             static const char *const hex = "0123456789abcdef";
             for (int i = 0; i < count; i++) {
                 uint8_t c = buildId[i];
-                buildIDstring[i * 2 + 0] = hex[c & 0xf];
-                buildIDstring[i * 2 + 1] = hex[(c >> 4) & 0xf];
+                buildIDstring[i * 2 + 0] = hex[(c >> 4) & 0xf];
+                buildIDstring[i * 2 + 1] = hex[c & 0xf];
             }
             buildIDstring[count * 2] = 0;
         }
@@ -550,7 +550,8 @@ static void boot(char *systemCnfPath, char *binaryPath, int warm) {
     initCDRom();
     SETJMPFATAL(0x399);
     // See the note about hooks in main().
-    runExp1PostHook();
+    // As on the retail kernels: not on a warm boot.
+    if (!warm) runExp1PostHook();
     psxprintf("\nBOOTSTRAP LOADER\n");
     if (warm) {
         strcpy(s_binaryPath, binaryPath);
