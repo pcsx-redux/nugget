@@ -27,6 +27,7 @@ Sources:
 | `monitor/hosts/retail/core/` | Resident core of the retail and cart hosts, `core.ld` |
 | `monitor/hosts/ft232h-boards.mk` | FT232H register addresses per board |
 | `openbios/` (`make MONITOR=1`) | Host that runs the monitor inside OpenBIOS |
+| `psyqo/src/monitor.cpp` | A smaller monitor inside a psyqo program (section 14), over the same frame layer |
 
 ## 1. Hosts
 
@@ -696,7 +697,7 @@ The R3000A has no FPU; a gdb bridge fills gdb's FP slots with 0.
 |------|------|-----------|
 | `0x01` | EBADCMD | Unknown TYPE (including STEP, and `MON_LZ4` on any opcode but WRITE_MEM and LOAD); SET_BP kind > 3; SET_BAUD on a link without a rate; `MON_LZ4` on a monitor built without LZ4 |
 | `0x02` | EBADSTATE | SET_REG or CONT with no halted context; LZ4 slice with `off != 0` that does not continue the open stream |
-| `0x03` | EBADADDR | Defined, never sent |
+| `0x03` | EBADADDR | Never sent by the resident monitor. A psyqo program: READ_MEM or WRITE_MEM where nothing answers (section 14) |
 | `0x04` | EBADREG | SET_REG idx > 37 |
 | `0x05` | EBADLEN | Command payload over 16 words (not WRITE_MEM/LOAD); WRITE_MEM/LOAD frame under 4 words; SET_BAUD reload 0; LZ4 frame under 10 words, `nbytes` beyond the payload, or `off + nbytes > clen` |
 | `0x06` | ECKSUM | Checksum mismatch on a command frame (on SIO1 and FT232H, also a CKSUM of 0) |
@@ -1066,7 +1067,7 @@ anything when OpenBIOS is absent or older than the version that added it.
 - STEP (`0x0C`).
 - NAK and retransmission. A checksum failure is reported with
   `ERROR(ECKSUM)`; nothing is resent by the monitor.
-- Address validation: EBADADDR is never sent; READ_MEM, WRITE_MEM and LOAD
+- Address validation: EBADADDR is not sent; READ_MEM, WRITE_MEM and LOAD
   access whatever address they are given.
 - ENOFD is never sent.
 - LOAD extent bookkeeping: LOAD behaves as WRITE_MEM.
@@ -1080,3 +1081,38 @@ anything when OpenBIOS is absent or older than the version that added it.
   hardware breakpoint (disarmed, STOPPED BREAKPOINT with a = 0).
 - Instruction check: any word whose low 6 bits are `0x0D` counts as a
   `break`; the primary opcode is not checked.
+
+## 14. The monitor inside a psyqo program
+
+`psyqo::Kernel::takeOverKernel()` removes the kernel, and the resident monitor
+with it. A program that calls `psyqo::Monitor::install()` has a monitor of its
+own from there on (`psyqo/monitor.hh`), which serves the same host with no
+new attach: the session goes on, and so does the line rate. It is a subset:
+
+- No HELLO. The first frame of a program is a STOPPED.
+- PONG: bit 1 of `caps` (`MON_CAP_STOP`) is set if the program called
+  `registerStop()`, the other bits are 0. `bios_fletcher32` is 0, for not
+  computed.
+- Commands: PING, READ_MEM, WRITE_MEM, GET_REGS, SET_REG, CONT, STOP. All others
+  answer `ERROR(EBADCMD)`, so there are no breakpoints, no LOAD and RUN of
+  another program, and no SET_BAUD. A payload shorter than the command's answers
+  `ERROR(EBADLEN)`.
+- READ_MEM and WRITE_MEM look at the address first: a range that is not all RAM
+  (as far as DRAM_CTRL maps it), scratchpad, I/O registers or BIOS ROM answers
+  `ERROR(EBADADDR)`, and so does a write to the ROM. Nothing is read or
+  stored then.
+- GET_REGS: k0 and k1 read as 0.
+- SET_REG changes r1 to r15, r24, r25, sp, ra, LO, HI and PC. The others are
+  not reloaded when the program goes on, and answer `ERROR(EBADREG)`.
+- STOPPED BREAKPOINT comes for `break 4, 0` and `break 0, 0x101..0x107`
+  (section 8), and for no other `break`.
+- STOPPED FAULT comes, with `registerCrashReport()`, for every exception that
+  nothing handles. A `break` with no handler is ExcCode 9 here, and so is
+  `psyqo::Kernel::abort()`, after its text. The program cannot go on: CONT and
+  SET_REG answer `ERROR(EBADSTATE)`.
+- STOP while RUNNING is seen once per frame, at `GPU::flip()`, not at an
+  interrupt. The epc of the STOPPED INTERRUPT is inside the monitor's own frame
+  callback. It reads at most 1024 bytes per frame to look for one. Without
+  `registerStop()` a STOP is ignored. With it, a STOP that crosses another stop
+  has no answer, but is kept: the STOPPED INTERRUPT comes in the frame after the
+  CONT. One that arrives while the program is stopped with INTERRUPT is dropped.
