@@ -555,3 +555,41 @@ CESTER_TEST(xmplayer_offset_into_loop, test_instance,
     cester_assert_uint_eq((s_spuBase + 32) >> 3, start);
     cester_assert_uint_eq((s_spuBase + 16) >> 3, repeat);
 )
+
+CESTER_TEST(xmplayer_shared_key_registers, test_instance,
+    // In shared mode the program keys its own voices: a key on or key off it
+    // has just written for voice 20 or 21 is still there after a poll that
+    // only keys voice 0.
+    buildSong(2, 0, 0);
+    setCell(0, 0, HWADSR, 0, 0, 0, 0);
+    setCell(1, 0, NOTE_OFF, 0, 0, 0, 0);
+    load();
+    XM_LoadShared(s_file, NULL, 0x1010);
+    SPU_KEY_ON_HIGH = 0x10;
+    poll(1);
+    uint16_t on = SPU_KEY_ON_HIGH, song = SPU_KEY_ON_LOW;
+    for (unsigned i = 0; i < 4; i++) spuWaitKeys();
+    SPU_KEY_OFF_HIGH = 0x20;
+    poll(1);
+    uint16_t off = SPU_KEY_OFF_HIGH, songOff = SPU_KEY_OFF_LOW;
+    ramsyscall_printf("shared_key_registers: on %04x %04x, off %04x %04x\n", on, song, off, songOff);
+    XM_Load(s_file, NULL);
+    cester_assert_uint_eq(0x10, on);
+    cester_assert_uint_eq(1, song);
+    cester_assert_uint_eq(0x20, off);
+    cester_assert_uint_eq(1, songOff);
+)
+
+CESTER_TEST(xmplayer_sound_effect_full_volume, test_instance,
+    // The loudest a voice goes is 3fff: 4000 is -4000, full volume with the
+    // phase inverted.
+    buildSong(1, 0, 0);
+    load();
+    XM_PlaySoundEffect(10, 1, PLAIN, 64);
+    uint16_t full = SPU_VOICES[10].volumeLeft;
+    XM_PlaySoundEffect(10, 1, PLAIN, 32);
+    uint16_t half = SPU_VOICES[10].volumeLeft;
+    ramsyscall_printf("sound_effect_full_volume: %04x, half %04x\n", full, half);
+    cester_assert_uint_eq(0x3fff, full);
+    cester_assert_uint_eq(0x2000, half);
+)

@@ -348,7 +348,7 @@ static void spu_voice1_keyon(uint32_t spuAddr, uint16_t pitch) {
 // after alignment are not.
 #define SPU_ONSET_SKIP 15
 // Sample i of the golden, going around its period past the end.
-#define SPU_GOLDEN_AT(i) (golden[(i) < keptS ? (i) : warmupS + ((i)-warmupS) % periodS])
+#define SPU_GOLDEN_AT(i) (golden[(i) < keptS ? (i) : warmupS + ((i) - warmupS) % periodS])
 static int spu_compare_golden(const char *name, const void *cap, const uint8_t *golden_file) {
     const PcmTestHeader *h = (const PcmTestHeader *)golden_file;
     const int16_t *golden = (const int16_t *)(golden_file + h->length);

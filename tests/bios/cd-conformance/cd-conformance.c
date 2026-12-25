@@ -42,15 +42,15 @@ SOFTWARE.
 
 // The macros of cester evaluate their arguments twice, and most of the calls
 // here change something.
-#define checkEq(expected, value)                    \
-    do {                                            \
-        int value_ = (int)(value);                  \
-        cester_assert_int_eq((expected), value_);   \
+#define checkEq(expected, value)                  \
+    do {                                          \
+        int value_ = (int)(value);                \
+        cester_assert_int_eq((expected), value_); \
     } while (0)
-#define checkAtLeast(value, least)                  \
-    do {                                            \
-        int value_ = (int)(value);                  \
-        cester_assert_int_ge(value_, (least));      \
+#define checkAtLeast(value, least)             \
+    do {                                       \
+        int value_ = (int)(value);             \
+        cester_assert_int_ge(value_, (least)); \
     } while (0)
 
 // The kernel's CD-ROM calls and file system, exe loading, GetConf and the kanji

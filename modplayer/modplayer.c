@@ -67,6 +67,7 @@ struct SPUChannelData {
     uint8_t sampleID;
     int8_t vibrato;
     uint8_t fx[4];
+    uint16_t lastNote;   // the last entry of note's finetune row in MOD_PeriodTable
     uint32_t samplePos;  // MOD samples can be up to 128kB long
     uint16_t sampleOffset;
     uint8_t keyOns;
@@ -166,12 +167,14 @@ static void SPUSetVoiceSampleRate(int voiceID, uint16_t sampleRate) { SPU_VOICES
 
 unsigned MOD_Check(const struct MODFileFormat* module) {
     const char* s = module->signature;
+    unsigned channels = 0;
     if ((s[0] == 'H') && (s[1] == 'I') && (s[2] == 'T')) {
-        return module->signature[3] - '0';
+        channels = module->signature[3] - '0';
     } else if ((s[0] == 'H') && (s[1] == 'M')) {
-        return ((module->signature[2] - '0') * 10) + module->signature[3] - '0';
+        channels = ((module->signature[2] - '0') * 10) + module->signature[3] - '0';
     }
-    return 0;
+    // One SPU voice per channel.
+    return channels <= 24 ? channels : 0;
 }
 
 unsigned MOD_Channels = 0;
@@ -238,7 +241,7 @@ static uint32_t loadInternal(const struct MODFileFormat* module, const uint8_t* 
     uint32_t currentSpuAddress = 0x1010;
     for (unsigned i = 0; i < 31; i++) {
         s_spuInstrumentData[i].baseAddress = currentSpuAddress >> 4;
-        s_spuInstrumentData[i].finetune = module->samples[i].finetune;
+        s_spuInstrumentData[i].finetune = module->samples[i].finetune & 0x0f;
         s_spuInstrumentData[i].volume = module->samples[i].volume;
         uint16_t length = module->samples[i].lenarr[0] * 0x100 + module->samples[i].lenarr[1];
         // These match the sample layout of modconv, see SPUInstrumentAddress.
@@ -326,6 +329,9 @@ void MOD_Relocate(uint8_t* s1) {
     const uint8_t* s2 = MOD_ModuleData;
     size_t i;
 
+    MOD_RowPointer = s1 + (MOD_RowPointer - MOD_ModuleData);
+    MOD_ModuleData = s1;
+
     if (s1 < s2) {
         for (i = 0; i < n; i++) *s1++ = *s2++;
     } else if (s1 > s2) {
@@ -333,8 +339,6 @@ void MOD_Relocate(uint8_t* s1) {
         s2 += n;
         for (i = 0; i < n; i++) *--s1 = *--s2;
     }
-
-    MOD_ModuleData = s1;
 }
 
 static const uint8_t MOD_SineTable[32] = {
@@ -394,18 +398,27 @@ const uint16_t MOD_PeriodTable[36 * 16] = {
     216, 203, 192, 181, 171, 161, 152, 144, 136, 128, 121, 114,  // octave 3 tune -1
 };
 
-#define SETVOICESAMPLERATE(channel, newPeriod) \
-    SPUSetVoiceSampleRate(channel, ((((7093789 / (newPeriod * 2)) << 12) / 44100) * MOD_SampleRateScale) >> 12)
-#define SETVOICEVOLUME(channel, volume)             \
-    volume <<= 8;                                   \
-    if (MOD_Stereo) {                               \
-        int pan = (channel & 1) ^ (channel >> 1);   \
-        int16_t left = pan == 0 ? volume : 0;       \
-        int16_t right = pan == 0 ? 0 : volume;      \
-        SPUSetVoiceVolume(channel, left, right);    \
-    } else {                                        \
-        SPUSetVoiceVolume(channel, volume, volume); \
+static void setChannelPeriod(unsigned channel, int32_t period) {
+    // A channel that hasn't played a note yet has no period.
+    if (period < 1) return;
+    SPUSetVoiceSampleRate(channel, ((((7093789 / (period * 2)) << 12) / 44100) * MOD_SampleRateScale) >> 12);
+}
+
+static void setChannelVolume(unsigned channel, uint32_t volume) {
+    volume <<= 8;
+    if (MOD_Stereo) {
+        int pan = (channel ^ (channel >> 1)) & 1;
+        SPUSetVoiceVolume(channel, pan == 0 ? volume : 0, pan == 0 ? 0 : volume);
+    } else {
+        SPUSetVoiceVolume(channel, volume, volume);
     }
+}
+
+static void setNote(struct SPUChannelData* channelData, unsigned sampleID, unsigned note) {
+    unsigned row = s_spuInstrumentData[sampleID].finetune * 36;
+    channelData->note = row + note;
+    channelData->lastNote = row + 35;
+}
 
 static void MOD_UpdateEffect() {
     const uint8_t* rowPointer = MOD_RowPointer;
@@ -417,6 +430,7 @@ static void MOD_UpdateEffect() {
         uint8_t effectNibble3 = effectNibble23 >> 4;
 
         uint8_t arpeggioTick;
+        unsigned note;
         int32_t newPeriod;
         int16_t volume;
         uint16_t slideTo;
@@ -431,32 +445,27 @@ static void MOD_UpdateEffect() {
                 if (effectNibble23 == 0) break;
                 arpeggioTick = MOD_Tick;
                 arpeggioTick %= 3;
-                switch (arpeggioTick) {
-                    case 0:
-                        newPeriod = channelData->period;
-                        break;
-                    case 1:
-                        newPeriod = MOD_PeriodTable[channelData->note + effectNibble3];
-                        break;
-                    case 2:
-                        newPeriod = MOD_PeriodTable[channelData->note + effectNibble2];
-                        break;
+                newPeriod = channelData->period;
+                if ((arpeggioTick != 0) && (newPeriod != 0)) {
+                    note = channelData->note + (arpeggioTick == 1 ? effectNibble3 : effectNibble2);
+                    if (note > channelData->lastNote) note = channelData->lastNote;
+                    newPeriod = MOD_PeriodTable[note];
                 }
-                SETVOICESAMPLERATE(channel, newPeriod);
+                setChannelPeriod(channel, newPeriod);
                 break;
             case 1:  // portamento up
                 newPeriod = channelData->period;
                 newPeriod -= effectNibble23;
                 if (newPeriod < 108) newPeriod = 108;
                 channelData->period = newPeriod;
-                SETVOICESAMPLERATE(channel, newPeriod);
+                setChannelPeriod(channel, newPeriod);
                 break;
             case 2:  // portamento down
                 newPeriod = channelData->period;
                 newPeriod += effectNibble23;
                 if (newPeriod > 907) newPeriod = 907;
                 channelData->period = newPeriod;
-                SETVOICESAMPLERATE(channel, newPeriod);
+                setChannelPeriod(channel, newPeriod);
                 break;
             case 5:
                 volume = channelData->volume;
@@ -468,11 +477,12 @@ static void MOD_UpdateEffect() {
                     if (volume > 63) volume = 63;
                 }
                 channelData->volume = volume;
-                SETVOICEVOLUME(channel, volume);
+                setChannelVolume(channel, volume);
                 /* fall through */
             case 3:  // glissando
                 newPeriod = channelData->period;
                 slideTo = channelData->slideTo;
+                if (slideTo == 0) break;
                 if (newPeriod < slideTo) {
                     newPeriod += channelData->slideSpeed;
                     if (newPeriod > slideTo) newPeriod = slideTo;
@@ -481,7 +491,7 @@ static void MOD_UpdateEffect() {
                     if (newPeriod < slideTo) newPeriod = slideTo;
                 }
                 channelData->period = newPeriod;
-                SETVOICESAMPLERATE(channel, newPeriod);
+                setChannelPeriod(channel, newPeriod);
                 break;
             case 6:
                 volume = channelData->volume;
@@ -493,7 +503,7 @@ static void MOD_UpdateEffect() {
                     if (volume > 63) volume = 63;
                 }
                 channelData->volume = volume;
-                SETVOICEVOLUME(channel, volume);
+                setChannelVolume(channel, volume);
                 /* fall through */
             case 4:  // vibrato
                 mutation = channelData->vibrato & 0x1f;
@@ -526,7 +536,7 @@ static void MOD_UpdateEffect() {
                 newValue += channelData->fx[1] & 0x0f;
                 if (newValue >= 32) newValue -= 64;
                 channelData->vibrato = newValue;
-                SETVOICESAMPLERATE(channel, newPeriod);
+                setChannelPeriod(channel, newPeriod);
                 break;
             case 7:  // tremolo
                 // fx[0] is the tremolo position, fx[2] holds speed (low) and depth (high),
@@ -562,7 +572,7 @@ static void MOD_UpdateEffect() {
                 channelData->fx[0] = newValue;
                 if (volume < 0) volume = 0;
                 if (volume > 63) volume = 63;
-                SETVOICEVOLUME(channel, volume);
+                setChannelVolume(channel, volume);
                 break;
             case 10:  // volume slide
                 volume = channelData->volume;
@@ -574,7 +584,7 @@ static void MOD_UpdateEffect() {
                     if (volume > 63) volume = 63;
                 }
                 channelData->volume = volume;
-                SETVOICEVOLUME(channel, volume);
+                setChannelVolume(channel, volume);
                 break;
             case 14:  // extended
                 switch (effectNibble3) {
@@ -592,6 +602,14 @@ static void MOD_UpdateEffect() {
                         if (MOD_Tick != effectNibble2) break;
                         channelData->volume = 0;
                         SPUSetVoiceVolume(channel, 0, 0);
+                        break;
+                    case 13:  // delay sample
+                        if (MOD_Tick != effectNibble2) break;
+                        if ((((rowPointer[0] & 0x0f) << 8) | rowPointer[1]) == 0) break;
+                        SPUKeyOnInstrument(channel, channelData->sampleID);
+                        channelData->keyOns++;
+                        setChannelPeriod(channel, channelData->period);
+                        break;
                 }
                 break;
         }
@@ -600,24 +618,20 @@ static void MOD_UpdateEffect() {
     }
 }
 
-static void MOD_UpdateRow() {
+// Returns whether an E6x on the row jumps back to the loop's start.
+static int MOD_UpdateRow() {
     const unsigned channels = MOD_Channels;
+    int loop = -1;
     if (MOD_ChangeOrderNextTick) {
         unsigned newOrder = MOD_NextOrder;
         if (newOrder >= MOD_SongLength) newOrder = 0;
         MOD_CurrentRow = 0;
         MOD_CurrentOrder = newOrder;
         MOD_CurrentPattern = MOD_ModuleData[newOrder];
+        MOD_LoopStart = 0;
+        MOD_LoopCount = 0;
     }
-    if (MOD_ChangeRowNextTick) {
-        unsigned newRow = (MOD_NextRow >> 4) * 10 + (MOD_NextRow & 0x0f);
-        if (newRow >= 64) newRow = 0;
-        MOD_CurrentRow = newRow;
-        if (MOD_ChangeOrderNextTick) {
-            if (++MOD_CurrentOrder >= MOD_SongLength) MOD_CurrentOrder = 0;
-            MOD_CurrentPattern = MOD_ModuleData[MOD_CurrentOrder];
-        }
-    }
+    if (MOD_ChangeRowNextTick) MOD_CurrentRow = MOD_NextRow < 64 ? MOD_NextRow : 0;
     MOD_ChangeRowNextTick = 0;
     MOD_ChangeOrderNextTick = 0;
     MOD_RowPointer =
@@ -638,6 +652,8 @@ static void MOD_UpdateRow() {
         int32_t newPeriod;
         uint8_t fx;
         effectNibble1 &= 0x0f;
+        // EDx starts the row's note on tick x, in MOD_UpdateEffect.
+        int delayed = (effectNibble1 == 14) && (effectNibble3 == 13) && (effectNibble2 != 0) && (period != 0);
 
         // samplePos is where the channel's sample starts, like ProTracker's n_start: a sample number
         // resets it, and 9xx (xx * 256 MOD sample bytes, 900 reusing the channel's last offset) adds
@@ -654,7 +670,7 @@ static void MOD_UpdateRow() {
             if (volume > 63) volume = 63;
             channelData->volume = volume;
             if (effectNibble1 != 7) {
-                SETVOICEVOLUME(channel, volume);
+                setChannelVolume(channel, volume);
             }
             SPUSetStartAddress(channel, SPUInstrumentAddress(sampleID, channelData->samplePos));
         } else if (effectNibble1 == 9) {
@@ -664,12 +680,16 @@ static void MOD_UpdateRow() {
 
         if (period != 0) {
             int periodIndex;
-            // Scan the whole finetune 0 row, down to C-1 at index 0. A period that
-            // isn't in it leaves periodIndex at -1.
-            for (periodIndex = 35; periodIndex >= 0; periodIndex--) {
-                if (MOD_PeriodTable[periodIndex] == period) break;
+            // Scan the finetune 0 row from B-3 down to C-1 at index 0, and take the
+            // nearest note for a period that isn't in it.
+            for (periodIndex = 35; periodIndex > 0; periodIndex--) {
+                if (MOD_PeriodTable[periodIndex] >= period) break;
             }
-            channelData->note = periodIndex + s_spuInstrumentData[channelData->sampleID].finetune * 36;
+            if ((periodIndex < 35) && (MOD_PeriodTable[periodIndex] > period) &&
+                ((MOD_PeriodTable[periodIndex] - period) > (period - MOD_PeriodTable[periodIndex + 1]))) {
+                periodIndex++;
+            }
+            setNote(channelData, channelData->sampleID, periodIndex);
             fx = channelData->fx[3];
             if ((fx & 0x0f) < 4) {
                 channelData->vibrato = 0;
@@ -677,20 +697,28 @@ static void MOD_UpdateRow() {
             if ((fx >> 4) < 4) {
                 channelData->fx[0] = 0;
             }
-            if ((effectNibble1 != 3) && (effectNibble1 != 5)) {
-                SPUKeyOnInstrument(channel, channelData->sampleID);
-                channelData->keyOns++;
+            // A slide needs a note to start from: without one, start at the target.
+            if (((effectNibble1 != 3) && (effectNibble1 != 5)) || (channelData->period == 0)) {
+                if (!delayed) {
+                    SPUKeyOnInstrument(channel, channelData->sampleID);
+                    channelData->keyOns++;
+                } else {
+                    // The previous note plays on until then.
+                    setChannelPeriod(channel, channelData->period);
+                }
                 channelData->period = MOD_PeriodTable[channelData->note];
             }
-            newPeriod = channelData->period;
-            SETVOICESAMPLERATE(channel, newPeriod);
         }
+        // An arpeggio or a vibrato on the previous row leaves the voice off its note.
+        if (!delayed) setChannelPeriod(channel, channelData->period);
 
         switch (effectNibble1) {
             case 3:  // glissando
                 if (effectNibble23 != 0) {
                     channelData->slideSpeed = effectNibble23;
                 }
+                /* fall through */
+            case 5:  // glissando at the last speed, with a volume slide
                 if (period != 0) {
                     channelData->slideTo = MOD_PeriodTable[channelData->note];
                 }
@@ -735,12 +763,12 @@ static void MOD_UpdateRow() {
                 volume = effectNibble23;
                 if (volume > 64) volume = 63;
                 channelData->volume = volume;
-                SETVOICEVOLUME(channel, volume);
+                setChannelVolume(channel, volume);
                 break;
             case 13:  // pattern break
                 if (!MOD_ChangeRowNextTick) {
                     MOD_ChangeRowNextTick = 1;
-                    MOD_NextRow = effectNibble23;
+                    MOD_NextRow = effectNibble3 * 10 + effectNibble2;
                 }
                 break;
             case 14:  // extended
@@ -748,14 +776,16 @@ static void MOD_UpdateRow() {
                     case 1:  // fineslide up
                         newPeriod = channelData->period;
                         newPeriod -= effectNibble2;
+                        if (newPeriod < 108) newPeriod = 108;
                         channelData->period = newPeriod;
-                        SETVOICESAMPLERATE(channel, newPeriod);
+                        setChannelPeriod(channel, newPeriod);
                         break;
                     case 2:  // fineslide down
                         newPeriod = channelData->period;
                         newPeriod += effectNibble2;
+                        if (newPeriod > 907) newPeriod = 907;
                         channelData->period = newPeriod;
-                        SETVOICESAMPLERATE(channel, newPeriod);
+                        setChannelPeriod(channel, newPeriod);
                         break;
                     case 4:  // set vibrato waveform
                         fx = channelData->fx[3];
@@ -769,11 +799,16 @@ static void MOD_UpdateRow() {
                         s_spuInstrumentData[channelData->sampleID].finetune = effectNibble2;
                         break;
                     case 6:  // loop pattern
-                        if (MOD_LoopCount-- == 0) {
-                            MOD_LoopCount = effectNibble2;
-                        }
-                        if (MOD_LoopCount != 0) {
-                            MOD_CurrentRow = MOD_LoopStart;
+                        if (effectNibble2 == 0) {
+                            MOD_LoopStart = MOD_CurrentRow;
+                        } else if (loop < 0) {
+                            // There is a single loop count, so the row's first E6x is the one that counts.
+                            if (MOD_LoopCount == 0) {
+                                MOD_LoopCount = effectNibble2;
+                            } else {
+                                MOD_LoopCount--;
+                            }
+                            loop = MOD_LoopCount != 0;
                         }
                         break;
                     case 7:  // set tremolo waveform
@@ -795,14 +830,19 @@ static void MOD_UpdateRow() {
                         volume += effectNibble2;
                         if (volume > 63) volume = 63;
                         channelData->volume = volume;
-                        SETVOICEVOLUME(channel, volume);
+                        setChannelVolume(channel, volume);
                         break;
                     case 11:  // fine volume down
                         volume = channelData->volume;
                         volume -= effectNibble2;
                         if (volume < 0) volume = 0;
                         channelData->volume = volume;
-                        SETVOICEVOLUME(channel, volume);
+                        setChannelVolume(channel, volume);
+                        break;
+                    case 12:  // cut sample, the later ticks are in MOD_UpdateEffect
+                        if (effectNibble2 != 0) break;
+                        channelData->volume = 0;
+                        SPUSetVoiceVolume(channel, 0, 0);
                         break;
                     case 14:  // delay pattern
                         MOD_PatternDelay = effectNibble2;
@@ -824,6 +864,7 @@ static void MOD_UpdateRow() {
 
         rowPointer += 4;
     }
+    return loop > 0;
 }
 
 void MOD_Poll() {
@@ -836,11 +877,15 @@ void MOD_Poll() {
     } else {
         MOD_Tick = 0;
         if (newPatternDelay-- == 0) {
-            MOD_UpdateRow();
+            int loop = MOD_UpdateRow();
             newPatternDelay = MOD_PatternDelay;
             // I don't think the original code was handling this properly...
-            if (++MOD_CurrentRow >= 64 || MOD_ChangeRowNextTick) {
+            if (loop && !MOD_ChangeRowNextTick && !MOD_ChangeOrderNextTick) {
+                MOD_CurrentRow = MOD_LoopStart;
+            } else if (++MOD_CurrentRow >= 64 || MOD_ChangeRowNextTick) {
                 MOD_CurrentRow = 0;
+                MOD_LoopStart = 0;
+                MOD_LoopCount = 0;
                 if (++MOD_CurrentOrder >= MOD_SongLength) {
                     MOD_CurrentOrder = 0;
                 }
@@ -853,30 +898,33 @@ void MOD_Poll() {
     MOD_PatternDelay = newPatternDelay;
 }
 
-void MOD_PlayNote(unsigned channel, unsigned sampleID, unsigned note, int16_t volume) {
+static void playNote(unsigned channel, unsigned sampleID, unsigned note, int volume, uint32_t masterVolume) {
     if (volume < 0) volume = 0;
     if (volume > 63) volume = 63;
     struct SPUChannelData* const channelData = &s_channelData[channel];
     channelData->samplePos = 0;
-    SPUSetVoiceVolume(channel, volume << 8, volume << 8);
+    volume = ((volume << 8) * masterVolume) >> 16;
+    SPU_VOICES[channel].volumeLeft = volume;
+    SPU_VOICES[channel].volumeRight = volume;
     SPUSetStartAddress(channel, SPUInstrumentAddress(sampleID, channelData->samplePos));
     SPUKeyOnInstrument(channel, sampleID);
-    channelData->note = note = note + s_spuInstrumentData[sampleID].finetune * 36;
-    int32_t newPeriod = channelData->period = MOD_PeriodTable[note];
-    SETVOICESAMPLERATE(channel, newPeriod);
+    setNote(channelData, sampleID, note);
+    int32_t newPeriod = channelData->period = MOD_PeriodTable[channelData->note];
+    setChannelPeriod(channel, newPeriod);
+}
+
+void MOD_PlayNote(unsigned channel, unsigned sampleID, unsigned note, int16_t volume) {
+    playNote(channel, sampleID, note, volume, s_masterVolume);
 }
 
 void MOD_PlaySoundEffect(unsigned channel, unsigned sampleID, unsigned note, int16_t volume) {
-    uint32_t prevVolume = s_masterVolume;
-    s_masterVolume = 16384;
-    MOD_PlayNote(channel, sampleID, note, volume);
-    s_masterVolume = prevVolume;
+    playNote(channel, sampleID, note, volume, 16384);
 }
 
 void MOD_SetMusicVolume(uint32_t musicVolume) {
     s_masterVolume = musicVolume;
     for (unsigned channel = 0; channel < MOD_Channels; channel++) {
-        SETVOICEVOLUME(channel, s_channelData[channel].volume);
+        setChannelVolume(channel, s_channelData[channel].volume);
     }
 }
 

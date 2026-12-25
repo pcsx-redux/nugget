@@ -132,6 +132,10 @@ $(BINDIR)$(TARGET).elf: $(OBJS) $(LIBRARIES) $(EXTRA_DEPS) $(wildcard $(LDSCRIPT
 ifneq ($(strip $(BINDIR)),)
 	mkdir -p $(BINDIR)
 endif
+# TARGET can hold a directory, as in build/foo, which a fresh clone does not have.
+ifneq ($(dir $(TARGET)),./)
+	mkdir -p $(dir $@)
+endif
 	$(CC) -g -o $(BINDIR)$(TARGET).elf $(OBJS) $(LDFLAGS) $(LIBRARIES)
 
 $(BINDIR)lib$(TARGET).a: $(OBJS) $(EXTRA_DEPS)

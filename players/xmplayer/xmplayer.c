@@ -1017,13 +1017,12 @@ void XM_Poll(void) {
     writeMasks();
     s_keyOffNext = s_keyOff & s_keyOn;
     s_keyOff &= ~s_keyOn;
-    if (s_keyOff) {
-        SPU_KEY_OFF_LOW = s_keyOff;
-        SPU_KEY_OFF_HIGH = s_keyOff >> 16;
-    }
+    // Only the halves with song voices in them: the program may have just keyed voices of its own.
+    if (s_keyOff & 0xffff) SPU_KEY_OFF_LOW = s_keyOff;
+    if (s_keyOff >> 16) SPU_KEY_OFF_HIGH = s_keyOff >> 16;
     if (s_keyOn) {
-        SPU_KEY_ON_LOW = s_keyOn;
-        SPU_KEY_ON_HIGH = s_keyOn >> 16;
+        if (s_keyOn & 0xffff) SPU_KEY_ON_LOW = s_keyOn;
+        if (s_keyOn >> 16) SPU_KEY_ON_HIGH = s_keyOn >> 16;
         for (unsigned c = 0; c < XM_Channels; c++) {
             if (!(s_keyOn & (1u << c))) continue;
             SPU_VOICES[c].volumeLeft = s_pendingVol[c][0];
@@ -1073,7 +1072,8 @@ void XM_PlaySoundEffect(unsigned voice, unsigned instrument, unsigned note, unsi
         SPU_KEY_ON_HIGH = 1u << (voice - 16);
     }
     // after the key-on, so whatever was playing on this voice does not sound at the new volume
-    SPU_VOICES[voice].volumeLeft = SPU_VOICES[voice].volumeRight = volume << 8;
+    // 0x4000 would be full volume with the phase inverted
+    SPU_VOICES[voice].volumeLeft = SPU_VOICES[voice].volumeRight = volume < 64 ? volume << 8 : 0x3fff;
     // And the next XM_Poll or sound effect must not replace this key-on.
     spuWaitKeys();
 }

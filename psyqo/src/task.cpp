@@ -91,7 +91,9 @@ void psyqo::TaskQueue::runCatch() {
     m_running = false;
     Task* parent = m_parent;
     if (m_catch && m_finally) {
-        auto finally = eastl::move(m_finally);
+        // A copy, as the queue needs its own in the next run, and as the catch
+        // handler or this one can set the queue up again.
+        auto finally = m_finally;
         m_catch(this);
         finally(this);
     } else {

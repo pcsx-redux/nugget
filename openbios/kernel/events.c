@@ -70,7 +70,8 @@ __attribute__((section(".ramtext"))) int getFreeEvCBSlot(void) {
     return -1;
 }
 
-__attribute__((section(".ramtext"))) uint32_t openEvent(uint32_t class, uint32_t spec, uint32_t mode, void (*handler)()) {
+__attribute__((section(".ramtext"))) uint32_t openEvent(uint32_t class, uint32_t spec, uint32_t mode,
+                                                        void (*handler)()) {
     int slot = getFreeEvCBSlot();
     if (slot == -1) return -1;
 
