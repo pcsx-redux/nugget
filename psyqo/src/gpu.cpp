@@ -40,14 +40,20 @@ psyqo::GPU::GPU() {}
 
 void psyqo::GPU::waitReady() {
     while ((Hardware::GPU::Ctrl & uint32_t(0x04000000)) == 0) {
-        pumpCallbacks();
+        pumpWhileWaiting();
     }
 }
 
 void psyqo::GPU::waitFifo() {
     while ((Hardware::GPU::Ctrl & uint32_t(0x02000000)) == 0) {
-        pumpCallbacks();
+        pumpWhileWaiting();
     }
+}
+
+// What the main loop runs must not run in a DMA callback. Not inlined, which keeps the two above
+// as short as they can be when there is nothing to wait for.
+[[gnu::noinline]] void psyqo::GPU::pumpWhileWaiting() {
+    if (!Kernel::Internal::s_inDMACallback) pumpCallbacks();
 }
 
 namespace {
@@ -421,7 +427,10 @@ static void completeWithoutTransfer(eastl::function<void()> &&callback, psyqo::D
     auto status = psyqo::Kernel::Internal::getCop0Status();
     psyqo::Kernel::fastEnterCriticalSection();
     if (dmaCallback == psyqo::DMA::FROM_ISR) {
+        bool nested = psyqo::Kernel::Internal::s_inDMACallback;
+        psyqo::Kernel::Internal::s_inDMACallback = true;
         callback();
+        psyqo::Kernel::Internal::s_inDMACallback = nested;
     } else {
         psyqo::Kernel::queueCallbackFromISR(eastl::move(callback));
     }

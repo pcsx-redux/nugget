@@ -69,10 +69,9 @@ TEST_CASE("a DMA channel takes four callbacks", "[dma-events]") {
 }
 
 TEST_CASE("unregisterDmaEvent refuses a slot past the channel's last", "[dma-events]") {
-    static unsigned s_next;
-    s_next = Kernel::registerDmaEvent(Kernel::DMA::OTC, []() {});
-    REQUIRE((s_next & 0xffff) == 0u);
+    // The slot after it is the first of the next channel. This takes that one, unless the GPU has it.
+    unsigned next = Kernel::registerDmaEvent(Kernel::DMA::OTC, []() {});
     bool refused = aborts([]() { Kernel::unregisterDmaEvent((unsigned(Kernel::DMA::EXP1) << 16) | 4); });
-    if (refused) Kernel::unregisterDmaEvent(s_next);
+    if (refused || (next & 0xffff)) Kernel::unregisterDmaEvent(next);
     REQUIRE(refused);
 }
