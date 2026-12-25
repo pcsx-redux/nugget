@@ -293,6 +293,43 @@ CESTER_MAYBE_TEST(cop0_usable, opcodes,
     cester_assert_uint_eq(4 * 48 * 3, s_checked);
 )
 
+// MFC0 and MTC0, by register. Those of the TLB, 0 to 2, 4 and 10, are reserved
+// instructions, also where the others raise a coprocessor unusable exception,
+// in user mode without CU0. 16 to 31 never raise any.
+CESTER_MAYBE_TEST(cop0_usable_by_register, opcodes,
+    for (unsigned m = 0; m < 4; m++) for (unsigned i = 0; i < 64; i++) {
+        unsigned reg = i & 31;
+        unsigned cu0 = m & 1;
+        unsigned user = m >> 1;
+        uint32_t opcode = i < 32 ? OP_MFC0(A0, reg) : OP_MTC0(A0, reg);
+        uint32_t want = reg < 3 || reg == 4 || reg == 10 ? RI : reg < 16 && user && !cu0 ? CPU : SYS;
+        begin();
+        uint32_t sr = (s_trap.sr & 0x0fffffc0u) | (cu0 << 28) | (user << 3);
+        uint32_t entry = at(KUSEG, 10);
+        // what SR is after the RFE, and 0 for the others
+        s_trap.in[0] = reg == 12 ? (sr & ~15) | ((sr >> 2) & 15) : 0;
+        op(OP_LUI(V0, sr >> 16));
+        op(OP_ORI(V0, V0, sr));
+        op(OP_LUI(V1, entry >> 16));
+        op(OP_ORI(V1, V1, entry));
+        op(OP_MTC0(V0, 12));
+        nops(3);
+        op(OP_JR(V1));
+        op(0x42000010u);  // rfe
+        op(OP_NOP);
+        op(opcode);
+        nops(2);
+        op(OP_SYSCALL);
+        run(KUSEG);
+        const char * what = user ? cu0 ? "user mode, CU0=1" : "user mode, CU0=0" :
+                                   cu0 ? "kernel mode, CU0=1" : "kernel mode, CU0=0";
+        expect(what, opcode, KUSEG, want, exc());
+        expect("EPC", opcode, KUSEG, at(KUSEG, want == SYS ? 14 : 11), s_trap.epc);
+    }
+    cester_assert_uint_eq(0, s_bad);
+    cester_assert_uint_eq(4 * 64 * 2, s_checked);
+)
+
 // The opcodes of the other coprocessors, primary opcodes 11h-13h, need their CU
 // bit, and so do the ones that do nothing.
 CESTER_TEST(cop123_without_cu_bit, opcodes,
