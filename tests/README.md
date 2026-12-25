@@ -6,17 +6,25 @@ Every test lives in `tests/<group>/<test>/`, builds a ps-exe from its own `Makef
 
 A README in each group says for every test what it checks, how much that matters to games, and where the test came from. The levels:
 
-1. Games break without it.
-2. Some games or homebrew depend on it, or it shows as a glitch.
+1. Games break without it, or most of the games measured use it and a wrong result is easy to see.
+2. Some games or homebrew depend on it or use it, or it shows as a glitch.
 3. Exact hardware behavior that no game is known to need.
 
-Levels 1 and 2 name the game, the issue or the ordinary code that they rest on.
+Levels 1 and 2 name the game, the issue, the ordinary code or the count of games that they rest on. A level 3 row is not a proof that no game needs it.
+
+### How use was measured
+
+237 PAL games ran for 9000 frames each, about three minutes, in a build of PCSX-Redux that counts GPU commands, DMA, CD-ROM and MDEC commands, SPU and timer registers, and the GTE commands in the code that runs. START, CROSS and a few other buttons were pressed all the time, to get through menus and into the game. A small program that sends a known number of each kind checked the counter first. A GPU feature counts for a game if it is used in at least three frames, everything else if it is used once.
+
+The counts are lower bounds, since a game may use more later on. They say that a feature is used, not that its exact rounding or timing matters.
+
+### Order
 
 Level 1 first, in this order:
 
 1. `cpu/`: [`cpu`](cpu/cpu/), [`load-delay`](cpu/load-delay/), [`icache`](cpu/icache/)
 2. `dma/` and `timers/`: [`dma`](dma/dma/), [`timers`](timers/timers/)
-3. `gpu/`: [`gpustat-cmd-ready`](gpu/gpustat-cmd-ready/), [`vblank-irq`](gpu/vblank-irq/), [`fbrect`](gpu/fbrect/), [`dma-node`](gpu/dma-node/), then [`edges-clipping`](gpu/raster/edges-clipping/), [`texture-basic`](gpu/raster/texture-basic/) and [`lines`](gpu/raster/lines/) of `gpu/raster/`
+3. `gpu/`: [`gpustat-cmd-ready`](gpu/gpustat-cmd-ready/), [`vblank-irq`](gpu/vblank-irq/), [`fbrect`](gpu/fbrect/), [`dma-node`](gpu/dma-node/), then [`edges-clipping`](gpu/raster/edges-clipping/), [`texture-basic`](gpu/raster/texture-basic/), [`semi-gate`](gpu/raster/semi-gate/), [`abr-matrix`](gpu/raster/abr-matrix/), [`gouraud-color`](gpu/raster/gouraud-color/), [`affine`](gpu/raster/affine/), [`quad-flat`](gpu/raster/quad-flat/) and [`lines`](gpu/raster/lines/) of `gpu/raster/`
 4. `gte/`: [`gte`](gte/gte/), [`read-delay`](gte/read-delay/), [`write-to-use`](gte/write-to-use/)
 5. `cdrom/`: [`host-ports`](cdrom/host-ports/), [`commands`](cdrom/commands/), [`reading`](cdrom/reading/)
 6. `sio/`: [`card-commands`](sio/card-commands/), [`pad-config`](sio/pad-config/), [`card-write`](sio/card-write/)
