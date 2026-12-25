@@ -84,14 +84,14 @@ void psyqo::ISO9660Parser::getDirentry(eastl::string_view path, DirEntry* entry,
         return;
     }
 
+    if (!path.empty() && (path[0] == '/')) {
+        path.remove_prefix(1);
+    }
+
     if (path.empty()) {
         *entry = m_root;
         callback(true);
         return;
-    }
-
-    if (path[0] == '/') {
-        path.remove_prefix(1);
     }
 
     eastl::string_view cachedPath = m_cachedPath;

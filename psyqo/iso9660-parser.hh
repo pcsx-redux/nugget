@@ -143,6 +143,10 @@ class ISO9660Parser {
      * Several lookups can be scheduled on one parser, and a queue holding them can
      * run more than once. The task allocates memory to hold its parameters.
      *
+     * Names are compared as they are on the disc, and files have a version there:
+     * "DATA/LEVEL1.BIN;1" is found, "DATA/LEVEL1.BIN" and "data/level1.bin;1" are not.
+     * A leading `/` is optional, and "/" or an empty path is the root directory.
+     *
      * @param[in] path The path to look for, with `/` between the names, and with
      * the `;1` version suffix of files. The case matters.
      * @param[out] entry The DirEntry object to fill. Has to stay valid until the
