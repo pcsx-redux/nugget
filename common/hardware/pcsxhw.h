@@ -33,6 +33,12 @@ SOFTWARE.
 static __inline__ void pcsx_putc(int c) { *((volatile char* const)0x1f802080) = c; }
 static __inline__ void pcsx_debugbreak() { *((volatile char* const)0x1f802081) = 0; }
 static __inline__ void pcsx_execSlot(uint8_t slot) { *((volatile uint8_t* const)0x1f802081) = slot; }
+/* The same, with two values that the handler finds in a0 and a1. */
+static __inline__ void pcsx_execSlotWithArgs(uint8_t slot, const void* arg0, const void* arg1) {
+    register const void* a0 asm("a0") = arg0;
+    register const void* a1 asm("a1") = arg1;
+    __asm__ volatile("sb %0, 0x2081(%1)" : : "r"(slot), "r"(0x1f800000), "r"(a0), "r"(a1) : "memory");
+}
 static __inline__ void pcsx_exit(int code) { *((volatile int16_t* const)0x1f802082) = code; }
 static __inline__ void pcsx_message(const char* msg) { *((volatile const char** const)0x1f802084) = msg; }
 static __inline__ void pcsx_checkKernel(int enable) { *((volatile char*)0x1f802088) = enable; }
