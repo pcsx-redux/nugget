@@ -204,9 +204,9 @@ psyqo::Coroutine<CDChecker::Failure> CDChecker::examineFiles() {
 
     if (entry.size == 0) co_return Failure::NoBootLine;
 
-    const uint32_t size = entry.size < sizeof(m_sector) ? entry.size : sizeof(m_sector);
     if (!co_await m_cdrom.readSectorsForCoroutine(entry.LBA, 1, m_sector)) co_return Failure::Unreadable;
-    auto line = parseBootLine(reinterpret_cast<const char *>(m_sector), size, m_bootPath, sizeof(m_bootPath));
+    const char *cnf = reinterpret_cast<const char *>(m_sector);
+    auto line = parseBootLine(cnf, bootLineLength(cnf, entry.size), m_bootPath, sizeof(m_bootPath));
     if (line == BootLine::MISSING) co_return Failure::NoBootLine;
     if (line == BootLine::UNKNOWN) co_return Failure::None;
 

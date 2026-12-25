@@ -650,7 +650,8 @@ void MainScene::frame() {
         } else if (bootFrames == (int)(fps * 4)) {
             // All this took long enough to change discs.
             g_shell.m_checker.confirm();
-        } else if (g_shell.m_checker.isConfirmed()) {
+        } else if (g_shell.m_checker.isConfirmed() || (bootFrames == (int)(fps * 6))) {
+            // Without any answer from the drive too: the BIOS resets it.
             g_shell.requestBoot();  // does not return
         }
     }

@@ -41,6 +41,16 @@ enum class BootLine {
     UNKNOWN,  // not a plain path on the CD-ROM: leave it for the BIOS to deal with
 };
 
+// How much of a SYSTEM.CNF of this size counts. The BIOS reads one sector, and
+// leaves out a word that the end of it may have cut.
+inline size_t bootLineLength(const char *cnf, size_t fileSize) {
+    size_t length = 2048;
+    if (fileSize <= length) return fileSize;
+    do length--;
+    while (length && (cnf[length] != 0) && (cnf[length] != ' ') && ((cnf[length] < 9) || (cnf[length] > 13)));
+    return length;
+}
+
 inline BootLine parseBootLine(const char *cnf, size_t length, char *out, size_t outSize) {
     const char *const end = cnf + length;
     auto isEol = [](char c) { return (c == '\r') || (c == '\n') || (c == 0); };

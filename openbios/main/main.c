@@ -204,6 +204,7 @@ static void findWordItem(const char *systemCnf, void *item_, const char *name) {
         if (c == '=') break;
         if (!isspace(c)) return;
     }
+    if (!c) return;
 
     uint32_t value = 0;
     int started = 0;
@@ -248,6 +249,7 @@ static void findStringItem(const char *systemCnf, char *const binaryPath, char *
         if (c == '=') break;
         if (!isspace(c)) return;
     }
+    if (!c) return;
 
     int parseArg = 0;
     char *binPtr = binaryPath;

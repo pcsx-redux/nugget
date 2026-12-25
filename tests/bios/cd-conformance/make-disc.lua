@@ -37,9 +37,14 @@ local variants = {
     none = false,
 }
 
--- Longer than the 2048 bytes the kernel reads, which end in the middle of a number.
-variants.long = 'BOOT = cdrom:\\BOOT.EXE;1' .. NL .. 'TCB = 5' .. NL .. 'STACK = 801FFE00' .. NL
-variants.long = variants.long .. string.rep('X', 2048 - #variants.long - #NL - #'EVENT = 12') .. NL .. 'EVENT = 123' .. NL
+-- Longer than the 2048 bytes the kernel reads, which end in the middle of a
+-- number, with a "=" before it and without one.
+local function cut(line)
+    local start = 'BOOT = cdrom:\\BOOT.EXE;1' .. NL .. 'TCB = 5' .. NL .. 'STACK = 801FFE00' .. NL
+    return start .. string.rep('X', 2048 - #start - #NL - #line + 1) .. NL .. line .. NL
+end
+variants.long = cut('EVENT = 123')
+variants.noequal = cut('EVENT 123')
 
 local function le16(v) return string.char(v % 256, math.floor(v / 256) % 256) end
 local function le32(v) return le16(v % 65536) .. le16(math.floor(v / 65536)) end
