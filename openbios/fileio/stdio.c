@@ -395,7 +395,7 @@ int psxvprintf(const char* fmt, va_list ap) {
                 width = va_arg(ap, int);
                 if (width < 0) {
                     left = 1;
-                    width = -width;
+                    width = (width == INT32_MIN) ? 0 : -width;
                 }
                 goto more;
             case '.':
@@ -496,7 +496,7 @@ int psxvprintf(const char* fmt, va_list ap) {
             // Zeros up to the width are for numbers without a precision.
             if ((precision < 0) && (pad == '0') && !left) precision = width;
             pad = ' ';
-            zeros = precision - prefixLength - length;
+            zeros = (precision < 0) ? 0 : precision - prefixLength - length;
             if (zeros < 0) zeros = 0;
         }
 

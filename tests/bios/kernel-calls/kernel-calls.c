@@ -201,6 +201,7 @@ CESTER_TEST(printf_width, test_instance,
         {"%*d|", -5, 42, "42   |", 5},
         {"%0*d", 5, 42, "00042", 5},
         {"%0*d|", -5, 42, "42   |", 5},
+        {"%*d", 0x80000000, -5, "-5", 2},
     );
     consoleStart("");
     int wide = A0(0x3f, "%200d", 5);
@@ -235,6 +236,7 @@ CESTER_TEST(printf_precision, test_instance,
         {"%.3c", 'A', 0, "A", 1},
         {"%.*d", 3, 7, "007", 3},
         {"%.*d", -3, 7, "7", 1},
+        {"%.*d", 0x80000000, -5, "-5", 2},
         {"%08.*d", -1, 5, "00000005", 8},
         {"%.*s", 2, string("hello"), "he", 2},
         {"%.*s", -2, string("hello"), "hello", 5},

@@ -327,8 +327,8 @@ CESTER_TEST(unresolved_exceptions, test_instance,
     }
     unresolvedStop();
     for (int i = 0; i < 6; i++) {
-        // The dynarec has no address errors.
-        if ((i >= 4) && !count[i] && pcsx_present()) continue;
+        // The dynarec has no address errors, and the load gets its value.
+        if ((i >= 4) && !count[4] && changed[4] && pcsx_present()) continue;
         cester_assert_int_eq(1, count[i]);
         cester_assert_int_eq(1, delivered[i]);
         cester_assert_uint_eq(causes[i], cause[i]);
