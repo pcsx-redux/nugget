@@ -169,16 +169,23 @@ void psyqo::Kernel::takeOverKernel() {
     });
 }
 
-void psyqo::Kernel::installCrashHandler() {
-    if (s_tookOverKernel) {
-        uintptr_t crashHandlerAddr = reinterpret_cast<uintptr_t>(Internal::crashHandler);
-        uint16_t hi = crashHandlerAddr >> 16;
-        uint16_t lo = crashHandlerAddr & 0xffff;
-        psyqoExceptionHandlerStop[0] = Mips::Encoder::lui(Mips::Encoder::Reg::V1, hi);
-        psyqoExceptionHandlerStop[1] = Mips::Encoder::ori(Mips::Encoder::Reg::V1, lo);
-        flushCache();
-    }
-    s_crashHandlerPtr = Internal::crashHandler;
+static void setCrashHandler(void (*handler)(uint32_t, uint32_t*)) {
+    // Only runs with the kernel taken over, which may still be to come.
+    uintptr_t crashHandlerAddr = reinterpret_cast<uintptr_t>(handler);
+    uint16_t hi = crashHandlerAddr >> 16;
+    uint16_t lo = crashHandlerAddr & 0xffff;
+    psyqoExceptionHandlerStop[0] = Mips::Encoder::lui(Mips::Encoder::Reg::V1, hi);
+    psyqoExceptionHandlerStop[1] = Mips::Encoder::ori(Mips::Encoder::Reg::V1, lo);
+    psyqo::Kernel::flushCache();
+    s_crashHandlerPtr = handler;
+}
+
+void psyqo::Kernel::installCrashHandler() { setCrashHandler(Internal::crashHandler); }
+
+void psyqo::Kernel::Internal::setCrashReport(void (*report)(uint32_t, uint32_t*)) {
+    // The crash screen calls the report once it is drawn.
+    crashReport = report;
+    if (!s_crashHandlerPtr) setCrashHandler(report);
 }
 
 void psyqo::Kernel::queueIRQHandler(IRQ irq, eastl::function<void()>&& lambda) {
@@ -189,10 +196,17 @@ void psyqo::Kernel::queueIRQHandler(IRQ irq, eastl::function<void()>&& lambda) {
     handlers[index].push_back(eastl::move(lambda));
 }
 
+// With a crash report, an abort ends in one. The category is past the ones
+// that can have a handler, so the break goes to the crash handler.
+static inline void breakForCrashReport() {
+    if (psyqo::Kernel::Internal::crashReport) asm volatile("break 16, 0" : : : "memory");
+}
+
 [[noreturn]] void psyqo::Kernel::Internal::abort(const char* msg, std::source_location loc) {
     fastEnterCriticalSection();
     ramsyscall_printf("Abort at %s:%i: %s\n", loc.file_name(), loc.line(), msg);
     pcsx_message(msg);
+    breakForCrashReport();
     pcsx_debugbreak();
     while (1) asm("");
     __builtin_unreachable();
@@ -200,6 +214,7 @@ void psyqo::Kernel::queueIRQHandler(IRQ irq, eastl::function<void()>&& lambda) {
 
 [[noreturn]] void psyqo::Kernel::Internal::abort() {
     fastEnterCriticalSection();
+    breakForCrashReport();
     pcsx_debugbreak();
     while (1) asm("");
     __builtin_unreachable();
