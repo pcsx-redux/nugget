@@ -290,6 +290,7 @@ char* psxgets(char* const s) {
     while (1) {
         c = psxgetchar();
         if (c == '\b' || c == 0x7f) {
+            // On an empty line there is nothing to remove, and no bell either.
             if (ptr > s) {
                 ptr--;
                 // this tries to 'erase' the previously typed character
@@ -297,8 +298,8 @@ char* psxgets(char* const s) {
                 psxputchar('\b');
                 psxputchar(' ');
                 psxputchar('\b');
-                continue;
             }
+            continue;
         }
         if (c == '\t') c = ' ';  // replace tabs by spaces, with no tabulation control...
         if ((c == '\n') || (c == '\r')) {
