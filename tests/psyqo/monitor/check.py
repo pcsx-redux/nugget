@@ -534,8 +534,15 @@ PSXMON_CASES = [
 def run_case(args, f, config, sym, home):
     with Emulator(args, home, configure(config, os.path.join(home, 'monitor-test.ps-exe'))) as emulator:
         link = Link('127.0.0.1:%d' % emulator.port)
+        log = os.path.join(home, 'log')
         try:
-            return f(Host(link, args, os.path.join(home, 'log')), sym)
+            return f(Host(link, args, log), sym)
+        except (OSError, SystemExit) as e:
+            # The link breaks when the emulator dies.
+            time.sleep(1)
+            with open(log, 'rb') as output:
+                tail = output.read().decode('latin-1')[-2000:]
+            raise Failure('%s, emulator exit status %s, its last output:\n%s' % (e, emulator.process.poll(), tail)) from e
         finally:
             link.sock.close()
 
