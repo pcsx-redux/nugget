@@ -424,7 +424,7 @@ def vram(h, sym):
         check(time.monotonic() - start < 60, 'the program did not start')
         h.silent(0.5, 'a program that runs')
     shown = set()
-    for _ in range(4):
+    for tries in range(60):
         h.send(STOP)
         h.stopped(INTERRUPT, a=0)
         equal(h.ping()[1], CAP_STOP | CAP_VRAM, 'capabilities')
@@ -438,6 +438,8 @@ def vram(h, sym):
         shown.add(y)
         h.cont()
         h.silent(0.13, 'a program that runs')
+        if (tries >= 3) and (len(shown) == 2):
+            break
     equal(len(shown), 2, 'buffers seen')
     h.send(STOP)
     h.stopped(INTERRUPT, a=0)
@@ -457,12 +459,40 @@ def vram(h, sym):
     equal(h.serve(), 0, 'exit code')
 
 
+@case('dmsvt:own')
+def own_host(h, sym):
+    """The program as its own host, which is how the capture runs on a console"""
+    equal(h.serve(), 0, 'exit code')
+    check('WRONG' not in h.text(), h.text())
+    equal(h.text().count('ok: '), 6, 'checks')
+
+
 @case('dmcvt:kill')
 def vram_after_crash(h, sym):
     """The VRAM can still be read after a crash"""
     crash(h, 9)
     get_display(h)
     equal(len(read_vram(h, 0, 0, 1024, 32)), 32768, 'pixels')
+
+
+@case('dmcvt:half')
+def vram_after_half_a_command(h, sym):
+    """After a crash in the middle of a GPU command, the VRAM can't be read, and the monitor goes on"""
+    crash(h, 9)
+    h.send(READ_VRAM, (0, 0, 1, 1))
+    equal(h.expect(ERROR, 'READ_VRAM', 20), [EBADSTATE], 'error code')
+    h.ping()
+
+
+@case('dmvt:upload')
+def vram_during_an_upload(h, sym):
+    """READ_VRAM waits for an upload that is under way"""
+    epc = h.next_break()[2]
+    pixels = read_vram(h, 512, 0, 256, 256)
+    equal(pixels, tuple(i * 13 & 0xffff for i in range(65536)), 'the pixels')
+    h.set_reg(V0, 0)
+    h.cont(epc + 4)
+    equal(h.serve(), 0, 'exit code')
 
 
 @case('dmt:files')
@@ -651,23 +681,27 @@ def png_size(path):
 
 
 def run_screenshot(args, home):
-    exe = configure('dmsvt:vram', os.path.join(home, 'monitor-test.ps-exe'))
+    def psxmon(emulator, status, *command):
+        done = subprocess.run([os.path.abspath(args.psxmon), *command, '--port', 'tcp:127.0.0.1:%d' % emulator.port],
+                              cwd=home, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        equal(done.returncode, status, done.stdout.decode('latin-1') + '\nexit status')
+
+    # The status is 124 as the program still runs at the end of the time.
+    exe = configure('dmsvt:vram', os.path.join(home, 'vram.ps-exe'))
     with Emulator(args, home, args.resident) as emulator:
         Link('127.0.0.1:%d' % emulator.port).sock.close()
-        port = ['--port', 'tcp:127.0.0.1:%d' % emulator.port]
-
-        def psxmon(status, *command):
-            done = subprocess.run([os.path.abspath(args.psxmon), *command, *port], cwd=home, stdout=subprocess.PIPE,
-                                  stderr=subprocess.STDOUT)
-            equal(done.returncode, status, done.stdout.decode('latin-1') + '\nexit status')
-
-        # 124: it still ran at the end of the time.
-        psxmon(124, 'run', exe, '--screenshot', 'run.png', '--screenshot-at', '3', '--timeout', '6')
-        psxmon(0, 'screenshot')
-        psxmon(0, 'screenshot', '--vram', '-o', 'vram.png')
-        psxmon(0, 'screenshot', '-o', 'again.png')
-    for name, size in (('run', (320, 240)), ('screenshot', (320, 240)), ('vram', (1024, 512)), ('again', (320, 240))):
-        equal(png_size(os.path.join(home, name + '.png')), size, name + '.png')
+        psxmon(emulator, 124, 'run', exe, '--screenshot', 'run.png', '--screenshot-at', '3', '--timeout', '6')
+        psxmon(emulator, 0, 'screenshot')
+        psxmon(emulator, 0, 'screenshot', '--vram', '-o', 'vram.png')
+        psxmon(emulator, 0, 'screenshot', '-o', 'again.png')
+    # This one is busy when the STOP comes, and answers it 5 seconds later.
+    exe = configure('dmsvt:late', os.path.join(home, 'late.ps-exe'))
+    with Emulator(args, home, args.resident) as emulator:
+        Link('127.0.0.1:%d' % emulator.port).sock.close()
+        psxmon(emulator, 124, 'run', exe, '--screenshot', 'late.png', '--screenshot-at', '2', '--timeout', '14')
+    for name in ('run', 'screenshot', 'again', 'late'):
+        equal(png_size(os.path.join(home, name + '.png')), (320, 240), name + '.png')
+    equal(png_size(os.path.join(home, 'vram.png')), (1024, 512), 'vram.png')
 
 
 def main():
