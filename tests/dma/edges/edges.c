@@ -781,7 +781,7 @@ CESTER_AFTER_ALL(dma_edges,
 // ---- DICR flag gating by the enable bits ----
 
 // The channel enable bit (16+n) alone sets the flag bit (24+n); bit 31 stays 0.
-CESTER_MAYBE_TEST(dicr_flag_channel_enable_only, dma_edges,
+CESTER_TEST(dicr_flag_channel_enable_only, dma_edges,
     gate(0x00400000u); /* DMA6 channel enable (bit 22) only */
     P("GATE chan-only DICR=%08x ISTAT3=%d\n", gateResult, gateIstat);
     cester_assert_uint_eq(0x40000000u, gateResult & 0x40000000u); /* flag set */
@@ -834,7 +834,7 @@ CESTER_TEST(perblock_bits_readback, dma_edges,
 )
 
 // DICR bit n clear: the interrupt fires only at whole-transfer end.
-CESTER_MAYBE_TEST(perblock_off, dma_edges,
+CESTER_TEST(perblock_off, dma_edges,
     perBlock(0x00840000u, 0);
     P("PERBLOCK off steps=%d i0=%d i_last=%d\n", pbSteps, pbIstat[0], pbIstat[pbSteps - 1]);
     cester_assert_int_eq(4, pbSteps);
@@ -845,7 +845,7 @@ CESTER_MAYBE_TEST(perblock_off, dma_edges,
 )
 
 // DICR bit n set: every slice raises the interrupt.
-CESTER_MAYBE_TEST(perblock_on, dma_edges,
+CESTER_TEST(perblock_on, dma_edges,
     perBlock(0x00840004u, 0);
     P("PERBLOCK on steps=%d i0=%d i1=%d\n", pbSteps, pbIstat[0], pbIstat[1]);
     cester_assert_int_eq(4, pbSteps);
@@ -855,7 +855,7 @@ CESTER_MAYBE_TEST(perblock_on, dma_edges,
 )
 
 // Every linked-list node raises it too.
-CESTER_MAYBE_TEST(perblock_on_list, dma_edges,
+CESTER_TEST(perblock_on_list, dma_edges,
     perBlock(0x00840004u, 1);
     P("PERBLOCK list steps=%d i0=%d i1=%d\n", pbSteps, pbIstat[0], pbIstat[1]);
     cester_assert_int_eq(4, pbSteps);
@@ -873,7 +873,7 @@ CESTER_TEST(perblock_masked, dma_edges,
 )
 
 // Master bit 23 clear: the flag is set per block but no IRQ is raised.
-CESTER_MAYBE_TEST(perblock_no_master, dma_edges,
+CESTER_TEST(perblock_no_master, dma_edges,
     perBlock(0x00040004u, 0); /* bit 2 + bit 18, no master */
     P("PERBLOCK no-master i0=%d dicr0=%08x\n", pbIstat[0], pbDicr[0]);
     cester_assert_uint_eq(0x04000000u, pbDicr[0] & 0x04000000u);
@@ -891,14 +891,14 @@ CESTER_TEST(bus_error_valid, dma_edges,
 )
 
 // A DMA6 write to an address above 8MB sets bit 15 and moves nothing.
-CESTER_MAYBE_TEST(bus_error_above_8mb, dma_edges,
+CESTER_TEST(bus_error_above_8mb, dma_edges,
     errOtc(0x00800010u);
     P("ERR >8MB DICR=%08x changed=%d\n", errDicr, errAlias);
     cester_assert_uint_eq(0x00008000u, errDicr & 0x00008000u);
     cester_assert_int_eq(0, errAlias);
 )
 
-CESTER_MAYBE_TEST(bus_error_far, dma_edges,
+CESTER_TEST(bus_error_far, dma_edges,
     errOtc(0x00fffffcu);
     P("ERR fffffc DICR=%08x changed=%d\n", errDicr, errAlias);
     cester_assert_uint_eq(0x00008000u, errDicr & 0x00008000u);
@@ -954,14 +954,14 @@ CESTER_TEST(bc_ffff_otc, dma_edges,
 )
 
 // BS = 0 moves a 10000h-word block (MADR advances 10000h words = 40000h bytes).
-CESTER_MAYBE_TEST(zero_bs_slice, dma_edges,
+CESTER_TEST(zero_bs_slice, dma_edges,
     zeroLenSlice(0x00020000u); /* BA=2, BS=0 */
     P("ZERO bs=0 madr=%08x bcr=%08x\n", zsMadr, zsBcr);
     cester_assert_uint_eq(0x00040000u, zsMadr);
 )
 
 // BA = 0: after one block BA reads FFFFh and the channel is still busy.
-CESTER_MAYBE_TEST(zero_ba_slice, dma_edges,
+CESTER_TEST(zero_ba_slice, dma_edges,
     zeroLenSlice(0x00000001u); /* BA=0, BS=1 */
     P("ZERO ba=0 madr=%08x bcr=%08x\n", zsMadr, zsBcr);
     cester_assert_uint_eq(0xffff0001u, zsBcr);
@@ -973,7 +973,7 @@ CESTER_MAYBE_TEST(zero_ba_slice, dma_edges,
 // Bit 29 set freezes a forced burst (MADR pinned at the start) until cleared;
 // then it runs and completes. Bit 28 stays set during the pause, and reads 0
 // while the transfer runs.
-CESTER_MAYBE_TEST(forced_burst_pause, dma_edges,
+CESTER_TEST(forced_burst_pause, dma_edges,
     forcedPause();
     P("FORCED pause CHCR paused=%08x running=%08x\n", fbChcrPaused, fbChcrRunning);
     P("FORCED pause frozen=%d madrPaused=%08x resumed=%d madrEnd=%08x\n", fbFrozen, fbMadrPaused, fbResumed,
@@ -986,7 +986,7 @@ CESTER_MAYBE_TEST(forced_burst_pause, dma_edges,
 )
 
 // Bit 29 set after the burst has begun does not stop it.
-CESTER_MAYBE_TEST(forced_burst_late_pause, dma_edges,
+CESTER_TEST(forced_burst_late_pause, dma_edges,
     forcedLate();
     P("FORCED late busy=%d done=%d madr=%08x\n", fbLateBusy, fbLateDone, fbLateMadr);
     cester_assert_int_eq(1, fbLateBusy);
@@ -1120,7 +1120,7 @@ CESTER_MAYBE_TEST(stopped_list_goes_on, dma_edges,
 
 // While the GPU does not ask for data, bit 28 sends one node, and bits 28 and
 // 29 together send the whole list. Bit 28 is clear at the end in both cases.
-CESTER_MAYBE_TEST(forced_list, dma_edges,
+CESTER_TEST(forced_list, dma_edges,
     int none = forcedList(0x01000401u);
     P("FLIST 01000401 nodes=%d last=%d chcr=%08x\n", none, flSeen, flChcr);
     cester_assert_int_eq(0, none);

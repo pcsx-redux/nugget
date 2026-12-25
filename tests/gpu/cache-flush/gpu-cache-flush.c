@@ -403,8 +403,8 @@ CESTER_TEST(everyCommandDidItsWork, cacheflush,
 )
 
 // GP1(01h) is seen to act because it drops a rectangle whose size word has not
-// been sent. Redux draws it.
-CESTER_MAYBE_TEST(resetDropsACutCommand, cacheflush,
+// been sent.
+CESTER_TEST(resetDropsACutCommand, cacheflush,
     cester_assert_uint_eq(KINDS * ROUTES, s_afterLanded[GP1_01_CUT]);
 )
 

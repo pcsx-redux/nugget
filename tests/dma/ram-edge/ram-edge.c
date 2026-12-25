@@ -521,7 +521,7 @@ CESTER_TEST(otc_zero, dma_ram_edge,
     cester_assert_int_eq(65536, s_first);
     cester_assert_int_eq(0, s_bad);
 )
-CESTER_MAYBE_TEST(gpu_zero_blocks, dma_ram_edge,
+CESTER_TEST(gpu_zero_blocks, dma_ram_edge,
     gpuCount(1, "gpu_zero_blocks");
     cester_assert_int_eq(1, s_finished);
     cester_assert_uint_eq(0u, s_dicr);
@@ -529,7 +529,7 @@ CESTER_MAYBE_TEST(gpu_zero_blocks, dma_ram_edge,
     cester_assert_int_eq(65536, s_written);
     cester_assert_int_eq(65536, s_matching);
 )
-CESTER_MAYBE_TEST(gpu_zero_size, dma_ram_edge,
+CESTER_TEST(gpu_zero_size, dma_ram_edge,
     gpuCount(1 << 16, "gpu_zero_size");
     cester_assert_int_eq(1, s_finished);
     cester_assert_uint_eq(0u, s_dicr);
@@ -538,7 +538,7 @@ CESTER_MAYBE_TEST(gpu_zero_size, dma_ram_edge,
     cester_assert_int_eq(65535, s_last);
 )
 // Past the 8MB window, going down through 0 and going up through 800000h.
-CESTER_MAYBE_TEST(otc_edge, dma_ram_edge,
+CESTER_TEST(otc_edge, dma_ram_edge,
     otcEdge();
     cester_assert_int_eq(1, s_finished);
     cester_assert_uint_eq(0x80008000u, s_dicr);
@@ -548,7 +548,7 @@ CESTER_MAYBE_TEST(otc_edge, dma_ram_edge,
     cester_assert_uint_eq(SENTINEL, s_seenTop[TOP_WORDS - 1]);
     cester_assert_int_eq(1, s_new);
 )
-CESTER_MAYBE_TEST(gpu_to_window, dma_ram_edge,
+CESTER_TEST(gpu_to_window, dma_ram_edge,
     ramToVram(0x7fffe0, 9, "gpu_to_window");
     cester_assert_int_eq(1, s_finished);
     cester_assert_uint_eq(0x80008000u, s_dicr);
@@ -557,7 +557,7 @@ CESTER_MAYBE_TEST(gpu_to_window, dma_ram_edge,
     cester_assert_int_eq(8, s_good);
     cester_assert_int_eq(24, s_rest);
 )
-CESTER_MAYBE_TEST(gpu_from_window, dma_ram_edge,
+CESTER_TEST(gpu_from_window, dma_ram_edge,
     vramToRam(0x7fffe0, 10, "gpu_from_window");
     cester_assert_int_eq(1, s_finished);
     cester_assert_uint_eq(0x80008000u, s_dicr);
@@ -567,7 +567,7 @@ CESTER_MAYBE_TEST(gpu_from_window, dma_ram_edge,
     cester_assert_int_eq(8, s_new);
     cester_assert_int_eq(0, s_lowChanged);
 )
-CESTER_MAYBE_TEST(spu_to_window, dma_ram_edge,
+CESTER_TEST(spu_to_window, dma_ram_edge,
     ramToSpu(0x7fffe0, 11, "spu_to_window");
     cester_assert_int_eq(1, s_finished);
     cester_assert_uint_eq(0x80008000u, s_dicr);
@@ -577,7 +577,7 @@ CESTER_MAYBE_TEST(spu_to_window, dma_ram_edge,
     cester_assert_true(s_good == 7 || s_good == 8);
     cester_assert_int_eq(32, s_good + s_rest);
 )
-CESTER_MAYBE_TEST(spu_from_window, dma_ram_edge,
+CESTER_TEST(spu_from_window, dma_ram_edge,
     spuToRam(0x7fffe0, 12, "spu_from_window");
     cester_assert_int_eq(1, s_finished);
     cester_assert_uint_eq(0x80008000u, s_dicr);
@@ -587,7 +587,7 @@ CESTER_MAYBE_TEST(spu_from_window, dma_ram_edge,
     cester_assert_int_eq(8, s_new);
     cester_assert_int_eq(0, s_lowChanged);
 )
-CESTER_MAYBE_TEST(gpu_to_window_mid, dma_ram_edge,
+CESTER_TEST(gpu_to_window_mid, dma_ram_edge,
     ramToVram(0x7ffff0, 13, "gpu_to_window_mid");
     cester_assert_int_eq(1, s_finished);
     cester_assert_uint_eq(0x80008000u, s_dicr);
@@ -596,7 +596,7 @@ CESTER_MAYBE_TEST(gpu_to_window_mid, dma_ram_edge,
     cester_assert_int_eq(4, s_good);
     cester_assert_int_eq(28, s_rest);
 )
-CESTER_MAYBE_TEST(gpu_from_window_mid, dma_ram_edge,
+CESTER_TEST(gpu_from_window_mid, dma_ram_edge,
     vramToRam(0x7ffff0, 14, "gpu_from_window_mid");
     cester_assert_int_eq(1, s_finished);
     cester_assert_uint_eq(0x80008000u, s_dicr);
@@ -775,7 +775,7 @@ CESTER_MAYBE_TEST(mdec_in_window, dma_ram_edge,
 )
 // DMA1 writes 15bpp pictures one 8x8 block at a time, 4 words a line and 8
 // words from one line to the next, so what is moved stops at a line.
-CESTER_MAYBE_TEST(mdec_out_window, dma_ram_edge,
+CESTER_TEST(mdec_out_window, dma_ram_edge,
     mdecTo(0x7fffe0, "mdec_out_window");
     cester_assert_int_eq(1, s_finished1);
     cester_assert_uint_eq(0x80008000u, s_out1[3]);
@@ -784,7 +784,7 @@ CESTER_MAYBE_TEST(mdec_out_window, dma_ram_edge,
     cester_assert_int_eq(4, s_good);
     cester_assert_int_eq(0, s_lowChanged);
 )
-CESTER_MAYBE_TEST(mdec_out_window_block, dma_ram_edge,
+CESTER_TEST(mdec_out_window_block, dma_ram_edge,
     mdecTo(0x7fff80, "mdec_out_window_block");
     cester_assert_int_eq(1, s_finished1);
     cester_assert_uint_eq(0x80008000u, s_out1[3]);

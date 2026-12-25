@@ -1012,10 +1012,8 @@ CESTER_TEST(dma_keeps_stale_cache, icache_tests,
  * back to RAM, which can write any value: a word holding
  * addiu $v0, $zero, 1 is uploaded to VRAM, then read back by DMA over
  * the routine's first word.
- *
- * Skipped in emulator runs: PCSX-Redux flushes the line on this DMA.
  * ========================================================================= */
-CESTER_MAYBE_TEST(gpu_dma_keeps_stale_cache, icache_tests,
+CESTER_TEST(gpu_dma_keeps_stale_cache, icache_tests,
     volatile uint32_t *unc = (volatile uint32_t *)((uint32_t)s_dmaArea | 0x20000000);
 
     ramsyscall_printf("=== GPU DMA overwrite, no flush ===\n");
@@ -1055,8 +1053,8 @@ CESTER_MAYBE_TEST(gpu_dma_keeps_stale_cache, icache_tests,
  * the sector buffer holds. That may not be code, so there is no call after the
  * flush: RAM and the cached word are compared instead.
  *
- * The DMA3 and DMA4 cases are skipped in emulator runs: PCSX-Redux flushes
- * the lines on those.
+ * The DMA3 case is skipped in emulator runs, where a DMA3 without a disc
+ * command writes nothing.
  * ========================================================================= */
 CESTER_TEST(mdec_dma_keeps_stale_cache, icache_tests,
     mdec_black();
@@ -1094,7 +1092,7 @@ CESTER_MAYBE_TEST(cdrom_dma_keeps_stale_cache, icache_tests,
     cester_assert_uint_eq(2, s_results[5]);
 )
 
-CESTER_MAYBE_TEST(spu_dma_keeps_stale_cache, icache_tests,
+CESTER_TEST(spu_dma_keeps_stale_cache, icache_tests,
     static uint32_t s_words[32];
     for (int i = 0; i < 32; i++) s_words[i] = 0x24020001; /* addiu $v0, $zero, 1 */
     uint16_t cnt = SPUCNT;

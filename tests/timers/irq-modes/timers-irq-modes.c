@@ -88,7 +88,7 @@ CESTER_AFTER_ALL(irq_modes,
  * period is T + 2, taken over 999 periods, so T + 1 or T + 3 would be 999
  * cycles off.
  */
-CESTER_MAYBE_TEST(target_irq_every_hit, irq_modes,
+CESTER_TEST(target_irq_every_hit, irq_modes,
     for (int n = 0; n < 3; n++) {
         struct Seen off = runTimer("target-off", n, 1000, TM_RESET_TARGET | TM_IRQ_REPEAT, HITS(100));
         struct Seen on = runTimer("target", n, 1000, HIT | TM_IRQ_REPEAT, HITS(1000));
@@ -119,7 +119,7 @@ CESTER_TEST(overflow_irq_every_wrap, irq_modes,
 )
 
 /* Toggle mode interrupts on every second hit, when bit 10 goes from 1 to 0. */
-CESTER_MAYBE_TEST(toggle_irq_every_second_hit, irq_modes,
+CESTER_TEST(toggle_irq_every_second_hit, irq_modes,
     for (int n = 0; n < 3; n++) {
         struct Seen target = runTimer("toggle", n, 1000, HIT | TM_IRQ_REPEAT | TM_IRQ_TOGGLE, HITS(1000));
         struct Seen wrap = runTimer("toggle-overflow", n, 1000, TM_IRQ_OVERFLOW | TM_IRQ_REPEAT | TM_IRQ_TOGGLE, WRAPS(20));
@@ -156,7 +156,7 @@ CESTER_TEST(one_shot_irq_once, irq_modes,
 )
 
 /* A write to MODE arms it again, and so does a write to COUNT. */
-CESTER_MAYBE_TEST(one_shot_rearmed_by_mode_or_count, irq_modes,
+CESTER_TEST(one_shot_rearmed_by_mode_or_count, irq_modes,
     for (int n = 0; n < 3; n++) {
         struct Seen first = runTimer("one-shot", n, 1000, HIT, HITS(20));
         IREG = 0;
@@ -200,7 +200,7 @@ CESTER_TEST(one_shot_shared_by_both_conditions, irq_modes,
 )
 
 /* Toggle with one-shot leaves bit 10 clear after the interrupt. Any MODE or COUNT write sets it again. */
-CESTER_MAYBE_TEST(one_shot_toggle_leaves_bit10_low, irq_modes,
+CESTER_TEST(one_shot_toggle_leaves_bit10_low, irq_modes,
     for (int n = 0; n < 3; n++) {
         struct Seen s = runTimer("one-shot-toggle", n, 1000, HIT | TM_IRQ_TOGGLE, 20 * PERIOD);
         COUNTERS[n].target = 0xffff;
@@ -338,7 +338,7 @@ CESTER_TEST(other_clock_bit_ignored, irq_modes,
 )
 
 /* Bits 13-15 read 0 after ones are written, and bit 10 reads 1 after a write of 0. */
-CESTER_MAYBE_TEST(mode_bits_after_write, irq_modes,
+CESTER_TEST(mode_bits_after_write, irq_modes,
     for (int n = 0; n < 3; n++) {
         startTimer(n, 0x8000, 0);
         COUNTERS[n].mode = 0xe000;
@@ -422,7 +422,7 @@ static int watchGates(int n, uint32_t until) {
 } while (0)
 
 /* (3412.5 - 2560) / 1.585 */
-CESTER_MAYBE_TEST(hblank_gates, irq_modes,
+CESTER_TEST(hblank_gates, irq_modes,
     setVideo(0x260, 0xc60, 0x10, 0x100);
     cester_assert_true(watchGates(0, 1900));
     CHECK_GATES(538, 90, 2153, 200);
@@ -438,14 +438,14 @@ CESTER_MAYBE_TEST(hblank_gates_follow_horizontal_range, irq_modes,
 )
 
 /* 263 - 240 lines */
-CESTER_MAYBE_TEST(vblank_gates, irq_modes,
+CESTER_TEST(vblank_gates, irq_modes,
     setVideo(0x260, 0xc60, 0x10, 0x100);
     cester_assert_true(watchGates(1, 60000));
     CHECK_GATES(49508, 700, 566159, 90000);
 )
 
 /* 263 - 210 lines */
-CESTER_MAYBE_TEST(vblank_gates_follow_vertical_range, irq_modes,
+CESTER_TEST(vblank_gates_follow_vertical_range, irq_modes,
     setVideo(0x260, 0xc60, 0x20, 0xf2);
     int seen = watchGates(1, 150000);
     setVideo(0x260, 0xc60, 0x10, 0x100);
@@ -472,7 +472,7 @@ static void toNextLine(void) {
 }
 )
 
-CESTER_MAYBE_TEST(target_at_the_ends_without_reset, irq_modes,
+CESTER_TEST(target_at_the_ends_without_reset, irq_modes,
     static const uint16_t targets[] = {0xffff, 0};
     for (int n = 0; n < 3; n++) {
         for (int i = 0; i < 2; i++) {
@@ -494,7 +494,7 @@ CESTER_MAYBE_TEST(target_at_the_ends_without_reset, irq_modes,
  * 0 hits once and holds the count at 0. A COUNT write is lost, a MODE write is no
  * hit, and another target lets the count go.
  */
-CESTER_MAYBE_TEST(target_at_the_ends_with_reset, irq_modes,
+CESTER_TEST(target_at_the_ends_with_reset, irq_modes,
     for (int n = 0; n < 3; n++) {
         startTimer(n, 0xffff, HIT);
         COUNTERS[n].value = 0xff00;
@@ -532,7 +532,7 @@ CESTER_MAYBE_TEST(target_at_the_ends_with_reset, irq_modes,
 )
 
 /* However short the period is, the count never gets past the target. */
-CESTER_MAYBE_TEST(short_reset_periods, irq_modes,
+CESTER_TEST(short_reset_periods, irq_modes,
     for (int n = 0; n < 3; n++) {
         /* Reads in step with one period can all see 0, so this is over all of them. */
         int counted = 0;
@@ -556,7 +556,7 @@ CESTER_MAYBE_TEST(short_reset_periods, irq_modes,
  * to either register. Timer 1 on hblanks keeps them equal for a whole line:
  * writing the same value again is no hit, and reads leave bit 11 set.
  */
-CESTER_MAYBE_TEST(hit_when_they_become_equal, irq_modes,
+CESTER_TEST(hit_when_they_become_equal, irq_modes,
     setVideo(0x260, 0xc60, 0x10, 0x100);
     for (int pass = 0; pass < 2; pass++) {
         startTimer(1, 50, TM_CLK_EXTERNAL | TM_IRQ_TARGET | TM_IRQ_REPEAT);
@@ -595,7 +595,7 @@ CESTER_MAYBE_TEST(hit_when_they_become_equal, irq_modes,
 )
 
 /* Bits 11 and 12 survive a MODE write. Only a read clears them. */
-CESTER_MAYBE_TEST(mode_write_keeps_the_flags, irq_modes,
+CESTER_TEST(mode_write_keeps_the_flags, irq_modes,
     for (int n = 0; n < 3; n++) {
         startTimer(n, 0x100, 0);
         COUNTERS[n].value = 0xff00;

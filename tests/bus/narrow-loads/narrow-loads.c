@@ -149,7 +149,7 @@ CESTER_TEST(dma, narrow_loads,
 )
 
 // Timer 2 in synchronization mode 0 stands still.
-CESTER_MAYBE_TEST(timers, narrow_loads,
+CESTER_TEST(timers, narrow_loads,
     uint32_t mode = R32(0xbf801124) & 0x3ff, target = R32(0xbf801128) & 0xffff;
     R32(0xbf801124) = 0x0001;
     R32(0xbf801120) = 0x1234;

@@ -269,18 +269,18 @@ CESTER_MAYBE_TEST(palInterlacedLastLineIs137h, displaylimits,
     if (s_palRuns) assertSweep(3, 0x137, 313, 312);
 )
 
-CESTER_MAYBE_TEST(normalRangesHaveHblanks, displaylimits,
+CESTER_TEST(normalRangesHaveHblanks, displaylimits,
     assertHblank(0, 465, 44000, 46000);
     assertHblank(11, 465, 44000, 46000);
     // X1 above X2: outside hblank from X1 to the end of the line and from its start to X2.
     assertHblank(10, 465, 14000, 16000);
 )
 
-CESTER_MAYBE_TEST(noHblankWithZeroWidthOrX2PastTheLine, displaylimits,
+CESTER_TEST(noHblankWithZeroWidthOrX2PastTheLine, displaylimits,
     for (int k = 1; k < 7; k++) assertHblank(k, 0, 59900, 60300);
 )
 
-CESTER_MAYBE_TEST(endlessHblankWithX1PastTheLine, displaylimits,
+CESTER_TEST(endlessHblankWithX1PastTheLine, displaylimits,
     for (int k = 7; k < 10; k++) assertHblank(k, 0, 0, 0);
 )
 

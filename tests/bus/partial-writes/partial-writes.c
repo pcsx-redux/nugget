@@ -24,16 +24,6 @@ SOFTWARE.
 
 */
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include "common/syscalls/syscalls.h"
 
 #undef unix
@@ -251,7 +241,7 @@ CESTER_TEST(word_stores, partial_writes,
     R32(A_IMASK) = 0;
 )
 
-CESTER_MAYBE_TEST(dpcr_takes_the_whole_word, partial_writes,
+CESTER_TEST(dpcr_takes_the_whole_word, partial_writes,
     unsigned good = fullWords(A_DPCR, 0xffffffff);
     R32(A_DPCR) = s_oldDPCR;
     cester_assert_uint_eq(90, good);
@@ -259,7 +249,7 @@ CESTER_MAYBE_TEST(dpcr_takes_the_whole_word, partial_writes,
 )
 
 // Only bits 0-10 exist. Bits 11-15 read 0.
-CESTER_MAYBE_TEST(imask_takes_the_whole_word, partial_writes,
+CESTER_TEST(imask_takes_the_whole_word, partial_writes,
     unsigned good = fullWords(A_IMASK, 0x7ff);
     R32(A_IMASK) = 0xffffffff;
     uint32_t ones = R32(A_IMASK) & 0xffff;
@@ -269,7 +259,7 @@ CESTER_MAYBE_TEST(imask_takes_the_whole_word, partial_writes,
     cester_assert_uint_eq(0, s_traps);
 )
 
-CESTER_MAYBE_TEST(spu_takes_one_halfword, partial_writes,
+CESTER_TEST(spu_takes_one_halfword, partial_writes,
     s_missedLow = 0;
     unsigned volume = spuHalves(0xbf801d80);
     unsigned voice = spuHalves(0xbf801c00);
@@ -281,7 +271,7 @@ CESTER_MAYBE_TEST(spu_takes_one_halfword, partial_writes,
 
 // A misaligned sh traps before it reaches the bus. The aligned sh in between
 // shows that a store would have changed the register.
-CESTER_MAYBE_TEST(misaligned_sh_changes_nothing, partial_writes,
+CESTER_TEST(misaligned_sh_changes_nothing, partial_writes,
     static const uint32_t regs[2] = {A_DPCR, A_IMASK};
     static const uint32_t kept[2] = {0x07654321, 0x0321};
     static const uint32_t written[2] = {0xccdd0000, 0x0000};
@@ -312,7 +302,7 @@ CESTER_MAYBE_TEST(misaligned_sh_changes_nothing, partial_writes,
 
 // 1F8010F8h and 1F8010FCh ignore every store. DPCR, in the same 16 bytes,
 // takes the same values.
-CESTER_MAYBE_TEST(f8_fc_ignore_stores, partial_writes,
+CESTER_TEST(f8_fc_ignore_stores, partial_writes,
     static const uint32_t values[3] = {0x00000000, 0xffffffff, 0x12345678};
     uint32_t f8 = R32(A_F8);
     uint32_t fc = R32(A_FC);
@@ -334,7 +324,7 @@ CESTER_MAYBE_TEST(f8_fc_ignore_stores, partial_writes,
 
 // Bits 24-30 of 1F8010F8h depend on the priorities in DPCR. Equal priorities
 // are left out here: with those the bits also depend on earlier transfers.
-CESTER_MAYBE_TEST(f8_top_byte_follows_dpcr, partial_writes,
+CESTER_TEST(f8_top_byte_follows_dpcr, partial_writes,
     static const uint32_t dpcr[2] = {0x07654321, 0x12345678};
     static const uint32_t top[2] = {0x0b, 0x17};
     uint32_t low = R32(A_F8) & 0xffffff;
@@ -349,7 +339,7 @@ CESTER_MAYBE_TEST(f8_top_byte_follows_dpcr, partial_writes,
 // The memory control registers. The low 5 bits of every source byte are small,
 // so that no size field opens a window over the I/O registers, and the two
 // movable windows are at their smallest while their base is changed.
-CESTER_MAYBE_TEST(memctrl_takes_the_whole_word, partial_writes,
+CESTER_TEST(memctrl_takes_the_whole_word, partial_writes,
     static const uint32_t masks[9] = {0x00ffffff, 0x00ffffff, 0xaf1fffff, 0x2f1fffff, 0x2f1fffff,
                                       0x2f1fffff, 0x2f1fffff, 0x2f1fffff, 0x0003ffff};
     static const uint32_t sources[2] = {0xa2c3e481, 0x4d6a8ba8};
@@ -402,7 +392,7 @@ CESTER_TEST(ram_size_takes_the_whole_word, partial_writes,
 // SIO_MODE and SIO_CTRL share a word, and so do 1F80104Ch and SIO_BAUD. A store
 // reaches one of the two halves, picked by address bit 1, and that half takes
 // its 16 bits of the shifted word. A 4-byte store does not reach the upper one.
-CESTER_MAYBE_TEST(sio0_takes_halfwords, partial_writes,
+CESTER_TEST(sio0_takes_halfwords, partial_writes,
     static const uint32_t sources[2] = {0x1a0d3a0c, 0x05210313};
     uint16_t mode = R16(0xbf801048);
     uint16_t ctrl = R16(0xbf80104a);
@@ -423,7 +413,7 @@ CESTER_MAYBE_TEST(sio0_takes_halfwords, partial_writes,
 )
 
 // The status registers are read only.
-CESTER_MAYBE_TEST(sio_stat_ignores_stores, partial_writes,
+CESTER_TEST(sio_stat_ignores_stores, partial_writes,
     // The transmitter bits change while SIO1 still sends the last output.
     sio1Drain();
     for (unsigned port = 0; port < 2; port++) {
@@ -440,7 +430,7 @@ CESTER_MAYBE_TEST(sio_stat_ignores_stores, partial_writes,
     }
 )
 
-CESTER_MAYBE_TEST(sio1_takes_halfwords, partial_writes,
+CESTER_TEST(sio1_takes_halfwords, partial_writes,
     static const uint32_t sources[2] = {0x1a0d3a0c, 0x05210313};
     static uint16_t kept[2][15][2];
     sio1Drain();
@@ -463,7 +453,7 @@ CESTER_MAYBE_TEST(sio1_takes_halfwords, partial_writes,
 
 // 1F801824h is write only. Bit 31 of what arrives resets the MDEC, which was
 // left waiting for parameters, and bit 30 sets its input request.
-CESTER_MAYBE_TEST(mdec1_takes_the_whole_word, partial_writes,
+CESTER_TEST(mdec1_takes_the_whole_word, partial_writes,
     unsigned resets = 0;
     unsigned requests = 0;
     unsigned good = 0;
@@ -499,7 +489,7 @@ CESTER_MAYBE_TEST(mdec1_takes_the_whole_word, partial_writes,
 // whatever the width, and ignores the ones to the three bytes after it. The
 // values keep the bus enabled, and would show in the register if the store
 // reached it, as a byte, a halfword or a shifted word.
-CESTER_MAYBE_TEST(bcc_takes_aligned_stores_only, partial_writes,
+CESTER_TEST(bcc_takes_aligned_stores_only, partial_writes,
     uint32_t (*store)(StoreFn, uint32_t, uint32_t) = (uint32_t (*)(StoreFn, uint32_t, uint32_t))((uint32_t)bccStore | 0xa0000000);
     static const uint32_t values[3] = {0x0001e188, 0xfffde188, 0x0002e988};
     for (unsigned i = 0; i < 3; i++) {
