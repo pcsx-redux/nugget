@@ -356,7 +356,7 @@ void unregisterDmaEvent(unsigned slot);
  * interrupts enabled.
  *
  * The queue holds 32 callbacks, and is shared with `queueCallbackFromISR`.
- * When it is full, the oldest callback is lost.
+ * It aborts when another one comes before they have run.
  *
  * @param lambda The function to call.
  */

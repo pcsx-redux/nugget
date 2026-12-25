@@ -415,12 +415,13 @@ eastl::fixed_ring_buffer<eastl::function<void()>, 32> s_callbacks(32);
 
 void psyqo::Kernel::queueCallback(eastl::function<void()>&& lambda) {
     fastEnterCriticalSection();
-    s_flag = 1;
-    s_callbacks.push_back(eastl::move(lambda));
+    queueCallbackFromISR(eastl::move(lambda));
     fastLeaveCriticalSection();
 }
 
 void psyqo::Kernel::queueCallbackFromISR(eastl::function<void()>&& lambda) {
+    // A full ring buffer would drop its oldest entry.
+    Kernel::assert(!s_callbacks.full(), "queueCallback: more than 32 callbacks waiting");
     s_callbacks.push_back() = eastl::move(lambda);
     s_flag = 1;
     eastl::atomic_signal_fence(eastl::memory_order_release);
