@@ -46,7 +46,7 @@ SOFTWARE.
 //   one block, with the channel still running.
 //   Forced burst: CHCR bit 28 reads 0 while the transfer runs. With bit 29 set
 //   the transfer does not begin and bit 28 stays set until bit 29 is cleared.
-//   Bit 29 has no effect on a DREQ-paced transfer.
+//   Bit 29 has no effect on a DREQ-paced transfer, with bit 28 set or not.
 //   Stop in a list: clearing CHCR bit 24 stops at a node boundary, not inside a
 //   multi-word node. Writing 0 instead clears the direction and the sync mode
 //   as well, and a unit that was about to begin then writes RAM as one burst.
@@ -367,6 +367,27 @@ static void forcedDreq(void) {
     DMA_CTRL[2].CHCR = 0x21620101u; /* bit29 set, DREQ paced */
     fbDreqOk = wait(2, BUSY);
     fbDreqMadr = DMA_CTRL[2].MADR - LO24(s_big);
+    kill(2);
+    gpuFlush();
+    ackDicr(0);
+}
+// Bits 28 and 29 together while the GPU asks for data: how far the transfer is
+// after 40000 turns.
+static int bpHeld;
+static uint32_t bpChcr, bpMadr;
+static void bothBitsDreq(uint32_t mode, uint32_t bcr) {
+    gpuFlush();
+    GP1 = 0x04000002;
+    delay(200);
+    for (int i = 0; i < 1024; i++) s_big[i] = 0;
+    ackDicr(0x00840000u);
+    DMA_CTRL[2].MADR = (uint32_t)s_big;
+    DMA_CTRL[2].BCR = bcr;
+    DMA_CTRL[2].CHCR = 0x31000000u | mode;
+    delay(40000);
+    bpChcr = DMA_CTRL[2].CHCR;
+    bpMadr = DMA_CTRL[2].MADR - LO24(s_big);
+    bpHeld = (bpChcr & BUSY) != 0;
     kill(2);
     gpuFlush();
     ackDicr(0);
@@ -979,6 +1000,24 @@ CESTER_TEST(forced_pause_dreq_noeffect, dma_edges,
     P("FORCED dreq ok=%d madr=%08x\n", fbDreqOk, fbDreqMadr);
     cester_assert_int_eq(1, fbDreqOk);
     if (!PCSX_TESTS) cester_assert_uint_eq(0x1000u, fbDreqMadr); /* all 1024 words went */
+)
+
+// The pause needs a missing request: with bits 28 and 29 both set while the GPU
+// asks for data, every transfer runs to its end. A burst leaves bit 28 set then,
+// as the request began it. A transfer in blocks clears it.
+CESTER_MAYBE_TEST(forced_pause_with_dreq, dma_edges,
+    static const uint32_t modes[] = {0x00000001u, 0x00620101u, 0x00000201u, 0x00000201u};
+    static const uint32_t bcrs[] = {1024u, 1024u, 0x00400010u, 0x00100040u};
+    static const uint32_t ends[] = {0x30000001u, 0x30620101u, 0x20000201u, 0x20000201u};
+    for (int i = 0; i < 4; i++) {
+        bothBitsDreq(modes[i], bcrs[i]);
+        P("FORCED both bits, mode %08x bcr=%08x held=%d chcr=%08x madr=%08x\n", modes[i], bcrs[i], bpHeld, bpChcr,
+          bpMadr);
+        cester_assert_int_eq(0, bpHeld);
+        cester_assert_uint_eq(ends[i], bpChcr);
+        // A burst without chopping leaves MADR alone.
+        cester_assert_uint_eq(modes[i] == 1 ? 0u : 0x1000u, bpMadr);
+    }
 )
 
 // ---- stopping a list never cuts a node ----
