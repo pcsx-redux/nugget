@@ -182,7 +182,8 @@ enum class IRQ : unsigned {
  *
  * @details Interrupts are disabled, the message and the location are printed on
  * the debug console, and the program stays in an endless loop. When
- * `PSYQO_RELEASE` is defined, nothing is printed.
+ * `PSYQO_RELEASE` is defined, nothing is printed. A host is only told that the
+ * application stopped if `Monitor::registerCrashReport` is used.
  *
  * @param msg The message to print.
  * @param location Where it happened. The default is the call itself.
@@ -415,6 +416,10 @@ void addInitializer(eastl::function<void(Application&)>&& lambda);
 void addOnFrame(eastl::function<void()>&& lambda);
 void beginFrame();
 [[noreturn]] void crashHandler(uint32_t exceptionCode, uint32_t* kernelRegisters);
+// Called by crashHandler when its screen is drawn, and not expected to return.
+extern void (*crashReport)(uint32_t exceptionCode, uint32_t* kernelRegisters);
+// Has report called when the program crashes, after the screen of installCrashHandler if it is used.
+void setCrashReport(void (*report)(uint32_t exceptionCode, uint32_t* kernelRegisters));
 }  // namespace Internal
 
 /**

@@ -313,6 +313,16 @@ void requireDriver() {
     psyqo::Kernel::assert(psyqo::HostLink::get() != nullptr, "Monitor: no host link driver installed");
 }
 
+[[noreturn]] void crashReport(uint32_t exceptionCode, uint32_t*) {
+    const bool isAddressError = (exceptionCode == EXCCODE_ADEL) || (exceptionCode == EXCCODE_ADES);
+    Stop stop = {.reason = MON_STOP_FAULT,
+                 .a = exceptionCode,
+                 .b = isAddressError ? readBadVaddr() : 0,
+                 .pc = readEPC(),
+                 .canResume = false};
+    while (true) serve(stop);
+}
+
 }  // namespace
 
 extern "C" {
@@ -347,5 +357,13 @@ void psyqo::Monitor::install() {
             Kernel::setBreakHandler(0, pcdrvBreak);
             Kernel::setBreakHandler(4, exitBreak);
         });
+    });
+}
+
+void psyqo::Monitor::registerCrashReport() {
+    Kernel::Internal::addInitializer([](Application&) {
+        if (!Kernel::isKernelTakenOver()) return;
+        requireDriver();
+        Kernel::Internal::setCrashReport(crashReport);
     });
 }

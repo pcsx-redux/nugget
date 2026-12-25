@@ -40,6 +40,7 @@ namespace psyqo {
  * @code
  * psyqo::installSIO1Driver();
  * psyqo::Monitor::install();
+ * psyqo::Monitor::registerCrashReport();
  * psyqo::Kernel::takeOverKernel();
  * return app.run();
  * @endcode
@@ -74,6 +75,19 @@ namespace Monitor {
  * This uses the break categories 0 and 4 of `Kernel::setBreakHandler`.
  */
 void install();
+
+/**
+ * @brief Reports crashes to the host.
+ *
+ * @details An unhandled exception, including a break without a handler,
+ * stops the program and tells the host, which can then read the registers
+ * and the memory. So does `Kernel::abort`, and a failed `Kernel::assert`,
+ * after its message; without this call they only print, and the host waits
+ * for a program that no longer does anything. The program can't be resumed. If
+ * `Kernel::installCrashHandler` is also used, its screen is drawn first, and
+ * stays on display.
+ */
+void registerCrashReport();
 
 }  // namespace Monitor
 
