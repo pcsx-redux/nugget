@@ -100,6 +100,12 @@ void psyqo::paths::ArchiveManager::finishInitQueue(CDRom& device) {
         .then([this](auto task) {
             m_success = true;
             m_index.resize(getIndexCount() + 1);
+            // PCSX-Redux's authoring tool counts the sectors of its files from the
+            // start of the disc, mkarchive from the start of the archive. In the
+            // second case the first file comes right after the index.
+            uint32_t first = 0xffffffff;
+            for (uint32_t i = 1; i < m_index.size(); i++) first = eastl::min(first, m_index[i].getSectorOffset());
+            m_filesLBA = first < (m_archiveDirentry.LBA + getIndexSectorCount()) ? m_archiveDirentry.LBA : 0;
             task->resolve();
         })
         .finally([this](auto queue) {
