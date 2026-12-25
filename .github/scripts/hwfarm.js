@@ -143,6 +143,7 @@ const TESTS = [
     'memops-unroll;libc/memops-unroll/memops-unroll',
     'memset;libc/memset/memset',
     'modplayer-state;spu/modplayer-state/modplayer-state',
+    'psmplayer-state;spu/psmplayer-state/psmplayer-state',
     'spdplayer-state;spu/spdplayer-state/spdplayer-state',
     'spu-upload-exact;spu/upload-exact/spu-upload-exact',
     'write-order;bus/write-order/write-order',

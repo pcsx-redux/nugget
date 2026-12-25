@@ -99,6 +99,11 @@ class TaskQueue {
      * the task queue as its argument. Calling this while the queue is running
      * is undefined behavior.
      *
+     * Every run calls it once, also one that the exception handler starts by
+     * calling run() again. After an exception handler, a copy of it is called,
+     * so what a mutable handler changes in its own captures is lost then: keep
+     * such state outside, and capture a reference to it.
+     *
      */
     TaskQueue &finally(eastl::function<void(TaskQueue *)> &&);
 

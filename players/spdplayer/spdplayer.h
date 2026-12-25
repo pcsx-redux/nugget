@@ -54,7 +54,9 @@ unsigned SPD_Check(const void* data, uint32_t size);
 // Loads the specified SPUDUMP file and gets it ready for
 // playback. Uploads sample data to SPU RAM and parses the
 // order table and pattern offsets. Returns the voice count,
-// or 0 if the file is invalid.
+// or 0 if the file is invalid. A file without an order table
+// is a single stream: it plays once, from start to end, and
+// cannot be seeked in. SPD_OrderCount is 0 then.
 unsigned SPD_Load(const void* data, uint32_t size);
 
 // Loads the specified SPUDUMP file with separate sample data.
@@ -84,7 +86,7 @@ void SPD_Seek(unsigned order);
 // subsongs to order tables, and without one each order table
 // is a subsong, in file order. Subsong 0 plays after loading.
 // Playback continues from the subsong's first order on the
-// next call to SPD_Poll.
+// next call to SPD_Poll, at the file's starting tick rate.
 void SPD_SelectSubsong(unsigned subsong);
 
 // These are fine to change outside of SPD_Poll.
@@ -94,7 +96,8 @@ void SPD_SelectSubsong(unsigned subsong);
 extern int SPD_ChangeOrderNextTick;
 extern unsigned SPD_NextOrder;
 
-// Set master volume (0-65535). Defaults to 0x3800 (14336).
+// Set master volume (0-0x3fff). Defaults to 0x3800 (14336).
+// Anything above 0x3fff, the SPU's loudest, is taken as 0x3fff.
 // Not reset by subsequent SPD_Load calls.
 void SPD_SetMasterVolume(uint32_t volume);
 
@@ -102,7 +105,11 @@ void SPD_SetMasterVolume(uint32_t volume);
 // The pitch is a raw SPU sample rate register value (0x1000 = 44100 Hz).
 // Volume is 0-16383. The voice must be >= SPD_VoiceCount.
 // Takes about 0.3 ms, most of it waiting for the SPU to see the key-on.
+// An SPD_Poll in the middle of it can lose a key-on, its own or this one.
+// If SPD_Poll runs from an interrupt, either mask that interrupt around
+// this call, or make the call from the interrupt's handler.
 void SPD_PlaySoundEffect(unsigned voice, unsigned sampleID, uint16_t pitch, int16_t volume);
 
-// Stop all playback and reset the SPU.
+// Stop all playback and reset the SPU. The song stays loaded:
+// SPD_Seek or SPD_SelectSubsong starts it again.
 void SPD_Silence();

@@ -70,16 +70,19 @@ constexpr uint32_t iDiv(uint64_t rem, uint32_t base, unsigned scale) {
 }
 
 constexpr int32_t dDiv(int32_t a, int32_t b, unsigned scale) {
+    // The magnitudes are unsigned, as the one of INT32_MIN does not fit an int32_t.
+    uint32_t ua = a;
+    uint32_t ub = b;
     int s = 1;
     if (a < 0) {
-        a = -a;
+        ua = 0u - ua;
         s = -1;
     }
     if (b < 0) {
-        b = -b;
+        ub = 0u - ub;
         s = -s;
     }
-    return iDiv(a, b, scale) * s;
+    return iDiv(ua, ub, scale) * s;
 }
 
 }  // namespace FixedPointInternals

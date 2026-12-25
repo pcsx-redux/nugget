@@ -724,7 +724,8 @@ CESTER_TEST(cdlReadN2xDMAOverread924, test_instances,
 )
 
 // Same, for an 800h byte sector: the bytes after it are expected to repeat the byte at [800h-8].
-// 00:02:15 carries A5h at 7F8h (create-test-iso.lua), so padding and zero fill differ.
+// That byte is 1Fh in the sector read here, LBA 100016, whatever license the disc carries: it
+// is in the pattern of create-test-iso.lua's EDC/ECC arms. So padding and zero fill differ.
 CESTER_TEST(cdlReadN2xDMAOverread800, test_instances,
     int resetDone = resetCDRom();
     if (!resetDone) {
@@ -738,7 +739,7 @@ CESTER_TEST(cdlReadN2xDMAOverread800, test_instances,
         return;
     }
 
-    int setLocDone = setLoc(0, 2, 0x15);
+    int setLocDone = setLoc(0x22, 0x15, 0x41);
     if (!setLocDone) {
         cester_assert_true(setLocDone);
         return;
@@ -795,7 +796,11 @@ CESTER_TEST(cdlReadN2xDMAOverread800, test_instances,
 
     cester_assert_uint_eq(3, cause1);
     cester_assert_uint_eq(1, cause2);
-    cester_assert_uint_eq(0xa5, sector[0x7f8]);
+    // The LBA, from the start of the same pattern: the drive is where the test wants it.
+    cester_assert_uint_eq(0xb0, sector[0]);
+    cester_assert_uint_eq(0x86, sector[1]);
+    cester_assert_uint_eq(0x01, sector[2]);
+    cester_assert_uint_eq(0x1f, sector[0x7f8]);
     uint8_t padding = sector[0x7f8];
     // The canary must differ from the padding byte, or a DMA that stops at the end passes.
     cester_assert_uint_ne(0x5a, padding);

@@ -28,8 +28,19 @@ SOFTWARE.
 // includes this file again to register the tests, hence the guard.
 #ifndef MODPLAYER_STATE_PLAYER
 #define MODPLAYER_STATE_PLAYER
+#include "common/hardware/spuinit.h"
 #include "common/syscalls/syscalls.h"
+// Called from inside the player's key waits, where a timer interrupt can land.
+static void (*s_waitHook)(void) = NULL;
+static void waitKeysHooked(void) {
+    void (*hook)(void) = s_waitHook;
+    s_waitHook = NULL;
+    if (hook) hook();
+    spuWaitKeys();
+}
+#define spuWaitKeys waitKeysHooked
 #include "modplayer/modplayer.c"
+#undef spuWaitKeys
 #endif
 
 #undef unix
@@ -42,12 +53,14 @@ SOFTWARE.
 // clang-format off
 
 CESTER_BODY(
-    // A 4 channels .hit module with one pattern, built in memory. Samples are
-    // one silent looped block each; the tests only read back the player state.
-    static uint8_t s_module[sizeof(struct MODFileFormat) + 4 * 0x100 + 16] __attribute__((aligned(4)));
+    // A .hit module with one pattern and 4 channels, or up to 8, built in
+    // memory. Samples are one silent looped block each; the tests only read
+    // back the player state.
+    static uint8_t s_module[sizeof(struct MODFileFormat) + 8 * 0x100 + 16] __attribute__((aligned(4)));
+    static unsigned s_width = 4;
 
     static uint8_t *cell(unsigned row, unsigned channel) {
-        return s_module + sizeof(struct MODFileFormat) + (row * 4 + channel) * 4;
+        return s_module + sizeof(struct MODFileFormat) + (row * s_width + channel) * 4;
     }
 
     static void setCell(unsigned row, unsigned channel, unsigned sample, unsigned period, unsigned fx, unsigned param) {
@@ -58,7 +71,8 @@ CESTER_BODY(
         c[3] = param;
     }
 
-    static void buildModule() {
+    static void buildModuleWith(unsigned channels, unsigned orders) {
+        s_width = channels;
         __builtin_memset(s_module, 0, sizeof(s_module));
         struct MODFileFormat *m = (struct MODFileFormat *)s_module;
         for (unsigned i = 0; i < 2; i++) {
@@ -66,12 +80,46 @@ CESTER_BODY(
             m->samples[i].volume = 64;
             m->samples[i].repeatLength = 1;
         }
-        m->songLength = 1;
+        m->songLength = orders;
         m->signature[0] = 'H';
         m->signature[1] = 'I';
         m->signature[2] = 'T';
-        m->signature[3] = '4';
+        m->signature[3] = '0' + channels;
     }
+
+    static void buildModule() { buildModuleWith(4, 1); }
+
+    static void loadModule() {
+        MOD_LoadEx((const struct MODFileFormat *)s_module, (const uint8_t *)-1);
+    }
+
+    // Loads the module and records voice 0's sample rate after each poll.
+    static void ratesFromStart(const char *name, uint16_t *rates, unsigned polls) {
+        loadModule();
+        ramsyscall_printf("%s:", name);
+        for (unsigned i = 0; i < polls; i++) {
+            MOD_Poll();
+            rates[i] = SPU_VOICES[0].sampleRate;
+            ramsyscall_printf(" %u", rates[i]);
+        }
+        ramsyscall_printf("\n");
+    }
+
+    // Loads the module and records which row each of the first rows played is,
+    // from the row pointer, as MOD_CurrentRow is already the next one's.
+    static void rowsFromStart(const char *name, uint8_t *rows, unsigned count) {
+        loadModule();
+        ramsyscall_printf("%s:", name);
+        for (unsigned i = 0; i < count; i++) {
+            MOD_Poll();
+            rows[i] = (MOD_RowPointer - cell(0, 0)) / (s_width * 4);
+            ramsyscall_printf(" %u", rows[i]);
+            for (unsigned t = 0; t < 5; t++) MOD_Poll();
+        }
+        ramsyscall_printf("\n");
+    }
+
+    static void pollHook(void) { MOD_Poll(); }
 
     // Runs the player until it has processed the given row: the first poll
     // plays row 0, then each row takes 6 more at the default speed.
@@ -261,4 +309,348 @@ CESTER_TEST(modplayer_offset_into_loop, test_instance,
     ramsyscall_printf("offset_into_loop: start %04x, repeat %04x\n", start, repeat);
     cester_assert_uint_eq(0x1040 >> 3, start);
     cester_assert_uint_eq(0x1020 >> 3, repeat);
+)
+
+CESTER_TEST(modplayer_music_volume, test_instance,
+    // Setting the music volume rescales the held note, and leaves the
+    // channel's own volume alone: 63 * 256 * 32768 / 65536 is 8064.
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0);
+    playThroughRow(0);
+    MOD_SetMusicVolume(32768);
+    unsigned channel = MOD_GetChannelVolume(0);
+    uint16_t left = SPU_VOICES[0].volumeLeft, right = SPU_VOICES[0].volumeRight;
+    MOD_SetMusicVolume(16384);
+    unsigned after = MOD_GetChannelVolume(0);
+    uint16_t restored = SPU_VOICES[0].volumeLeft;
+    ramsyscall_printf("music_volume: channel %u, voice %u %u, then %u, %u\n", channel, left, right, after, restored);
+    cester_assert_uint_eq(63, channel);
+    cester_assert_uint_eq(8064, left);
+    cester_assert_uint_eq(8064, right);
+    cester_assert_uint_eq(63, after);
+    cester_assert_uint_eq(4032, restored);
+)
+
+CESTER_TEST(modplayer_arpeggio_returns, test_instance,
+    // C-2 with 047, then an empty row. The format says the arpeggio ends with
+    // the original note: periods 428, 339 and 285 are 769, 971 and 1155.
+    static const uint16_t expected[9] = {769, 971, 1155, 769, 971, 1155, 769, 769, 769};
+    uint16_t rates[9];
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0x47);
+    ratesFromStart("arpeggio_returns", rates, 9);
+    for (unsigned i = 0; i < 9; i++) cester_assert_uint_eq(expected[i], rates[i]);
+)
+
+CESTER_TEST(modplayer_vibrato_returns, test_instance,
+    // C-2 with 44F, then an empty row, which plays at the note's own rate.
+    uint16_t rates[8];
+    buildModule();
+    setCell(0, 0, 1, 428, 4, 0x4f);
+    ratesFromStart("vibrato_returns", rates, 8);
+    cester_assert_uint_eq(769, rates[0]);
+    cester_assert_uint_ne(769, rates[5]);
+    cester_assert_uint_eq(769, rates[6]);
+    cester_assert_uint_eq(769, rates[7]);
+)
+
+CESTER_TEST(modplayer_loop_start, test_instance,
+    // E60 on row 2 and E62 on row 4: rows 2 to 4 are played three times.
+    static const uint8_t expected[12] = {0, 1, 2, 3, 4, 2, 3, 4, 2, 3, 4, 5};
+    uint8_t rows[12];
+    buildModule();
+    setCell(2, 0, 0, 0, 0xe, 0x60);
+    setCell(4, 0, 0, 0, 0xe, 0x62);
+    rowsFromStart("loop_start", rows, 12);
+    for (unsigned i = 0; i < 12; i++) cester_assert_uint_eq(expected[i], rows[i]);
+)
+
+CESTER_TEST(modplayer_loop_default_start, test_instance,
+    // Without an E60 the loop goes back to the top of the pattern, here with
+    // the E62 on two channels, which is still one loop.
+    static const uint8_t expected[16] = {0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 5};
+    uint8_t rows[16];
+    buildModule();
+    setCell(4, 0, 0, 0, 0xe, 0x62);
+    rowsFromStart("loop_default_start", rows, 16);
+    for (unsigned i = 0; i < 16; i++) cester_assert_uint_eq(expected[i], rows[i]);
+    setCell(4, 2, 0, 0, 0xe, 0x62);
+    rowsFromStart("loop_two_channels", rows, 16);
+    for (unsigned i = 0; i < 16; i++) cester_assert_uint_eq(expected[i], rows[i]);
+)
+
+CESTER_TEST(modplayer_loop_start_next_pattern, test_instance,
+    // A loop start doesn't carry over to the next pattern: E60 on row 6, and
+    // D00 there, then E61 on row 3, which goes back to row 0.
+    static const uint8_t expected[13] = {0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 0, 1};
+    uint8_t rows[17];
+    buildModuleWith(4, 2);
+    setCell(3, 0, 0, 0, 0xe, 0x61);
+    setCell(6, 0, 0, 0, 0xe, 0x60);
+    setCell(6, 1, 0, 0, 0xd, 0x00);
+    rowsFromStart("loop_start_next_pattern", rows, 17);
+    for (unsigned i = 0; i < 13; i++) cester_assert_uint_eq(expected[i], rows[i]);
+    cester_assert_uint_eq(3, rows[14]);
+    cester_assert_uint_eq(0, rows[15]);
+    cester_assert_uint_eq(1, rows[16]);
+)
+
+CESTER_TEST(modplayer_loop_cut_short, test_instance,
+    // A loop left by a pattern change is over: E62 and D00 on row 1 of the
+    // first pattern, then E62 on row 3 of the second one, rows 64 and up here,
+    // which plays them three times. So does a program's jump out of a loop.
+    static const uint8_t expected[15] = {0, 1, 64, 65, 66, 67, 64, 65, 66, 67, 64, 65, 66, 67, 68};
+    uint8_t rows[15];
+    buildModuleWith(4, 2);
+    ((struct MODFileFormat *)s_module)->patternTable[1] = 1;
+    setCell(1, 0, 0, 0, 0xe, 0x62);
+    setCell(1, 1, 0, 0, 0xd, 0x00);
+    setCell(64 + 3, 0, 0, 0, 0xe, 0x62);
+    rowsFromStart("loop_cut_short", rows, 15);
+    for (unsigned i = 0; i < 15; i++) cester_assert_uint_eq(expected[i], rows[i]);
+    rowsFromStart("loop_cut_short, first pass", rows, 7);
+    MOD_NextOrder = 1;
+    MOD_ChangeOrderNextTick = 1;
+    unsigned plays = 0;
+    for (unsigned i = 0; i < 13; i++) {
+        MOD_Poll();
+        if (MOD_RowPointer == cell(67, 0)) plays++;
+        for (unsigned t = 0; t < 5; t++) MOD_Poll();
+    }
+    ramsyscall_printf("loop_cut_short: row 67 plays %u times after the jump\n", plays);
+    cester_assert_uint_eq(3, plays);
+)
+
+CESTER_TEST(modplayer_relocate_down, test_instance,
+    // The use modplayer.h gives: relocate to the start of the buffer the file
+    // was loaded in. The order table comes 952 bytes into it, so this moves
+    // the song down, and it has to play on from its new place.
+    uint8_t *order = s_module + 952;
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0);
+    setCell(1, 0, 1, 214, 0, 0);
+    loadModule();
+    MOD_Poll();
+    const uint8_t *row0 = MOD_RowPointer - (order - s_module);
+    MOD_Relocate(s_module);
+    int moved = MOD_ModuleData == s_module;
+    int rowMoved = MOD_RowPointer == row0;
+    __builtin_memset(s_module + 132 + 4 * 0x100, 0xff, 952);
+    for (unsigned i = 0; i < 6; i++) MOD_Poll();
+    ramsyscall_printf("relocate_down: data %p, row %p, buffer %p\n", MOD_ModuleData, MOD_RowPointer, s_module);
+    cester_assert_int_eq(1, moved);
+    cester_assert_int_eq(1, rowMoved);
+    cester_assert_int_eq(214, s_channelData[0].period);
+)
+
+CESTER_TEST(modplayer_stereo_eight_channels, test_instance,
+    // The format puts channels 1 and 4 on the left and 2 and 3 on the right,
+    // and 5 to 8 the same way: L R R L L R R L.
+    buildModuleWith(8, 1);
+    for (unsigned c = 0; c < 8; c++) setCell(0, c, 1, 428, 0, 0);
+    MOD_Stereo = 1;
+    playThroughRow(0);
+    MOD_Stereo = 0;
+    uint32_t left = 0, right = 0;
+    for (unsigned c = 0; c < 8; c++) {
+        if (SPU_VOICES[c].volumeLeft) left |= 1 << c;
+        if (SPU_VOICES[c].volumeRight) right |= 1 << c;
+    }
+    ramsyscall_printf("stereo_eight_channels: left %02x, right %02x\n", left, right);
+    cester_assert_uint_eq(0x99, left);
+    cester_assert_uint_eq(0x66, right);
+)
+
+CESTER_TEST(modplayer_jump_and_break, test_instance,
+    // B05 and D10 on the same row go to order 5, row 10. A break alone goes
+    // to the next order, and its parameter is decimal: D32 is row 32.
+    buildModuleWith(4, 8);
+    setCell(0, 0, 0, 0, 0xb, 0x05);
+    setCell(0, 1, 0, 0, 0xd, 0x10);
+    setCell(10, 0, 0, 0, 0xd, 0x32);
+    playThroughRow(1);
+    unsigned order1 = MOD_CurrentOrder, row1 = (MOD_RowPointer - cell(0, 0)) / 16;
+    for (unsigned i = 0; i < 6; i++) MOD_Poll();
+    unsigned order2 = MOD_CurrentOrder, row2 = (MOD_RowPointer - cell(0, 0)) / 16;
+    ramsyscall_printf("jump_and_break: order %u row %u, then order %u row %u\n", order1, row1, order2, row2);
+    // The poll that plays row 10 has already moved on to the next order.
+    cester_assert_uint_eq(6, order1);
+    cester_assert_uint_eq(10, row1);
+    cester_assert_uint_eq(6, order2);
+    cester_assert_uint_eq(32, row2);
+)
+
+CESTER_TEST(modplayer_program_jump, test_instance,
+    // MOD_NextOrder and MOD_NextRow are the order and the row to play next.
+    buildModuleWith(4, 8);
+    playThroughRow(3);
+    MOD_NextOrder = 5;
+    MOD_NextRow = 32;
+    MOD_ChangeOrderNextTick = MOD_ChangeRowNextTick = 1;
+    MOD_Tick = MOD_Speed;
+    MOD_Poll();
+    unsigned order = MOD_CurrentOrder, row = (MOD_RowPointer - cell(0, 0)) / 16;
+    ramsyscall_printf("program_jump: order %u row %u\n", order, row);
+    cester_assert_uint_eq(5, order);
+    cester_assert_uint_eq(32, row);
+)
+
+CESTER_TEST(modplayer_sound_effect_during_poll, test_instance,
+    // A poll from an interrupt in the middle of a sound effect plays the music
+    // at the music volume, here 0; the effect is at 63 * 256 / 4 = 4032.
+    buildModule();
+    setCell(0, 0, 1, 428, 0xc, 0x20);
+    MOD_SetMusicVolume(0);
+    loadModule();
+    s_waitHook = pollHook;
+    MOD_PlaySoundEffect(10, 0, 12, 63);
+    int16_t music = SPU_VOICES[0].volumeLeft, effect = SPU_VOICES[10].volumeLeft;
+    MOD_SetMusicVolume(16384);
+    ramsyscall_printf("sound_effect_during_poll: music %d, effect %d\n", music, effect);
+    cester_assert_int_eq(0, music);
+    cester_assert_int_eq(4032, effect);
+)
+
+CESTER_TEST(modplayer_cut_at_tick_0, test_instance,
+    // EC0: "with x=0, nothing is heard".
+    buildModule();
+    setCell(0, 0, 1, 428, 0xe, 0xc0);
+    playThroughRow(0);
+    cester_assert_uint_eq(0, MOD_GetChannelVolume(0));
+    cester_assert_uint_eq(0, SPU_VOICES[0].volumeLeft);
+)
+
+CESTER_TEST(modplayer_note_delay, test_instance,
+    // ED3 starts the row's note on tick 3, and until then the previous one
+    // plays on at its own rate. ED0 starts it on tick 0, and ED6 at speed 6
+    // never does. Period 214 is 1539.
+    static const uint8_t expected[13] = {1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3};
+    static const uint16_t rates[6] = {769, 769, 769, 1539, 1539, 1539};
+    uint8_t keyOns[19];
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0);
+    setCell(1, 0, 1, 214, 0xe, 0xd3);
+    setCell(2, 0, 1, 428, 0xe, 0xd0);
+    setCell(3, 0, 1, 428, 0xe, 0xd6);
+    keyOnsAfterRow0("note_delay", keyOns, 19);
+    for (unsigned i = 0; i < 13; i++) cester_assert_uint_eq(expected[i], keyOns[i]);
+    cester_assert_uint_eq(3, keyOns[18]);
+    playThroughRow(1);
+    for (unsigned i = 0; i < 6; i++) {
+        uint16_t rate = SPU_VOICES[0].sampleRate;
+        cester_assert_uint_eq(rates[i], rate);
+        MOD_Poll();
+    }
+)
+
+CESTER_TEST(modplayer_check_channels, test_instance,
+    // The SPU has 24 voices: a module with more channels is refused.
+    buildModule();
+    struct MODFileFormat *m = (struct MODFileFormat *)s_module;
+    unsigned hit4 = MOD_Check(m);
+    m->signature[1] = 'M';
+    m->signature[2] = '2';
+    m->signature[3] = '4';
+    unsigned hm24 = MOD_Check(m);
+    m->signature[3] = '5';
+    unsigned hm25 = MOD_Check(m);
+    unsigned loaded = MOD_LoadEx(m, (const uint8_t *)-1);
+    ramsyscall_printf("check_channels: HIT4 %u, HM24 %u, HM25 %u, loaded %u\n", hit4, hm24, hm25, loaded);
+    cester_assert_uint_eq(4, hit4);
+    cester_assert_uint_eq(24, hm24);
+    cester_assert_uint_eq(0, hm25);
+    cester_assert_uint_eq(0, loaded);
+)
+
+CESTER_TEST(modplayer_fine_slide_limits, test_instance,
+    // E1F and E2F on every row stop at the ends of the period table, 108 and
+    // 907 over all finetunes, where 1xx and 2xx stop too.
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0);
+    for (unsigned r = 1; r < 32; r++) setCell(r, 0, 0, 0, 0xe, 0x1f);
+    playThroughRow(31);
+    int up = s_channelData[0].period;
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0);
+    for (unsigned r = 1; r < 40; r++) setCell(r, 0, 0, 0, 0xe, 0x2f);
+    playThroughRow(39);
+    int down = s_channelData[0].period;
+    ramsyscall_printf("fine_slide_limits: up %d, down %d\n", up, down);
+    cester_assert_int_eq(108, up);
+    cester_assert_int_eq(907, down);
+)
+
+CESTER_TEST(modplayer_arpeggio_past_b3, test_instance,
+    // An arpeggio from B-3, the last note, stays on it: period 113 is 2915.
+    uint16_t rates[3];
+    buildModule();
+    setCell(0, 0, 1, 113, 0, 0x47);
+    ratesFromStart("arpeggio_past_b3", rates, 3);
+    for (unsigned i = 0; i < 3; i++) cester_assert_uint_eq(2915, rates[i]);
+)
+
+CESTER_TEST(modplayer_period_off_table, test_instance,
+    // Periods that aren't in the table play its nearest note: 1712, C-0,
+    // plays C-1, 100 plays B-3, and 427 plays C-2.
+    static const uint16_t periods[4] = {1712, 100, 427, 405};
+    static const uint16_t expected[4] = {856, 113, 428, 404};
+    for (unsigned i = 0; i < 4; i++) {
+        buildModule();
+        setCell(0, 0, 1, periods[i], 0, 0);
+        playThroughRow(0);
+        int period = s_channelData[0].period;
+        ramsyscall_printf("period_off_table: %u plays %d\n", periods[i], period);
+        cester_assert_int_eq(expected[i], period);
+    }
+)
+
+CESTER_TEST(modplayer_slide_volume_target, test_instance,
+    // 501 with a note slides to that note, at the speed of the last 3xx, and
+    // doesn't restart the sample. 304 takes 428 to 408 on the row's 5 later
+    // ticks, 501 goes on to 388, and the volume drops from 63 to 58.
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0);
+    setCell(1, 0, 0, 404, 3, 0x04);
+    setCell(2, 0, 0, 214, 5, 0x01);
+    playThroughRow(2);
+    int before = s_channelData[0].period;
+    for (unsigned i = 0; i < 5; i++) MOD_Poll();
+    int after = s_channelData[0].period;
+    unsigned keyOns = MOD_GetChannelKeyOns(0), volume = MOD_GetChannelVolume(0);
+    ramsyscall_printf("slide_volume_target: %d, then %d, key-ons %u, volume %u\n", before, after, keyOns, volume);
+    cester_assert_int_eq(408, before);
+    cester_assert_int_eq(388, after);
+    cester_assert_uint_eq(1, keyOns);
+    cester_assert_uint_eq(58, volume);
+)
+
+CESTER_TEST(modplayer_slide_without_target, test_instance,
+    // 304 on a channel that never had a target has nowhere to slide to.
+    buildModule();
+    setCell(0, 0, 1, 428, 0, 0);
+    for (unsigned r = 1; r < 32; r++) setCell(r, 0, 0, 0, 3, 0x10);
+    playThroughRow(31);
+    MOD_Poll();
+    int period = s_channelData[0].period;
+    ramsyscall_printf("slide_without_target: %d\n", period);
+    cester_assert_int_eq(428, period);
+)
+
+CESTER_TEST(modplayer_slide_first_note, test_instance,
+    // 304 with a channel's first note: there is nothing to slide from, so the
+    // note starts at its target. An arpeggio or a vibrato on a channel that
+    // never played does nothing.
+    buildModule();
+    setCell(0, 0, 1, 428, 3, 0x04);
+    setCell(0, 1, 0, 0, 0, 0x47);
+    setCell(0, 2, 0, 0, 4, 0x4f);
+    playThroughRow(0);
+    for (unsigned i = 0; i < 6; i++) MOD_Poll();
+    unsigned keyOns = MOD_GetChannelKeyOns(0);
+    int period = s_channelData[0].period;
+    uint16_t rate = SPU_VOICES[0].sampleRate;
+    ramsyscall_printf("slide_first_note: key-ons %u, period %d, rate %u\n", keyOns, period, rate);
+    cester_assert_uint_eq(1, keyOns);
+    cester_assert_int_eq(428, period);
+    cester_assert_uint_eq(769, rate);
 )

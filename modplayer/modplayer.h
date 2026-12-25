@@ -50,7 +50,8 @@ extern const uint8_t* MOD_RowPointer;
 
 // These four are fine to change outside of MOD_Poll.
 // The first two are booleans, and the next two are the values
-// you need them to be set at when MOD_Poll is called next.
+// you need them to be set at when MOD_Poll is called next:
+// a row from 0 to 63, and an index in the order table.
 // If you need immediate row / pattern change, also set
 // MOD_Tick to MOD_Speed.
 extern int MOD_ChangeRowNextTick;
@@ -66,7 +67,8 @@ extern const uint16_t MOD_PeriodTable[];
 struct MODFileFormat;
 
 // Returns the number of channel from this module,
-// or 0 if the module is invalid.
+// or 0 if the module is invalid, or has more channels
+// than the SPU's 24 voices.
 unsigned MOD_Check(const struct MODFileFormat* module);
 
 // Loads the specified module and gets it ready for
@@ -127,7 +129,8 @@ extern uint32_t MOD_SampleRateScale;
 // external source. The number of bytes needed for the
 // player will be returned by MOD_Load. Call MOD_Relocate
 // with a new memory buffer that has at least this many bytes.
-// Caller is responsible for managing the memory.
+// Caller is responsible for managing the memory. No MOD_Poll
+// may run during the call.
 // It is fine to reuse the same buffer as the original input,
 // if you wish to simply realloc it after relocating it,
 // provided your realloc implementation guarantees that the
@@ -169,12 +172,19 @@ void MOD_SetMusicVolume(uint32_t musicVolume);
 // is between 0 and 63. You can simulate KeyOff by simply
 // setting the volume of the voice to 0. The volume will
 // be affected by the music volume as set by the function above.
+// This waits about 0.15 ms for the SPU to see the key ons that
+// came before, then writes its own. A MOD_Poll in the middle of
+// it can lose a key on, its own or this one. If MOD_Poll runs
+// from an interrupt, either mask that interrupt around this
+// call, or make the call from the interrupt's handler. The
+// same goes for MOD_PlaySoundEffect().
 void MOD_PlayNote(unsigned voiceID, unsigned sampleID, unsigned note, int16_t volume);
 
 // Plays a sound effect.
 // As opposed to MOD_PlayNote(), MOD_PlaySoundEffect()'s volume
 // won't be affected by the global volume setting.
-// 0 == mute, 63 == max SPU voice volume
+// 0 == mute, 63 == a quarter of the SPU's max voice volume,
+// as loud as MOD_PlayNote() at the default music volume.
 void MOD_PlaySoundEffect(unsigned channel, unsigned sampleID, unsigned note, int16_t volume);
 
 // Added API to reset the SPU and silence everything.
@@ -182,8 +192,9 @@ void MOD_Silence();
 
 // Read-only channel state, for visualizers. The channel has
 // to be below MOD_Channels. The volume is the channel's
-// current volume between 0 and 63, as set by the sample, Cxx
-// and the volume slides; tremolo is not included. The key on
+// current volume, as set by the sample, Cxx and the volume
+// slides; tremolo is not included. It goes from 0 to 63, except
+// that C40 sets it to 64. The key on
 // count goes up by one, modulo 256, each time the player keys
 // on the channel's voice, so compare it to the previous value.
 unsigned MOD_GetChannelVolume(unsigned channel);

@@ -145,6 +145,7 @@ TESTS=(
     "libc-alloc;libc/alloc/libc-alloc;interpreter dynarec;$CESTER;"
     "lz4;libc/lz4/lz4;interpreter dynarec;$CESTER;"
     "modplayer-state;spu/modplayer-state/modplayer-state;interpreter dynarec;$CESTER;"
+    "psmplayer-state;spu/psmplayer-state/psmplayer-state;interpreter dynarec;$CESTER;"
     "spdplayer-state;spu/spdplayer-state/spdplayer-state;interpreter dynarec;$CESTER;"
     "spu-upload-exact;spu/upload-exact/spu-upload-exact;interpreter dynarec;^SPU upload exact: PASS$;"
     "xmplayer-state;spu/xmplayer-state/xmplayer-state;interpreter dynarec;$CESTER;"

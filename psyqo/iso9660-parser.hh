@@ -121,7 +121,10 @@ class ISO9660Parser {
      * @details This method looks up the directory entry for a given path. It will
      * fail if the CDRom device fails reading the disk, or if the parser hasn't been
      * initialized yet. If the directory entry is not found, the callback or task
-     * will still be successful, but the directory entry will be invalid.
+     * will still be successful, but the directory entry will be invalid. The path
+     * isn't copied, so its characters have to stay valid until the lookup is done.
+     * Several lookups can be scheduled on one parser, and a queue holding them can
+     * run more than once. The task allocates memory to hold its parameters.
      *
      * @param[in] path The path to look for.
      * @param[out] entry The DirEntry object to fill.

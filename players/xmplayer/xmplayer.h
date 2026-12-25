@@ -146,15 +146,19 @@ unsigned XM_Check(const void* song);
 // memory, 4-bytes aligned, while it plays; the samples can be freed once this returns. If samples is
 // NULL, they are considered already uploaded. Returns the number of channels, or 0 on error. This
 // resets the SPU and all 24 voices, so sound effects have to be started after it. The upload writes
-// SPU RAM from 0x1010 for sampleBytes rounded up to a multiple of 64 bytes; a version 2 reverb
-// block also clears SPU RAM from its base to the end.
+// SPU RAM from 0x1010, for exactly sampleBytes; a version 2 reverb block also clears SPU RAM from its
+// base to the end.
 unsigned XM_Load(const void* song, const uint8_t* samples);
 
 // XM_Load for a program that runs the SPU itself: the samples go to spuAddress, a multiple of 16, for
-// sampleBytes rounded up to a multiple of 64, and nothing outside the song's own voices is touched, not
+// exactly sampleBytes, and nothing outside the song's own voices is touched, not
 // even by XM_Poll. The program keeps SPU_CTRL (it has to be on), the main volume and the reverb unit, and
 // keeps its own sounds off voices 0 to XM_Channels - 1. The song's reverb setup and its reverb, noise and
 // pitch modulation flags are ignored.
+// The SPU looks at the key registers once every 1536 cycles, and only finds the last write to each of the
+// two. The song writes the low ones, for voices 0 to 15, and the high ones only if it has more than 16
+// channels. When the program keys a voice in a half the song writes, it has to call spuWaitKeys() of
+// common/hardware/spuinit.h before and after, with no XM_Poll in between.
 unsigned XM_LoadShared(const void* song, const uint8_t* samples, uint32_t spuAddress);
 
 // The playing song has been copied to another place in memory, 4-bytes aligned: carry on from there. No
@@ -170,6 +174,8 @@ void XM_SetMusicVolume(uint32_t volume);
 // Plays a note from the song's instruments on a voice the song doesn't use. Instrument is 1-based,
 // note is 1 (C-0) to 96, volume is 0 to 64, and is not affected by the music volume.
 // Takes about 0.3 ms, most of it waiting for the SPU to see the key-on.
+// An XM_Poll in the middle of it can lose a key-on, its own or this one. If XM_Poll runs from an
+// interrupt, either mask that interrupt around this call, or make the call from the interrupt's handler.
 void XM_PlaySoundEffect(unsigned voice, unsigned instrument, unsigned note, unsigned volume);
 
 // Resets the SPU and silences everything; after XM_LoadShared, only the song's voices.

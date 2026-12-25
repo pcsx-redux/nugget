@@ -37,10 +37,16 @@ SOFTWARE.
 //   4. PSM_Poll() each tick to advance playback
 //
 // The player allocates voices 0 through (PSM_voiceCount-1) for music.
-// Voices above PSM_voiceCount are available for sound effects.
+// Voices from PSM_voiceCount up are available for sound effects. The SPU looks at
+// the key on registers once every 1536 cycles, and only finds the last write to
+// each of the two. A program that keys on a voice below 16 has to call
+// spuWaitKeys() of common/hardware/spuinit.h before and after, with no PSM_Poll in
+// between. For voices 16 and up, this is only needed if PSM_voiceCount is over 16.
 
-// Number of hblank ticks between PSM_Poll() calls.
-// Updated when the song contains tempo changes.
+// Number of hblank ticks to wait before the next PSM_Poll() call. It
+// changes from one call to the next, as the fraction of an hblank is
+// carried over, so read it again after every call. It can be 0 when the
+// song ticks faster than the hblank.
 extern uint32_t PSM_hblanks;
 
 // Maximum voices used for music playback (default 16, set before PSM_LoadSong).
@@ -70,13 +76,16 @@ unsigned PSM_LoadBank(const void* vabData, uint32_t vabSize);
 unsigned PSM_LoadBankEx(const void* vhData, uint32_t vhSize, const void* vbData, uint32_t vbSize);
 
 // Load a PSM event stream for playback. Must be called after PSM_LoadBank.
+// Notes still held by a song that was playing are released.
 // Returns the event count, or 0 on failure.
 uint32_t PSM_LoadSong(const void* psmData, uint32_t psmSize);
 
 // Advance playback by one tick. Call this at the rate indicated by PSM_hblanks.
 void PSM_Poll(void);
 
-// Stop all playback and silence all voices.
+// Stop all playback and silence all voices. The bank stays loaded, so
+// PSM_LoadSong can follow. Clears the reverb work area again, like the
+// bank loading does.
 void PSM_Silence(void);
 
 // Notifications for the program playing the song. PSM_Poll queues them as it
