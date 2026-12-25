@@ -136,7 +136,8 @@ def without_nameless(member):
 
 def raw_declaration(member):
     kind = member.get('kind')
-    name = member.find('name').text
+    # header_page() gives a namespace to the members that need it.
+    name = member.get('namespace', '') + (member.find('name').text or '')
     lines = template_line(member)
     if kind == 'define':
         params = [flat(p.find('defname')) for p in member.findall('param')]
@@ -167,8 +168,9 @@ def raw_declaration(member):
         prefix += 'virtual '
     if member.get('explicit') == 'yes' and 'explicit' not in kind_of:
         prefix += 'explicit '
-    if member.get('constexpr') == 'yes' and 'constexpr' not in kind_of:
-        prefix += 'constexpr '
+    for word in ('constexpr', 'consteval'):
+        if member.get(word) == 'yes' and word not in kind_of:
+            prefix += word + ' '
     head = prefix + (kind_of + ' ' if kind_of else '') + name
     args = tidy(flat(member.find('argsstring')))
     if kind == 'variable':
@@ -580,8 +582,16 @@ class Site:
         parts = self.parts[header]
         text = Text(self, page)
         out = ['# ' + title, '`#include "%s"` &nbsp; [source](%s)\n{ .include }' % (header, SOURCE + header)]
+        described = []
         for namespace in parts['namespaces']:
+            if namespace.get('kind') == 'namespace':
+                described.append(namespace.find('compoundname').text)
+                out.append('Namespace `%s`.' % described[-1])
             out += text.documentation(namespace)
+        # Names on the page are full ones, but for those in the namespace that the page is about.
+        for m in parts['members']:
+            if m.get('scope') and m.get('scope') not in described and not is_nameless(m):
+                m.set('namespace', m.get('scope') + '::')
         blocks, bare = self.member_blocks(text, parts['members'], 2)
         shown = [d for d in parts['classes'] if self.is_shown(d)]
         plain = [d for d in parts['classes'] if d not in shown]
@@ -672,8 +682,10 @@ class Site:
         old = {i: self.links[i] for p in self.parts.values() for d in p['namespaces'] + p['classes']
                for i in [d.get('id')]}
         old.update(self.files)
+        old.update(('md_' + source[:-len('.md')].replace('_', '__').replace('/', '_2'), (page, ''))
+                   for _, page, source in pages.GUIDES if not source.endswith('README.md'))
         old['namespacepsyqo'] = ('reference/index.md', '')
-        indexes = ('annotated', 'classes', 'files', 'namespaces')
+        indexes = ('annotated', 'classes', 'files', 'namespaces', 'pages')
         old.update((name, ('reference/index.md', '')) for name in indexes)
         for name, (page, anchor) in old.items():
             # Doxygen spreads its files over folders by the last bytes of the MD5 sum of their names.
