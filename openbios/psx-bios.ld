@@ -155,12 +155,21 @@ SECTIONS {
         LONG(0); LONG(0); LONG(0); LONG(0);
         LONG(0); LONG(0); LONG(0); LONG(0);
         LONG(0); LONG(0); LONG(0); LONG(0);
-        /* Zeros up to 0xc90. The retail kernels have nothing but zeros at
-           0x6ec-0x874 and 0x9ec-0xc90 (only up to 0xc60 on the SCPH-1000),
-           and some games read members of an object through a null pointer and
-           count on it: Worms Armageddon (Europe) frees the block at
-           *(NULL + 0x834) unless it is null. */
-        . = 0xc90 - 0x500;
+        /* Zeros up to 0x1410, but for the exception handler. Some games read
+           members of an object through a null pointer and count on what the
+           retail kernels have there. They have nothing but zeros at
+           0x6ec-0x874 and 0x9ec-0xc90 (only up to 0xc60 on the SCPH-1000):
+           Worms Armageddon (Europe) frees the block at *(NULL + 0x834) unless
+           it is null. Neorude 2 (Japan) reads through the pointer at 0x140c,
+           which is null too. */
+        /* The exception handler is where the retail kernels have it, 0xc80
+           (it starts with four nops). Its address is in the code at 0x0-0xb,
+           which games also read through null pointers: Wai Wai Trump Taisen
+           (Japan) takes the word at 4 for the flags of a TIM picture. */
+        . = 0xc80 - 0x500;
+        *vectors.o(.ramtext)
+        ASSERT(. <= 0x1410 - 0x500, "The exception handler is too long");
+        . = 0x1410 - 0x500;
         *(.ramtext)
         *(.data .data.* .gnu.linkonce.d.*)
         *(.data1)
@@ -171,6 +180,7 @@ SECTIONS {
         . = ALIGN(32);
         __data_end = .;
     } > kseg0 AT > rom
+    ASSERT(exceptionHandler == 0xc80, "The exception handler has to be at 0xc80")
 
     .sbss (NOLOAD) : {
         . = ALIGN(32);

@@ -347,6 +347,13 @@ CESTER_TEST(exception_vector_is_also_at_zero, test_instance,
     for (int i = 0; i < 4; i++) cester_assert_uint_eq(LOW[32 + i], written[i]);
 )
 
+// What games find there through a null pointer: the address of the exception
+// handler in the vector's second word, and a null pointer at 0x140c.
+CESTER_TEST(low_ram_through_null_pointers, test_instance,
+    cester_assert_uint_eq(0x275a0c80, LOW[1]);
+    cester_assert_uint_eq(0, LOW[0x140c / 4]);
+)
+
 // The kernel's CD-ROM interrupt code counts from 0 to 3 in the word at
 // address 0 when it has acknowledged one.
 CESTER_TEST(cd_interrupt_writes_to_zero, test_instance,

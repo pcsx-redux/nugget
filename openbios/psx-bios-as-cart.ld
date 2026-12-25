@@ -182,8 +182,12 @@ SECTIONS {
         LONG(0); LONG(0); LONG(0); LONG(0);
         LONG(0); LONG(0); LONG(0); LONG(0);
         LONG(0); LONG(0); LONG(0); LONG(0);
-        /* Low RAM stays zero up to 0xc90, see psx-bios.ld. */
-        . = 0xc90 - 0x500;
+        /* Low RAM stays zero up to 0x1410, but for the exception handler at
+           0xc80, see psx-bios.ld. */
+        . = 0xc80 - 0x500;
+        *vectors.o(.ramtext)
+        ASSERT(. <= 0x1410 - 0x500, "The exception handler is too long");
+        . = 0x1410 - 0x500;
         *(.ramtext)
         *(.data .data.* .gnu.linkonce.d.*)
         *(.data1)
@@ -194,6 +198,7 @@ SECTIONS {
         . = ALIGN(32);
         __data_end = .;
     } > kseg0 AT > rom
+    ASSERT(exceptionHandler == 0xc80, "The exception handler has to be at 0xc80")
 
     .sbss (NOLOAD) : {
         . = ALIGN(32);
