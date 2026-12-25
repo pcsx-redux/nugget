@@ -165,7 +165,8 @@ SECTIONS {
         /* The exception handler is where the retail kernels have it, 0xc80
            (it starts with four nops). Its address is in the code at 0x0-0xb,
            which games also read through null pointers: Wai Wai Trump Taisen
-           (Japan) takes the word at 4 for the flags of a TIM picture. */
+           (Japan) takes the word at 4 for the flags of a TIM picture, and
+           Fade to Black needs the byte at 5 to be 0x0c. */
         . = 0xc80 - 0x500;
         *vectors.o(.ramtext)
         ASSERT(. <= 0x1410 - 0x500, "The exception handler is too long");

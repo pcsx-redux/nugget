@@ -283,6 +283,25 @@ hookEntry:
     jr    $t2
     li    $t1, 0x17
 
+/* The two functions of an element: the first keeps its stack pointer and answers
+   1, the second stores its arguments where the caller has to have room. */
+    .global keepStackPointer
+    .type keepStackPointer, @function
+keepStackPointer:
+    la    $t0, elementStackPointer
+    sw    $sp, 0($t0)
+    jr    $ra
+    li    $v0, 1
+
+    .global storeArguments
+    .type storeArguments, @function
+storeArguments:
+    sw    $a0, 0($sp)
+    sw    $a1, 4($sp)
+    sw    $a2, 8($sp)
+    jr    $ra
+    sw    $a3, 12($sp)
+
     .section .bss.traps, "aw", @nobits
     .align 3
 s_hookStack:       .space 1024
@@ -291,3 +310,5 @@ s_callerRegisters: .space 48
 trapAfter:         .space 136
     .global hookRegisters
 hookRegisters:     .space 128
+    .global elementStackPointer
+elementStackPointer: .space 4
