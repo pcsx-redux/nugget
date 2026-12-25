@@ -425,12 +425,20 @@ int main() {
         int isSuccess = isCDSuccess();
         static int wasError = 0;
         static int wasSuccess = 0;
+        // Leaving a mood is one thing and entering the next another: both can
+        // happen in the same frame.
+        if (!isError && wasError) {
+            wasError = 0;
+            spuScheduleIdle();
+            startLerp(LERP_TO_IDLE);
+        }
         if (isError && !wasError) {
             wasError = 1;
             spuScheduleError();
             startLerp(LERP_TO_ERROR);
             pcsx_message("Invalid disc inserted, or no disc.\nUse File->Open ISO to insert a valid PlayStation disc.");
-        } else if (isSuccess && !wasSuccess) {
+        }
+        if (isSuccess && !wasSuccess) {
             wasSuccess = 1;
             if (!isCDAudio()) {
                 ramsyscall_printf("*** Data is acceptable, booting now. ***\n");
@@ -438,10 +446,6 @@ int main() {
             } else {
                 // todo: play audio cd
             }
-        } else if (!isError && wasError) {
-            wasError = 0;
-            spuScheduleIdle();
-            startLerp(LERP_TO_IDLE);
         }
         waitVSync(1, idle);
         flip(0, s_bg);

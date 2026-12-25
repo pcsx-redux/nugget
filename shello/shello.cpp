@@ -645,19 +645,23 @@ void MainScene::frame() {
 
     bool isError = g_shell.m_checker.isError();
     bool isSuccess = g_shell.m_checker.isSuccess();
+    // Leaving a mood is one thing and entering the next another: both can happen
+    // in the same frame.
+    if (!isError && m_wasError) {
+        m_wasError = false;
+        g_shell.m_sound.scheduleIdle();
+        startLerp(LERP_TO_IDLE);
+    }
     if (isError && !m_wasError) {
         m_wasError = true;
         g_shell.m_sound.scheduleError();
         startLerp(LERP_TO_ERROR);
         pcsx_message(
             "This disc can't be started, or there is no disc.\nUse File->Open ISO to insert a valid PlayStation disc.");
-    } else if (isSuccess && !m_wasSuccess) {
+    }
+    if (isSuccess && !m_wasSuccess) {
         m_wasSuccess = true;
         m_scheduleBoot = 1;
-    } else if (!isError && m_wasError) {
-        m_wasError = false;
-        g_shell.m_sound.scheduleIdle();
-        startLerp(LERP_TO_IDLE);
     }
 
     // The intro spin has the screen to itself. The last message stays while its
