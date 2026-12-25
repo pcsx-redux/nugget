@@ -109,7 +109,7 @@ static inline uint32_t *monitorHandlerFromVector(void) {
 static inline uint32_t *monitorSlotAddress(void) {
     uint32_t *h = isOpenBiosPresent() ? monitorHandlerFromVector() : monitorGetC0Table()[6];
     uintptr_t a = (uintptr_t)h;
-    if ((a & 3) || (a & 0x1fffffff) >= 0x00200000 - 0xb4) return 0; /* not in main RAM */
+    if (!h || (a & 3) || (a & 0x1fffffff) >= 0x00200000 - 0xb4) return 0; /* not in main RAM */
     if (h[0x6c / 4] != 0xaf430080 || h[0xb0 / 4] != 0xaf440010) return 0;
     return h + 0xa0 / 4;
 }

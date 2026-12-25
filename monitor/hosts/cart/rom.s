@@ -26,7 +26,7 @@
 
    The BIOS calls the pre-boot entry at 0x1f000080 before the kernel is set
    up, which is too early to run anything. The hook arms a cop0 breakpoint on
-   any access to 0x80030000, where the BIOS unpacks the shell once the kernel
+   writes to 0x80030000, where the BIOS unpacks the shell once the kernel
    is up, points the 0x40 debug vector at `start`, and returns. When the
    breakpoint fires, `start` copies the monitor PS-EXE appended to this image
    into RAM and jumps to it. Same scheme as Unirom's cart images. */
@@ -64,7 +64,7 @@ preboot:
     mtc0  $t0, $3        /* BPC */
     mtc0  $t0, $11       /* BPCM */
     li    $t0, 0xeb800000
-    mtc0  $t0, $7        /* DCIC: trap on data access to BDA */
+    mtc0  $t0, $7        /* DCIC: trap on a write to BDA */
     jr    $ra
     nop
 
