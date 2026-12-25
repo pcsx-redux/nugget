@@ -216,6 +216,10 @@ SECTIONS {
         *(.font1)
         . = ALIGN(8);
         *(.font2)
+        /* 0xbfc7ff52, where the retail ROMs have the letter of their region:
+           A, E or J. See ROM_REGION in README.md. */
+        . = 0x7ff52 - 0x66000;
+        BYTE(DEFINED(__openbios_rom_region) ? __openbios_rom_region : 0);
         . = ALIGN(0x1000);
     } > consts
 

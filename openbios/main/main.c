@@ -408,7 +408,7 @@ void gameMainThunk(struct psxExeHeader *binaryInfo, int argc, char **argv) {
         "ctc2 %4, $30\n"
         :
         : "r"(0x01400000), "r"(0x00f00000), "r"(0x400), "r"(0x155), "r"(0x100));
-    exec(binaryInfo, argc, argv);
+    bootExec(binaryInfo, argc, argv);
 }
 
 extern struct BuildId __build_id, __build_id_end;

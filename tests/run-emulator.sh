@@ -218,21 +218,22 @@ for s in edges-clipping line-endpoints-mask-bit edge-walker-stress texture-basic
 done
 # Booted from its disc by the kernel, see run_one. The disc's SYSTEM.CNF, and
 # what the program has to find: EvCBs, TCBs, stack top, stack pointer, a0,
-# arguments. The kernel's own stack pointer is not fixed.
-while read -r variant events threads stack sp argc args; do
-    TESTS+=("cd-boot-$variant;bios/cd-boot/cd-boot;interpreter dynarec;^cd-boot: events $events threads $threads \(safe\) stack $stack sp $sp a0 $argc a1 0 args \[$args\]$;-fastboot -exec dofile('tests/bios/cd-conformance/make-disc.lua')('$variant')")
+# the bits set in any of s1 to s7, arguments. The kernel's own stack pointer is
+# not fixed, and after LoadExec s1 to s7 are the calling program's business.
+while read -r variant events threads stack sp argc saved args; do
+    TESTS+=("cd-boot-$variant;bios/cd-boot/cd-boot;interpreter dynarec;^cd-boot: events $events threads $threads \(safe\) stack $stack sp $sp a0 $argc a1 0 s1-s7 $saved args \[$args\]$;-fastboot -exec dofile('tests/bios/cd-conformance/make-disc.lua')('$variant')")
 done <<'END'
-full 12 5 801ffe00 801ffe00 1
-none 10 4 801fff00 801fff00 1
-args 12 5 801ffe00 801ffe00 1 one two
-loadexec 12 5 801ffe00 801fff00 1 loadexec
-event 12 4 00000000 801f[0-9a-f]{4} 1
-tcb 10 5 00000000 801f[0-9a-f]{4} 1
-boot 10 4 00000000 801f[0-9a-f]{4} 1
-blank 10 4 00000000 801f[0-9a-f]{4} 1
-junk 10 4 00000000 801f[0-9a-f]{4} 1
-long 10 5 801ffe00 801ffe00 1
-noequal 10 5 801ffe00 801ffe00 1
+full 12 5 801ffe00 801ffe00 1 0
+none 10 4 801fff00 801fff00 1 0
+args 12 5 801ffe00 801ffe00 1 0 one two
+loadexec 12 5 801ffe00 801fff00 1 [0-9a-f]+ loadexec
+event 12 4 00000000 801f[0-9a-f]{4} 1 0
+tcb 10 5 00000000 801f[0-9a-f]{4} 1 0
+boot 10 4 00000000 801f[0-9a-f]{4} 1 0
+blank 10 4 00000000 801f[0-9a-f]{4} 1 0
+junk 10 4 00000000 801f[0-9a-f]{4} 1 0
+long 10 5 801ffe00 801ffe00 1 0
+noequal 10 5 801ffe00 801ffe00 1 0
 END
 PROBE='^SUMMARY name=[^ ]+ passed=[1-9][0-9]* failed=0'
 # These two exit 0 with one bank and with two, so each run also names the bank

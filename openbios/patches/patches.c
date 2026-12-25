@@ -54,6 +54,7 @@ enum patch_behavior remove_ChgclrPAD_1_execute(uint32_t* ra);
 enum patch_behavior remove_ChgclrPAD_2_execute(uint32_t* ra);
 enum patch_behavior send_pad_1_execute(uint32_t* ra);
 enum patch_behavior send_pad_2_execute(uint32_t* ra);
+enum patch_behavior send_pad_3_execute(uint32_t* ra);
 enum patch_behavior clear_card_1_execute(uint32_t* ra);
 enum patch_behavior custom_handler_1_execute(uint32_t* ra);
 enum patch_behavior initgun_1_execute(uint32_t* ra);
@@ -119,6 +120,11 @@ static const struct patch B0patches[] = {
         .hash = 0x561b6ad1,
         .execute = send_pad_2_execute,
         .name = "_send_pad#2",
+    },
+    {
+        .hash = 0x47a37b01,
+        .execute = send_pad_3_execute,
+        .name = "_send_pad#3",
     },
 };
 

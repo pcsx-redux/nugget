@@ -41,11 +41,6 @@ int psxtodigit(int c) {
     return 9999999;
 }
 
-int psxabs(int j) {
-    if (j >= 0) return j;
-    return -j;
-}
-
 // The A0 number parser the retail kernel exposes: it accepts a leading '-'
 // only (never '+'), recognises the "0x", "0b" and "o" prefixes no matter what
 // base was asked for, falls back to base 10 for base 0 or an out-of-range
@@ -248,28 +243,6 @@ const void *psxbzero(void *ptr, int n) {
     return ptr;
 }
 
-// Retail memcmp/bcmp return the signed difference of the bytes one position
-// PAST the first mismatch, not of the mismatching bytes themselves, and 0 for
-// a NULL operand or a non-positive length (psx-spx
-// memory-fill-copy-compare-slow.md). Kept bug-for-bug.
-int psxbcmp(const void *s1_, const void *s2_, int n) {
-    if (!s1_ || !s2_) return 0;
-    const unsigned char *s1 = (const unsigned char *)s1_;
-    const unsigned char *s2 = (const unsigned char *)s2_;
-    for (int i = 0; i < n; i++) {
-        if (s1[i] != s2[i]) return (int)s1[i + 1] - (int)s2[i + 1];
-    }
-    return 0;
-}
-
-static uint32_t s_currentSeed;
-uint32_t psxrand() {
-    s_currentSeed = s_currentSeed * 1103515245 + 12345;
-    return (s_currentSeed >> 16) & 0x7fff;
-}
-
-void psxsrand(uint32_t seed) { s_currentSeed = seed; }
-
 const void *psxlsearch(const char *key, const char *base, int nmemb, size_t size,
                        int (*compar)(const char *, const char *)) {
     for (; nmemb-- > 0; base += size) {
@@ -298,76 +271,6 @@ const void *psxbsearch(const char *key, const char *base, int nmemb, size_t size
     return compar(p, key) == 0 ? p : NULL;
 }
 
-char *psxstrcat(char *dst, const char *src) {
-    if (!dst || !src) return NULL;
-    char *r = dst;
-    while (*dst) dst++;
-    while ((*dst++ = *src++));
-    return r;
-}
-
-// strncat refuses NULL pointers, and a count of zero or less appends nothing.
-char *psxstrncat(char *dst, const char *src, int n) {
-    if (!dst || !src) return NULL;
-    char *r = dst;
-    while (*dst) dst++;
-    int i = 0;
-    for (; i < n && src[i]; i++) dst[i] = src[i];
-    dst[i] = 0;
-    return r;
-}
-
-// strcmp/strncmp compare bytes sign-extended (a high-bit byte is negative) and
-// return c1 - c2, as retail does. NULL handling: (NULL, s) is -1, (s, NULL)
-// is 1, (NULL, NULL) is 0.
-int psxstrcmp(const char *s1, const char *s2) {
-    if (!s1) return s2 ? -1 : 0;
-    if (!s2) return 1;
-    for (;;) {
-        int c1 = *(const signed char *)s1++;
-        int c2 = *(const signed char *)s2++;
-        if (c1 != c2) return c1 - c2;
-        if (c1 == 0) return 0;
-    }
-}
-
-int psxstrncmp(const char *s1, const char *s2, int n) {
-    if (!s1) return s2 ? -1 : 0;
-    if (!s2) return 1;
-    for (int i = 0; i < n; i++) {
-        int c1 = *(const signed char *)s1++;
-        int c2 = *(const signed char *)s2++;
-        if (c1 != c2) return c1 - c2;
-        if (c1 == 0) return 0;
-    }
-    return 0;
-}
-
-char *psxstrcpy(char *dst, const char *src) {
-    if (!dst || !src) return NULL;
-    char *r = dst;
-    while ((*dst++ = *src++));
-    return r;
-}
-
-// strncpy takes a signed count: a negative count copies nothing (retail does
-// not wrap it to a huge unsigned length).
-char *psxstrncpy(char *dst, const char *src, int n) {
-    if (!dst || !src) return NULL;
-    char *r = dst;
-    int i = 0;
-    for (; i < n && src[i]; i++) dst[i] = src[i];
-    for (; i < n; i++) dst[i] = 0;
-    return r;
-}
-
-int psxstrlen(const char *s) {
-    if (!s) return 0;
-    const char *p = s;
-    while (*p++);
-    return p - s - 1;
-}
-
 // Retail strstr does not back up the haystack after a partial match, so it
 // cannot find "aab" in "aaab", and an empty needle yields NULL. Kept as
 // measured.
@@ -386,16 +289,6 @@ char *psxstrstr(const char *haystack, const char *needle) {
         } else {
             h = a;
         }
-    }
-    return NULL;
-}
-
-const void *psxmemchr(const void *s_, int c, int n) {
-    if (!s_ || n <= 0) return NULL;
-    const unsigned char *s = (const unsigned char *)s_;
-    unsigned char ch = (unsigned char)c;
-    for (int i = 0; i < n; i++) {
-        if (s[i] == ch) return s + i;
     }
     return NULL;
 }

@@ -81,7 +81,11 @@ void installKernelHandlers() {
 }
 
 void unimplemented(uint32_t table, uint32_t call, uint32_t ra) {
-    struct Registers *regs = &__globals.threads[0].registers;
+    struct Thread *thread = __globals.processes[0].thread;
+    // The dump is most useful when the kernel's memory is damaged, so this pointer may be, too.
+    uint32_t offset = (uint32_t)thread - (uint32_t)__globals.threads;
+    if ((offset >= __globals.threadBlockSize) || (offset % sizeof(struct Thread))) thread = __globals.threads;
+    struct Registers *regs = &thread->registers;
     uint32_t badv;
     asm("mfc0 %0, $8\nnop\n" : "=r"(badv));
     psxprintf("=== Unimplemented %x:%x syscall from 0x%08x ===\r\n", table, call, ra);
@@ -178,7 +182,7 @@ static __attribute__((section(".ramtext"))) void *wrapper_calloc(size_t nitems, 
 }
 
 // A0-table variants that reproduce the retail C library, kept apart from the
-// clean string.h/crt0 versions used elsewhere. Defined in libcmisc.c.
+// clean string.h/crt0 versions used elsewhere. Defined in libcmisc.c and libcstr.s.
 int psxatoi(const char *s);
 long psxatol(const char *s);
 unsigned long strtoul(const char *nptr, char **endptr, int base);
@@ -189,6 +193,10 @@ char *psxstrncat(char *dst, const char *src, int n);
 char *psxstrcpy(char *dst, const char *src);
 char *psxstrncpy(char *dst, const char *src, int n);
 int psxstrlen(const char *s);
+char *psxindex(const char *s, int c);
+char *psxrindex(const char *s, int c);
+int psxtoupper(int c);
+int psxtolower(int c);
 char *psxstrstr(const char *haystack, const char *needle);
 void *psxmemcpy(void *dst, const void *src, int n);
 void *psxmemmove(void *dst, const void *src, int n);
@@ -207,11 +215,11 @@ static const void *romA0table[0xc0] = {
     psxatoi, psxatol, psxatob, psxsetjmp, // 10
     psxlongjmp, psxstrcat, psxstrncat, psxstrcmp, // 14
     psxstrncmp, psxstrcpy, psxstrncpy, psxstrlen, // 18
-    strchr, strrchr, strchr, strrchr, // 1c
+    psxindex, psxrindex, psxindex, psxrindex, // 1c
     psxstrpbrk, psxstrspn, psxstrcspn, psxstrtok, // 20
     // toupper/tolower (and isspace) keep the clean ASCII behaviour for 0x80..0xFF;
     // retail returns garbage read from around a table there, which is not a contract.
-    psxstrstr, toupper, tolower, psxbcopy, // 24
+    psxstrstr, psxtoupper, psxtolower, psxbcopy, // 24
     psxbzeroA0, psxbcmp, psxmemcpy, psxmemset, // 28
     psxmemmove, psxbcmp, psxmemchr, psxrand, // 2c
     psxsrand, psxqsort, unimplementedThunk /*atof*/, user_malloc, // 30

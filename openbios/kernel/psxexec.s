@@ -93,3 +93,46 @@ noStack:
     .cfi_endproc
     .end exec
     .size exec, .-exec
+
+/* int bootExec(struct psxExeHeader *header, int argc, char **argv)
+   exec for the program the kernel boots. The retail kernels enter it with
+   nulls in s1 to s7, where a call of exec from a program passes on what the
+   caller has. Ayrton Senna Kart Duel 2 (Europe) uses them before it sets them. */
+    .align 2
+    .global bootExec
+    .cfi_startproc
+    .ent    bootExec
+    .type   bootExec, @function
+bootExec:
+    addiu $sp, -48
+    .cfi_def_cfa_offset 48
+    sw    $ra, 44($sp)
+    .cfi_offset $ra, -4
+    sw    $s1, 16($sp)
+    sw    $s2, 20($sp)
+    sw    $s3, 24($sp)
+    sw    $s4, 28($sp)
+    sw    $s5, 32($sp)
+    sw    $s6, 36($sp)
+    sw    $s7, 40($sp)
+    move  $s1, $0
+    move  $s2, $0
+    move  $s3, $0
+    move  $s4, $0
+    move  $s5, $0
+    move  $s6, $0
+    jal   exec
+    move  $s7, $0
+    lw    $ra, 44($sp)
+    lw    $s1, 16($sp)
+    lw    $s2, 20($sp)
+    lw    $s3, 24($sp)
+    lw    $s4, 28($sp)
+    lw    $s5, 32($sp)
+    lw    $s6, 36($sp)
+    lw    $s7, 40($sp)
+    jr    $ra
+    addiu $sp, 48
+    .cfi_endproc
+    .end bootExec
+    .size bootExec, .-bootExec
