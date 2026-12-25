@@ -134,3 +134,28 @@ TEST_CASE("an upload started from the callback of an empty chain runs no timer t
         gpu().sendChain(startUpload, DMA::FROM_ISR);
     });
 }
+
+// --- Drawing without a flip ---
+
+TEST_CASE("primitives are drawn right after initialize()", "[gpu-area]") {
+    LiveGPU live;
+    CHECK(LiveGPU::s_firstPixel == 0x7c00);
+}
+
+TEST_CASE("primitives are drawn right after reinitialize()", "[gpu-area]") {
+    LiveGPU live;
+    // Both buffers.
+    for (unsigned i = 0; i < 2; i++) {
+        const int16_t y = gpu().getParity() ? 256 : 0;
+        Prim::FastFill fill;
+        fill.rect = {.pos = {{.x = 32, .y = int16_t(y + 60)}}, .size = {{.w = 16, .h = 4}}};
+        gpu().sendPrimitive(fill);
+        gpu().reinitialize(LiveGPU::config());
+        Prim::Rectangle rectangle(Color{{.r = 0, .g = 0xf8, .b = 0}});
+        rectangle.position = {{.x = 40, .y = 60}};
+        rectangle.size = {{.w = 4, .h = 4}};
+        gpu().sendPrimitive(rectangle);
+        CHECK(LiveGPU::readPixel(41, y + 61) == 0x03e0);
+        LiveGPU::flip();
+    }
+}

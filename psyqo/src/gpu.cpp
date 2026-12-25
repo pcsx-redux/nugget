@@ -153,6 +153,9 @@ void psyqo::GPU::applyConfiguration(const psyqo::GPU::Configuration &config) {
     } else {
         m_refreshRate = 50;
     }
+
+    // The reset left a drawing area of one pixel.
+    enableScissor();
 }
 
 void psyqo::GPU::initialize(const psyqo::GPU::Configuration &config) {

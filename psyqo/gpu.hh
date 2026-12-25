@@ -189,7 +189,11 @@ class GPU {
      *
      * @details This blocks until the transfer in progress, if any, and the
      * drawing are finished. The GPU gets reset, but the contents of VRAM stay:
-     * the clear setting of the configuration is not used.
+     * `MiscSetting::CLEAR_VRAM` is ignored, so clear what needs to be.
+     *
+     * Until the next frame flip, the screen shows the buffer at line 0. When
+     * `getParity` is 0, this is also the one that is being drawn, so the
+     * rest of the frame is drawn in plain sight.
      *
      * @param config The new settings.
      */
