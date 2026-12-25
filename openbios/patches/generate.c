@@ -50,6 +50,8 @@ uint32_t generate_hash_send_pad_1(uint32_t mask, unsigned len);
 uint32_t generate_mask_send_pad_1();
 uint32_t generate_hash_send_pad_2(uint32_t mask, unsigned len);
 uint32_t generate_mask_send_pad_2();
+uint32_t generate_hash_send_pad_3(uint32_t mask, unsigned len);
+uint32_t generate_mask_send_pad_3();
 
 /* C0 */
 uint32_t generate_hash_clear_card_1(uint32_t mask, unsigned len);
@@ -143,6 +145,12 @@ static const struct patch b0[] = {
         .mask = generate_mask_send_pad_2,
         .name = "_send_pad#2",
         .execute = "send_pad_2_execute",
+    },
+    {
+        .hash = generate_hash_send_pad_3,
+        .mask = generate_mask_send_pad_3,
+        .name = "_send_pad#3",
+        .execute = "send_pad_3_execute",
     },
 };
 

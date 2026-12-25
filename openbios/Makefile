@@ -76,6 +76,7 @@ patches/remove_ChgclrPAD_1.c \
 patches/remove_ChgclrPAD_2.c \
 patches/send_pad_1.c \
 patches/send_pad_2.c \
+patches/send_pad_3.c \
 patches/sio0_hook_1.c \
 \
 ../$(OPENBIOS_SHELL)/shell_data.o \
