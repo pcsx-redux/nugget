@@ -348,8 +348,14 @@ CESTER_TEST(exception_vector_is_also_at_zero, test_instance,
 )
 
 // What games find there through a null pointer: the address of the exception
-// handler in the vector's second word, and a null pointer at 0x140c.
+// handler in the vector's second word, and a null pointer at 0x140c. The first
+// kernel, on the SCPH-1000, has no A(B4h), its handler is at 0xc50, and it has
+// something else at 0x140c.
 CESTER_TEST(low_ram_through_null_pointers, test_instance,
+    if (!LOW[0x200 / 4 + 0xb4]) {
+        cester_assert_uint_eq(0x275a0c50, LOW[1]);
+        return;
+    }
     cester_assert_uint_eq(0x275a0c80, LOW[1]);
     cester_assert_uint_eq(0, LOW[0x140c / 4]);
 )
