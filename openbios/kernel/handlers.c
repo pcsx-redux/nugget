@@ -157,7 +157,10 @@ static void patchA0table() {
     *((uintptr_t *)(__ramA0table + 11)) |= 1;
 }
 
-static void clearFileError(struct File *file) { file->errno = PSXENOERR; }
+static int clearFileError(struct File *file) {
+    file->errno = PSXENOERR;
+    return 0;
+}
 
 static void *getB0table();
 static void *getC0table();
