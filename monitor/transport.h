@@ -93,7 +93,9 @@ void transportRecvBegin(uint16_t *type, uint16_t *len);
    If a byte is waiting, everything the host sends is read and dropped until
    the line has been quiet for MONITOR_STOP_QUIET_SPINS polls. Returns 1 when
    a 0 was among it - a frame start, which is all a host sends a running
-   target (a STOP frame) - and 0 when it was console text only. The frame is
+   target (a STOP frame) - and 0 when it was console text only. It also returns
+   0 after MONITOR_STOP_MAX_BYTES without a pause, so that a link that always
+   has data does not hold the target forever; the next call goes on. The frame is
    not parsed: the 8-byte SIO1 FIFO may well have overrun by the time the
    next interrupt comes, so its tail cannot be relied on. */
 int transportStopPending(void);

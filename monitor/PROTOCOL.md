@@ -388,6 +388,9 @@ STOP while RUNNING (`MON_CAP_STOP`):
   20000, about 7 ms on a retail CPU). If any of those bytes was `0x00`, the
   target stops with STOPPED INTERRUPT (section 7). Otherwise the bytes are
   dropped as console text and the interrupt goes on to the kernel.
+- After `MONITOR_STOP_MAX_BYTES` bytes without a pause (build-time, default
+  16384) the monitor gives up until the next interrupt, and no STOP is
+  reported.
 - The frame is not parsed or validated: any `0x00` counts. The SIO1 RX FIFO
   holds 8 bytes and a STOP frame is 11
   (`00 AA 55 0B 00 00 00 0B 00 16 00`), so its tail may be lost by the time
