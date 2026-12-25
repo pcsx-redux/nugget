@@ -91,26 +91,6 @@ bit 3. P = a word in BSS below 1MB. Columns are loads at P + n MB, and "past
 The probe restored RAM_SIZE after every arm and serial output continued, on
 every console.
 
-## pcsx-redux (interpreter, OpenBIOS)
-
-No arm raises an exception in Redux. Where silicon raises DBE, Redux loads
-return 0 (scratchpad edge, I/O gaps, 1F802100h+, EXP3) or FFFFFFFFh (past
-RAM, 1FC80000h+, EXP1 past 1F07FFFFh), and stores are dropped. Other
-differences:
-- lw BF800000h returns the scratchpad word, and lw BF800400h returns the value
-  of the earlier sw 1F800400h. Redux maps a scratchpad that has no 1KB limit
-  and is reachable through KSEG1.
-- 1F801E80h-1F802000h read 0 (silicon FFFFFFFFh). 1F802080h returns 58534350h
-  (the Redux ID register). 1F801C00h reads 0.
-- 1FC7FFFCh reads 0 (OpenBIOS, not a retail BIOS; not a gap).
-- EXP1 1F000000h reads FFFFFFFFh (silicon 0 on SCPH-1001, SCPH-5501 and SCPH-7001,
-  FFFFFFFFh on the SCPH-9002).
-- RAM_SIZE windows: Redux narrows the window (FFFFFFFFh past it, no DBE), but
-  maps an enabled /RAS1 onto the RAM mirror. Under 0111 it reads P at 4M/6M
-  and the store at 4M lands on P. Under 1100 and 0100 it reads P/P+1M where
-  silicon reads FFFFFFFFh and writes the store into RAM. Under 1111 its window
-  stops at 8MB (FFFFFFFFh), which matches silicon's values.
-
 ## Method
 
 Each arm runs from KSEG1 with IRQs masked. The 80000080h vector is pointed at

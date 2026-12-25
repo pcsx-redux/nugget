@@ -48,8 +48,8 @@ SOFTWARE.
 // clang-format off
 
 // A hardware interrupt landing on a branch that sits in the delay slot of a
-// taken branch. See pair.s. Where silicon reports EPC/BD for this case is not
-// measured yet: the OBS line below is there so a hardware run can tell.
+// taken branch. See pair.s. EPC is the inner branch and Cause.BD is set; the OBS
+// line below prints what a run reports.
 
 #ifndef TIMER_TARGET
 #define TIMER_TARGET 300

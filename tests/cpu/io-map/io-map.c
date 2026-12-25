@@ -28,10 +28,6 @@ SOFTWARE.
 // error, where each device window ends, and what the unused words read as.
 // Every access is one lw from uncached code with interrupts masked and the
 // exception caught (bus_op, shared with bus-boundary).
-//
-// The emulator raises a bus error past the scratchpad, on its interpreter. The
-// other cases need every unused word and window end right, and it has some of
-// them wrong.
 
 #include <stdint.h>
 
