@@ -10,7 +10,7 @@ A README in each group says for every test what it checks, how much that matters
 2. Some games or homebrew depend on it, or it shows as a glitch.
 3. Exact hardware behavior that no game is known to need.
 
-Levels 1 and 2 name the game, the issue or the ordinary code that they rest on. Start with level 1 of `cpu/`, then of `dma/`, `timers/`, `gpu/`, `gte/`, `cdrom/` and `sio/`.
+Levels 1 and 2 name the game, the issue or the ordinary code that they rest on. Start with level 1 of `cpu/`, then of `dma/`, `timers/`, `gpu/`, `gte/`, `cdrom/`, `spu/`, `sio/` and `bus/`. `bios/` is for those who write a BIOS or replace its calls.
 
 A test is a plain ps-exe that needs nothing from PCSX-Redux. Exceptions are some in `tooling/`, and tests whose row says so. It prints with the BIOS function putchar (B0h, function 3Dh), so show that output. Most print a summary at the end, such as `Synthesis: SUCCESS Tests: 32 | Passing: 32 | Failing: 0`; the pattern for each test is in `run-emulator.sh`. After that they run `break` with code 4 and the exit code in $a0. Build them without `PCSX_TESTS=true`: that setting leaves out the cases that PCSX-Redux fails.
 
@@ -18,8 +18,8 @@ A test is a plain ps-exe that needs nothing from PCSX-Redux. Exceptions are some
 
 | Group | What goes in it |
 |---|---|
-| `bios/` | the kernel and BIOS services: exe loading, boot state, BIOS memory card calls, the shell |
-| `bus/` | the memory control registers and bus behaviour: DEV2/DEV8/EXP2 widths, Delay/Size, MMIO write masking, load timings |
+| [`bios/`](bios/) | the BIOS: kernel calls, C library, memory card and CD-ROM file systems, the start from a disc, the shell |
+| [`bus/`](bus/) | the memory control registers and bus behaviour: DEV2/DEV8/EXP2 widths, Delay/Size, MMIO write masking, load timings |
 | [`cdrom/`](cdrom/) | the CD-ROM controller and what streams from it |
 | [`cpu/`](cpu/) | the R3000A and cop0: branches, delay slots, caches, SR/Cause, multiply timing |
 | [`dma/`](dma/) | the DMA controller itself; GPU-side DMA tests sit in `gpu/` |
@@ -31,7 +31,7 @@ A test is a plain ps-exe that needs nothing from PCSX-Redux. Exceptions are some
 | `psyqo/` | tests that build against psyqo and check psyqo's own behaviour |
 | `pocketstation/` | the PocketStation itself: its ARM CPU, memory map, IR and LCD, reached from the PS1 through the memory card port |
 | [`sio/`](sio/) | serial ports: memory cards, multitap, rumble, tap cards, SIO1 |
-| `spu/` | the SPU, and the players that drive it |
+| [`spu/`](spu/) | the SPU, and the players that drive it |
 | [`timers/`](timers/) | the root counters |
 | `tooling/` | the debugging tools: allocation tracking, msan, pcdrv, the profiler, stack bounds |
 
