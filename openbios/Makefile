@@ -152,6 +152,13 @@ ifneq ($(INSTALL_TTY_CONSOLE),)
 CPPFLAGS += -DOPENBIOS_INSTALL_TTY_CONSOLE
 endif
 
+ifneq ($(ROM_REGION),)
+ifneq ($(filter A E J,$(firstword $(ROM_REGION))),$(ROM_REGION))
+$(error ROM_REGION has to be A, E or J)
+endif
+LDFLAGS += -Wl,--defsym=__openbios_rom_region=$(shell printf '%d' "'$(ROM_REGION)")
+endif
+
 ifneq ($(LOG_PATCHES),)
 CPPFLAGS += -DOPENBIOS_LOG_PATCHES
 endif
