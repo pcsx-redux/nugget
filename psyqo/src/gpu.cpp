@@ -631,12 +631,17 @@ bool psyqo::GPU::isChainTransferred() const {
 
 uintptr_t psyqo::GPU::armTimer(uint32_t deadline, eastl::function<void(uint32_t)> &&callback) {
     m_timers.emplace_back(eastl::move(callback), deadline, 0, 0, false);
+    return numberTimer();
+}
+
+uintptr_t psyqo::GPU::numberTimer() {
+    m_timers.back().serial = m_nextTimerSerial++;
     return reinterpret_cast<uintptr_t>(&m_timers.back());
 }
 
 uintptr_t psyqo::GPU::armPeriodicTimer(uint32_t interval, eastl::function<void(uint32_t)> &&callback) {
     m_timers.emplace_back(eastl::move(callback), m_currentTime + interval, interval, 0, true);
-    return reinterpret_cast<uintptr_t>(&m_timers.back());
+    return numberTimer();
 }
 
 void psyqo::GPU::changeTimerPeriod(uintptr_t id, uint32_t period, bool reset) {
@@ -705,6 +710,10 @@ void psyqo::GPU::pumpCallbacks() {
     // Both advance before any callback runs: one that pumps must not count these hblanks again.
     uint32_t currentTime = m_currentTime = m_currentTime + (hsyncCounter - lastHSyncCounter) * US_PER_HBLANK;
     m_lastHSyncCounter = hsyncCounter;
+    // Timers armed from here on for exactly this moment wait for the next pump, so that a callback
+    // which arms one for now cannot hold us here forever. Those whose deadline has passed run in
+    // this pump: a callback that adds a period to its last deadline catches up.
+    const uint32_t firstNewSerial = m_nextTimerSerial;
     bool done = false;
     while (!done) {
         done = true;
@@ -712,6 +721,7 @@ void psyqo::GPU::pumpCallbacks() {
             auto &timer = *it;
             if (timer.paused || timer.cancelled) continue;
             if ((int32_t)(timer.deadline - currentTime) > 0) continue;
+            if ((timer.deadline == currentTime) && ((int32_t)(timer.serial - firstNewSerial) >= 0)) continue;
             // The callback may arm timers, cancel any of them, its own included, or pump.
             if (timer.periodic) {
                 timer.deadline += timer.period;

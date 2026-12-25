@@ -599,9 +599,12 @@ class GPU {
      * deadline. The deadline can be computed based on the return value of the `now()` method. It
      * is okay if the deadline rolls over their 32 bits span. Simply doing
      * `gpu().now() + DELAY_IN_MICROSECONDS` will still work, as long as the delay isn't greater
-     * than 30 minutes. Single-use timers will automatically be disabled upon being fired, and
-     * their id will no longer be valid. The returned id is guaranteed to be unique across active
-     * timers, but may collide with the id of timers that got canceled or got disabled on their own.
+     * than 30 minutes. A timer which the callback of another timer arms for the current time fires in
+     * the next `pumpCallbacks`. One whose deadline has already passed fires in the same one, so a
+     * callback that arms the next timer at its own deadline plus a period makes up for late frames.
+     * Single-use timers will automatically be disabled upon being fired, and their id will no longer
+     * be valid. The returned id is guaranteed to be unique across active timers, but may collide
+     * with the id of timers that got canceled or got disabled on their own.
      * @param deadline The deadline of the timer in microseconds.
      * @param callback The callback function to be called when the timer expires. Its argument is the
      * current time, as `now()` returns it.
@@ -717,6 +720,7 @@ class GPU {
     void scheduleOTC(uintptr_t *start, uint32_t count);
     void checkOTCAndTriggerCallback();
     void applyConfiguration(const Configuration &config);
+    uintptr_t numberTimer();
     void pumpWhileWaiting();
     void prepareForTakeover();
 
@@ -744,8 +748,12 @@ class GPU {
         bool cancelled = false;
         // How many calls to the callback of a periodic timer are under way.
         uint8_t running = 0;
+        // Counts the timers in the order they were armed.
+        uint32_t serial = 0;
     };
+    // New timers go to the end.
     eastl::fixed_list<Timer, 32> m_timers;
+    uint32_t m_nextTimerSerial = 0;
     struct ScheduledOTC {
         uintptr_t *start;
         uint32_t count;
