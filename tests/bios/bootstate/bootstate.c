@@ -105,7 +105,7 @@ int main() {
     ramsyscall_printf("BOOTSTATE cop0 EPC %08x\n", g_entryRegs[36]);
     ramsyscall_printf("BOOTSTATE cop0 DCIC %08x\n", g_entryRegs[37]);
     for (unsigned i = 0; i < s_n; i++) ramsyscall_printf("BOOTSTATE hw %s %08x\n", s_hwNames[i], s_hw[i]);
-    ramsyscall_printf("BOOTSTATE farm cu2_at_entry %d\n", haveGte);
+    ramsyscall_printf("BOOTSTATE cu2_at_entry %d\n", haveGte);
     if (1) {
         ramsyscall_printf("BOOTSTATE gte OFX %08x OFY %08x H %08x ZSF3 %08x ZSF4 %08x FLAG %08x\n", gte[0], gte[1],
                           gte[2], gte[3], gte[4], gte[5]);
