@@ -330,7 +330,7 @@ void SnowflakeScene::frame() {
     }
     if (m_overflow) {
         psyqo::Color red{{.r = 255, .g = 64, .b = 64}};
-        font.chainprintf(gpu, {{.x = 16, .y = 192}}, red, "STACK OVERFLOW: %u bytes is too small", STACK_SIZE);
+        font.chainprintf(gpu, {{.x = 16, .y = 192}}, red, "STACK OVERFLOW: %u is too small", STACK_SIZE);
     } else if (m_stackUsed) {
         font.chainprintf(gpu, {{.x = 16, .y = 192}}, grey, "stack used: %u of %u bytes", m_stackUsed, STACK_SIZE);
     }

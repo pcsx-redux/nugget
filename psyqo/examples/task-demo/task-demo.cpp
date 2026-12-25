@@ -62,13 +62,17 @@ class TaskDemoScene final : public psyqo::Scene {
 TaskDemo taskDemo;
 TaskDemoScene taskDemoScene;
 
-// Takes the first line off the text. A line ends with LF or CR LF, and the
+// Takes the first line off the text. A line ends with CR LF, LF, or CR, and the
 // last one may have no end at all.
 eastl::string_view takeLine(eastl::string_view& text) {
-    auto pos = text.find('\n');
+    auto pos = text.find_first_of("\r\n");
     auto line = text.substr(0, pos);
-    text.remove_prefix(pos == eastl::string_view::npos ? text.length() : pos + 1);
-    if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+    text.remove_prefix(line.length());
+    if (text.substr(0, 2) == "\r\n") {
+        text.remove_prefix(2);
+    } else if (!text.empty()) {
+        text.remove_prefix(1);
+    }
     return line;
 }
 

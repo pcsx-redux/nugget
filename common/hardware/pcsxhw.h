@@ -33,7 +33,8 @@ SOFTWARE.
 static __inline__ void pcsx_putc(int c) { *((volatile char* const)0x1f802080) = c; }
 static __inline__ void pcsx_debugbreak() { *((volatile char* const)0x1f802081) = 0; }
 static __inline__ void pcsx_execSlot(uint8_t slot) { *((volatile uint8_t* const)0x1f802081) = slot; }
-/* The same, with two values that the handler finds in a0 and a1. */
+/* The same, with two values that the handler finds in a0 and a1. PCSX-Redux's
+   recompilers can show it older values there; the interpreter does not. */
 static __inline__ void pcsx_execSlotWithArgs(uint8_t slot, const void* arg0, const void* arg1) {
     register const void* a0 asm("a0") = arg0;
     register const void* a1 asm("a1") = arg1;
