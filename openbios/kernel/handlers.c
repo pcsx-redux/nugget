@@ -120,12 +120,16 @@ static void installExceptionHandler() {
 #define EXCEPTION_STACK_SIZE 0x800
 
 static uint32_t s_exceptionStack[EXCEPTION_STACK_SIZE];
-void *g_exceptionStackPtr = s_exceptionStack + EXCEPTION_STACK_SIZE;
+// The functions of an element may store their four arguments in their caller's
+// frame, at the stack pointer and up.
+#define EXCEPTION_STACK_TOP (s_exceptionStack + EXCEPTION_STACK_SIZE - 4)
+void *g_exceptionStackPtr = EXCEPTION_STACK_TOP;
 
 struct JmpBuf *g_exceptionJmpBufPtr = NULL;
 static struct JmpBuf defaultExceptionJmpBuf = {
     .ra = (uint32_t)returnFromException,
-    .sp = (uint32_t)s_exceptionStack + EXCEPTION_STACK_SIZE,
+    // One word lower, as in the retail kernel. B(18h) hands this out.
+    .sp = (uint32_t)(EXCEPTION_STACK_TOP - 1),
     .s8 = 0,
     .s0 = 0,
     .s1 = 0,
