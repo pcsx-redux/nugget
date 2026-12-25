@@ -31,6 +31,7 @@ SOFTWARE.
 #include "common/hardware/hwregs.h"
 #include "common/hardware/irq.h"
 #include "common/hardware/sio.h"
+#include "common/psxlibc/direntry.h"
 #include "common/syscalls/syscalls.h"
 
 // The kernel's memory card calls that syscalls.h has no wrapper for, and the
@@ -39,16 +40,34 @@ SOFTWARE.
     NUGGET_BIOS_THUNK(cu_##name, table, number)  \
     NUGGET_BIOS_EXTERN ret __nugget_bios_cu_##name(__VA_ARGS__);
 
+CARD_CALL(buInit, 0xa0, 0x55, int, void)
+CARD_CALL(cardInfo, 0xa0, 0xab, int, int port)
 CARD_CALL(cardLoad, 0xa0, 0xac, int, int port)
 CARD_CALL(cardAuto, 0xa0, 0xad, int, int flag)
+CARD_CALL(cardWriteTest, 0xa0, 0xaf, int, int port)
+CARD_CALL(padInit2, 0xb0, 0x15, int, uint32_t type, uint32_t* buttons, int a, int b)
+CARD_CALL(padDr, 0xb0, 0x16, uint32_t, void)
 CARD_CALL(lseek, 0xb0, 0x33, int, int fd, int offset, int whence)
+CARD_CALL(getc, 0xb0, 0x3a, int, int fd)
+CARD_CALL(putc, 0xb0, 0x3b, int, int c, int fd)
 CARD_CALL(format, 0xb0, 0x41, int, const char* device)
+CARD_CALL(firstFile, 0xb0, 0x42, struct DirEntry*, const char* pattern, struct DirEntry* entry)
+CARD_CALL(nextFile, 0xb0, 0x43, struct DirEntry*, struct DirEntry* entry)
+CARD_CALL(rename, 0xb0, 0x44, int, const char* from, const char* to)
 CARD_CALL(erase, 0xb0, 0x45, int, const char* name)
+CARD_CALL(undelete, 0xb0, 0x46, int, const char* name)
+CARD_CALL(delDrv, 0xb0, 0x48, int, const char* name)
 CARD_CALL(initCard, 0xb0, 0x4a, int, int pads)
 CARD_CALL(startCard, 0xb0, 0x4b, int, void)
 CARD_CALL(stopCard, 0xb0, 0x4c, int, void)
+CARD_CALL(cardInfoSub, 0xb0, 0x4d, int, int port)
+CARD_CALL(getErrno, 0xb0, 0x54, int, void)
+CARD_CALL(getError, 0xb0, 0x55, int, int fd)
 CARD_CALL(getB0Table, 0xb0, 0x57, void**, void)
+CARD_CALL(cardChan, 0xb0, 0x58, int, void)
+CARD_CALL(clearPad, 0xb0, 0x5b, int, int flag)
 CARD_CALL(cardStatus, 0xb0, 0x5c, int, int slot)
+CARD_CALL(cardWait, 0xb0, 0x5d, int, int slot)
 #define CU(name) __nugget_bios_cu_##name
 
 #define LOG(...) ramsyscall_printf(__VA_ARGS__)

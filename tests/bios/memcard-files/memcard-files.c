@@ -45,6 +45,7 @@ SOFTWARE.
 
 #include "../memcard-files/card-util.h"
 #include "common/hardware/hwregs.h"
+#include "common/kernel/openbios.h"
 #include "common/psxlibc/stdio.h"
 
 #ifndef MEMCARD_PORT
@@ -54,13 +55,10 @@ SOFTWARE.
 #define PORT (MEMCARD_PORT << 4)
 #define FILE_NAME (MEMCARD_PORT == 0 ? "bu00:BIMEMTEST-FILES" : "bu10:BIMEMTEST-FILES")
 
-// In the emulator the kernel is OpenBIOS, which goes to another sector.
+// For what never returns, or destroys the card, on the retail kernel.
 #ifdef PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-// For what never returns on the retail kernel.
 #define CESTER_OPENBIOS_TEST CESTER_TEST
 #else
-#define CESTER_MAYBE_TEST CESTER_TEST
 #define CESTER_OPENBIOS_TEST CESTER_SKIP_TEST
 #endif
 
@@ -307,7 +305,7 @@ CESTER_TEST(read_inside_the_file, ti,
 // Only the start of a transfer is checked against the file size. What lies past
 // the end comes from sector 24h, the first spare sector for broken ones, and
 // the call reports success.
-CESTER_MAYBE_TEST(read_past_the_end, ti,
+CESTER_TEST(read_past_the_end, ti,
     cester_assert_int_eq(1, s_ready);
     if (s_ready) {
         clearBuffer();
@@ -326,8 +324,66 @@ CESTER_MAYBE_TEST(read_past_the_end, ti,
     }
 )
 
-// The same for a write: the second half lands in sector 24h.
-CESTER_MAYBE_TEST(write_past_the_end, ti,
+// Of more sectors than one past the end, only the first comes from sector 24h.
+// The retail kernel goes on with sectors 0, 1, 2 and so on: the header of the
+// card and the directory. OpenBIOS reads no more.
+CESTER_TEST(read_far_past_the_end, ti,
+    cester_assert_int_eq(1, s_ready);
+    if (s_ready) {
+        int filled = put(s_first * 64 + 62, 162);
+        cester_assert_int_eq(1, filled);
+        clearBuffer();
+        int fd = syscall_open(FILE_NAME, PSXF_READ);
+        CU(lseek)(fd, 0x1f00, 0);
+        int n = syscall_read(fd, s_buffer, 0x300);
+        int pos = position(fd);
+        syscall_close(fd);
+        int header = sectorRead(PORT, 0, s_frame) == DONE && same(s_buffer + 0x180, s_frame, 128);
+        int untouched = isAll(s_buffer + 0x180, 0x180, 0xaa);
+        LOG("MCF read 300h at 1F00h of 2000h: returned %x, position %x, data %d %d, sector 24h %d, then sector 0 %d, or nothing %d\n", n, pos, holds(s_buffer, 162), holds(s_buffer + 0x80, 163), holds(s_buffer + 0x100, 200), header, untouched);
+        cester_assert_int_eq(0x300, n);
+        cester_assert_int_eq(0x2200, pos);
+        cester_assert_int_eq(1, holds(s_buffer, 162));
+        cester_assert_int_eq(1, holds(s_buffer + 0x80, 163));
+        cester_assert_int_eq(1, holds(s_buffer + 0x100, 200));
+        int openBios = isOpenBiosPresent();
+        cester_assert_int_eq(openBios, untouched);
+        cester_assert_int_eq(!openBios, header);
+    }
+)
+
+// A write like that would destroy the card on the retail kernel.
+CESTER_OPENBIOS_TEST(write_far_past_the_end, ti,
+    cester_assert_int_eq(1, s_ready);
+    if (s_ready) {
+        static uint8_t before[3][128];
+        int good = 1;
+        for (int s = 0; s < 3; s++) good = good && sectorRead(PORT, s, before[s]) == DONE;
+        good = good && put(0x24, 200);
+        for (int i = 0; i < 6; i++) fill(s_buffer + i * 0x80, 0x80, 310 + i);
+        int fd = syscall_open(FILE_NAME, PSXF_WRITE);
+        CU(lseek)(fd, 0x1f00, 0);
+        int n = syscall_write(fd, s_buffer, 0x300);
+        int pos = position(fd);
+        syscall_close(fd);
+        int inside = sectorHolds(s_first * 64 + 62, 310) && sectorHolds(s_first * 64 + 63, 311);
+        int spare = sectorHolds(0x24, 312);
+        int kept = 0;
+        for (int s = 0; s < 3; s++) kept += sectorRead(PORT, s, s_frame) == DONE && same(s_frame, before[s], 128);
+        LOG("MCF write 300h at 1F00h of 2000h: returned %x, position %x, inside %d, sector 24h %d, sectors 0 to 2 kept %d\n", n, pos, inside, spare, kept);
+        for (int s = 0; s < 3; s++) if (kept != 3) putBack(s, before[s]);
+        good = good && put(s_first * 64 + 63, 163) && put(0x24, 200);
+        cester_assert_int_eq(1, good);
+        cester_assert_int_eq(0x300, n);
+        cester_assert_int_eq(0x2200, pos);
+        cester_assert_int_eq(1, inside);
+        cester_assert_int_eq(1, spare);
+        cester_assert_int_eq(3, kept);
+    }
+)
+
+// A write of one sector past the end: the second half lands in sector 24h.
+CESTER_TEST(write_past_the_end, ti,
     cester_assert_int_eq(1, s_ready);
     if (s_ready) {
         fill(s_buffer, 0x80, 300);

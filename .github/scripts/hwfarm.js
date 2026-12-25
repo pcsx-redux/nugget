@@ -40,6 +40,7 @@ const TESTS = [
     'kernel-heap;bios/kernel-heap/kernel-heap',
     'kernel-setconf;bios/kernel-setconf/kernel-setconf',
     'kernel-files;bios/kernel-files/kernel-files',
+    'cd-conformance;bios/cd-conformance/cd-conformance',
     'tty-circ;bios/tty-circ/tty-circ',
     'libc-conformance;bios/libc-conformance/libc-conformance',
     'kernel-lib;bios/kernel-lib/kernel-lib',
@@ -174,6 +175,7 @@ const TESTS = [
     'sio0-txen-latch;sio/txen-latch/sio0-txen-latch',
     'setmem;bios/setmem/setmem',
     'pad-timeout;bios/pad-timeout/pad-timeout',
+    'ack-wait;bios/ack-wait/ack-wait',
     'cd-host-ports;cdrom/host-ports/cd-host-ports',
     'cd-command-overlap;cdrom/command-overlap/cd-command-overlap',
     'cd-decoder-regs;cdrom/decoder-regs/cd-decoder-regs',
@@ -192,6 +194,9 @@ const TESTS = [
     'memcard-bios;bios/memcard-bios/memcard-bios;memcard-slot1',
     'memcard-bios-slot2;bios/memcard-bios-slot2/memcard-bios-slot2;memcard-slot2',
     'memcard-files-slot2;bios/memcard-files-slot2/memcard-files-slot2;memcard-slot2',
+    // The other slot has to be empty.
+    'card-conformance;bios/card-conformance/card-conformance;memcard-slot1',
+    'card-conformance-slot2;bios/card-conformance-slot2/card-conformance-slot2;memcard-slot2',
     // It needs slot 2 empty, and fails without calling format when something
     // answers there. The feature keeps it off the consoles with a card in slot 2.
     'format-no-card;bios/format-no-card/format-no-card;memcard-slot1',
@@ -221,6 +226,9 @@ for (const s of ['edges-clipping', 'line-endpoints-mask-bit', 'edge-walker-stres
 // run, so a new test cannot be left out by accident.
 const SKIPS = [
     'bios/memcard-files/memcard-files|writes to the card in slot 1; the farm runs the slot 2 build',
+    'bios/card-conformance-no-writes/card-conformance-no-writes|for a console whose slots are not known; card-conformance has the same cases and more',
+    'bios/pad-empty-port/pad-empty-port|the emulator logs the accesses to SIO0, so it only runs there',
+    'bios/card-write-error/card-write-error|a save state makes the card report the write error, so it only runs in the emulator',
     'mdec/bsdec/bsdec|needs a captured bs-in.bin staged beside it',
     'cpu/bcc-bits/bcc-bits|probe: prints timings, no verdict',
     'cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints timings, no verdict',
@@ -228,6 +236,7 @@ const SKIPS = [
     'psyqo/cdrom/cdrom|needs its own disc',
     'cdrom/str-player/str-player|needs its own disc',
     'cdrom/archive/archive|needs its own disc',
+    'bios/cd-boot/cd-boot|needs to be booted from its own discs',
     'cdrom/commands/cdrom-commands|needs the disc from cdrom/common/create-test-iso.lua',
     'cdrom/reading/cdrom-reading|needs the disc from cdrom/common/create-test-iso.lua',
     'cdrom/playback/cdrom-playback|needs the disc from cdrom/common/create-test-iso.lua',

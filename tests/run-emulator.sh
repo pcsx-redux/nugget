@@ -36,6 +36,8 @@ TESTS=(
     "kernel-heap;bios/kernel-heap/kernel-heap;interpreter dynarec;$CESTER;"
     "kernel-setconf;bios/kernel-setconf/kernel-setconf;interpreter dynarec;$CESTER;"
     "kernel-files;bios/kernel-files/kernel-files;interpreter dynarec;$CESTER;"
+    "cd-conformance;bios/cd-conformance/cd-conformance;interpreter dynarec;$CESTER;-exec dofile('tests/bios/cd-conformance/make-disc.lua')('full');240"
+    "cd-conformance-no-disc;bios/cd-conformance/cd-conformance;interpreter dynarec;$CESTER;"
     "tty-circ;bios/tty-circ/tty-circ;interpreter dynarec;$CESTER;"
     "libc-conformance;bios/libc-conformance/libc-conformance;interpreter dynarec;$CESTER;"
     "cop0;cpu/cop0/cop0;interpreter;$CESTER;-debugger"
@@ -148,6 +150,11 @@ TESTS=(
     "memcard;sio/memcard/memcard;interpreter;^memcard port 0: all [0-9]+ checks passed;;240"
     "memcard-bios;bios/memcard-bios/memcard-bios;interpreter;^memcard-bios port 0: all [0-9]+ checks passed;;120"
     "memcard-files;bios/memcard-files/memcard-files;interpreter;$CESTER;;120"
+    "card-conformance;bios/card-conformance/card-conformance;interpreter dynarec;$CESTER;-exec PCSX.settings.emulator.Mcd2Inserted=false;240"
+    "card-conformance-no-writes;bios/card-conformance-no-writes/card-conformance-no-writes;interpreter dynarec;$CESTER;-exec PCSX.settings.emulator.Mcd1Inserted=false;120"
+    "card-write-error;bios/card-write-error/card-write-error;interpreter dynarec;$CESTER;-exec dofile('tests/bios/card-write-error/setup.lua');240"
+    "pad-empty-port;bios/pad-empty-port/pad-empty-port;interpreter;$CESTER;-debugger -exec dofile('tests/bios/pad-empty-port/setup.lua')"
+    "ack-wait;bios/ack-wait/ack-wait;interpreter dynarec;$CESTER;"
     "memcard-pad;sio/memcard-pad/memcard-pad;interpreter;^memcard-pad port 0: all [0-9]+ checks passed;;120"
     "memcard-eject;sio/memcard-eject/memcard-eject;interpreter dynarec;^memcard-eject: all [0-9]+ checks passed;-exec dofile('tests/sio/memcard-eject/setup.lua');240"
     "memset;libc/memset/memset;interpreter dynarec;$CESTER;"
@@ -191,6 +198,22 @@ for s in edges-clipping line-endpoints-mask-bit edge-walker-stress texture-basic
          uv-overflow slanted-gouraud dither-semi dither-classes tex-depth-3 semi-gate narrow-area; do
     TESTS+=("gpu-raster-$s;gpu/raster/$s/gpu-raster-$s;interpreter;$CESTER;")
 done
+# Booted from its disc by the kernel, see run_one. The disc's SYSTEM.CNF, and
+# what the program has to find: EvCBs, TCBs, stack top, stack pointer, a0,
+# arguments. The kernel's own stack pointer is not fixed.
+while read -r variant events threads stack sp argc args; do
+    TESTS+=("cd-boot-$variant;bios/cd-boot/cd-boot;interpreter dynarec;^cd-boot: events $events threads $threads \(safe\) stack $stack sp $sp a0 $argc a1 0 args \[$args\]$;-fastboot -exec dofile('tests/bios/cd-conformance/make-disc.lua')('$variant')")
+done <<'END'
+full 12 5 801ffe00 801ffe00 1
+none 10 4 801fff00 801fff00 1
+args 12 5 801ffe00 801ffe00 1 one two
+loadexec 12 5 801ffe00 801fff00 1 loadexec
+event 12 4 00000000 801f[0-9a-f]{4} 1
+tcb 10 5 00000000 801f[0-9a-f]{4} 1
+boot 10 4 00000000 801f[0-9a-f]{4} 1
+blank 10 4 00000000 801f[0-9a-f]{4} 1
+junk 10 4 00000000 801f[0-9a-f]{4} 1
+END
 PROBE='^SUMMARY name=[^ ]+ passed=[1-9][0-9]* failed=0'
 TESTS+=("2mb-vram-bank-probe-1mb;gpu/2mb-vram/bank-probe/bank-probe;interpreter;$PROBE;")
 TESTS+=("2mb-vram-clut-y-fold-1mb;gpu/2mb-vram/clut-y-fold/clut-y-fold;interpreter;$PROBE;")
@@ -276,6 +299,7 @@ SKIPS=(
     "bios/memcard-bios-slot2/memcard-bios-slot2|the memcard-bios test built for slot 2, for the farm console whose test card is there"
     "bios/memcard-files-slot2/memcard-files-slot2|the memcard-files test built for slot 2, for the farm console whose test card is there"
     "bios/format-no-card/format-no-card|needs slot 2 empty, and the emulator has a card in it"
+    "bios/card-conformance-slot2/card-conformance-slot2|the card-conformance test built for slot 2, for the farm console whose test card is there"
     "bios/rom-speed/rom-speed|measures the console's ROM and waits for a DUART that is not there; the emulator does neither"
     "sio/card-commands-slot2/card-commands-slot2|the card-commands test built for slot 2, for the farm console whose test card is there"
     "sio/pad-config-port2/pad-config-port2|the pad-config test built for port 2, for the farm console whose DualShock 2 is there"
@@ -327,9 +351,12 @@ run_one() {
     local home="$LOGS/home-$name-$cpu"
     mkdir -p "$home"
     extra=${extra//@HOME@/$home}
+    # A test that skips the shell of the BIOS boots from the disc it made.
+    local load=(-loadexe "tests/$exe.ps-exe")
+    [[ $extra == *-fastboot* ]] && load=()
     # shellcheck disable=SC2086
     HOME="$home" XDG_CONFIG_HOME="$home/.config" timeout -k 10 "$limit" "$EMU" -no-ui -run -stdout -testmode "-$cpu" \
-        "${BIOSFLAG[@]}" $extra -loadexe "tests/$exe.ps-exe" > "$log" 2>&1
+        "${BIOSFLAG[@]}" $extra ${load[@]+"${load[@]}"} > "$log" 2>&1
     local rc=$?
     local line
     line=$(sed 's/\x1b\[[0-9;]*m//g' "$log" | tr -d '\r' | grep -aE "$token" | tail -1)
