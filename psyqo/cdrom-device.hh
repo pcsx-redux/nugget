@@ -646,6 +646,21 @@ class CDRomDevice final : public CDRom {
      * playback may just have ended, and aborts during any other one. Pausing the playback will not
      * stop the CDRom drive motor, which means that another `playCDDA`
      * call will start playing faster than if the motor was stopped.
+     *
+     * `resumeCDDA` goes on from wherever the head is, in whatever mode the
+     * drive is in. After anything else that uses the drive, such as loading
+     * a file, that is no longer the song. To load in the middle of one, ask
+     * for the location, pause, and start from there again once the drive is
+     * idle:
+     *
+     * @code
+     * cdrom.getPlaybackLocation(&m_location, [](auto) {});
+     * cdrom.pauseCDDA();
+     * // when the playCDDA callback is called for the second time:
+     * loader.readFile("LEVEL2.BIN;1", parser, [this](auto &&data) {
+     *     cdrom.playCDDATrack(m_location.absolute, ...);
+     * });
+     * @endcode
      */
     void pauseCDDA();
 
@@ -667,9 +682,10 @@ class CDRomDevice final : public CDRom {
      * a `PlaybackLocation` structure, which will contain the relative
      * and absolute MSF values, the current track number, and the current
      * index. The callback will be called with a null pointer if the
-     * location could not be retrieved, which is the case when nothing is
-     * playing. This must not be called during an operation other than the
-     * playback, nor before the callback of a previous call.
+     * location could not be retrieved, which includes any time nothing
+     * is playing: before the first call of the `playCDDA` callback, after
+     * `pauseCDDA` or `stopCDDA`, or while the drive is reading. Only one
+     * request can be pending at a time.
      *
      * @param location If provided, the location will be stored here. The other
      * overload stores it in the device, until the next call.
