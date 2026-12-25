@@ -24,6 +24,8 @@ SOFTWARE.
 
 */
 
+#include <EASTL/type_traits.h>
+
 #include "psyqo/task.hh"
 #include "snitch_all.hpp"
 
@@ -143,4 +145,42 @@ TEST_CASE("TaskQueue: a finally handler set by the catch handler waits for its o
     CHECK(c.finishedAgain == 0);
     s_held->resolve();
     CHECK(c.finishedAgain == 1);
+}
+
+// --- Moving ---
+
+static_assert(!eastl::is_copy_constructible_v<TaskQueue>);
+static_assert(!eastl::is_copy_assignable_v<TaskQueue>);
+
+TEST_CASE("TaskQueue: a moved queue runs all of its tasks", "[task-queue-move]") {
+    static TaskQueue::Task* s_held;
+    static unsigned s_second, s_finished;
+    static TaskQueue* s_queue;
+    auto setUp = [](TaskQueue& queue) {
+        s_second = s_finished = 0;
+        queue.startWith([](auto task) { s_held = task; })
+            .then([](auto task) {
+                s_second++;
+                task->resolve();
+            })
+            .finally([](auto queue) {
+                s_finished++;
+                s_queue = queue;
+            });
+    };
+    auto check = [](TaskQueue& queue) {
+        queue.run();
+        s_held->resolve();
+        CHECK(s_second == 1u);
+        CHECK(s_finished == 1u);
+        CHECK(s_queue == &queue);
+        CHECK(!queue.isRunning());
+    };
+    TaskQueue first;
+    setUp(first);
+    TaskQueue second = eastl::move(first);
+    check(second);
+    setUp(second);
+    first = eastl::move(second);
+    check(first);
 }
