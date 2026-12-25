@@ -24,7 +24,11 @@ SOFTWARE.
 
 */
 
-// A checkered ground plane, drawn four different ways, cycling on Cross.
+// A checkered ground plane, drawn four different ways, cycling on Cross. The
+// camera sways, as the texture of a still floor is only bent, and that of a
+// moving one swims. Until a button is pressed, the way changes by itself each
+// time the camera is back where it began. Pictures taken PERIOD vblanks apart
+// show the same view, to compare them.
 //
 // The point of the example is that all four look different, and that the
 // differences are the entire argument for polygon subdivision:
@@ -41,6 +45,7 @@ SOFTWARE.
 //
 // Up and Down move the distance at which Active stops dividing, so you can
 // walk the boundary across the floor and watch the cracks move with it.
+// Triangle stops the camera.
 //
 // Square cycles a wireframe over the floor: off, drawn on top of the
 // textured floor, or on its own. Quad edges are yellow. The B-C diagonal, which
@@ -52,12 +57,14 @@ SOFTWARE.
 #include <stdint.h>
 
 #include "psyqo/application.hh"
+#include "psyqo/bump-allocator.hh"
 #include "psyqo/fixed-point.hh"
 #include "psyqo/font.hh"
 #include "psyqo/fragments.hh"
 #include "psyqo/gpu.hh"
 #include "psyqo/gte-kernels.hh"
 #include "psyqo/gte-registers.hh"
+#include "psyqo/ordering-table.hh"
 #include "psyqo/primitives/common.hh"
 #include "psyqo/primitives/lines.hh"
 #include "psyqo/primitives/quads.hh"
@@ -87,6 +94,11 @@ constexpr unsigned TILES_X = 9;
 constexpr unsigned TILES_Z = 7;
 constexpr psyqo::Angle FLOOR_YAW = 0.08_pi;
 
+// The camera goes from side to side and turns, both once in this many vblanks.
+constexpr unsigned PERIOD = 256;
+constexpr psyqo::FixedPoint<> SWAY_X = 0.45_fp;
+constexpr psyqo::FixedPoint<> SWAY_YAW = 0.03_fp;  // half turns
+
 constexpr psyqo::FixedPoint<> FLOOR_Y = 0.70_fp;   // camera height above the plane
 constexpr psyqo::FixedPoint<> TILE_SIZE = 0.9_fp;  // tile edge, in world units
 constexpr psyqo::FixedPoint<> NEAR_Z = 0.70_fp;    // front edge of the closest row
@@ -100,16 +112,11 @@ constexpr psyqo::FixedPoint<> MIN_Z = 0.25_fp;
 
 constexpr unsigned MAX_DEPTH = 2;
 
-// Worst case is every tile divided to MAX_DEPTH, which is 4^MAX_DEPTH leaves
-// each. The fill triangles only ever appear on outer edges, so they are far
-// fewer, but the arrays are sized to not have to think about it.
-constexpr unsigned MAX_QUADS = TILES_X * TILES_Z * (1 << (2 * MAX_DEPTH));
-constexpr unsigned MAX_TRIS = TILES_X * TILES_Z * 4 * (1 << MAX_DEPTH);
-
-// Five lines per quad (four edges and the diagonal) and three per fill
-// triangle. Shared edges are drawn twice; deduplicating them is not worth the
-// code in an example.
-constexpr unsigned MAX_LINES = MAX_QUADS * 5 + MAX_TRIS * 3;
+// How many primitives a frame has depends on where the division stops, so they
+// come out of a bump allocator, with this much memory for one frame. The most
+// expensive view has every tile divided, with the fill triangles and the
+// wireframe, and takes 181440 bytes. What does not fit is not drawn.
+constexpr unsigned FRAME_MEMORY = 184 * 1024;
 
 // The texture is 8bpp, 256x256 texels, which occupies 128x256 VRAM words. It
 // goes at 512, 0, so the texture page is at pageX 8 (512 / 64), pageY 0.
@@ -183,6 +190,7 @@ class FloorScene final : public psyqo::Scene {
     void frame() override;
 
     void uploadCheckerboard();
+    void moveCamera();
     void drawFloor();
 
     // Projects a subdivision vertex through the GTE and fills in a primitive's
@@ -196,18 +204,33 @@ class FloorScene final : public psyqo::Scene {
 
     void addLine(psyqo::Vertex a, psyqo::Vertex b, psyqo::Color color);
 
+    void nextMode() {
+        m_mode = static_cast<Mode>((static_cast<unsigned>(m_mode) + 1) % static_cast<unsigned>(Mode::Count));
+    }
+
+    // A primitive for the current frame, or null if there is no memory left.
+    template <typename Prim>
+    psyqo::Fragments::SimpleFragment<Prim>* allocate() {
+        auto& allocator = m_allocator[gpu().getParity()];
+        if (allocator.remaining() < sizeof(psyqo::Fragments::SimpleFragment<Prim>)) return nullptr;
+        return &allocator.allocateFragment<Prim>();
+    }
+
     Mode m_mode = Mode::Off;
     Wireframe m_wireframe = Wireframe::Off;
     psyqo::FixedPoint<> m_activeZ = 1.6_fp;
     unsigned m_quadCount = 0;
     unsigned m_triCount = 0;
-    unsigned m_lineCount = 0;
+    uint32_t m_lastFrame = 0;
+    unsigned m_time = 0;
+    psyqo::FixedPoint<> m_swayX = 0.0_fp;
+    bool m_moving = true;
+    bool m_alone = true;  // no button pressed so far
 
     psyqo::Fragments::SimpleFragment<psyqo::Prim::FastFill> m_clear[2];
     psyqo::Fragments::SimpleFragment<psyqo::Prim::TPage> m_tpage[2];
-    eastl::array<psyqo::Fragments::SimpleFragment<psyqo::Prim::TexturedQuad>, MAX_QUADS> m_quads[2];
-    eastl::array<psyqo::Fragments::SimpleFragment<psyqo::Prim::TexturedTriangle>, MAX_TRIS> m_tris[2];
-    eastl::array<psyqo::Fragments::SimpleFragment<psyqo::Prim::Line>, MAX_LINES> m_lines[2];
+    psyqo::BumpAllocator<FRAME_MEMORY> m_allocator[2];
+    psyqo::OrderingTable<1> m_lines[2];
 
     static constexpr psyqo::Color c_bg = {{.r = 0x10, .g = 0x10, .b = 0x20}};
 };
@@ -263,9 +286,7 @@ void FloorScene::uploadCheckerboard() {
 }
 
 void FloorScene::start(StartReason reason) {
-    // The GTE never sees a rotation or a translation in this example, so the
-    // only setup it needs is the screen offset, the projection distance, and
-    // an identity rotation matrix.
+    // The rotation comes with each frame, and there is no translation.
     psyqo::GTE::clear<psyqo::GTE::Register::TRX, psyqo::GTE::Unsafe>();
     psyqo::GTE::clear<psyqo::GTE::Register::TRY, psyqo::GTE::Unsafe>();
     psyqo::GTE::clear<psyqo::GTE::Register::TRZ, psyqo::GTE::Unsafe>();
@@ -274,19 +295,18 @@ void FloorScene::start(StartReason reason) {
     psyqo::GTE::write<psyqo::GTE::Register::OFY, psyqo::GTE::Unsafe>(psyqo::FixedPoint<16>(120.0).raw());
     psyqo::GTE::write<psyqo::GTE::Register::H, psyqo::GTE::Unsafe>(120);
 
-    // A pure yaw. It is still an affine transform, so midpoints computed in
-    // model space are exactly the midpoints of the transformed edges, and the
-    // subdivision below stays correct without ever touching the matrix.
-    auto yaw = psyqo::SoftMath::generateRotationMatrix33(FLOOR_YAW, psyqo::SoftMath::Axis::Y, demo.m_trig);
-    psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Rotation>(yaw);
-
     uploadCheckerboard();
+    m_lastFrame = gpu().getFrameCount();
 
     demo.m_input.setOnEvent([this](const psyqo::SimplePad::Event& event) {
         if (event.type != psyqo::SimplePad::Event::ButtonPressed) return;
+        m_alone = false;
         switch (event.button) {
             case psyqo::SimplePad::Button::Cross:
-                m_mode = static_cast<Mode>((static_cast<unsigned>(m_mode) + 1) % static_cast<unsigned>(Mode::Count));
+                nextMode();
+                break;
+            case psyqo::SimplePad::Button::Triangle:
+                m_moving = !m_moving;
                 break;
             case psyqo::SimplePad::Button::Square:
                 m_wireframe = static_cast<Wireframe>((static_cast<unsigned>(m_wireframe) + 1) %
@@ -307,11 +327,12 @@ void FloorScene::start(StartReason reason) {
 // Lines are only collected here. They are chained after the whole floor, so
 // that no quad or fill triangle drawn later can paint over them.
 void FloorScene::addLine(psyqo::Vertex a, psyqo::Vertex b, psyqo::Color color) {
-    if (m_lineCount >= MAX_LINES) return;
-    auto& prim = m_lines[gpu().getParity()][m_lineCount++].primitive;
-    prim.setColor(color);
-    prim.pointA = a;
-    prim.pointB = b;
+    auto* frag = allocate<psyqo::Prim::Line>();
+    if (!frag) return;
+    frag->primitive.setColor(color);
+    frag->primitive.pointA = a;
+    frag->primitive.pointB = b;
+    m_lines[gpu().getParity()].insert(*frag, 0);
 }
 
 template <typename Prim>
@@ -350,12 +371,10 @@ bool FloorScene::projectQuad(const psyqo::Subdivision::TexturedVertex& a, const 
 
 void FloorScene::drawFloor() {
     const int parity = gpu().getParity();
-    auto& quads = m_quads[parity];
-    auto& tris = m_tris[parity];
+    m_allocator[parity].reset();
 
     m_quadCount = 0;
     m_triCount = 0;
-    m_lineCount = 0;
 
     const bool drawTextured = (m_wireframe != Wireframe::Only);
     const bool drawLines = (m_wireframe != Wireframe::Off);
@@ -386,14 +405,16 @@ void FloorScene::drawFloor() {
         return nearest < activeZ;
     };
 
-    auto emitQuad = [this, &quads, drawTextured, drawLines](
+    auto emitQuad = [this, drawTextured, drawLines](
                         const psyqo::Subdivision::TexturedVertex& a, const psyqo::Subdivision::TexturedVertex& b,
                         const psyqo::Subdivision::TexturedVertex& c, const psyqo::Subdivision::TexturedVertex& d) {
-        if (m_quadCount >= MAX_QUADS) return;
         if ((a.position.z < MIN_Z) || (b.position.z < MIN_Z) || (c.position.z < MIN_Z) || (d.position.z < MIN_Z)) {
             return;
         }
-        auto& frag = quads[m_quadCount++];
+        auto* allocated = allocate<psyqo::Prim::TexturedQuad>();
+        if (!allocated) return;
+        m_quadCount++;
+        auto& frag = *allocated;
         projectQuad(a, b, c, d, frag.primitive);
         frag.primitive.setColor({{.r = 0x80, .g = 0x80, .b = 0x80}});
         frag.primitive.clutIndex = psyqo::PrimPieces::ClutIndex(psyqo::Vertex{{.x = CLUT_VRAM_X, .y = CLUT_VRAM_Y}});
@@ -410,12 +431,14 @@ void FloorScene::drawFloor() {
         }
     };
 
-    auto emitFill = [this, wantFill, &tris, drawTextured, drawLines](const psyqo::Subdivision::TexturedVertex& v0,
-                                                                     const psyqo::Subdivision::TexturedVertex& mid,
-                                                                     const psyqo::Subdivision::TexturedVertex& v1) {
+    auto emitFill = [this, wantFill, drawTextured, drawLines](const psyqo::Subdivision::TexturedVertex& v0,
+                                                              const psyqo::Subdivision::TexturedVertex& mid,
+                                                              const psyqo::Subdivision::TexturedVertex& v1) {
         if (!wantFill) return;
-        if (m_triCount >= MAX_TRIS) return;
-        auto& frag = tris[m_triCount++];
+        auto* allocated = allocate<psyqo::Prim::TexturedTriangle>();
+        if (!allocated) return;
+        m_triCount++;
+        auto& frag = *allocated;
         auto& prim = frag.primitive;
 
         psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V0>(v0.position);
@@ -454,7 +477,7 @@ void FloorScene::drawFloor() {
     // walking the grid in this order gets that for free.
     for (unsigned row = TILES_Z; row-- > 0;) {
         for (unsigned col = 0; col < TILES_X; col++) {
-            const auto x0 = TILE_SIZE * (int32_t(col) - int32_t(TILES_X) / 2);
+            const auto x0 = TILE_SIZE * (int32_t(col) - int32_t(TILES_X) / 2) + m_swayX;
             const auto x1 = x0 + TILE_SIZE;
             const auto z0 = NEAR_Z + TILE_SIZE * int32_t(row);
             const auto z1 = z0 + TILE_SIZE;
@@ -471,8 +494,26 @@ void FloorScene::drawFloor() {
         }
     }
 
-    auto& lines = m_lines[parity];
-    for (unsigned i = 0; i < m_lineCount; i++) gpu().chain(lines[i]);
+    gpu().chain(m_lines[parity]);
+}
+
+void FloorScene::moveCamera() {
+    // The most expensive views take more than one vblank to draw.
+    const uint32_t now = gpu().getFrameCount();
+    if (m_moving) m_time += now - m_lastFrame;
+    m_lastFrame = now;
+    if (m_alone && (m_time >= PERIOD)) nextMode();
+    m_time %= PERIOD;
+
+    // The floor moves, and not the camera, so that all of it stays in model
+    // space. A yaw is an affine transform: midpoints computed in model space
+    // are exactly the midpoints of the transformed edges.
+    const psyqo::Angle angle = psyqo::Angle(2.0) * int32_t(m_time) / int32_t(PERIOD);
+    const auto swing = demo.m_trig.sin(angle);
+    m_swayX = SWAY_X * swing;
+    const psyqo::Angle yaw = FLOOR_YAW + psyqo::Angle(SWAY_YAW * swing);
+    psyqo::GTE::writeSafe<psyqo::GTE::PseudoRegister::Rotation>(
+        psyqo::SoftMath::generateRotationMatrix33(yaw, psyqo::SoftMath::Axis::Y, demo.m_trig));
 }
 
 void FloorScene::frame() {
@@ -482,15 +523,16 @@ void FloorScene::frame() {
     gpu().getNextClear(clear.primitive, c_bg);
     gpu().chain(clear);
 
+    moveCamera();
     drawFloor();
 
     demo.m_font.chainprintf(gpu(), {{.x = 4, .y = 4}}, {{.r = 0xff, .g = 0xff, .b = 0xff}}, "%s", modeName(m_mode));
     demo.m_font.chainprintf(gpu(), {{.x = 4, .y = 20}}, {{.r = 0xc0, .g = 0xc0, .b = 0xc0}}, "quads %u  fill tris %u",
                             m_quadCount, m_triCount);
     demo.m_font.chainprintf(gpu(), {{.x = 4, .y = 36}}, {{.r = 0xc0, .g = 0xc0, .b = 0xc0}},
-                            "cross: mode   up/down: stop distance");
-    demo.m_font.chainprintf(gpu(), {{.x = 4, .y = 52}}, {{.r = 0xc0, .g = 0xc0, .b = 0xc0}}, "square: wireframe %s",
-                            wireframeName(m_wireframe));
+                            "cross: mode  up/down: distance");
+    demo.m_font.chainprintf(gpu(), {{.x = 4, .y = 52}}, {{.r = 0xc0, .g = 0xc0, .b = 0xc0}},
+                            "square: wire %s  triangle: stop", wireframeName(m_wireframe));
 }
 
 int main() { return demo.run(); }

@@ -28,6 +28,7 @@ SOFTWARE.
 
 #include <stdatomic.h>
 
+#include "common/hardware/cop0.h"
 #include "common/hardware/hwregs.h"
 #include "common/hardware/irq.h"
 #include "common/hardware/sio.h"
@@ -36,55 +37,41 @@ SOFTWARE.
 #include "openbios/kernel/events.h"
 #include "openbios/sio0/sio0.h"
 
-int g_mcOverallSuccess;
-int g_mcErrors[4];
+int g_mcStatus[2];
+volatile uint32_t g_mcUnseenError[2];
+uint8_t g_mcWriteRefused;
 int g_mcCardInfoPatchActivated = 0;
 static uint8_t s_mcCommand[2];
 static uint8_t s_mcFlagByte[2];
 
-void mcResetStatus() {
-    g_mcOverallSuccess = 0;
-    g_mcErrors[0] = 0;
-    g_mcErrors[1] = 0;
-    g_mcErrors[2] = 0;
-    g_mcErrors[3] = 0;
-
-    syscall_undeliverEvent(EVENT_BU, 0x0004);
-    syscall_undeliverEvent(EVENT_BU, 0x8000);
-    syscall_undeliverEvent(EVENT_BU, 0x2000);
-    syscall_undeliverEvent(EVENT_BU, 0x0100);
+static void mcUndeliver(int port, uint32_t spec) {
+    // The transfer in the other slot must not fail in between. This can be in a
+    // callback, where a syscall to turn the interrupts off is not possible.
+    uint32_t status = readCOP0Status();
+    writeCOP0Status(status & ~1);
+    if (g_mcUnseenError[1 - port] != spec) syscall_undeliverEvent(EVENT_BU, spec);
+    writeCOP0Status(status);
 }
 
-int mcWaitForStatus() {
-    while (1) {
-        if (g_mcOverallSuccess) {
-            mcResetStatus();
-            return 1;
-        }
-        for (unsigned i = 0; i < 4; i++) {
-            if (g_mcErrors[i]) {
-                mcResetStatus();
-                return 0;
-            }
-        }
-        atomic_signal_fence(memory_order_consume);
-    }
+void mcResetStatus(int port) {
+    g_mcStatus[port] = MC_STATUS_PENDING;
+    g_mcUnseenError[port] = 0;
+
+    mcUndeliver(port, 0x0004);
+    mcUndeliver(port, 0x8000);
+    mcUndeliver(port, 0x2000);
+    mcUndeliver(port, 0x0100);
 }
 
-int mcWaitForStatusAndReturnIndex() {
-    while (1) {
-        if (g_mcOverallSuccess) {
-            mcResetStatus();
-            return 0;
-        }
-        for (unsigned i = 0; i < 4; i++) {
-            if (g_mcErrors[i]) {
-                mcResetStatus();
-                return i + 1;
-            }
-        }
+int mcWaitForStatus(int port) { return mcWaitForStatusAndReturnIndex(port) == 0; }
+
+int mcWaitForStatusAndReturnIndex(int port) {
+    int status;
+    while ((status = g_mcStatus[port]) == MC_STATUS_PENDING) {
         atomic_signal_fence(memory_order_consume);
     }
+    mcResetStatus(port);
+    return status - MC_STATUS_SUCCESS;
 }
 
 int __attribute__((section(".ramtext"))) mcReadHandler() {
@@ -106,9 +93,8 @@ int __attribute__((section(".ramtext"))) mcReadHandler() {
             break;
         case 3:
             b = exchangeByte(0);
-            if (g_skipErrorOnNewCard) return 0;
+            if (mcIsNewCardAllowed(port)) return 0;
             if ((b & 0x08) == 0) return 0;
-            g_skipErrorOnNewCard = 0;  // durr?
             g_mcFlags[port] = 1;
             g_mcLastPort = g_mcPortFlipping;
             syscall_buLowLevelOpError3();
@@ -185,9 +171,8 @@ int __attribute__((section(".ramtext"))) mcWriteHandler() {
         case 3:
             b = exchangeByte(0);
             s_mcFlagByte[port] = b;
-            if (g_skipErrorOnNewCard) return 0;
+            if (mcIsNewCardAllowed(port)) return 0;
             if ((b & 0x08) == 0) return 0;
-            g_skipErrorOnNewCard = 0;  // durr?
             g_mcFlags[port] = 1;
             g_mcLastPort = g_mcPortFlipping;
             syscall_buLowLevelOpError3();
@@ -224,15 +209,16 @@ int __attribute__((section(".ramtext"))) mcWriteHandler() {
             b = exchangeByte(0);
             if (b != 0x5d) return -1;
             while ((SIOS[0].stat & SIO_STAT_RXRDY) == 0);
-            if (!g_skipErrorOnNewCard && ((s_mcFlagByte[port] & 4) != 0)) {
+            b = SIOS[0].fifo;
+            if (!mcIsNewCardAllowed(port) && ((s_mcFlagByte[port] & 4) != 0)) {
+                g_mcWriteRefused = b != 0x47;
                 g_mcLastPort = g_mcPortFlipping;
-                g_skipErrorOnNewCard = 0;  // whyyyy
                 g_mcFlags[g_mcPortFlipping] = 1;
                 syscall_buLowLevelOpError4();
                 deliverEvent(EVENT_CARD, 0x8001);
                 g_mcGotError = 1;
             }
-            return SIOS[0].fifo == 0x47 ? 1 : -1;
+            return b == 0x47 ? 1 : -1;
         default:
             return -1;
     }
@@ -257,9 +243,8 @@ int __attribute__((section(".ramtext"))) mcInfoHandler() {
         case 3:
 
             b = exchangeByte(0);
-            if (g_skipErrorOnNewCard) return 0;
+            if (mcIsNewCardAllowed(port)) return 0;
             if ((b & 0x0c) == 0) break;
-            g_skipErrorOnNewCard = 0;
             g_mcFlags[port] = 1;
             g_mcLastPort = g_mcPortFlipping;
             if ((b & 0x04) != 0) {

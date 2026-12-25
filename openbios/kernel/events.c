@@ -133,6 +133,15 @@ __attribute__((section(".ramtext"))) void undeliverEvent(uint32_t class, uint32_
     }
 }
 
+int isEventPending(uint32_t class, uint32_t spec) {
+    struct EventInfo *ptr = __globals.events;
+    struct EventInfo *end = (struct EventInfo *)(((char *)ptr) + __globals.eventsSize);
+    for (; ptr < end; ptr++) {
+        if ((ptr->flags == EVENT_FLAG_PENDING) && (class == ptr->class) && (spec == ptr->spec)) return 1;
+    }
+    return 0;
+}
+
 __attribute__((section(".ramtext"))) int testEvent(uint32_t event) {
     struct EventInfo *ptr = __globals.events + (event & 0xffff);
     if (ptr->flags == EVENT_FLAG_PENDING) {

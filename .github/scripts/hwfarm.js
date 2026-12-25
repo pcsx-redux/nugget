@@ -30,7 +30,16 @@ const CLI = ['-y', '@consoledev/hwtest@0.1.0'];
 const REVISION = 'SCPH-5501';
 const RUN_SECONDS = 300;
 const TOTAL_SECONDS = 3600;
-const POLL_MS = 10000;
+const POLL_MS = Number(process.env.HWFARM_POLL_MS || 10000);
+// A submit that the farm's server or the way to it lost is sent again, under
+// the same idempotency key. After this many tests in a row without a ticket
+// the farm is down, and the rest is not tried.
+const SUBMIT_ATTEMPTS = 3;
+const GIVE_UP_AFTER = 5;
+// The workflow stops the job after 120 minutes, and what is not written by then
+// is lost. A lost submit takes two minutes, so submitting has a limit of its own.
+const SUBMIT_MS = Number(process.env.HWFARM_SUBMIT_MS || 50 * 60 * 1000);
+const RUN_MS = Number(process.env.HWFARM_RUN_MS || 105 * 60 * 1000);
 
 // name;ps-exe under tests/[;feature]. Each one ends on the exit break from
 // tests/runtime/runtime.c, which the farm reads back as the verdict. A feature
@@ -42,6 +51,8 @@ const TESTS = [
     'kernel-heap;bios/kernel-heap/kernel-heap',
     'kernel-setconf;bios/kernel-setconf/kernel-setconf',
     'kernel-files;bios/kernel-files/kernel-files',
+    'kernel-calls;bios/kernel-calls/kernel-calls',
+    'kernel-exceptions;bios/kernel-exceptions/kernel-exceptions',
     'cd-conformance;bios/cd-conformance/cd-conformance',
     'tty-circ;bios/tty-circ/tty-circ',
     'libc-conformance;bios/libc-conformance/libc-conformance',
@@ -125,6 +136,7 @@ const TESTS = [
     'gte-latency-singles;gte/latency-singles/gte-latency-singles',
     'gte-read-delay;gte/read-delay/gte-read-delay',
     'gte-store-delay-branch;gte/store-delay-branch/gte-store-delay-branch',
+    'gte-store-results;gte/store-results/gte-store-results',
     'gte-write-to-use;gte/write-to-use/gte-write-to-use',
     'fetch-map;cpu/fetch-map/fetch-map',
     'icache;cpu/icache/icache',
@@ -388,11 +400,12 @@ function summarize(results) {
     const infra = count('infra');
     const passed = count('pass').length;
     const names = (list) => list.map((r) => r.name).join(' ');
+    const lost = infra.length ? `, ${infra.length} without a result` : '';
     let state = 'success';
     let description = `${passed}/${results.length} passed on ${REVISION}`;
     if (fails.length) {
         state = 'failure';
-        description = `${fails.length} failed: ${names(fails)}`;
+        description = `${fails.length} failed${lost}: ${names(fails)}`;
     } else if (infra.length) {
         state = 'error';
         // Count each distinct cause: one stuck ticket must not label the rest.
@@ -413,12 +426,36 @@ function summarize(results) {
 }
 
 function hwtest(args) {
-    const out = execFileSync('npx', [...CLI, ...args, '--json'], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'inherit'],
-        maxBuffer: 64 * 1024 * 1024,
-    });
-    return JSON.parse(out);
+    try {
+        return JSON.parse(execFileSync('npx', [...CLI, ...args, '--json'], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            maxBuffer: 64 * 1024 * 1024,
+            timeout: 150 * 1000,
+        }));
+    } catch (e) {
+        if (e.stderr) process.stderr.write(e.stderr);
+        // "error: <code>: <message>" is an answer. "error: fetch failed" is none.
+        const code = /^error: (\w+):/m.exec(e.stderr || '');
+        e.code = code ? code[1] : 'no answer';
+        throw e;
+    }
+}
+
+// Whether the same request would end the same way again.
+function isRefusal(code) {
+    return /^(auth_|forbidden|invalid|unknown_|http_4|E[A-Z]+$)/.test(code);
+}
+
+async function submit(args, deadline) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return hwtest(args);
+        } catch (e) {
+            if (attempt === SUBMIT_ATTEMPTS || isRefusal(e.code) || Date.now() > deadline) throw e;
+            await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+        }
+    }
 }
 
 function listed(root) {
@@ -487,14 +524,21 @@ async function run(argv) {
     };
     const key = `${process.env.GITHUB_SHA || 'local'}-${process.env.GITHUB_RUN_ID || Date.now()}-${process.env.GITHUB_RUN_ATTEMPT || 1}`;
 
+    const start = Date.now();
     const results = [];
+    let without = 0;
     for (const [name, exe, feature] of tests) {
+        if (without >= GIVE_UP_AFTER || Date.now() > start + SUBMIT_MS) {
+            results.push({ name, kind: 'infra', state: 'error', detail: 'not submitted' });
+            continue;
+        }
         const args = ['submit', '--exe', `tests/${exe}.ps-exe`, '--manifest', jobFile(feature), '--pool', 'ps1',
                       '--exclude-feature', 'flaky', '--priority', 'CI', '--run-seconds', String(RUN_SECONDS),
                       '--total-seconds', String(TOTAL_SECONDS), '--idempotency-key', `${key}-${name}`];
         console.log(`hwtest ${args.join(' ')}`);
         try {
-            const submitted = hwtest(args);
+            const submitted = await submit(args, start + SUBMIT_MS);
+            without = 0;
             const required = ((submitted.jobSpec || {}).capabilityRequest || {}).requiredFeatures || [];
             if (feature && !required.includes(feature)) {
                 // Not graded as the test's result: it may be running on the wrong console.
@@ -505,16 +549,22 @@ async function run(argv) {
             results.push({ name, ticketId: submitted.ticket.ticketId });
             console.log(`${name}: ${submitted.ticket.ticketId}${feature ? ` (${feature})` : ''}`);
         } catch (e) {
-            results.push({ name, kind: 'infra', state: 'error', detail: `submit failed: ${e.message.split('\n')[0]}` });
+            without++;
+            results.push({ name, kind: 'infra', state: 'error', detail: `submit failed (${e.code})` });
         }
     }
 
     // The ticket is the durable handle, not the client: poll its state until
     // terminal. TOTAL_SECONDS bounds it on the farm side (queue_timeout); the
     // extra margin here covers the coordinator's own reaping.
-    const deadline = Date.now() + (TOTAL_SECONDS + 600) * 1000;
+    const deadline = Math.min(Date.now() + (TOTAL_SECONDS + 600) * 1000, start + RUN_MS);
     for (const r of results) {
         if (!r.ticketId || r.kind) continue;
+        // Out of time: one look at each ticket, as long as the farm answers.
+        if (Date.now() > start + RUN_MS * 1.08) {
+            Object.assign(r, { kind: 'infra', state: 'error', detail: 'out of time' });
+            continue;
+        }
         let ticket;
         for (;;) {
             try {
@@ -554,7 +604,57 @@ async function run(argv) {
     if (only.length && summary.state !== 'success') process.exitCode = 1;
 }
 
-module.exports = { classify, summarize, listed, refusal, TESTS, SKIPS, REVISION };
+const OUTAGE_TITLE = 'hwfarm nightly: no full result';
+
+// Whether tests had no result, from the status of a run: summarize() above.
+function isPartial({ state, description }) {
+    return state === 'error' || /^\d+ failed, \d+ without a result/.test(description);
+}
+
+// A status reaches nobody, so the second night in a row with tests without a
+// result opens an issue, each night after that comments on it, and a night with
+// all results closes it. Called for main only, with the summary of this run.
+async function reportOutage({ github, context, summary }) {
+    const repo = context.repo;
+    const nights = [{ url: runUrl(context, context.runId), sha: context.sha, ...summary }];
+    if (isPartial(summary)) {
+        const runs = await github.rest.actions.listWorkflowRuns({ ...repo, workflow_id: 'hwfarm.yml', branch: 'main',
+            status: 'completed', per_page: 20 });
+        for (const past of runs.data.workflow_runs) {
+            if (past.id === context.runId) continue;
+            const url = runUrl(context, past.id);
+            const statuses = await github.rest.repos.listCommitStatusesForRef({ ...repo, ref: past.head_sha, per_page: 100 });
+            // The newest is first. A run that found a result already there has none.
+            const status = statuses.data.find((s) => s.context === 'hwfarm/ps1' && s.target_url === url && s.state !== 'pending');
+            if (!status) continue;
+            if (!isPartial(status)) break;
+            nights.push({ url, sha: past.head_sha, state: status.state, description: status.description });
+        }
+    }
+    const open = await github.rest.issues.listForRepo({ ...repo, state: 'open', creator: 'github-actions[bot]', per_page: 100 });
+    const issue = open.data.find((i) => i.title === OUTAGE_TITLE);
+    const line = (n) => `- [${n.sha.slice(0, 12)}](${n.url}): ${n.description}`;
+    if (!isPartial(summary)) {
+        if (!issue) return 'nothing';
+        await github.rest.issues.createComment({ ...repo, issue_number: issue.number, body: `Every test has a result again.\n\n${line(nights[0])}` });
+        await github.rest.issues.update({ ...repo, issue_number: issue.number, state: 'closed' });
+        return 'closed';
+    }
+    if (issue) {
+        await github.rest.issues.createComment({ ...repo, issue_number: issue.number, body: line(nights[0]) });
+        return 'commented';
+    }
+    if (nights.length < 2) return 'first night';
+    await github.rest.issues.create({ ...repo, title: OUTAGE_TITLE,
+        body: `The last ${nights.length} runs of the hardware farm did not give a result for every test:\n\n${nights.map(line).join('\n')}` });
+    return 'opened';
+}
+
+function runUrl(context, id) {
+    return `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${id}`;
+}
+
+module.exports = { classify, summarize, listed, refusal, reportOutage, TESTS, SKIPS, REVISION };
 
 if (require.main === module) {
     const [cmd, ...rest] = process.argv.slice(2);

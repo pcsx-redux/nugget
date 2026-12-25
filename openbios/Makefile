@@ -40,7 +40,6 @@ kernel/setjmp.s \
 kernel/threads.c \
 kernel/util.c \
 kernel/vectors.s \
-kernel/xprintf.c \
 main/main.c \
 main/splash.c \
 pio/pio.c \
@@ -126,8 +125,6 @@ SRCS += font1.o font2.o
 else
 LDSCRIPT = $(ROOTDIR)openbios/psx-bios-as-cart.ld
 endif
-
-CPPFLAGS += -DXPRINTFNOALLOC
 
 ifneq ($(EMBED_PSEXE),)
 CPPFLAGS += -DOPENBIOS_USE_EMBEDDED_PSEXE

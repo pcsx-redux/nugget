@@ -552,6 +552,35 @@ def stop(m):
 
 
 @test
+def stop_crossing(m):
+    """A STOP that crosses another stop leaves the next command alone"""
+    if not m.caps & CAP_STOP:
+        raise Skip('no MON_CAP_STOP')
+    m.fresh()
+    code = VBLANK_OFF + busy(0x40) + [BRK]
+    end = CODE + 4 * (len(code) - 1)
+    m.run(code)
+    wire = frame(STOP)
+    failed = []
+    for n in range(len(wire) + 1):
+        # n bytes come while the program runs with no interrupt. The SIO1 FIFO
+        # keeps 8 of them, the last one in the place of those before it.
+        m.link.write(wire[:n] if n <= 8 else wire[:7] + wire[n - 1:n])
+        m.stopped(BREAKPOINT, end, BRK, what='%d bytes of a STOP' % n)
+        # The rest comes ahead of the next command.
+        m.link.write(wire[n:])
+        m.send(GET_REGS)
+        got = m.recv(1)
+        if got is None or got[0] != REGS:
+            failed.append('%d: %s' % (n, 'no answer' if got is None else 'type %#x %s' % got))
+            check(m.recover(), 'no PONG after a STOP cut at %d' % n)
+        m.cont(CODE)
+    m.stopped(BREAKPOINT, end, BRK)
+    check(not failed, 'GET_REGS after a STOP cut at ' + ', '.join(failed))
+    m.ping()
+
+
+@test
 def set_baud(m):
     """SET_BAUD to the rate in use: both windows, and a window nobody answers"""
     if not m.args.reload:
