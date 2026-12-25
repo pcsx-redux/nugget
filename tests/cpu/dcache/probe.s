@@ -26,8 +26,7 @@ SOFTWARE.
 
 /* D-Cache / Scratchpad probe routines for empirical BIU_CONFIG bit-7 testing.
  *
- * Background: salmonoilcapsule (2024-11-14, #1306431366262685716) reported
- * that BIU bit 7 (DS) is the d-cache enable, and bit 3 (RAM) is the actual
+ * Background: BIU bit 7 (DS) is the d-cache enable, and bit 3 (RAM) is the actual
  * scratchpad enable. With bit 7 set and bit 3 clear, normal RAM reads cause
  * the d-cache hardware to fill scratchpad SRAM as a side effect, because
  * the scratchpad implementation hardwires the cache tag to the upper bits

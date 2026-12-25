@@ -28,7 +28,7 @@ SOFTWARE.
  * What an access to an address with no responder does while COP0 SR.IsC is
  * set: does it still raise a bus error, or go to the i-cache?
  *
- * Each address is first accessed with IsC clear, so the arm shows whether
+ * Each address without a responder is first accessed with IsC clear, so the arm shows whether
  * it raises DBE at all. Then each is accessed with IsC set under several
  * BCC (FFFE0130h) values. The 80000080h vector is pointed at bus_handler
  * (probe.s) for the duration of an arm, so an exception is recorded

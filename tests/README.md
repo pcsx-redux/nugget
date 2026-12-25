@@ -1,13 +1,27 @@
 # tests
 
-Every test lives in `tests/<group>/<test>/`, builds a ps-exe from its own `Makefile`, and is listed in `run-emulator.sh` (run or skipped, with the reason) and in `.github/scripts/hwfarm.js`; `check-lists.sh` names what is missing from either. `make -C tests all PCSX_TESTS=true` builds them all; `common.mk` holds what every test shares and `runtime/` is the code linked into each one.
+Every test lives in `tests/<group>/<test>/`, builds a ps-exe from its own `Makefile`, and is listed in `run-emulator.sh` (run or skipped, with the reason), in `.github/scripts/hwfarm.js` and in the README of its group; `check-lists.sh` names what is missing from any of them. `make -C tests all PCSX_TESTS=true` builds them all; `common.mk` holds what every test shares and `runtime/` is the code linked into each one.
+
+## Where to start if you write an emulator
+
+A README in each group says for every test what it checks, how much that matters to games, and where the test came from. A group whose name is no link below has none yet. The levels:
+
+1. Games break without it.
+2. Some games or homebrew depend on it, or it shows as a glitch.
+3. Exact hardware behavior that no game is known to need.
+
+Levels 1 and 2 name the game, the issue or the ordinary code that they rest on. Start with level 1 of `cpu/`.
+
+A test is a plain ps-exe that needs nothing from PCSX-Redux, unless its row says so. It prints with the BIOS function putchar (B0h, function 3Dh), so show that output. Most print a summary at the end, such as `Synthesis: SUCCESS Tests: 32 | Passing: 32 | Failing: 0`; the pattern for each test is in `run-emulator.sh`. After that they run `break` with code 4 and the exit code in $a0. Build them without `PCSX_TESTS=true`: that setting leaves out the cases that PCSX-Redux fails.
+
+## Groups
 
 | Group | What goes in it |
 |---|---|
 | `bios/` | the kernel and BIOS services: exe loading, boot state, BIOS memory card calls, the shell |
 | `bus/` | the memory control registers and bus behaviour: DEV2/DEV8/EXP2 widths, Delay/Size, MMIO write masking, load timings |
 | `cdrom/` | the CD-ROM controller and what streams from it |
-| `cpu/` | the R3000A and cop0: branches, delay slots, caches, SR/Cause, multiply timing |
+| [`cpu/`](cpu/) | the R3000A and cop0: branches, delay slots, caches, SR/Cause, multiply timing |
 | `dma/` | the DMA controller itself; GPU-side DMA tests sit in `gpu/` |
 | `gpu/` | the GPU: commands, GPUSTAT, FIFO, DMA to the GPU, timing, 2MB VRAM |
 | `gpu/raster/` | rasterizer characterization, one directory per subject; shared helpers in `gpu/raster/common/` |
