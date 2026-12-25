@@ -121,16 +121,12 @@ void transportRecvBegin(uint16_t *type, uint16_t *len) {
         if (b != (FRAME_SYNC & 0xff)) continue;
         b = linkGetByte();
         if (b != (FRAME_SYNC >> 8)) continue;
-        t = linkGetWord();
-        l = linkGetWord();
+        s_rxS1 = s_rxS2 = 0;
+        t = transportRecvWord();
+        l = transportRecvWord();
         if (l <= TRANSPORT_STREAM_MAX_LEN) break;
         b = linkGetByte();
     }
-    s_rxS1 = s_rxS2 = 0;
-    s_rxS1 += t;
-    s_rxS2 += s_rxS1;
-    s_rxS1 += l;
-    s_rxS2 += s_rxS1;
     *type = t;
     *len = l;
 }
@@ -140,12 +136,8 @@ void transportRecvBegin(uint16_t *type, uint16_t *len) {
         /* resynchronize by hunting for the framing anchor */
     }
     s_rxS1 = s_rxS2 = 0;
-    uint16_t t = linkGetWord();
-    s_rxS1 += t;
-    s_rxS2 += s_rxS1;
-    uint16_t l = linkGetWord();
-    s_rxS1 += l;
-    s_rxS2 += s_rxS1;
+    uint16_t t = transportRecvWord();
+    uint16_t l = transportRecvWord();
     *type = t;
     *len = l;
 }
