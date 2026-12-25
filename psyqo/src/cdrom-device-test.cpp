@@ -74,6 +74,7 @@ TestAction s_testAction;
 void psyqo::CDRomDevice::test(const psyqo::Hardware::CDRom::CDRomCommandBuffer &commandBuffer,
                               eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::test called with pending action");
+    MaskedIRQ masked;
     s_testAction.start(this, commandBuffer, eastl::move(callback));
 }
 
@@ -81,8 +82,10 @@ psyqo::TaskQueue::Task psyqo::CDRomDevice::scheduleTest(
     const psyqo::Hardware::CDRom::CDRomCommandBuffer &commandBuffer) {
     s_testAction.m_commandBuffer = commandBuffer;
 
-    return TaskQueue::Task(
-        [this](auto task) { s_testAction.start(this, [task](bool success) { task->complete(success); }); });
+    return TaskQueue::Task([this](auto task) {
+        MaskedIRQ masked;
+        s_testAction.start(this, [task](bool success) { task->complete(success); });
+    });
 }
 
 void psyqo::CDRomDevice::testBlocking(GPU &gpu, const psyqo::Hardware::CDRom::CDRomCommandBuffer &commandBuffer) {

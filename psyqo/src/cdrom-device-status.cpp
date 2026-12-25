@@ -133,12 +133,14 @@ GetDiscIDAction s_getDiscIDAction;
 
 void psyqo::CDRomDevice::getStatus(uint8_t *status, eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::getStatus called with pending action");
+    MaskedIRQ masked;
     s_getStatusAction.start(this, Hardware::CDRom::CDL::NOP, {}, status, eastl::move(callback));
 }
 
 void psyqo::CDRomDevice::command(uint8_t command, const Hardware::CDRom::CDRomCommandBuffer &arguments, uint8_t *status,
                                  eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::command called with pending action");
+    MaskedIRQ masked;
     s_getStatusAction.start(this, static_cast<Hardware::CDRom::CDL>(command), arguments, status, eastl::move(callback));
 }
 
@@ -160,6 +162,7 @@ bool psyqo::CDRomDevice::getStatusBlocking(uint8_t *status, GPU &gpu) {
 
 void psyqo::CDRomDevice::getDiscID(DiscID *id, eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::getDiscID called with pending action");
+    MaskedIRQ masked;
     s_getDiscIDAction.start(this, id, eastl::move(callback));
 }
 

@@ -51,15 +51,22 @@ class ResetAction : public psyqo::CDRomDevice::Action<ResetActionState> {
         psyqo::Hardware::CDRom::CauseMask = 0x1f;
         psyqo::Hardware::CDRom::Command.send(psyqo::Hardware::CDRom::CDL::INIT);
     }
-    bool complete(const psyqo::CDRomDevice::Response &) override {
-        psyqo::Kernel::assert(getState() == ResetActionState::RESET_ACK,
-                              "ResetAction got CDROM complete in wrong state");
-        setSuccess(true);
+    // What the drive was doing before can still answer, at any point before Init is
+    // complete. Sectors and the end of a playback are not Init's in any case, and
+    // neither is a completion before its acknowledge. Only GetID answers with 8
+    // bytes, and it does so after another command was acknowledged, too. Any other
+    // error may be Init's own, so it ends the reset.
+    bool dataReady(const psyqo::CDRomDevice::Response &) override { return false; }
+    bool end(const psyqo::CDRomDevice::Response &) override { return false; }
+    bool complete(const psyqo::CDRomDevice::Response &response) override {
+        if ((getState() != ResetActionState::RESET_ACK) || (response.size() >= 8)) return false;
+        resetSucceeded();
         return true;
     }
+    bool isLateError(const psyqo::CDRomDevice::Response &response) override { return response.size() >= 8; }
+    // This may be a second one, when an Init was still unfinished. The drive
+    // acknowledges both, and then completes them once.
     bool acknowledge(const psyqo::CDRomDevice::Response &) override {
-        psyqo::Kernel::assert(getState() == ResetActionState::RESET,
-                              "ResetAction got CDROM acknowledge in wrong state");
         setState(ResetActionState::RESET_ACK);
         return false;
     }
@@ -71,6 +78,8 @@ ResetAction s_resetAction;
 
 void psyqo::CDRomDevice::reset(eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::reset called with pending action");
+    MaskedIRQ masked;
+    if (m_resetWaits) dropLateReplies();
     s_resetAction.start(this, eastl::move(callback));
 }
 
@@ -84,6 +93,7 @@ bool psyqo::CDRomDevice::resetBlocking(GPU &gpu) {
     bool success = false;
     {
         BlockingAction blocking(this, gpu);
+        if (m_resetWaits) dropLateReplies();
         s_resetAction.start(this, [&success](bool success_) { success = success_; });
     }
     return success;

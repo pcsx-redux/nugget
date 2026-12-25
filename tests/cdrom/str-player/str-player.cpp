@@ -82,10 +82,16 @@ void check(const char* name, bool pass, uint32_t value) {
     ramsyscall_printf("%-60s %5d  %s\n", name, value, pass ? "PASS" : "FAIL");
 }
 
-bool waitIdle() {
-    const uint32_t start = now();
-    while (!app.m_cdrom.isIdle() && now() - start < seconds(5)) psyqo::Kernel::Internal::pumpCallbacks();
-    return app.m_cdrom.isIdle();
+// Late answers can fail a reset, so it gets a few tries.
+bool resets() {
+    for (unsigned i = 0; i < 3 && app.m_cdrom.isIdle(); i++) {
+        bool ok = false;
+        app.m_cdrom.reset([&ok](bool success) { ok = success; });
+        const uint32_t start = now();
+        while (!app.m_cdrom.isIdle() && now() - start < seconds(5)) psyqo::Kernel::Internal::pumpCallbacks();
+        if (ok) return true;
+    }
+    return false;
 }
 
 // Lets one pending answer of the drive through.
@@ -122,7 +128,7 @@ void goesQuiet(const char* name, uint32_t sectors, Status expected) {
 }
 
 // The drive leaves the answer to one of the commands of play() out, and gives it
-// after the player is gone.
+// after the player is gone, while the next reset waits for its own.
 void unanswered(const char* name, unsigned answers, bool stop) {
     ramsyscall_printf("%s\n", name);
     IMask.clear(IRQ::CDRom);
@@ -139,9 +145,10 @@ void unanswered(const char* name, unsigned answers, bool stop) {
             check("  frame() returns FAILED", status == Status::FAILED, unsigned(status));
         }
         check("  within 7 seconds", now() - start < seconds(7), now() - start);
+        check("  the device is idle", app.m_cdrom.isIdle(), 0);
     }
     IMask.set(IRQ::CDRom);
-    check("  the drive is idle once the answer came", waitIdle(), 0);
+    check("  a reset works", resets(), 0);
     playsToTheEnd("  and the next movie plays");
 }
 

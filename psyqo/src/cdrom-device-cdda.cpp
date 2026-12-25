@@ -167,26 +167,31 @@ PlayCDDAAction s_playCDDAAction;
 
 void psyqo::CDRomDevice::playCDDATrack(unsigned track, eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::playCDDATrack called with pending action");
+    MaskedIRQ masked;
     s_playCDDAAction.start(this, track, true, eastl::move(callback));
 }
 
 void psyqo::CDRomDevice::playCDDATrack(MSF start, eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::playCDDATrack called with pending action");
+    MaskedIRQ masked;
     s_playCDDAAction.start(this, start, true, eastl::move(callback));
 }
 
 void psyqo::CDRomDevice::playCDDADisc(unsigned track, eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::playCDDADisc called with pending action");
+    MaskedIRQ masked;
     s_playCDDAAction.start(this, track, false, eastl::move(callback));
 }
 
 void psyqo::CDRomDevice::playCDDADisc(MSF start, eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::playCDDADisc called with pending action");
+    MaskedIRQ masked;
     s_playCDDAAction.start(this, start, false, eastl::move(callback));
 }
 
 void psyqo::CDRomDevice::resumeCDDA(eastl::function<void(bool)> &&callback) {
     Kernel::assert(m_callback == nullptr, "CDRomDevice::resumeCDDA called with pending action");
+    MaskedIRQ masked;
     s_playCDDAAction.start(this, eastl::move(callback));
 }
 
@@ -263,7 +268,7 @@ void psyqo::CDRomDevice::ActionBase::queueGetLocationCallback(bool success) {
     if (!success) {
         device->m_locationPtr = nullptr;
         // The drive may still answer, after the action is gone.
-        device->m_lateReply = true;
+        device->m_lateReply = device->m_resetWaits = true;
     }
     Kernel::queueCallbackFromISR([device]() {
         auto callback = eastl::move(device->m_locationCallback);

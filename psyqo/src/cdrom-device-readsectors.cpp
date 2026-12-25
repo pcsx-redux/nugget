@@ -147,6 +147,7 @@ void psyqo::CDRomDevice::readSectors(uint32_t sector, uint32_t count, void *buff
         Kernel::queueCallback([this]() { actionComplete(); });
         return;
     }
+    MaskedIRQ masked;
     s_readSectorsAction.start(this, sector, count, buffer, eastl::move(callback));
 }
 

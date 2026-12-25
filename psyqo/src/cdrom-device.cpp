@@ -141,13 +141,14 @@ void psyqo::CDRomDevice::irq() {
                 callCallback = m_action->end(response);
                 break;
             case 5: {
+                if (m_action->isLateError(response)) break;
                 // A pending location request will never get its answer now;
                 // hand its callback a nullptr and clear it before completing
                 // the action, the way a normal end does.
                 if (m_pendingGetLocation) m_action->queueGetLocationCallback(false);
                 m_action->error(response);
                 m_success = false;
-                m_lateReply = true;
+                m_lateReply = m_resetWaits = true;
                 callCallback = true;
 #ifdef DEBUG_CDROM_ERRORS
                 m_callback = [callback = eastl::move(m_callback), name = m_action->name(),
@@ -200,12 +201,14 @@ psyqo::CDRomDevice::BlockingAction::~BlockingAction() {
     Hardware::CPU::IMask.set(Hardware::CPU::IRQ::CDRom);
 }
 
-psyqo::CDRomDevice::MaskedIRQ::MaskedIRQ() {
+psyqo::CDRomDevice::MaskedIRQ::MaskedIRQ() : m_wasSet(Hardware::CPU::IMask.isSet(Hardware::CPU::IRQ::CDRom)) {
     Hardware::CPU::IMask.clear(Hardware::CPU::IRQ::CDRom);
     Hardware::CPU::flushWriteQueue();
 }
 
-psyqo::CDRomDevice::MaskedIRQ::~MaskedIRQ() { Hardware::CPU::IMask.set(Hardware::CPU::IRQ::CDRom); }
+psyqo::CDRomDevice::MaskedIRQ::~MaskedIRQ() {
+    if (m_wasSet) Hardware::CPU::IMask.set(Hardware::CPU::IRQ::CDRom);
+}
 
 void psyqo::CDRomDevice::actionComplete() {
     auto callback = eastl::move(m_callback);
@@ -216,13 +219,58 @@ void psyqo::CDRomDevice::actionComplete() {
     callback(success);
 }
 
+bool psyqo::CDRomDevice::cancel() {
+    // Either the interrupt handler ends the action, or this does. All interrupts are
+    // off, since the others queue callbacks as well.
+    Kernel::fastEnterCriticalSection();
+    const bool cancelled = m_action != nullptr;
+    if (cancelled) {
+        if (m_pendingGetLocation) m_action->queueGetLocationCallback(false);
+        m_action = nullptr;
+        m_success = false;
+        m_lateReply = m_resetWaits = true;
+        Kernel::queueCallbackFromISR([this]() { actionComplete(); });
+    }
+    Kernel::fastLeaveCriticalSection();
+    return cancelled;
+}
+
+// Waits until the drive has taken the last command, and answered it. One that is
+// sent before that can get lost, and the answer would look like it was its own.
+// The interrupt is masked, so the answers have to be acknowledged here. What takes
+// long, the second answer of a seek for instance, is not waited for.
+void psyqo::CDRomDevice::dropLateReplies() {
+    // A turn takes 1 us at the very least. The answer comes up to 82 us after the
+    // busy flag cleared. The flag was seen set for up to 6.2 ms. An answer that was
+    // held back by the one acknowledged here can take 3.1 ms more.
+    unsigned ready = 0;
+    unsigned enough = 128;
+    for (unsigned i = 0; (i < 32768) && (ready < enough); i++) {
+        ready++;
+        const uint8_t cause = Hardware::CDRom::Cause;
+        if (cause & 7) {
+            Hardware::CDRom::Cause = 7;
+            ready = 0;
+            enough = 4096;
+        }
+        if (Hardware::CDRom::Ctrl.access() & 0x80) ready = 0;
+    }
+    for (unsigned i = 0; i < 16 && (Hardware::CDRom::Ctrl.access() & 0x20); i++) Hardware::CDRom::Response.throwAway();
+}
+
 void psyqo::CDRomDevice::ActionBase::setCallback(eastl::function<void(bool)> &&callback) {
     auto &deviceCallback = m_device->m_callback;
     Kernel::assert(!deviceCallback && m_device->m_state == 0, "Action setup called with pending action");
     m_device->m_callback = eastl::move(callback);
 }
 void psyqo::CDRomDevice::ActionBase::setSuccess(bool success) { m_device->m_success = success; }
+void psyqo::CDRomDevice::ActionBase::resetSucceeded() {
+    m_device->m_success = true;
+    m_device->m_resetWaits = false;
+}
 bool psyqo::CDRomDevice::ActionBase::dataReady(const Response &) {
+    // A drive that refused to pause, or was not told to, goes on reading.
+    if (m_device->m_lateReply) return false;
     Kernel::abort("Action::dataReady() not implemented - spurious interrupt?");
 }
 bool psyqo::CDRomDevice::ActionBase::complete(const Response &) {

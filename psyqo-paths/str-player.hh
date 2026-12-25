@@ -175,9 +175,10 @@ class StrPlayer {
      * of them can end as FAILED.
      *
      * A drive that does not even answer the pause command gets another three
-     * seconds, and is FAILED wherever the movie was. The device then still waits
-     * for that answer: until its `isIdle()` returns true, nothing else can be asked
-     * of it, another `play()` included.
+     * seconds, and is FAILED wherever the movie was. The player then cancels what it
+     * asked, so the device is idle, but the drive may still answer: call the `reset()`
+     * of the device before anything else is asked of it, another `play()` included.
+     * After any other end that is not needed, and does no harm.
      */
     Status frame();
 

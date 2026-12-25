@@ -282,12 +282,15 @@ class CDRomDevice final : public CDRom {
         virtual bool complete(const Response &response);
         virtual bool acknowledge(const Response &response);
         virtual bool end(const Response &response);
-        // The drive answered with an error, which always ends the action.
+        // The drive answered with an error, which ends the action, unless isLateError() says otherwise.
         virtual void error(const Response &) {}
+        // Whether an error is a late answer to something else, and does not end it.
+        virtual bool isLateError(const Response &) { return false; }
 
         void setCallback(eastl::function<void(bool)> &&callback);
         void queueCallbackFromISR(bool success);
         void setSuccess(bool success);
+        void resetSucceeded();
         // This isn't really a great way to do this, but it's the best I can come up with
         // that doesn't involve friending a bunch of classes.
         PlaybackLocation *getPendingLocationPtr() const;
@@ -319,11 +322,66 @@ class CDRomDevice final : public CDRom {
      * the application starts, in order to ensure that the controller
      * is in a known state.
      *
+     * After an error or a `cancel`, the drive may still have answers to give. This
+     * waits for the one it owes right away before it starts, which takes some
+     * milliseconds, or some 50 when the drive is dead, and then ignores what cannot be
+     * an answer to the reset. An error may be one, and ends it with `false`, so when
+     * it fails, call it again, a few times at most. One case cannot be told, when
+     * what the drive did before completes in the very millisecond it takes the
+     * reset: on consoles, resets aimed at that millisecond reported success early in
+     * up to 3 of 64 cases, and a reset can fail there and has to be tried again. After
+     * an early success, the answer that is still to come
+     * is dropped when nothing is in progress by then, but another action takes it
+     * for its own.
+     *
      */
     void reset(eastl::function<void(bool)> &&callback);
     TaskQueue::Task scheduleReset();
     bool resetBlocking(GPU &);
     ResetAwaiter reset() { return {*this}; }
+
+    /**
+     * @brief Gives up on the action in progress.
+     *
+     * @details A drive can fail to answer, a worn one for instance, and an action
+     * then stays in progress forever. The device has no notion of time, so the
+     * limit is up to the application, typically with a timer of the `GPU` class.
+     * It should be longer than the slowest correct answer: `reset` took up to 3.3
+     * seconds on a drive whose motor was stopped, and a drive tries for up to a
+     * minute before it reports a sector it cannot read.
+     *
+     * The callback of the action gets `false`, from the main loop like any other
+     * completion, so task queues and coroutines go on with their failure path. A
+     * pending `getPlaybackLocation` gets a null pointer first. A CDDA playback
+     * that has started, and thus called back with `true`, gets `false` as well.
+     *
+     * The callback has not run yet when this returns. Keep everything it uses,
+     * such as the coroutine or the task queue that waits for it, alive until then,
+     * even when the program is done with it. Outside of the callback, `isIdle` says
+     * when it has run, and the device can be used again. Only the buffers of the
+     * action are free as soon as this returns.
+     *
+     * Without an action in progress, this does nothing. That includes an action
+     * that is complete, and whose callback is about to be called: it gets its own
+     * result, once. A time limit which can run out in between the actions of
+     * a sequence, such as those of the `ISO9660Parser`, has to call this again
+     * later, which a periodic timer does.
+     *
+     * Call it from the main loop, which includes any callback or timer, but never
+     * from an interrupt handler. There is no way to call it after a blocking
+     * variant that never returns. A timer armed before that still runs meanwhile,
+     * and can call it: the blocking variant then fails.
+     *
+     * Always call `reset` next. This sends nothing to the drive, which may go on
+     * with what it was doing, and still answer. Without another action, these
+     * answers are dropped, but any action other than `reset` takes them for its
+     * own: it then aborts the program, reports a result that is not its own, or
+     * never ends. Nothing checks this.
+     *
+     * @return `true` if this gave up on an action, whose callback will get `false`.
+     * `false` if there was none, or if it was already complete.
+     */
+    bool cancel();
 
     /**
      * @brief Reads the drive's status byte.
@@ -365,6 +423,10 @@ class CDRomDevice final : public CDRom {
      * `ISO9660Parser` class will call this method to read the filesystem
      * structure, so care must be taken to ensure no other read operation
      * is active when the parser is used.
+     *
+     * The drive may still be reading after a failed read. Its sectors do not
+     * disturb the other actions, but another read could take them for its own
+     * and abort, so call `reset` before trying again.
      *
      * @param sector The sector to start reading from.
      * @param count The number of sectors to read.
@@ -568,8 +630,9 @@ class CDRomDevice final : public CDRom {
       protected:
         Action(const char *const name) : ActionBase(name) {}
         void registerMe(CDRomDevice *device) {
-            device->switchAction(this);
+            // First, since a late sector can come in as soon as there is an action.
             m_device = device;
+            device->switchAction(this);
         }
 
         void setState(S state) { m_device->m_state = static_cast<uint8_t>(state); }
@@ -593,6 +656,7 @@ class CDRomDevice final : public CDRom {
     void switchAction(ActionBase *action);
     void irq();
     void actionComplete();
+    void dropLateReplies();
 
     friend class ActionBase;
 
@@ -607,7 +671,11 @@ class CDRomDevice final : public CDRom {
     bool m_success = false;
     bool m_blocking = false;
     bool m_pendingGetLocation = false;
+    // The drive may still answer something that nothing waits for anymore. This stays
+    // set, since it only allows such an answer to be dropped.
     bool m_lateReply = false;
+    // The same, until a reset has succeeded: the next one waits for that answer first.
+    bool m_resetWaits = false;
 
     struct BlockingAction {
         BlockingAction(CDRomDevice *, GPU &);
@@ -618,9 +686,16 @@ class CDRomDevice final : public CDRom {
         GPU &m_gpu;
     };
 
+    // Keeps the interrupt out while a command is sent: one that comes in between
+    // would select another register bank, and the command would be lost. Leaves the
+    // interrupt as it was, since a timer can start an action in the middle of a
+    // blocking one, which has it masked.
     struct MaskedIRQ {
         MaskedIRQ();
         ~MaskedIRQ();
+
+      private:
+        const bool m_wasSet;
     };
 };
 
