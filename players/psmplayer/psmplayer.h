@@ -81,7 +81,9 @@ extern int PSM_playing;
  * @brief Loads a combined VAB file (VH header + VB sample body in one buffer).
  *
  * @details Parses the header, program/tone tables, and DMA uploads all VAG
- * sample data to SPU RAM starting at 0x1010.
+ * sample data to SPU RAM starting at 0x1010. Resets the SPU, as PSM_LoadBankEx
+ * and PSM_Silence do: this turns CD audio off, except in a psyqo program, where
+ * it stays as it is.
  *
  * @return The number of programs, or 0 on failure.
  */

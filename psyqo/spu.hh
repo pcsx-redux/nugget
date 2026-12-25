@@ -71,7 +71,10 @@ class SPU {
      * @brief Resets the SPU to a known, silent state.
      *
      * @details The kernel calls this during application startup, so there is
-     * normally no reason to call it again.
+     * normally no reason to call it again. No voice plays after it, but the CD
+     * audio input is on, at full volume: what the drive plays, CDDA or XA, is
+     * heard without further ado. To change that, write to `SPU_VOL_CD_LEFT`,
+     * `SPU_VOL_CD_RIGHT` and bit 0 of `SPU_CTRL`.
      */
     static void initialize();
 

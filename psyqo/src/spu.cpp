@@ -33,6 +33,9 @@ SOFTWARE.
 
 extern "C" uint32_t psyqoFrameCounter;
 
+// Only its address counts, see common/hardware/spuinit.h.
+extern "C" const uint8_t psyqoKeepsCDAudio[] = {1};
+
 constexpr uint16_t DUMMY_SAMPLE_POSITION = 0x1000;
 alignas(4) constexpr uint8_t DUMMY_SAMPLE[] = {0x00, 0b101, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                                                0x00, 0x00,  0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
@@ -219,13 +222,13 @@ void psyqo::SPU::initialize() {
     SPU_REVERB_EN_LOW = 0;
     SPU_REVERB_EN_HIGH = 0;
     SPU_REVERB_ADDR = 0xfffe;
-    SPU_VOL_CD_LEFT = 0;
-    SPU_VOL_CD_RIGHT = 0;
+    SPU_VOL_CD_LEFT = 0x7fff;
+    SPU_VOL_CD_RIGHT = 0x7fff;
     SPU_VOL_EXT_LEFT = 0;
     SPU_VOL_EXT_RIGHT = 0;
     SPU_RAM_DTC = 4;
 
-    SPU_CTRL = 1 << 15 | 1 << 14;
+    SPU_CTRL = 1 << 15 | 1 << 14 | 1 << 0;
 
     dmaWrite(DUMMY_SAMPLE_POSITION, &DUMMY_SAMPLE, sizeof(DUMMY_SAMPLE));
 

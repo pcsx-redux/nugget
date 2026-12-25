@@ -122,7 +122,7 @@ static void SPUUploadInstruments(uint32_t SpuAddr, const uint8_t* data, uint32_t
     spuUploadRAM(SpuAddr, data, size);
 }
 
-static void SPUUnMute() { SPU_CTRL = 0xc000; }
+static void SPUUnMute() { SPU_CTRL = 0xc000 | spuCDAudio(); }
 
 static uint32_t s_masterVolume = 16384;
 

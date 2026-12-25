@@ -30,6 +30,10 @@ SOFTWARE.
 //
 //   boot      the kernel's own initialize(), read in the first frame
 //   irq       the SPU interrupt, SPUCNT bit 6, is off then: nothing set its address
+//   cd        CD audio, SPUCNT bit 0, is on then, and both CD input volumes are
+//             7FFFh, or a playback started later is silent
+//   players   what the module players reset the SPU with leaves these three as
+//             they were
 //   settle    initialize() again, then ENVX of all 24 voices polled for 10 ms
 //             on root counter 2; every voice has to reach 0 and stay there
 //   control   a silent looping sample keyed on with a sustain level of max
@@ -40,7 +44,7 @@ SOFTWARE.
 // The ADSR registers as the BIOS left them are printed first, since
 // initialize() does not write them.
 //
-// Exit codes: 0 pass, 1 a voice left busy or the interrupt on, 2 the control
+// Exit codes: 0 pass, 1 a voice left busy, the interrupt on or CD audio off, 2 the control
 // failed, so the other checks mean nothing.
 
 #include <stdint.h>
@@ -55,6 +59,13 @@ SOFTWARE.
 #include "psyqo/kernel.hh"
 #include "psyqo/scene.hh"
 #include "psyqo/spu.hh"
+
+extern "C" {
+#include "modplayer/modplayer.h"
+#include "players/psmplayer/psmplayer.h"
+#include "players/spdplayer/spdplayer.h"
+#include "players/xmplayer/xmplayer.h"
+}
 
 namespace {
 
@@ -120,6 +131,77 @@ void printEnvx(const char *name) {
     ramsyscall_printf("\n%-8s endx %06x  next free %d\n", name, endx(), (int)psyqo::SPU::getNextFreeChannel());
 }
 
+// The smallest songs and banks the players take: no notes and no samples.
+alignas(4) uint8_t s_mod[1084 + 4 * 0x100];
+alignas(4) uint8_t s_bank[32 + 128 * 16 + 16 * 32 + 512];
+alignas(4) uint8_t s_xm[128];
+
+void put(uint8_t *at, uint32_t value, unsigned bytes = 4) { __builtin_memcpy(at, &value, bytes); }
+
+void buildSongs() {
+    // 4 channels, and one pattern.
+    s_mod[950] = 1;
+    __builtin_memcpy(s_mod + 1080, "HIT4", 4);
+    __builtin_memcpy(s_bank, "pBAV", 4);
+    put(s_bank + 18, 1, 2);
+    // One channel, and one pattern of 8 rows. The first has extended effect 2 with 15h, the noise clock, on it.
+    __builtin_memcpy(s_xm, "PSXM", 4);
+    auto song = reinterpret_cast<XMSongHeader *>(s_xm);
+    song->version = 2;
+    song->headerSize = 72;
+    song->channels = song->speed = song->songLength = song->numPatterns = 1;
+    song->bpm = 125;
+    song->ordersOffset = 72;
+    song->patternsOffset = 76;
+    song->instrumentsOffset = song->samplesOffset = 84;
+    auto pattern = reinterpret_cast<XMPatternEntry *>(s_xm + 76);
+    pattern->offset = 84;
+    pattern->rows = 8;
+    static const uint8_t c_rows[] = {0xa0, 2, 0x15, 0, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80};
+    pattern->size = sizeof(c_rows);
+    __builtin_memcpy(s_xm + 84, c_rows, sizeof(c_rows));
+}
+
+struct Reset {
+    const char *name;
+    void (*run)();
+    uint16_t control;  // without bit 0
+};
+const Reset c_resets[] = {
+    {"MOD_Load", []() { MOD_LoadEx(reinterpret_cast<MODFileFormat *>(s_mod), nullptr); }, 0xc000},
+    {"MOD_Silence", []() { MOD_Silence(); }, 0x8000},
+    {"PSM_LoadBank", []() { PSM_LoadBank(s_bank, sizeof(s_bank)); }, 0xc080},
+    {"PSM_Silence", []() { PSM_Silence(); }, 0xc080},
+    {"SPD_Silence", []() { SPD_Silence(); }, 0xc000},
+    {"XM_Load", []() { XM_Load(s_xm, nullptr); }, 0xc000},
+    {"XM_Poll", []() { XM_Poll(); }, 0xd500},
+    {"XM_Silence", []() { XM_Silence(); }, 0x8000},
+};
+
+unsigned checkPlayers() {
+    unsigned failures = 0;
+    buildSongs();
+    // On at two volumes of the program's own, then off with them kept.
+    for (uint16_t cd : {1, 0}) {
+        SPU_VOL_CD_LEFT = 0x1234;
+        SPU_VOL_CD_RIGHT = 0x2345;
+        SPU_CTRL = 0xc000 | cd;
+        for (auto &reset : c_resets) {
+            reset.run();
+            const uint16_t control = SPU_CTRL, left = SPU_VOL_CD_LEFT, right = SPU_VOL_CD_RIGHT;
+            const bool pass = control == (reset.control | cd) && left == 0x1234 && right == 0x2345;
+            if (!pass) failures++;
+            ramsyscall_printf("players: %-12s SPUCNT %04x CD %04x %04x  %s\n", reset.name, control, left, right,
+                              pass ? "PASS" : "FAIL");
+            // Each one from the same start.
+            SPU_VOL_CD_LEFT = 0x1234;
+            SPU_VOL_CD_RIGHT = 0x2345;
+            SPU_CTRL = (SPU_CTRL & ~1) | cd;
+        }
+    }
+    return failures;
+}
+
 // Root counter 2 at sysclk/8: 4.2 ticks per microsecond, 15.5 ms per wrap.
 void startClock() {
     COUNTERS[2].mode = 0x0200;
@@ -167,6 +249,13 @@ void TestScene::frame() {
     pass = (control & 0x0040) == 0;
     if (!pass) failures++;
     ramsyscall_printf("irq: SPUCNT %04x  %s\n", control, pass ? "PASS" : "FAIL");
+
+    const uint16_t left = SPU_VOL_CD_LEFT, right = SPU_VOL_CD_RIGHT;
+    pass = (control & 1) && left == 0x7fff && right == 0x7fff;
+    if (!pass) failures++;
+    ramsyscall_printf("cd: SPUCNT %04x volumes %04x %04x  %s\n", control, left, right, pass ? "PASS" : "FAIL");
+
+    failures += checkPlayers();
 
     // Poll for 10 ms after a fresh initialize(): when the last busy voice
     // dropped to 0, and whether any rose again afterwards.

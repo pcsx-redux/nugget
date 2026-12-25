@@ -556,6 +556,10 @@ class CDRomDevice final : public CDRom {
      * playback after a pause. Its callback argument will function
      * similarly to the callback argument of the `playCDDA` methods.
      *
+     * The sound goes through the CD audio input of the SPU, which psyqo turns
+     * on at full volume at startup, see `SPU::initialize`. Only a program that
+     * changed that has anything to do for it to be heard.
+     *
      * @param start The starting point for playback.
      * @param callback The callback to call when playback starts, and when it is
      * complete.

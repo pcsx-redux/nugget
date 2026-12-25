@@ -362,7 +362,7 @@ static uint32_t s_pendingKeyOff = 0;
 
 static void SPUUpload(uint32_t spuAddr, const uint8_t* data, uint32_t size) { spuUploadRAM(spuAddr, data, size); }
 
-static void SPUUnMute(void) { SPU_CTRL = 0xc000; }
+static void SPUUnMute(void) { SPU_CTRL = 0xc000 | spuCDAudio(); }
 
 // Writes one of the key registers, but only the halves that have voices in them:
 // the program may have just keyed voices of its own in the other one.
@@ -501,7 +501,7 @@ static void setupReverb(void) {
     SPU_REVERB_RIGHT = preset->outVolR;
 
     // Enable reverb master: SPU enable (bit 15) + unmute (bit 14) + reverb enable (bit 7)
-    SPU_CTRL = 0xC080;
+    SPU_CTRL = 0xC080 | spuCDAudio();
 }
 
 // ============================================================================

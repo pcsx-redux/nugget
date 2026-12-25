@@ -32,22 +32,39 @@ SOFTWARE.
 #include "common/hardware/hwregs.h"
 #include "common/hardware/spu.h"
 
+// psyqo turns CD audio on when the program starts, and defines this. A program
+// without psyqo does not have it, and its address is 0.
+#ifdef __cplusplus
+extern "C" {
+#endif
+extern const uint8_t psyqoKeepsCDAudio[] __attribute__((weak));
+#ifdef __cplusplus
+}
+#endif
+
+// SPUCNT bit 0, CD audio enable, as whatever resets the SPU has to leave it: as
+// it is with psyqo, and off without.
+static inline uint16_t spuCDAudio(void) { return psyqoKeepsCDAudio ? SPU_CTRL & 1 : 0; }
+
 // Puts the SPU in a known state: DMA channel 4 enabled, main volume set to
 // `masterVolume`, every voice keyed off, pitch modulation, noise and reverb
-// off, CD and external input muted, then the SPU enabled with its output
-// still muted.
+// off, external input muted, then the SPU enabled with its voices still muted.
+// CD audio is muted as well, except with psyqo, which goes on playing it.
 static inline void spuInit(uint16_t masterVolume) {
     DPCR |= 0x000b0000;
     SPU_VOL_MAIN_LEFT = masterVolume;
     SPU_VOL_MAIN_RIGHT = masterVolume;
-    SPU_CTRL = 0;
+    const uint16_t cdAudio = spuCDAudio();
+    SPU_CTRL = cdAudio;
     SPU_KEY_ON_LOW = 0;
     SPU_KEY_ON_HIGH = 0;
     SPU_KEY_OFF_LOW = 0xffff;
     SPU_KEY_OFF_HIGH = 0xffff;
     SPU_RAM_DTC = 4;
-    SPU_VOL_CD_LEFT = 0;
-    SPU_VOL_CD_RIGHT = 0;
+    if (!psyqoKeepsCDAudio) {
+        SPU_VOL_CD_LEFT = 0;
+        SPU_VOL_CD_RIGHT = 0;
+    }
     SPU_PITCH_MOD_LOW = 0;
     SPU_PITCH_MOD_HIGH = 0;
     SPU_NOISE_EN_LOW = 0;
@@ -56,7 +73,7 @@ static inline void spuInit(uint16_t masterVolume) {
     SPU_REVERB_EN_HIGH = 0;
     SPU_VOL_EXT_LEFT = 0;
     SPU_VOL_EXT_RIGHT = 0;
-    SPU_CTRL = 0x8000;
+    SPU_CTRL = 0x8000 | cdAudio;
 }
 
 // Waits until the SPU has taken what was written to the key-on and key-off
