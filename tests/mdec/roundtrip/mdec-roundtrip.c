@@ -278,9 +278,8 @@ int main() {
     // The decode transfer CANNOT be serialised in front of the output transfer.
     // Once the MDEC has a block ready it stops asserting Data-In Request, so DMA0
     // never completes until DMA1 drains it: waiting for DMA0 and only then
-    // starting DMA1 deadlocks on real silicon. pcsx-redux does not deadlock here,
-    // because its dma0 stashes the request in pending_dma1 and runs it for you, so
-    // a serialised version passes in the emulator and hangs on hardware.
+    // starting DMA1 deadlocks on a console. An emulator that decodes at once can
+    // hide this.
     if (s_resetMode) {
         // Does a reset clear the uploaded tables? Reset is documented as setting
         // status to 80040000h and says nothing about the matrices, so this is a

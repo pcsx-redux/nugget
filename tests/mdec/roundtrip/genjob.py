@@ -1,16 +1,8 @@
 #!/usr/bin/env python3
 """Emit mdec-in.bin, the job file the MDEC roundtrip rig reads over pcdrv.
 
-The job used to be baked into the executable as a generated job.h. That started
-as a workaround for PCopen returning -1 on the farm while PCcreat succeeded, and
-THAT DIAGNOSIS WAS WRONG: PCDRV is complete and the protocol is fine; the
-runner-agent had no references to input_fileset, so assets attached with --asset
-were resolved, digest-pinned, shipped and then dropped. Fixed in the farm's
-f9d1c4f, and the read half has since been probed from a console.
-
-So the bake is gone and the guest binary no longer changes per arm: one build,
-one job file per arm, and selecting an arm stops dirtying the tree. The layout is
-documented at the top of mdec-roundtrip.c and the guest validates it.
+One build of the program, one job file per arm. The layout is documented at the
+top of mdec-roundtrip.c and the guest validates it.
 
 COEFFICIENTS ARE PER BLOCK. The six blocks are Cr, Cb, Y1, Y2, Y3, Y4 in that
 order; Cr and Cb are one low-resolution 8x8 each covering the whole macroblock,
@@ -40,7 +32,8 @@ STD = [v - 0x10000 if v > 0x7fff else v for v in STD]
 # psx-spx rl_decode_block, the model under test:
 #     DC  val = signed10bit * qt[0]                      <- no q_scale, no /8, and
 #                                                           psx-spx marks it "(?)"
-#     AC  val = (signed10bit * qt[k] * q_scale + 4) / 8
+#     AC  val = (signed10bit * qt[k] * q_scale + 4) / 8  (a console cuts to quarters and makes
+#                                                         the result odd: ac_rounding in ../status)
 #     both  val = minmax(val, -400h, +3FFh)              <- signed 11 bits
 #     q_scale == 0: val = signed10bit * 2, no qt, no zigzag
 #
