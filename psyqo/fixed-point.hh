@@ -37,6 +37,9 @@ namespace psyqo {
 
 namespace FixedPointInternals {
 
+// Never defined: see the constructor from floating point below.
+void theNumberDoesNotFitInThisFixedPointType();
+
 void printInt(uint32_t value, const eastl::function<void(char)>&, unsigned scale);
 
 constexpr uint32_t iDiv(uint64_t rem, uint32_t base, unsigned scale) {
@@ -168,8 +171,12 @@ class FixedPoint {
     consteval FixedPoint(long double ld) {
         bool negative = ld < 0;
         long double scaled = ld * scale + (negative ? -0.5 : 0.5);
-        // Truncated toward zero. A literal outside T's range wraps.
-        value = T(int64_t(scaled));
+        int64_t rounded = int64_t(scaled);
+        // This one is not constexpr, so the compiler stops here with its name.
+        if (int64_t(T(rounded)) != rounded) {
+            FixedPointInternals::theNumberDoesNotFitInThisFixedPointType();
+        }
+        value = T(rounded);
     }
 
     constexpr FixedPoint() : value(0) {}

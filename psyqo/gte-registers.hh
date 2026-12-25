@@ -888,8 +888,9 @@ inline void writeSafe<PseudoRegister::Translation>(const Vec3& in) {
 
 template <>
 inline void writeSafe<PseudoRegister::ScreenOffset>(const Vec2& in) {
-    write<Register::OFX, Unsafe>(in.x.raw());
-    write<Register::OFY, Safe>(in.y.raw());
+    // OFX and OFY have 16 fractional bits, 4 more than Vec2.
+    write<Register::OFX, Unsafe>(in.x.raw() << 4);
+    write<Register::OFY, Safe>(in.y.raw() << 4);
 }
 
 template <>
@@ -946,8 +947,9 @@ inline void writeUnsafe<PseudoRegister::Translation>(const Vec3& in) {
 
 template <>
 inline void writeUnsafe<PseudoRegister::ScreenOffset>(const Vec2& in) {
-    write<Register::OFX, Unsafe>(in.x.raw());
-    write<Register::OFY, Unsafe>(in.y.raw());
+    // OFX and OFY have 16 fractional bits, 4 more than Vec2.
+    write<Register::OFX, Unsafe>(in.x.raw() << 4);
+    write<Register::OFY, Unsafe>(in.y.raw() << 4);
 }
 
 template <>
