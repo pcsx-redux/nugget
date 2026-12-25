@@ -63,6 +63,20 @@ class CoroutineDemoScene final : public psyqo::Scene {
 CoroutineDemo coroutineDemo;
 CoroutineDemoScene coroutineDemoScene;
 
+// Takes the first line off the text. A line ends with CR LF, LF, or CR, and the
+// last one may have no end at all.
+eastl::string_view takeLine(eastl::string_view& text) {
+    auto pos = text.find_first_of("\r\n");
+    auto line = text.substr(0, pos);
+    text.remove_prefix(line.length());
+    if (text.substr(0, 2) == "\r\n") {
+        text.remove_prefix(2);
+    } else if (!text.empty()) {
+        text.remove_prefix(1);
+    }
+    return line;
+}
+
 }  // namespace
 
 psyqo::Coroutine<> CoroutineDemo::resetCDRomController() {
@@ -124,16 +138,7 @@ psyqo::Coroutine<> CoroutineDemo::generalCoroutine() {
             syscall_puts("SYSTEM.CNF;1 file read, parsing...\n");
 
             while (!systemcnf.empty()) {
-                auto pos = systemcnf.find_first_of("\r\n");
-                if (pos == eastl::string_view::npos) {
-                    pos = systemcnf.length();
-                }
-                auto line = systemcnf.substr(0, pos);
-                systemcnf.remove_prefix(pos);
-                while (!systemcnf.empty() && ((systemcnf[0] == '\r') || (systemcnf[0] == '\n'))) {
-                    systemcnf.remove_prefix(1);
-                }
-
+                auto line = takeLine(systemcnf);
                 if (line.substr(0, 4) == "BOOT") {
                     line.remove_prefix(4);
                     while (!line.empty() && line[0] == ' ') line.remove_prefix(1);
@@ -201,18 +206,10 @@ void CoroutineDemoScene::frame() {
                                         coroutineDemo.m_systemCnfSize};
         unsigned lineNumber = 0;
         if (systemcnf.empty()) {
-            coroutineDemo.m_font.print(coroutineDemo.gpu(), "SYSTEM.CNF;1 file not found", {{.x = 4, .y = 64}}, c);
+            coroutineDemo.m_font.print(coroutineDemo.gpu(), "SYSTEM.CNF;1 is missing or empty", {{.x = 4, .y = 64}}, c);
         } else {
             while (!systemcnf.empty()) {
-                auto pos = systemcnf.find('\r');
-                if (pos == eastl::string_view::npos) {
-                    pos = systemcnf.length();
-                }
-                auto line = systemcnf.substr(0, pos);
-                systemcnf.remove_prefix(pos + 1);
-                if (systemcnf[0] == '\n') {
-                    systemcnf.remove_prefix(1);
-                }
+                auto line = takeLine(systemcnf);
                 psyqo::Vertex v = {{.x = 4, .y = 64}};
                 v.y += lineNumber * 16;
                 lineNumber++;

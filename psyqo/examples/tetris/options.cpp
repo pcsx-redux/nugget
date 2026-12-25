@@ -138,7 +138,10 @@ void Options::frame() {
     int16_t line = 8 * 16 + m_menuEntry * 16;
     font.print(gpu, ">", {{.x = 100 - 8, .y = line}}, WHITE);
 
-    if (m_exitOptions) popScene();
+    if (m_exitOptions) {
+        m_exitOptions = false;
+        popScene();
+    }
 }
 
 void Options::teardown(Scene::TearDownReason reason) { g_tetris.m_input.setOnEvent(nullptr); }

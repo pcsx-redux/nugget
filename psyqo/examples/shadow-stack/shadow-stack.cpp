@@ -34,6 +34,7 @@ SOFTWARE.
 #include <stdint.h>
 
 #include "common/hardware/pcsxhw.h"
+#include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 #include "psyqo/application.hh"
 #include "psyqo/coroutine.hh"
@@ -60,6 +61,13 @@ class ShadowStackScene final : public psyqo::Scene {
 
 ShadowStackTest shadowStackTest;
 ShadowStackScene shadowStackScene;
+
+// pcsx_exit does nothing on a console, where PCexit stops the program and hands
+// the code to the debug monitor.
+[[noreturn]] void finish(int code) {
+    pcsx_exit(code);
+    PCexit(code);
+}
 
 unsigned s_checks = 0;
 unsigned s_failures = 0;
@@ -141,8 +149,7 @@ uintptr_t s_coroutineReturnAddress;
 void runChecks() {
     if constexpr (!psyqo::ShadowStack::enabled) {
         ramsyscall_printf("shadow-stack: not a FastDebug build, nothing to check\n");
-        pcsx_exit(0);
-        return;
+        finish(0);
     }
     check(nested(true), "nested calls");
 
@@ -159,7 +166,9 @@ void runChecks() {
     check(nested(false), "nested calls after the coroutine");
 
     // A handled break goes through the exception handler, which returns
-    // to the code after it without unwinding anything.
+    // to the code after it without unwinding anything. A debug monitor, if
+    // there is one, comes before psyqo and stops the program at the first
+    // break: this part needs a console without one, or the emulator.
     psyqo::Kernel::queuePsyqoBreakHandler([](uint32_t code) {
         if (code != 0x123) return false;
         s_breaks++;
@@ -212,7 +221,7 @@ void ShadowStackScene::frame() {
         } else {
             ramsyscall_printf("shadow-stack: %u of %u checks FAILED\n", s_failures, s_checks);
         }
-        pcsx_exit(s_failures ? 1 : 0);
+        finish(s_failures ? 1 : 0);
     }
 }
 
