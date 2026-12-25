@@ -133,6 +133,7 @@ const TESTS = [
     'gte-latency-singles;gte/latency-singles/gte-latency-singles',
     'gte-read-delay;gte/read-delay/gte-read-delay',
     'gte-store-delay-branch;gte/store-delay-branch/gte-store-delay-branch',
+    'gte-store-results;gte/store-results/gte-store-results',
     'gte-write-to-use;gte/write-to-use/gte-write-to-use',
     'fetch-map;cpu/fetch-map/fetch-map',
     'icache;cpu/icache/icache',
