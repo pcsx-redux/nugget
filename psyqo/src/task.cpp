@@ -90,15 +90,14 @@ void psyqo::TaskQueue::runNext() {
 void psyqo::TaskQueue::runCatch() {
     m_running = false;
     Task* parent = m_parent;
-    if (m_catch && m_finally) {
+    if (m_catch) {
         // A copy, as the queue needs its own in the next run, and as the catch
         // handler or this one can set the queue up again.
         auto finally = m_finally;
         m_catch(this);
-        finally(this);
-    } else {
-        if (m_catch) m_catch(this);
-        if (m_finally) m_finally(this);
+        if (finally) finally(this);
+    } else if (m_finally) {
+        m_finally(this);
     }
     if (parent) parent->reject();
 }

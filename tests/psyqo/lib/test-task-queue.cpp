@@ -129,3 +129,18 @@ TEST_CASE("TaskQueue: a catch handler can run the queue again, and each run has 
     CHECK(c.caught == 1);
     CHECK(c.finished == 2);
 }
+
+TEST_CASE("TaskQueue: a finally handler set by the catch handler waits for its own run", "[task-queue-catch]") {
+    Calls c;
+    static TaskQueue::Task* s_held;
+    c.queue.startWith([](auto task) { task->reject(); }).butCatch([&c](auto queue) {
+        c.caught++;
+        queue->startWith([](auto task) { s_held = task; }).finally([&c](auto) { c.finishedAgain++; });
+        queue->run();
+    });
+    c.queue.run();
+    CHECK(c.caught == 1);
+    CHECK(c.finishedAgain == 0);
+    s_held->resolve();
+    CHECK(c.finishedAgain == 1);
+}
