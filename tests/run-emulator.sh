@@ -38,6 +38,8 @@ TESTS=(
     "kernel-heap;bios/kernel-heap/kernel-heap;interpreter dynarec;$CESTER;"
     "kernel-setconf;bios/kernel-setconf/kernel-setconf;interpreter dynarec;$CESTER;"
     "kernel-files;bios/kernel-files/kernel-files;interpreter dynarec;$CESTER;"
+    "kernel-calls;bios/kernel-calls/kernel-calls;interpreter dynarec;$CESTER;"
+    "kernel-exceptions;bios/kernel-exceptions/kernel-exceptions;interpreter dynarec;$CESTER;"
     "cd-conformance;bios/cd-conformance/cd-conformance;interpreter dynarec;$CESTER;-exec dofile('tests/bios/cd-conformance/make-disc.lua')('full');240"
     "cd-conformance-no-disc;bios/cd-conformance/cd-conformance;interpreter dynarec;$CESTER;"
     "tty-circ;bios/tty-circ/tty-circ;interpreter dynarec;$CESTER;"

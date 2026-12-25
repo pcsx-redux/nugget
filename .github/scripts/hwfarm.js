@@ -51,6 +51,8 @@ const TESTS = [
     'kernel-heap;bios/kernel-heap/kernel-heap',
     'kernel-setconf;bios/kernel-setconf/kernel-setconf',
     'kernel-files;bios/kernel-files/kernel-files',
+    'kernel-calls;bios/kernel-calls/kernel-calls',
+    'kernel-exceptions;bios/kernel-exceptions/kernel-exceptions',
     'cd-conformance;bios/cd-conformance/cd-conformance',
     'tty-circ;bios/tty-circ/tty-circ',
     'libc-conformance;bios/libc-conformance/libc-conformance',

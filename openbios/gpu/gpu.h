@@ -28,12 +28,12 @@ SOFTWARE.
 
 #include <stdint.h>
 
-void GPU_dw(unsigned x, unsigned y, unsigned w, unsigned h, const void* src);
-void GPU_mem2vram(unsigned x, unsigned y, unsigned w, unsigned h, const void* src);
+const void* GPU_dw(unsigned x, unsigned y, unsigned w, unsigned h, const void* src);
+volatile uint32_t* GPU_mem2vram(unsigned x, unsigned y, unsigned w, unsigned h, const void* src);
 void GPU_send(uint32_t cmd);
 int GPU_cw(uint32_t cmd);
-void GPU_cwb(uint32_t* cmds, int count);
+int GPU_cwb(uint32_t* cmds, int count);
 void GPU_sendPackets(uint32_t* start);
-void GPU_abort();
+volatile uint32_t* GPU_abort();
 uint32_t GPU_getStatus();
 int GPU_sync();
