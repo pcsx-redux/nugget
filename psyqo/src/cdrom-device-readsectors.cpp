@@ -52,6 +52,9 @@ class ReadSectorsAction : public psyqo::CDRomDevice::Action<ReadSectorsActionSta
                eastl::function<void(bool)> &&callback) {
         psyqo::Kernel::assert(device->isIdle(),
                               "CDRomDevice::readSectors() called while another action is in progress");
+        // The DMA moves whole words, to an address that is a multiple of 4.
+        psyqo::Kernel::assert((reinterpret_cast<uintptr_t>(buffer) & 3) == 0,
+                              "CDRomDevice::readSectors() needs a buffer that is 4 bytes aligned");
         registerMe(device);
         setCallback(eastl::move(callback));
         setState(ReadSectorsActionState::SETLOC);

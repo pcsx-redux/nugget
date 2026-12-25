@@ -446,7 +446,7 @@ class CDRomDevice final : public CDRom {
      * @param sector The sector to start reading from, as an LBA.
      * @param count The number of sectors to read.
      * @param buffer The buffer to read the sectors into, of 2048 bytes per
-     * sector.
+     * sector. Must be 4 bytes aligned.
      * @param callback The callback to call when the read is complete.
      *
      */
@@ -784,8 +784,11 @@ class CDRomDevice final : public CDRom {
      * @brief Checks if the CDROM device is in idle state.
      *
      * @details Starting an operation while another one is in progress aborts.
+     * This is false until the callback of the last operation is called, and true
+     * again inside of that callback.
+     *
      */
-    [[nodiscard]] bool isIdle() const { return m_state == 0; }
+    [[nodiscard]] bool isIdle() const { return (m_state == 0) && !m_callback; }
 
     /**
      * @brief Sets the speed sector reads run at. Double unless told otherwise.

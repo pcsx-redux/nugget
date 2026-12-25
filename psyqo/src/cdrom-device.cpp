@@ -193,6 +193,8 @@ psyqo::CDRomDevice::BlockingAction::~BlockingAction() {
             Hardware::CPU::IReg.clear(Hardware::CPU::IRQ::CDRom);
             device->irq();
         }
+        // A callback from here on can find the drive idle, and start something that takes long.
+        if (device->m_state == 0) break;
         gpu->pumpCallbacks();
     }
     Kernel::dmaAcquireBarrier();
