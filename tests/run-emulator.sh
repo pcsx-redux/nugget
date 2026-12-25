@@ -250,6 +250,7 @@ done
 # ps-exe|reason
 SKIPS=(
     "dma/rates/dma-rates|hardware timings, and MDEC and SPU pacing of DMA blocks, which the emulator does not model"
+    "gpu/abort-drawing/gpu-abort-drawing|the emulator draws each primitive at once, so a reset has nothing to cut short"
     "dma/arbitration/dma-arbitration|the emulator runs each DMA to its end at once: no DPCR priorities, no 1F8010F8h"
     "mdec/bsdec/bsdec|hardware rig: needs a captured bs-in.bin staged beside it"
     "cpu/bcc-bits/bcc-bits|hardware probe: the emulator does not model bus timing, prints timings, no verdict"
