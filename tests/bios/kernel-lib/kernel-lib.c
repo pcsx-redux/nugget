@@ -25,8 +25,8 @@ SOFTWARE.
 */
 
 // Behaviour of the retail kernel's A/B-table library functions, called through
-// the real BIOS. Each case states what the kernel does, including the known
-// off-by-one and restart bugs that homebrew relies on.
+// the real BIOS. Each case states what the kernel does, including the
+// off-by-one and restart bugs.
 
 #include <stdint.h>
 

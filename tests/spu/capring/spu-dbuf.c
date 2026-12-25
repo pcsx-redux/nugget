@@ -1,7 +1,7 @@
 /*
  * Double-buffered capture via the SPU IRQ, against the current bit-11 method.
  *
- * Pixel's design. The voice-1 capture ring is 0x800..0xBFF, 512 samples, written
+ * The voice-1 capture ring is 0x800..0xBFF, 512 samples, written
  * continuously. Put an IRQ at each half:
  *
  *   arm 0x800, wait   -> writer is at the ring start; KEY ON here

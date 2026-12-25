@@ -30,8 +30,6 @@ SOFTWARE.
 // textures encode known functions of (u, v) so we can predict and
 // assert the exact VRAM color at each rasterized pixel.
 //
-// The audit's drawPoly3TEx4 / drawPoly3TEx8 / drawPoly3TD paths get
-// exercised here for the first time - phase 1-3 were all untextured.
 //
 // Texture command color: 0x808080 (neutral modulation - texel passes
 // through unchanged at 128/128 = 1.0).

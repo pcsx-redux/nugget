@@ -24,14 +24,14 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 17.
+// PS1 GPU rasterizer edge-behavior characterization suite: affine.
 //
 // Affine UV mapping under arbitrary-shape triangles and quads. PS1 has
 // no perspective correction; UV interpolates linearly in screen space,
 // and that linear interpolation is the characteristic "PS1 texture
-// warp." Prior phases covered axis-aligned-UV cases (phase-4
-// triangles, phase-8 quads with a single parallelogram family). This
-// phase exercises:
+// warp." Prior tests covered axis-aligned-UV cases (texture-basic
+// triangles, quad-flat quads with a single parallelogram family). This
+// test exercises:
 //
 //   1. UV rotations relative to screen (90 degrees, 45 degrees, mixed)
 //   2. UV-vs-screen scale ratios (compressed, 1:1, stretched)
@@ -40,11 +40,11 @@ SOFTWARE.
 //      triangle decomposition must match hardware-native triangle
 //      interpolation across the seam
 //
-// The phase-8 work surfaced a dual-mechanism bias bug in the 4-vert
-// flat-textured path. Phase 17 widens the net: the triangle suite
+// The quad-flat work surfaced a dual-mechanism bias bug in the 4-vert
+// flat-textured path. This test widens the net: the triangle suite
 // stresses the 3-vert sampler at arbitrary shapes, and the quad suite
 // validates whether (1,3,2)+(0,1,2) decomposition matches hardware
-// against the parallelogram-seam class (phase-8 found one seam-gap
+// against the parallelogram-seam class (quad-flat found one seam-gap
 // pixel on QFD; non-rectangular quads may have more).
 //
 // Texture: a dedicated 32x32 15-bit signature texture in a fresh
@@ -83,8 +83,8 @@ CESTER_BEFORE_ALL(gpu_raster_phase17,
     IREG = 0;
     rasterFullReset();
 
-    /* Upload the phase-17 signature texture once. Lives at texpage
-       cell (TX=11, TY=0) so it does not collide with phase-4/phase-8
+    /* Upload the signature texture once. Lives at texpage
+       cell (TX=11, TY=0) so it does not collide with texture-basic/quad-flat
        fixtures. */
     uploadTex17();
 )

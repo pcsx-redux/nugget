@@ -27,8 +27,8 @@ SOFTWARE.
 /*
  * Scanline and frame length, per video mode, in CPU cycles.
  *
- * gpu/timings.md gives 3406 (PAL) and 3413 (NTSC) video cycles per scanline,
- * each "(or 3406.1 or so?)". The video clock and the CPU clock come from
+ * psx-spx (gpu/timings.md) gives 3405 (PAL) and 3412.5 (NTSC) video cycles per
+ * scanline. The video clock and the CPU clock come from
  * different crystals on most boards, so a CPU-cycle count converts to video
  * cycles only to within crystal tolerance. The ratio of PAL-mode to
  * NTSC-mode line length on ONE console does not depend on either crystal,

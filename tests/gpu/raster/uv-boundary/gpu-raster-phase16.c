@@ -24,32 +24,15 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 16.
+// PS1 GPU rasterizer edge-behavior characterization suite: uv-boundary.
 //
-// U/V coordinates crossing texture-page boundaries. UV coords in
-// primitive commands are 8-bit (0..255). Texpage extent in texel
-// coords depends on depth:
+// U/V coordinates across the texture page. UV coords in primitive commands
+// are 8-bit (0..255), and a texture page is 256 texels wide and tall at every
+// depth. In VRAM pixels that is 64 wide at 4-bit, 128 at 8-bit and 256 at
+// 15-bit. This test checks what is sampled:
 //
-//   4-bit:  256 wide × 256 tall (UV fully covers the page)
-//   8-bit:  128 wide × 256 tall (U > 127 -> off-page)
-//   15-bit: 64 wide × 256 tall (U > 63 -> off-page)
-//
-// psx-spx says "wrap within the page" for off-page UV. Phase-16
-// verifies what hardware actually does at the boundary:
-//
-//   - U at the boundary (depth-dependent)
-//   - U past the boundary
-//   - V at row 255 vs 256 (wraps mod 256?)
-
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
+//   - U at and past the end of the uploaded fixtures
+//   - V at row 255
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"
@@ -75,8 +58,7 @@ static int s_interruptsWereEnabled;
 
 // 8-bit texture upload spanning the FULL u=0..255 range. The
 // standard uploadTex8() only covers 64 logical texels (u=0..63);
-// for the boundary tests we need data across the depth-dependent
-// page width. Upload texel(u, v) = u & 0xff across u=0..255 at
+// for the boundary tests we need data across the whole page width. Upload texel(u, v) = u & 0xff across u=0..255 at
 // v=0..15. VRAM width for 8-bit = 128 VRAM pixels per row (256
 // texels), so we upload a 128-wide x 16-tall block.
 static void uploadTex8Full(void) {

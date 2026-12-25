@@ -1,5 +1,5 @@
 /*
- * SPUSTAT ENDX (1F801D9C/1D9E) hardware check.
+ * SPU ENDX (1F801D9C/1D9E) hardware check.
  *
  * ENDX carries one bit per voice, set when the voice consumes an ADPCM block
  * carrying the end flag and cleared on key-on. Games poll it to notice that a

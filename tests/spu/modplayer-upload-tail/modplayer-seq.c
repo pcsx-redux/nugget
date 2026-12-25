@@ -24,11 +24,11 @@ SOFTWARE.
 
 */
 
-// The SPU side of modplayer/modplayer.c's loadInternal(), copied verbatim
-// (SPUInit, SPUUploadInstruments, SPUResetVoice, SPUUnMute, and the
-// assignments and memset between the upload and the unmute), compiled as C
-// through common.mk exactly like modplayer.c is. The MOD_* globals are
-// renamed T_* so this links next to nothing else.
+// The SPU side of a module load (SPUInit, SPUUploadInstruments, SPUResetVoice,
+// SPUUnMute, and the assignments and memset between the upload and the unmute),
+// as in modplayer/modplayer.c's loadInternal() except that the upload waits
+// for DMA CHCR only. Compiled as C through common.mk like modplayer.c is. The
+// MOD_* globals are renamed T_* so this links next to nothing else.
 
 #include <stddef.h>
 #include <stdint.h>

@@ -60,19 +60,8 @@ SOFTWARE.
  * same kernel called with two different POINTERS (the KSEG0/KSEG1 arms), and
  * one kernel's own cold first call against its own warm minimum.
  *
- * Hardware-timing test: the emulator models none of these costs, so every
- * check is a CESTER_MAYBE_TEST and is skipped under PCSX_TESTS.
+ * The checks run everywhere. The tables of timings are only printed.
  */
-
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
 
 #include <stdint.h>
 

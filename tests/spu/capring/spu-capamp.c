@@ -4,8 +4,7 @@
  *
  * Measured on silicon: a read taken a HALF lap after key-on peaks at 27957 -
  * exactly sine.test.pcm's max - while every read taken a FULL lap after key-on
- * peaks at 14278, and Redux reads 14278 in every variant and never produces
- * 27957 at all. 27957 is ~0.975 of the sample's theoretical max (nibble 7 at
+ * peaks at 14278. 27957 is ~0.975 of the sample's theoretical max (nibble 7 at
  * shift 0 filter 0 is 7<<12 = 28672); 14278 is ~0.498 of it. A factor of two
  * apart, which is suggestive and is exactly why it needs measuring rather than
  * a story.

@@ -25,14 +25,14 @@ SOFTWARE.
 */
 
 // U/V boundary probes. Each test renders a 1-pixel-wide textured
-// rect at the chosen UV and reads back the texel. UVs that exceed
-// the depth-dependent page width are the interesting cases.
+// rect at the chosen UV and reads back the texel. UVs past the uploaded
+// fixtures are the interesting cases.
 
 // clang-format off
 
 CESTER_BODY(
 
-/* The off-page probes read VRAM outside the fixtures. Write a known
+/* The far probes read VRAM outside the fixtures. Write a known
    value there first, so the readback says which address was sampled
    instead of whatever the console happened to leave in VRAM. Then
    flush the texture cache so the draw sees it. */
@@ -76,8 +76,8 @@ static void drawTex4At(uint8_t u, uint8_t v) {
 )  // CESTER_BODY
 
 // ============================================================================
-// 8-bit page (128 wide × 256 tall in texel coords). U > 127 is the
-// boundary. Captured value lets us infer wrap-mod / clamp / extend.
+// 8-bit page: 256 texels, 128 VRAM pixels wide. U > 127 reads the right half
+// of the page.
 // ============================================================================
 
 CESTER_TEST(uv8_u0_v0, gpu_raster_phase16,
@@ -88,21 +88,19 @@ CESTER_TEST(uv8_u0_v0, gpu_raster_phase16,
 
 CESTER_TEST(uv8_u127_v0, gpu_raster_phase16,
     drawTex8At(127, 0);
-    /* Last in-page texel for 8-bit (page width = 128). */
+    /* Last texel of the left half. */
     ASSERT_PIXEL_EQ(expectedClut8Color(127), 0, 0);
 )
 
 CESTER_TEST(uv8_u128_v0, gpu_raster_phase16,
     drawTex8At(128, 0);
-    /* First off-page texel. If hardware wraps mod 128 -> CLUT8[0].
-       If hardware extends into the next VRAM region -> something
-       else. */
+    /* First texel of the right half. */
     ASSERT_PIXEL_EQ(UV8_U128_V0, 0, 0);
 )
 
 CESTER_TEST(uv8_u200_v0, gpu_raster_phase16,
     drawTex8At(200, 0);
-    /* Deep off-page. */
+    /* Further into the right half. */
     ASSERT_PIXEL_EQ(UV8_U200_V0, 0, 0);
 )
 
@@ -113,13 +111,13 @@ CESTER_TEST(uv8_u255_v0, gpu_raster_phase16,
 )
 
 // ============================================================================
-// 15-bit page (64 wide × 256 tall). U > 63 is the boundary.
+// 15-bit page: 256 texels wide. The TEX15 upload is 64 wide.
 // ============================================================================
 
 CESTER_TEST(uv15_u0_v0, gpu_raster_phase16,
     drawTex15At(0, 0);
     /* Baseline: texel(0, 0) = vram555(0, 0, 0) = 0x0000 - transparent
-       per the phase-9 finding. Sentinel preserved. */
+       per the texture-window-8-15 finding. Sentinel preserved. */
     ASSERT_PIXEL_UNTOUCHED(0, 0);
 )
 
@@ -131,22 +129,21 @@ CESTER_TEST(uv15_u1_v0, gpu_raster_phase16,
 
 CESTER_TEST(uv15_u63_v0, gpu_raster_phase16,
     drawTex15At(63, 0);
-    /* Last in-page texel for 15-bit. */
+    /* Last texel of the TEX15 upload. */
     ASSERT_PIXEL_EQ(expectedTex15Color(63 & 0x1f, 0), 0, 0);
 )
 
 CESTER_TEST(uv15_u64_v0, gpu_raster_phase16,
     writeVramPixel(704, 0, UV15_PROBE_TEXEL);
     drawTex15At(64, 0);
-    /* First off-page. Wrap mod 64 -> texel(0, 0) = transparent? Or
-       extend into next texpage? */
+    /* First texel past the upload. */
     ASSERT_PIXEL_EQ(UV15_U64_V0, 0, 0);
 )
 
 CESTER_TEST(uv15_u128_v0, gpu_raster_phase16,
     writeVramPixel(768, 0, UV15_PROBE_TEXEL);
     drawTex15At(128, 0);
-    /* Two pages over. */
+    /* Twice the upload width. */
     ASSERT_PIXEL_EQ(UV15_U128_V0, 0, 0);
 )
 

@@ -475,7 +475,7 @@ parks in an infinite loop after printing, so the verdict is `TIMEOUT`; the
 proof is a populated `serial.log`, not the verdict.
 
 On the emulator the correctness dump is meaningful and the timings are not -
-Redux models neither GTE latency nor memory access costs. The in-band
+Redux does not model memory access costs. The in-band
 instrument check says so out loud: it reads 515 cycles for 256 nops there and
 prints the "treat every timing below as SUSPECT" banner.
 

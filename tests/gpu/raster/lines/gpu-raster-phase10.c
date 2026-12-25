@@ -24,10 +24,10 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 10.
+// PS1 GPU rasterizer edge-behavior characterization suite: lines.
 //
-// Exhaustive line family. Phase-2 covered horizontal, vertical, D45,
-// DN45, zero-length, and one shallow octant. Phase-10 fills:
+// Exhaustive line family. line-endpoints-mask-bit covered horizontal, vertical, D45,
+// DN45, zero-length, and one shallow octant. This test fills:
 //
 //   - Remaining Bresenham octants (steep down, all four up-direction
 //     variants), to characterize hardware's per-octant axis selection
@@ -80,17 +80,5 @@ CESTER_BEFORE_ALL(gpu_raster_phase10,
 CESTER_AFTER_ALL(gpu_raster_phase10,
     if (s_interruptsWereEnabled) leaveCriticalSection();
 )
-
-// Cases silicon passes and Redux's soft GPU does not yet: skipped in the
-// emulator's test runs, run everywhere else.
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
 
 #include "lines.c"
