@@ -31,6 +31,7 @@ kernel/flushcache.s \
 kernel/handlers.c \
 kernel/libcmem.s \
 kernel/libcmisc.c \
+kernel/libcstr.s \
 kernel/memory-c.c \
 kernel/memory-s.s \
 kernel/misc.c \
