@@ -71,6 +71,17 @@ constexpr uint32_t vDisplayRange(unsigned midScanline, unsigned lines) {
 // pixels must not be sent.
 constexpr bool hasNoPixels(const psyqo::Rect &rect) { return (rect.size.w == 0) || (rect.size.h == 0); }
 
+// The BCR value for this many words, with the biggest blocks the GPU can take.
+uint32_t blockControl(uint32_t words) {
+    unsigned bs = 1;
+    while (((words & 1) == 0) && (bs < 8)) {
+        bs <<= 1;
+        words >>= 1;
+    }
+    psyqo::Kernel::assert(words < 65536, "Transfer too big or block size too small");
+    return (words << 16) | bs;
+}
+
 }  // namespace
 
 void psyqo::GPU::reinitialize(const psyqo::GPU::Configuration &config) {
@@ -133,7 +144,9 @@ void psyqo::GPU::applyConfiguration(const psyqo::GPU::Configuration &config) {
 
     // Display Area
     Hardware::GPU::Ctrl = 0x05000000;
+    m_displayY = 0;
 
+    m_24bits = config.config.colorDepth == Configuration::CD_24BITS;
     if (config.config.videoInterlace == Configuration::VI_ON) {
         m_interlaced = true;
         m_height = 480;
@@ -298,13 +311,9 @@ void psyqo::GPU::flip() {
     auto parity = m_parity;
     parity ^= 1;
     if (!m_interlaced) {
-        bool firstBuffer = !parity;
-        // Set Display Area
-        if (firstBuffer) {
-            Hardware::GPU::Ctrl = 0x05000000 | (256 << 10);
-        } else {
-            Hardware::GPU::Ctrl = 0x05000000;
-        }
+        // Set Display Area, to the buffer which is not drawn to
+        m_displayY = parity ? 0 : 256;
+        Hardware::GPU::Ctrl = 0x05000000 | (m_displayY << 10);
     } else {
         // NTSC 480i alternates a 263-line and a 262-line field. GPUSTAT.31 reads 1 from line 23
         // of the 263-line field until the next vblank, and 0 everywhere else, on every GPU
@@ -442,18 +451,9 @@ void psyqo::GPU::uploadToVRAM(const uint16_t *data, Rect region, eastl::function
     m_flushCacheAfterDMA = true;
     m_dmaCallback = eastl::move(callback);
 
-    uint32_t bcr = region.size.w * region.size.h;
-    Kernel::assert((bcr & 1) == 0, "Odd number of pixels to transfer");
-    bcr >>= 1;
-
-    unsigned bs = 1;
-    while (((bcr & 1) == 0) && (bs < 8)) {
-        bs <<= 1;
-        bcr >>= 1;
-    }
-    Kernel::assert(bcr < 65536, "Transfer too big or block size too small");
-    bcr <<= 16;
-    bcr |= bs;
+    const uint32_t pixels = region.size.w * region.size.h;
+    Kernel::assert((pixels & 1) == 0, "Odd number of pixels to transfer");
+    const uint32_t bcr = blockControl(pixels / 2);
 
     Prim::VRAMUpload upload;
     upload.region = region;
@@ -466,6 +466,55 @@ void psyqo::GPU::uploadToVRAM(const uint16_t *data, Rect region, eastl::function
     DMA_CTRL[DMA_GPU].BCR = bcr;
     Kernel::dmaReleaseBarrier();
     DMA_CTRL[DMA_GPU].CHCR = 0x01000201;
+}
+
+void psyqo::GPU::downloadFromVRAM(uint16_t *data, Rect region) {
+    if (hasNoPixels(region)) return;
+    bool done = false;
+    downloadFromVRAM(
+        data, region,
+        [&done]() {
+            done = true;
+            eastl::atomic_signal_fence(eastl::memory_order_release);
+        },
+        DMA::FROM_ISR);
+    while (!done) {
+        pumpCallbacks();
+        eastl::atomic_signal_fence(eastl::memory_order_acquire);
+    }
+    Kernel::dmaAcquireBarrier();
+}
+
+void psyqo::GPU::downloadFromVRAM(uint16_t *data, Rect region, eastl::function<void()> &&callback,
+                                  DMA::DmaCallback dmaCallback) {
+    if (hasNoPixels(region)) {
+        completeWithoutTransfer(eastl::move(callback), dmaCallback);
+        return;
+    }
+    uintptr_t ptr = reinterpret_cast<uintptr_t>(data);
+    Kernel::assert(!m_dmaCallback, "Only one GPU DMA transfer at a time is permitted");
+    Kernel::assert((ptr & 3) == 0, "Unaligned DMA transfer");
+    m_fromISR = dmaCallback == DMA::FROM_ISR;
+    m_dmaCallback = eastl::move(callback);
+
+    const uint32_t bcr = blockControl((region.size.w * region.size.h + 1) / 2);
+    Prim::VRAMDownload download;
+    download.region = region;
+    sendPrimitive(download);
+
+    // GPUSTAT bit 27, pixels to read. It comes after all the drawing that is still queued.
+    while ((Hardware::GPU::Ctrl & uint32_t(0x08000000)) == 0);
+    // Activating VRAM DMA download mode
+    Hardware::GPU::Ctrl = 0x04000003;
+    DMA_CTRL[DMA_GPU].MADR = ptr;
+    DMA_CTRL[DMA_GPU].BCR = bcr;
+    Kernel::dmaReleaseBarrier();
+    DMA_CTRL[DMA_GPU].CHCR = 0x01000200;
+}
+
+psyqo::Rect psyqo::GPU::getDisplayRegion() const {
+    const int16_t width = m_24bits ? m_width * 3 / 2 : m_width;
+    return Rect{0, m_displayY, width, int16_t(m_height)};
 }
 
 void psyqo::GPU::sendFragment(const uint32_t *data, size_t count) {

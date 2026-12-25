@@ -291,4 +291,7 @@ TEST_CASE("transfers of nothing call their callback", "[nothing]") {
     checkNothingSent("uploadToVRAM", [](DMA::DmaCallback from) {
         gpu().uploadToVRAM(nullptr, Rect{.pos = {{.x = 0, .y = 0}}, .size = {{.w = 0, .h = 16}}}, recordCall, from);
     });
+    checkNothingSent("downloadFromVRAM", [](DMA::DmaCallback from) {
+        gpu().downloadFromVRAM(nullptr, Rect{.pos = {{.x = 0, .y = 0}}, .size = {{.w = 16, .h = 0}}}, recordCall, from);
+    });
 }

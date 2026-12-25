@@ -200,6 +200,23 @@ struct VRAMUpload {
 };
 static_assert(sizeof(VRAMUpload) == (sizeof(uint32_t) * 3), "VRAMUpload is not 96 bits");
 
+/**
+ * @brief Initiates a VRAM download.
+ *
+ * @details This primitive really shouldn't be used directly. If sent to the GPU,
+ * all the pixels must be read from it before anything else is sent.
+ */
+struct VRAMDownload {
+    VRAMDownload() : command(0xc0000000) {}
+
+  private:
+    uint32_t command;
+
+  public:
+    Rect region;
+};
+static_assert(sizeof(VRAMDownload) == (sizeof(uint32_t) * 3), "VRAMDownload is not 96 bits");
+
 }  // namespace Prim
 
 }  // namespace psyqo
