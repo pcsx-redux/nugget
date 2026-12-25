@@ -41,6 +41,7 @@ namespace psyqo {
  * psyqo::installSIO1Driver();
  * psyqo::Monitor::install();
  * psyqo::Monitor::registerCrashReport();
+ * psyqo::Monitor::registerStop();
  * psyqo::Kernel::takeOverKernel();
  * return app.run();
  * @endcode
@@ -88,6 +89,17 @@ void install();
  * stays on display.
  */
 void registerCrashReport();
+
+/**
+ * @brief Lets the host stop the program between two frames.
+ *
+ * @details The link is looked at once per frame, before `Scene::frame` is
+ * called. When the host asked for it, the program stops there until the
+ * host resumes it. A request that comes while a file access is served is
+ * kept for the next frame. This uses the break 14, 0x30b, in the category of
+ * `Kernel::queuePsyqoBreakHandler`.
+ */
+void registerStop();
 
 }  // namespace Monitor
 

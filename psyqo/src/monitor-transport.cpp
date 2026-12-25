@@ -34,6 +34,11 @@ SOFTWARE.
 // What monitor/link.h wants from a link, over the driver in use.
 #define MONITOR_LINK_EXTERNAL
 #define MONITOR_LINK_IS_STREAM 1
+// Each poll goes through the driver, which takes at least 20 cycles: 3.5 ms or
+// more, 40 byte times at 115200.
+#define MONITOR_STOP_QUIET_SPINS 6000
+// Per frame of the program. What is left is for the next one.
+#define MONITOR_STOP_MAX_BYTES 1024
 
 namespace psyqo::Monitor::Wire {
 
