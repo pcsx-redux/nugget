@@ -27,7 +27,9 @@ SOFTWARE.
 // Cull-threshold probes. Naming:
 //   CT_<prim>_OK_<dim>     -- primitive rendered as expected
 //   CT_<prim>_DROP_<dim>   -- primitive culled, anchor reads sentinel
-//   CT_<prim>_DROPMECH_*   -- silent-drop verification
+//   CT_<prim>_WRAP_<dim>   -- the coordinate wraps at 11 bits, anchor reads
+//                             sentinel
+//   CT_AFTER_DX_2047_*     -- the command after a wrapped triangle
 
 // clang-format off
 
@@ -172,7 +174,8 @@ static void drawLineEdgeDx(int16_t dx) {
     rasterReset();
     rasterClearTestRegion(0, 0, 32, 32);
     /* Line at y=ANCHOR_Y crossing x=ANCHOR_X if dx is large enough.
-       Line endpoint at (dx, 3) - if line drops, anchor is sentinel. */
+       Line endpoint at (dx, 3) - if it drops or wraps left, anchor is
+       sentinel. */
     rasterFlatLine(RASTER_CMD_BLUE, 0, 3, dx, 3);
     rasterFlushPrimitive();
 }
@@ -186,18 +189,16 @@ static void drawRectSize(int16_t w, int16_t h) {
     rasterFlushPrimitive();
 }
 
-// ---- Drop-mechanism probe ------------------------------------------------
+// ---- Probe for the command after a wrapped triangle -----------------------
 //
-// Submit an oversized triangle (suspected to drop) followed by a
-// known-good small triangle at a clearly different anchor (10, 10).
-// If hardware silently drops the first and proceeds with the second,
-// pixel (10, 10) reads RASTER_VRAM_GREEN. If the drop corrupts the
-// command stream, pixel (10, 10) reads sentinel.
+// Submit a triangle with dx=2047 (which wraps to -1) followed by a known-good
+// small triangle at a different anchor (10, 10). The second one has to draw,
+// and nothing may appear at the anchor.
 
 static void drawDropMechProbe(void) {
     rasterReset();
     rasterClearTestRegion(0, 0, 32, 32);
-    /* Oversized tri (dx=2047 - way over limit). */
+    /* dx=2047 wraps to -1. */
     rasterFlatTri(RASTER_CMD_RED, 0, 0, 2047, 0, 0, 20);
     /* Small good tri whose interior includes (10, 10). */
     rasterFlatTri(RASTER_CMD_GREEN, 8, 8, 14, 8, 8, 14);
@@ -229,14 +230,14 @@ CESTER_TEST(ct_tri_dx_1024_drop, gpu_raster_phase14,
     ASSERT_PIXEL_EQ(CT_TRI_DX_1024, ANCHOR_X, ANCHOR_Y);
 )
 
-CESTER_TEST(ct_tri_dx_1025_drop, gpu_raster_phase14,
+CESTER_TEST(ct_tri_dx_1025_wrap, gpu_raster_phase14,
     drawTriEdgeDx(1025);
     ASSERT_PIXEL_EQ(CT_TRI_DX_1025, ANCHOR_X, ANCHOR_Y);
 )
 
-CESTER_TEST(ct_tri_dx_2047_drop, gpu_raster_phase14,
+CESTER_TEST(ct_tri_dx_2047_wrap, gpu_raster_phase14,
     drawTriEdgeDx(2047);
-    /* Way over limit. */
+    /* 2047 wraps to -1: left of the drawing area. */
     ASSERT_PIXEL_EQ(CT_TRI_DX_2047, ANCHOR_X, ANCHOR_Y);
 )
 
@@ -277,7 +278,7 @@ CESTER_TEST(ct_gtri_dx_1024_drop, gpu_raster_phase14,
     ASSERT_PIXEL_EQ(CT_GTRI_DX_1024, ANCHOR_X, ANCHOR_Y);
 )
 
-CESTER_TEST(ct_gtri_dx_2047_drop, gpu_raster_phase14,
+CESTER_TEST(ct_gtri_dx_2047_wrap, gpu_raster_phase14,
     drawGTriEdgeDx(2047);
     ASSERT_PIXEL_EQ(CT_GTRI_DX_2047, ANCHOR_X, ANCHOR_Y);
 )
@@ -307,7 +308,7 @@ CESTER_TEST(ct_textri_dx_1024_drop, gpu_raster_phase14,
     ASSERT_PIXEL_EQ(CT_TEXTRI_DX_1024, ANCHOR_X, ANCHOR_Y);
 )
 
-CESTER_TEST(ct_textri_dx_2047_drop, gpu_raster_phase14,
+CESTER_TEST(ct_textri_dx_2047_wrap, gpu_raster_phase14,
     drawTexTriEdgeDx(2047);
     ASSERT_PIXEL_EQ(CT_TEXTRI_DX_2047, ANCHOR_X, ANCHOR_Y);
 )
@@ -329,7 +330,7 @@ CESTER_TEST(ct_quad_dx_1024_drop, gpu_raster_phase14,
     ASSERT_PIXEL_EQ(CT_QUAD_DX_1024, ANCHOR_X, ANCHOR_Y);
 )
 
-CESTER_TEST(ct_quad_dx_2047_drop, gpu_raster_phase14,
+CESTER_TEST(ct_quad_dx_2047_wrap, gpu_raster_phase14,
     drawQuadEdgeDx(2047);
     ASSERT_PIXEL_EQ(CT_QUAD_DX_2047, ANCHOR_X, ANCHOR_Y);
 )
@@ -367,7 +368,7 @@ CESTER_TEST(ct_texquad_dx_1024_drop, gpu_raster_phase14,
     ASSERT_PIXEL_EQ(CT_TEXQUAD_DX_1024, ANCHOR_X, ANCHOR_Y);
 )
 
-CESTER_TEST(ct_texquad_dx_2047_drop, gpu_raster_phase14,
+CESTER_TEST(ct_texquad_dx_2047_wrap, gpu_raster_phase14,
     drawTexQuadEdgeDx(2047);
     ASSERT_PIXEL_EQ(CT_TEXQUAD_DX_2047, ANCHOR_X, ANCHOR_Y);
 )
@@ -377,7 +378,8 @@ CESTER_TEST(ct_texquad_dx_2047_drop, gpu_raster_phase14,
 // Lines don't really have "edges" in the polygon sense; the cull
 // concept is about the endpoint delta. Per psx-spx GPU registers the
 // line endpoint delta is limited to ±1023 horizontally / ±511
-// vertically; oversized lines are dropped.
+// vertically; longer lines are dropped. The endpoint is 11-bit signed
+// first.
 
 CESTER_TEST(ct_line_dx_100_baseline, gpu_raster_phase14,
     drawLineEdgeDx(100);
@@ -395,16 +397,16 @@ CESTER_TEST(ct_line_dx_1024_drop, gpu_raster_phase14,
     ASSERT_PIXEL_EQ(CT_LINE_DX_1024, ANCHOR_X, ANCHOR_Y);
 )
 
-CESTER_TEST(ct_line_dx_2047_drop, gpu_raster_phase14,
+CESTER_TEST(ct_line_dx_2047_wrap, gpu_raster_phase14,
     drawLineEdgeDx(2047);
     ASSERT_PIXEL_EQ(CT_LINE_DX_2047, ANCHOR_X, ANCHOR_Y);
 )
 
 // ---- Variable-size rect (GP0 0x60) ----
 //
-// Rectangles have their own "size" command word. psx-spx documents
-// the rectangle width as masked to ((W-1) & 0x3FF) + 1 = max 1024.
-// So w=1024 wraps to 0 (no draw); w=1025 wraps to 1; etc. Verify.
+// Rectangles have their own "size" command word. The width is masked to
+// W & 0x3FF and the height to H & 0x1FF. So w=1024 is 0 (no draw), and
+// w=1025 is 1.
 
 CESTER_TEST(ct_rect_w16_baseline, gpu_raster_phase14,
     drawRectSize(16, 16);
@@ -419,14 +421,14 @@ CESTER_TEST(ct_rect_w1023, gpu_raster_phase14,
 
 CESTER_TEST(ct_rect_w1024, gpu_raster_phase14,
     drawRectSize(1024, 16);
-    /* psx-spx: ((1024-1)&0x3FF)+1 = 1024. Renders. */
+    /* 1024 & 0x3FF = 0. No draw. */
     ASSERT_PIXEL_EQ(CT_RECT_W_1024, ANCHOR_X, ANCHOR_Y);
 )
 
 CESTER_TEST(ct_rect_w1025, gpu_raster_phase14,
     drawRectSize(1025, 16);
-    /* ((1025-1)&0x3FF)+1 = 1. Renders only 1 pixel wide; anchor
-       (5, 3) is outside that single-column rect -> sentinel. */
+    /* 1025 & 0x3FF = 1. Anchor (5, 3) is outside that single column ->
+       sentinel. */
     ASSERT_PIXEL_EQ(CT_RECT_W_1025, ANCHOR_X, ANCHOR_Y);
 )
 
@@ -437,32 +439,29 @@ CESTER_TEST(ct_rect_h511, gpu_raster_phase14,
 
 CESTER_TEST(ct_rect_h512, gpu_raster_phase14,
     drawRectSize(16, 512);
-    /* ((512-1)&0x1FF)+1 = 512. Renders. */
+    /* 512 & 0x1FF = 0. No draw. */
     ASSERT_PIXEL_EQ(CT_RECT_H_512, ANCHOR_X, ANCHOR_Y);
 )
 
 CESTER_TEST(ct_rect_h513, gpu_raster_phase14,
     drawRectSize(16, 513);
-    /* ((513-1)&0x1FF)+1 = 1. Wraps to height 1; anchor (5, 3) is
-       outside the single-row rect -> sentinel. */
+    /* 513 & 0x1FF = 1. Anchor (5, 3) is outside that single row ->
+       sentinel. */
     ASSERT_PIXEL_EQ(CT_RECT_H_513, ANCHOR_X, ANCHOR_Y);
 )
 
-// ---- Drop-mechanism probe ----
+// ---- The command after a wrapped triangle ----
 
-CESTER_TEST(ct_drop_mech_second_renders, gpu_raster_phase14,
+CESTER_TEST(ct_after_dx_2047_second_renders, gpu_raster_phase14,
     drawDropMechProbe();
-    /* If the oversized first tri was silently dropped, the second
-       tri rendered and pixel (10, 10) is green. If the drop
-       corrupted the command stream, (10, 10) reads sentinel. */
+    /* The second triangle renders: pixel (10, 10) is green. */
     ASSERT_PIXEL_EQ(RASTER_VRAM_GREEN, 10, 10);
 )
 
-CESTER_TEST(ct_drop_mech_oversized_not_rendered, gpu_raster_phase14,
+CESTER_TEST(ct_after_dx_2047_anchor_untouched, gpu_raster_phase14,
     drawDropMechProbe();
-    /* The first oversized tri at (0, 0)-(2047, 0)-(0, 20) was
-       dropped. Anchor (5, 3) - inside that tri's intended bounds
-       but outside the second tri's bounds - should be sentinel. */
+    /* The first triangle, (0, 0)-(2047, 0)-(0, 20), wraps to x=-1. Anchor
+       (5, 3) stays sentinel. */
     ASSERT_PIXEL_UNTOUCHED(ANCHOR_X, ANCHOR_Y);
 )
 

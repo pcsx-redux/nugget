@@ -26,19 +26,12 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-3 expected hardware-truth values for edge-walker stress tests.
+// Expected hardware-truth values for edge-walker stress tests.
 //
-// Edge-walker characterization: the soft renderer's setupSections* /
-// nextRow* family handles scanline conversion using 16.16 fixed-point
-// edge slopes. The audit flagged rounding and longest-edge handling as
-// load-bearing for the Phase 4 refactor (soft.cc:1239-1747). Phase-3
-// probes specific configurations the audit cited: near-vertical
-// degenerate triangles, near-horizontal degenerates, longest-edge
-// boundary cases, and slope-fraction sweeps.
-//
-// Same workflow as phase-1: best-guess placeholders tagged HW_TODO; run
-// on hardware via Unirom + psxup.py, grep `^OBS` from the captured log
-// for ground truth, patch macros, commit.
+// Scanline conversion with 16.16 fixed-point edge slopes. The probes are
+// near-vertical degenerate triangles, near-horizontal degenerates,
+// longest-edge boundary cases, and slope-fraction sweeps. The values are
+// what a console draws.
 
 #include "raster-helpers.h"
 
@@ -66,12 +59,12 @@ SOFTWARE.
 
 // NV2: vertices (0, 0), (2, 10), (0, 10). Right edge has slope 5
 // (10y per 2x). Each row y has right(y) = 2*y/10 = y/5.
-//   y=0: right=0.0 -> empty row (single-pixel-or-empty edge case, audit cousin)
+//   y=0: right=0.0 -> empty row (single-pixel-or-empty edge case)
 //   y=1: right=0.2 -> x=0 if keep-narrow else empty
 //   y=5: right=1.0 -> x=0 only
 //   y=9: right=1.8 -> x=0..1
 //   y=10: bottom excluded
-// Audit's xmax==xmin top-row case settled: hardware drops it. So y=0
+// Hardware drops the xmax==xmin top-row case. So y=0
 // should be sentinel; y=1 also if Bresenham floor gives right<1.
 
 #define EXPECT_NV2_PIXEL_0_0    RASTER_SENTINEL    /* HW_VERIFIED 2026-05-15 top-row apex dropped */
@@ -128,7 +121,7 @@ SOFTWARE.
 //
 // LE1: roughly-equilateral triangle where edge lengths are within 1 of
 // each other. (0, 0), (10, 0), (5, 9). Edge lengths approx 10, 10.3,
-// 10.3 (left/right hypotenuses). soft.cc's `longest` choice could swap
+// 10.3 (left/right hypotenuses). The choice of the longest edge could swap
 // which edge gets the dx > 0 convention.
 #define EXPECT_LE1_PIXEL_0_0    RASTER_VRAM_RED    /* HW_VERIFIED 2026-05-15 top-left corner */
 #define EXPECT_LE1_PIXEL_5_4    RASTER_VRAM_RED    /* HW_VERIFIED 2026-05-15 interior */
@@ -170,7 +163,7 @@ SOFTWARE.
 //   y=8: right=0.333, x=0 (or empty)
 //   y=9: bottom excluded
 //
-// Audit settled: xmax==xmin spans get DROPPED. So when right(y) < 1
+// xmax==xmin spans get DROPPED. So when right(y) < 1
 // AND xmin==xmax==0, the pixel is dropped. y=7,8 likely empty.
 #define EXPECT_SF1_PIXEL_0_0    RASTER_VRAM_RED    /* HW_VERIFIED 2026-05-15 */
 #define EXPECT_SF1_PIXEL_2_0    RASTER_VRAM_RED    /* HW_VERIFIED 2026-05-15 last x top */

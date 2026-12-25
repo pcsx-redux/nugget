@@ -24,7 +24,7 @@ SOFTWARE.
 
 */
 
-// Phase-20 row-walk-drift suite. Five triangles (K in {1, 3, 5, 8, 16})
+// Row-walk-drift suite. Five triangles (K in {1, 3, 5, 8, 16})
 // with identical 10x20 screen footprint. Six probes per K at x=7 and
 // y in {5, 8, 11, 14, 17, 20}.
 

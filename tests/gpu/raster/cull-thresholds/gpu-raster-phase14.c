@@ -24,7 +24,7 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 14.
+// PS1 GPU rasterizer edge-behavior characterization suite: cull-thresholds.
 //
 // Oversized primitive cull thresholds. psx-spx documents per-edge
 // limits of ±1023 horizontal and ±511 vertical for triangle / quad
@@ -58,10 +58,10 @@ SOFTWARE.
 // / textured tri / quad / gouraud quad / textured quad / line / rect):
 //
 //   - Baseline: small primitive, known-render anchor
-//   - Per-edge dx at the suspected threshold (1023 ok, 1024 drop)
+//   - Per-edge dx at the threshold (1023 ok, 1024 drop)
 //   - Per-edge dy at the suspected threshold (511 ok, 512 drop)
-//   - Same edges at way-over thresholds (e.g. dx=2047)
-//   - Drop-mechanism probe: oversized followed by small good
+//   - Coordinates past the 11-bit range, which wrap (1025, 2047)
+//   - A small good primitive after a wrapped one
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"

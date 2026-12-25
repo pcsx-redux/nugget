@@ -26,10 +26,10 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-19 expected hardware-truth values for the affine UV
+// Expected hardware-truth values for the affine UV
 // stride-sign + cross-axis sweep.
 //
-// Six triangles, identical 10x10 screen footprint to phase-18, varying
+// Six triangles, identical 10x10 screen footprint to stride-sweep, varying
 // in stride sign and per-axis stride direction:
 //
 //   T_NEG_U_K05    dU/dx = -0.5            (mirrored U, mild)
@@ -40,32 +40,29 @@ SOFTWARE.
 //   T_CROSS_90_K16 90-deg UV rotation, stretched
 //                                          (dU/dy = dV/dx = 1.6)
 //
-// Probes are the same five screen positions as phase-18:
+// Probes are the same five screen positions as stride-sweep:
 //   P_VERTEX     (5,  5)
 //   P_TOP_NEAR   (6,  5)
 //   P_LEFT_NEAR  (5,  6)
 //   P_INTERIOR   (8,  8)
 //   P_TOP_FAR    (12, 5)
 //
-// Predictions seeded under phase-17/18 model:
+// Predictions seeded under the affine and stride-sweep model:
 //   per-axis u_sampled = floor(u_real(x, y) + 0.5)
 //   per-axis v_sampled = floor(v_real(x, y) + 0.5)
 // with u_real and v_real evaluated from the affine map. The model
 // is direction-symmetric (works for negative stride) and per-axis
-// independent (works for cross-axis stride). Phase-19 tests both
+// independent (works for cross-axis stride). This test checks both
 // assumptions against silicon.
 //
-// Texture: phase-17 TEX17. Probe decoding:
+// Texture: affine TEX17. Probe decoding:
 //   vram(u, v) = u | (v << 5) | (((u + v) & 31) | 1) << 10
 //
 // Status markers:
 //   HW_VERIFIED    confirmed on SCPH-5501 hardware.
-//   HW_TODO        sentinel; this probe is uncaptured.
 
 #include "raster-helpers.h"
 #include "texture-fixture-phase17.h"
-
-#define HW_TODO  0xCAFEu
 
 // --------------------------------------------------------------------------
 // T_NEG_U_K05: A=(5,5)/(5,0) B=(15,5)/(0,0) C=(5,15)/(5,5)

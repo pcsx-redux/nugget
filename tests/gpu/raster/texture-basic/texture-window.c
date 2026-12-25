@@ -70,7 +70,7 @@ static void drawTexWindowTri(uint8_t mask_x, uint8_t off_x) {
 // --------------------------------------------------------------------------
 // mask_x = 0, offset_x = 0: identity (no windowing)
 // --------------------------------------------------------------------------
-// Already covered by phase-4a's texture-basic.c. Skipping duplicates.
+// Already covered by texture-basic.c. Skipping duplicates.
 
 // --------------------------------------------------------------------------
 // mask_x = 0x01 (= 8-texel-unit mask), offset_x = 0

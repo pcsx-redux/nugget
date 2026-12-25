@@ -56,8 +56,8 @@ static void drawTR15(int16_t w, int16_t h, uint8_t u, uint8_t v) {
 }
 
 // 8-bit semi-trans rect over a red-filled background. Texture uses
-// unmasked CLUT - per phase-8 (polygon) finding bit-15=0 should mean
-// no blend. Phase-13 verifies whether textured RECTS honor the same
+// unmasked CLUT - per quad-flat (polygon) finding bit-15=0 should mean
+// no blend. This test verifies whether textured RECTS honor the same
 // gate semantics as polygons. Note: textured-rect commands carry NO
 // embedded tpage word, so E1 (set via setTexpageAbr) carries both
 // the texture page AND the ABR mode for this draw.
@@ -73,9 +73,9 @@ static void drawTR8Semi(uint8_t abr) {
 }
 
 // 15-bit semi-trans rect with the masked-15-bit fixture installed.
-// Bit-15 = 1 on every texel. Per phase-12 polygon finding the gate
+// Bit-15 = 1 on every texel. Per abr-matrix polygon finding the gate
 // fires and ABR blend applies with bit-15 preserved into VRAM.
-// Phase-13 verifies that rule for the rect path.
+// This test verifies that rule for the rect path.
 static void drawTR15SemiMasked(uint8_t abr) {
     rasterReset();
     rasterFillRect(0, 0, 32, 16, RASTER_VRAM_RED);
@@ -132,7 +132,7 @@ CESTER_TEST(tr8_basic_8x4_7_0, gpu_raster_phase13,
 )
 CESTER_TEST(tr8_basic_8x4_just_past_8, gpu_raster_phase13,
     drawTR8(8, 4, 0, 0);
-    /* x=8 is the right boundary - INCLUSIVE for rects per phase-5
+    /* x=8 is the right boundary - INCLUSIVE for rects per cross-primitive-mask
        finding (untextured/textured rects include their right and
        bottom edges, unlike triangles). */
     ASSERT_PIXEL_UNTOUCHED(8, 0);
@@ -303,7 +303,7 @@ CESTER_TEST(tr8_semi_abr1_no_blend, gpu_raster_phase13,
 
 // ============================================================================
 // TR15_SEMI_MASKED: 15-bit semi-trans rect with masked fixture.
-// Gate fires, blend applies, bit-15 preserved (phase-12 finding).
+// Gate fires, blend applies, bit-15 preserved (abr-matrix finding).
 // Probe (0, 0): texel(0,0) = vram555(0,0,0)|0x8000 = 0x8000.
 // B = vram555(31, 0, 0) = 0x001f (red pre-fill).
 // F8 = (0, 0, 0).

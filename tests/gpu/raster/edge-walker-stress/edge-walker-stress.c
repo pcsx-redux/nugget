@@ -24,8 +24,8 @@ SOFTWARE.
 
 */
 
-// Edge-walker stress suite: configurations that exercise soft.cc's
-// setupSections* / nextRow* family in non-trivial ways. Targets:
+// Edge-walker stress suite: configurations that exercise the edge stepping
+// of the rasterizer in non-trivial ways. Targets:
 //   - Near-vertical degenerate triangles (height >> width).
 //   - Near-horizontal degenerate triangles (width >> height).
 //   - Longest-edge boundary cases (which edge gets "longest" status).
@@ -33,10 +33,7 @@ SOFTWARE.
 //     non-power-of-two slope ratios).
 //   - 4-vertex quad sweep paths (untextured decompose path).
 //
-// All flat untextured - no texpage state needed. The Phase 4 refactor
-// thread is unifying edge walkers across 3-vert and 4-vert families;
-// this suite gives that work a regression surface that was previously
-// uncovered.
+// All flat untextured - no texpage state needed.
 
 // clang-format off
 

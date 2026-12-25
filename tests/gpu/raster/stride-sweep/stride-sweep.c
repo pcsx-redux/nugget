@@ -24,7 +24,7 @@ SOFTWARE.
 
 */
 
-// Phase-18 affine UV stride-magnitude sweep. Six triangles, identical
+// Affine UV stride-magnitude sweep. Six triangles, identical
 // 10x10 screen footprint, varying K controls the per-axis UV stride:
 //
 //   T_AXIS_K:  A=(5, 5)/(0, 0)  B=(15, 5)/(K, 0)  C=(5, 15)/(0, K)
