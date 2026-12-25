@@ -303,6 +303,20 @@ int dev_cd_read(struct File *file, void *buffer_, int size) {
     return size;
 }
 
+// A(A4h). Unlike open, it takes the path as it is: without a device, in
+// capitals, with the version. As in the retail kernel, the answer is 0 for a
+// path that names nothing and for the root, and -1 for the first record of a
+// directory, which is the directory itself.
+int cdromGetLBN(const char *filename) {
+    if (!checkPathTable()) return -1;
+    const char *path = *filename ? filename : g_cdromCWD;
+    if (!path[0] || ((path[0] == '\\') && !path[1])) return 0;
+    int id = findDirectoryEntryForFilename(0, filename);
+    if (id == -1) return 0;
+    if (id == 0) return -1;
+    return s_cachedDirectoryEntry[id].LBA;
+}
+
 static int s_cdFirstFileErrno;
 static int s_cdFirstFileSkipDirectoryCheck;
 static int s_cdFirstFileDirectoryEntryID;

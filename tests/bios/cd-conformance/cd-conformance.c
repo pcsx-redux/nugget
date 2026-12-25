@@ -511,6 +511,74 @@ CESTER_TEST(open_names, test_instance,
     checkEq(PSXENOENT, tryOpen("cdrom:\\"));
 )
 
+// CdGetLbn takes a path without a device. It adds no version and makes no
+// capitals. A path that names nothing gives 0, and so does the root.
+// The first record of a directory gives -1.
+CESTER_TEST(first_sector_of_a_file, test_instance,
+    int number = s_haveDisc ? findRecord("SYSTEM.CNF;1") : -1;
+    if (number < 0) return;
+    int lba = load32(getRecord(number) + 2);
+    B0(0x40, "cdrom:\\");
+    checkEq(lba, A0(0xa4, "\\SYSTEM.CNF;1"));
+    checkEq(lba, A0(0xa4, "SYSTEM.CNF;1"));
+    checkEq(0, A0(0xa4, "\\system.cnf;1"));
+    checkEq(0, A0(0xa4, "\\SYSTEM.CNF"));
+    checkEq(0, A0(0xa4, "cdrom:\\SYSTEM.CNF;1"));
+    checkEq(0, A0(0xa4, "\\NOFILE.X;1"));
+    checkEq(0, A0(0xa4, "\\"));
+    checkEq(0, A0(0xa4, ""));
+    checkEq(-1, A0(0xa4, "\\?"));
+    // nextfile goes on from there, like after open.
+    struct DirEntry entry;
+    B0(0x42, "cdrom:*", &entry);
+    A0(0xa4, "\\SYSTEM.CNF;1");
+    checkAtLeast(compareRest(&entry, number + 1, 20), 0);
+    if (!s_ourDisc) return;
+    checkEq(openLBA("cdrom:\\DATABASE\\FILE.DAT;1"), A0(0xa4, "\\DATABASE\\FILE.DAT;1"));
+    checkEq(0, A0(0xa4, "\\NODIR\\FILE.DAT;1"));
+    checkEq(0, A0(0xa4, "\\NODIR\\"));
+    checkEq(-1, A0(0xa4, "\\DATABASE\\"));
+    checkEq(load32(getRecord(findRecord("DATABASE")) + 2), A0(0xa4, "\\DATABASE"));
+    checkEq(0, B0(0x40, "cdrom:\\DATABASE"));
+    checkEq(openLBA("cdrom:\\DATABASE\\FILE.DAT;1"), A0(0xa4, "FILE.DAT;1"));
+    checkEq(0, A0(0xa4, "SYSTEM.CNF;1"));
+    checkEq(-1, A0(0xa4, ""));
+    checkEq(0, A0(0xa4, "\\"));
+    B0(0x40, "cdrom:\\");
+)
+
+// CdGetStatus: the motor is on and the lid closed.
+CESTER_TEST(get_status, test_instance,
+    if (!s_haveDisc) return;
+    readSectors(1, 16, s_buffer);
+    checkEq(2, A0(0xa6, 0) & 0x12);
+)
+
+// The functions of the device, called with a file block of the program's.
+CESTER_TEST(device_functions, test_instance,
+    int number = s_haveDisc ? findRecord("SYSTEM.CNF;1") : -1;
+    if (number < 0) return;
+    static struct File file;
+    struct DirEntry entry;
+    memset(&file, 0, sizeof(file));
+    checkEq(0, A0(0x5f, &file, "system.cnf", 1));
+    cester_assert_uint_eq(load32(getRecord(number) + 2), file.LBA);
+    cester_assert_uint_eq(load32(getRecord(number) + 10), file.length);
+    if (file.length <= 0x800) {
+        checkEq(file.length, A0(0x60, &file, s_buffer, 0x800));
+        checkEq(-1, A0(0x60, &file, s_buffer, 0x800));
+        cester_assert_uint_eq(PSXEINVAL, file.errno);
+    }
+    checkEq(-1, A0(0x5f, &file, "nofile", 1));
+    cester_assert_uint_eq(PSXENOENT, file.errno);
+    checkEq((int) &entry, A0(0x62, &file, "*", &entry));
+    checkEq(1, sameAsRecord(&entry, getRecord(1)));
+    checkAtLeast(compareRest(&entry, 2, 20), 0);
+    checkEq(0, A0(0x63, &file, &entry));
+    checkEq(1, A0(0x64, &file, "\\"));
+    checkEq(0, A0(0x62, &file, "NOFILE", &entry));
+)
+
 CESTER_TEST(read_a_file, test_instance,
     int number = s_haveDisc ? findRecord("SYSTEM.CNF;1") : -1;
     if (number < 0) return;
@@ -781,7 +849,16 @@ CESTER_TEST(read_past_the_end, test_instance,
     checkEq(-1, readSectors(1, s_sectors + 200, s_buffer));
     // Ten tries, and one more for giving up.
     checkEq(11, s_systemErrors);
+    // CdromGetInt5errCode, also after a command that went well.
+    uint8_t error[2] = {0, 0};
+    A0(0x94, error, error + 1);
     checkEq(1, readSectors(1, 16, s_buffer));
+    uint8_t later[2] = {0, 0};
+    A0(0x94, later, later + 1);
+    cester_assert_uint_eq(0x06, error[0]);
+    cester_assert_uint_eq(0x10, error[1]);
+    cester_assert_uint_eq(0x06, later[0]);
+    cester_assert_uint_eq(0x10, later[1]);
 )
 
 // make-disc.lua opens and closes the lid, and changes the disc.
