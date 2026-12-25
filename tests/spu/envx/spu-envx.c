@@ -1,12 +1,10 @@
 /*
  * Voice current ADSR volume (ENVX, 1F801C0Ch+N*10h) hardware characterisation.
  *
- * The ADSR trace harness spins unbounded on this register in two places - once
- * waiting for it to drain to zero before arming an envelope, once waiting for
- * it to leave zero after key-on. Neither spin has any evidence behind it, and
- * psx-spx says outright that whether release ends at zero may depend on an end
- * flag in the sample data. On silicon the harness hangs. So measure the
- * register first, then rebuild the harness on what it actually does.
+ * An envelope test waits on this register twice: for it to drain to zero before
+ * arming an envelope, and for it to leave zero after key-on. This measures how
+ * long each takes, and what an end block does to it (psx-spx, code 1: Release,
+ * Env=0000h).
  *
  * Questions, in the order the cases answer them:
  *   1. does a linear release reach EXACTLY zero, and how fast          (cases 1,2)
@@ -157,8 +155,7 @@ static void run_case(const char *tag, uint32_t adsr, int oneShot, int keyOff, in
         for (volatile int j = 0; j < FINE_SPACING; j++);
     }
 
-    /* How long after key-on does ENVX leave zero. The harness spins unbounded
-       on exactly this, so the number matters on its own. */
+    /* How long after key-on does ENVX leave zero. */
     int onset = 0;
     while (onset < MAX_TICKS && (SPU_VOICES[1].currentVolume & 0xffff) == 0) {
         if (!spu_tick()) break;
