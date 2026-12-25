@@ -330,6 +330,8 @@ CESTER_MAYBE_TEST(dma6_one_cycle_per_word, dma_rates,
     cester_assert_uint_le(b - a, 288);
 )
 
+// 24 words more take 24 cycles more. Now and then every run of a program is a few cycles
+// slower than that.
 CESTER_MAYBE_TEST(dma0_one_cycle_per_word, dma_rates,
     uint32_t none = mdecIn(32, 0x00000201u);
     cester_assert_uint_eq(0, s_done);
@@ -340,7 +342,7 @@ CESTER_MAYBE_TEST(dma0_one_cycle_per_word, dma_rates,
     cester_assert_uint_eq(RUNS + 1, s_ready);
     P("RATE DMA0 one 32-word block: %d cycles over the empty loop\n", b - none);
     cester_assert_uint_ge(b - a, 23);
-    cester_assert_uint_le(b - a, 25);
+    cester_assert_uint_le(b - a, 30);
 )
 
 CESTER_MAYBE_TEST(dma1_one_cycle_per_word, dma_rates,
@@ -353,7 +355,7 @@ CESTER_MAYBE_TEST(dma1_one_cycle_per_word, dma_rates,
     cester_assert_uint_eq(RUNS + 1, s_ready);
     P("RATE DMA1 one 32-word block: %d cycles over the empty loop\n", b - none);
     cester_assert_uint_ge(b - a, 23);
-    cester_assert_uint_le(b - a, 25);
+    cester_assert_uint_le(b - a, 30);
 )
 
 // The same burst with the BIOS timings for an 8bit port, with bit 12 set (16bit

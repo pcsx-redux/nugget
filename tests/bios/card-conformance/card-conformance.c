@@ -405,9 +405,17 @@ CESTER_TEST(card_new_state, ti,
 )
 #endif
 
-// The slot in s_empty has no card, so every one of these ends on a timeout.
+// The slot in s_empty has no card, so every one of these ends on a timeout. A
+// console can have something in both slots, so only the slot 1 build asks for one.
+#if SLOT == 0
+#define CHECK_EMPTY_SLOT() cester_assert_int_ge(s_empty, 0)
+#else
+#define CHECK_EMPTY_SLOT() \
+    if (s_empty < 0) ramsyscall_printf("Not run, no slot is empty: %s\n", __func__)
+#endif
+
 CESTER_TEST(info_without_a_card, ti,
-    cester_assert_int_ge(s_empty, 0);
+    CHECK_EMPTY_SLOT();
     if (s_empty >= 0) {
         int slot = s_empty >> 4;
         poll();
@@ -463,7 +471,7 @@ CESTER_TEST(info_without_a_card, ti,
 )
 
 CESTER_TEST(sectors_without_a_card, ti,
-    cester_assert_int_ge(s_empty, 0);
+    CHECK_EMPTY_SLOT();
     if (s_empty >= 0) {
         int slot = s_empty >> 4;
         clear(s_big, 128, 0xaa);
@@ -489,7 +497,7 @@ CESTER_TEST(sectors_without_a_card, ti,
 )
 
 CESTER_TEST(files_without_a_card, ti,
-    cester_assert_int_ge(s_empty, 0);
+    CHECK_EMPTY_SLOT();
     if (s_empty >= 0) {
         int fd = tryOpen(s_empty, "BIMEMTEST-X", PSXF_READ);
         OBS("A11", "open %d, error %x", fd, s_errno);
@@ -538,7 +546,7 @@ CESTER_TEST(files_without_a_card, ti,
 
 // _bu_init writes to sector 3Fh of any card in either slot.
 CESTER_TEST(bu_init_without_a_card, ti,
-    cester_assert_int_ge(s_empty, 0);
+    CHECK_EMPTY_SLOT();
     if (s_empty >= 0 && s_bothSafe) {
         CU(cardAuto)(1);
         int r = CU(buInit)();
@@ -682,7 +690,7 @@ CESTER_TEST(pad_buffers, ti,
 )
 
 CESTER_TEST(stop_pad_stops_cards, ti,
-    cester_assert_int_ge(s_empty, 0);
+    CHECK_EMPTY_SLOT();
     if (s_empty >= 0) {
         int slot = s_empty >> 4;
         padsOn(0x22, 0x22);
@@ -1467,7 +1475,7 @@ CESTER_TEST(card_write_test_and_undelete, ti,
 #endif
 
 CESTER_TEST(undelete_without_a_card, ti,
-    cester_assert_int_ge(s_empty, 0);
+    CHECK_EMPTY_SLOT();
     if (s_empty >= 0) {
         int r = CU(undelete)(path(s_empty, "BIMEMTEST-X"));
         int error = CU(getErrno)();
