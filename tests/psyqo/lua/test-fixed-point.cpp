@@ -144,6 +144,61 @@ TEST_CASE("FixedPoint between C++ and Lua", "[Lua]") {
     L.close();
 }
 
+TEST_CASE("FixedPoint is a value", "[Lua]") {
+    REQUIRE(eval("half._raw") == "2048");
+    REQUIRE(eval("(-half)._raw") == "-2048");
+    REQUIRE(eval("half.nothing") == "nil");
+    REQUIRE(eval("(function() local s = '' for k, v in pairs(half) do s = s .. k .. v end return s end)()") ==
+            "_raw2048");
+    REQUIRE(eval("type(half)") == "table");
+    REQUIRE(eval("type(newproxy)") == "nil");
+    REQUIRE(eval("select('#', type(half))") == "1");
+    REQUIRE(eval("({[half] = 'x'})[fp(0, 2048)]") == "x");
+    REQUIRE(eval("({[half] = 'x'})[2048]") == "nil");
+    REQUIRE(eval("rawequal(half, fp(0, 2048))") == "true");
+    REQUIRE(eval("select(2, pcall(function() half._raw = 1 end))") ==
+            "[string \"case\"]:3: A FixedPoint is a value: assign a new one, FixedPoint.newFromRaw(n)");
+}
+
+TEST_CASE("FixedPoint sums wrap", "[Lua]") {
+    REQUIRE(eval("(FixedPoint.newFromRaw(2147483647) + FixedPoint.newFromRaw(1))._raw") == "-2147483648");
+    REQUIRE(eval("(FixedPoint.newFromRaw(-2147483647) - FixedPoint.newFromRaw(2))._raw") == "2147483647");
+    REQUIRE(eval("FixedPoint.newFromRaw(-1) < FixedPoint.newFromRaw(0)") == "true");
+    REQUIRE(eval("FixedPoint.newFromRaw(1) <= FixedPoint.newFromRaw(1)") == "true");
+}
+
+TEST_CASE("FixedPoint makes no garbage", "[Lua]") {
+    psyqo::Lua L;
+    REQUIRE(L.loadBuffer("local a, b = FixedPoint.new(3), FixedPoint.new(1)\n"
+                         "return function() for i = 1, 200 do a = (a + b - b) * 1 / 1 end return a end") == 0);
+    REQUIRE(L.pcall(0, 1) == 0);
+    L.gc(LUA_GCCOLLECT, 0);
+    L.gc(LUA_GCSTOP, 0);
+    L.copy(1);
+    REQUIRE(L.pcall(0, 0) == 0);  // the first run makes room for its calls
+    const int before = L.gc(LUA_GCCOUNT, 0) * 1024 + L.gc(LUA_GCCOUNTB, 0);
+    REQUIRE(L.pcall(0, 1) == 0);
+    REQUIRE(L.gc(LUA_GCCOUNT, 0) * 1024 + L.gc(LUA_GCCOUNTB, 0) == before);
+    REQUIRE(L.toFixedPoint(-1).raw() == 3 * 4096);
+    L.close();
+}
+
+TEST_CASE("A light userdata is no FixedPoint", "[Lua]") {
+    psyqo::Lua L;
+    L.push(static_cast<void*>(&L));
+    REQUIRE(!L.isFixedPoint(1));
+    REQUIRE(L.toFixedPoint(1).raw() == 0);
+    REQUIRE(L.toUserdata(1) == &L);
+    REQUIRE(L.isLightUserdata(1));
+    REQUIRE(L.getMetatable(1) == 0);
+    L.push(psyqo::FixedPoint<>(int32_t(uintptr_t(&L)), psyqo::FixedPoint<>::RAW));
+    REQUIRE(L.toUserdata(2) == nullptr);
+    REQUIRE(!L.isLightUserdata(2));
+    REQUIRE(!L.isTable(2));
+    REQUIRE(!lua_rawequal(L.getState(), 1, 2));
+    L.close();
+}
+
 // Lua finds the name of a field by the address of the C string.
 TEST_CASE("Field names in a buffer which changes", "[Lua]") {
     psyqo::Lua L;
