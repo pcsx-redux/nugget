@@ -55,11 +55,16 @@ class CDRomLoader {
     struct ReadFileAwaiter {
         ReadFileAwaiter(eastl::string_view path, ISO9660Parser &parser, CDRomLoader &loader)
             : m_path(path), m_parser(parser), m_loader(loader) {}
-        ~ReadFileAwaiter() {}
+        // Without a callback, the loader only keeps the file until the next read.
+        ~ReadFileAwaiter() {
+            if (m_waiting) m_loader.m_callback = nullptr;
+        }
         constexpr bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
+            m_waiting = true;
             m_loader.readFile(m_path, m_parser, [handle, this](Buffer<uint8_t> &&data) {
+                m_waiting = false;
                 m_data = eastl::move(data);
                 handle.resume();
             });
@@ -71,6 +76,7 @@ class CDRomLoader {
         ISO9660Parser &m_parser;
         CDRomLoader &m_loader;
         Buffer<uint8_t> m_data;
+        bool m_waiting = false;
     };
 
   public:

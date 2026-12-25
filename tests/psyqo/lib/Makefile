@@ -20,6 +20,7 @@ test-heap-limit.cpp \
 test-memory-card-filesystem.cpp \
 test-tim.cpp \
 test-gpu.cpp \
+test-coroutine.cpp \
 test-font.cpp \
 test-hwregs.cpp \
 test-gte-registers.cpp \

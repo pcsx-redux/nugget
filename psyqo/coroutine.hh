@@ -53,6 +53,15 @@ namespace psyqo {
  * creates it. That starts it, and the waiting coroutine resumes with its return
  * value, from a callback in the main loop.
  *
+ * Destroying a coroutine, or assigning another one to the object, while it waits
+ * for `GPU::delay`, for another coroutine, or for the awaitable methods of
+ * `ISO9660Parser`, `MemoryCard`, `paths::CDRomLoader` and
+ * `paths::ArchiveManager`, is safe: it is never resumed. The operation itself
+ * goes on, except for the delay, and its object stays busy until it is over. A
+ * buffer passed to it has to stay valid until then too, so it should not be a
+ * local variable of the coroutine. While it waits for `CDRom::readSectors` or
+ * for a method of `CDRomDevice`, a coroutine must not be destroyed.
+ *
  * @tparam T The type the coroutine returns. `void` by default.
  */
 
@@ -191,6 +200,20 @@ struct Coroutine {
     const SafeT &value() const { return m_value; }
 
   private:
+    // The callback goes through this coroutine's frame, which outlives the waiting one when that is
+    // destroyed in the meantime: see ~ChainAwaiter().
+    template <typename P>
+    static void queueResumption(P &promise) {
+        Kernel::queueCallback([h = std::coroutine_handle<P>::from_promise(promise)]() {
+            auto awaiting = h.promise().m_awaitingCoroutine;
+            if (awaiting) {
+                awaiting.resume();
+            } else {
+                h.destroy();
+            }
+        });
+    }
+
     struct PromiseVoid {
         Coroutine<> get_return_object() {
             return Coroutine<>{eastl::move(std::coroutine_handle<Promise>::from_promise(*this))};
@@ -199,10 +222,7 @@ struct Coroutine {
         std::suspend_always final_suspend() noexcept { return {}; }
         void unhandled_exception() {}
         void return_void() {
-            if (m_awaitingCoroutine) {
-                Kernel::queueCallback([h = m_awaitingCoroutine]() { h.resume(); });
-                m_awaitingCoroutine = nullptr;
-            }
+            if (m_awaitingCoroutine) queueResumption(*this);
         }
         [[no_unique_address]] Empty m_value;
         std::coroutine_handle<> m_awaitingCoroutine;
@@ -217,10 +237,7 @@ struct Coroutine {
         void unhandled_exception() {}
         void return_value(T &&value) {
             m_value = eastl::move(value);
-            if (m_awaitingCoroutine) {
-                Kernel::queueCallback([h = m_awaitingCoroutine]() { h.resume(); });
-                m_awaitingCoroutine = nullptr;
-            }
+            if (m_awaitingCoroutine) queueResumption(*this);
         }
         T m_value;
         std::coroutine_handle<> m_awaitingCoroutine;
@@ -250,8 +267,15 @@ struct Coroutine {
         std::coroutine_handle<Promise> handle;
 
         explicit ChainAwaiter(std::coroutine_handle<Promise> h) : handle(h) {}
+        // Destroyed before await_resume(), the waiting coroutine is gone. If this one has ended,
+        // the callback it queued is still to come, and destroys the frame.
         ~ChainAwaiter() {
-            if (handle) handle.destroy();
+            if (!handle) return;
+            if (handle.done() && handle.promise().m_awaitingCoroutine) {
+                handle.promise().m_awaitingCoroutine = nullptr;
+            } else {
+                handle.destroy();
+            }
         }
 
         ChainAwaiter(ChainAwaiter &&other) : handle(other.handle) { other.handle = nullptr; }

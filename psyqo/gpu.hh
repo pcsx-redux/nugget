@@ -119,14 +119,21 @@ consteval uint32_t operator""_s(long double value) { return value * 1'000'000; }
 class GPU {
     struct TimerAwaiter {
         TimerAwaiter(GPU &gpu, uint32_t deadline) : m_gpu(gpu), m_deadline(deadline) {}
-        ~TimerAwaiter() {}
+        // The coroutine can be destroyed while it waits.
+        ~TimerAwaiter() {
+            if (m_timer) m_gpu.cancelTimer(m_timer);
+        }
         constexpr bool await_ready() const { return false; }
         void await_suspend(std::coroutine_handle<> handle) {
-            m_gpu.armTimer(m_deadline, [handle](uint32_t) { handle.resume(); });
+            m_timer = m_gpu.armTimer(m_deadline, [this, handle](uint32_t) {
+                m_timer = 0;
+                handle.resume();
+            });
         }
         void await_resume() {}
         GPU &m_gpu;
-        uintptr_t m_deadline;
+        uint32_t m_deadline;
+        uintptr_t m_timer = 0;
     };
 
   public:
@@ -604,6 +611,7 @@ class GPU {
      * suspended until the delay has passed. The delay is specified in microseconds, and
      * the timer literals can be used to specify the delay. The function can only be called
      * from within a coroutine, and is meant to be used with the `co_await` keyword.
+     * Destroying the coroutine while it waits cancels the timer.
      * @param microseconds The amount of time to delay the coroutine in microseconds.
      * @return TimerAwaiter The awaitable object to be used with the `co_await` keyword.
      */

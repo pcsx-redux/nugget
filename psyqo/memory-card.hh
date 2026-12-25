@@ -218,10 +218,18 @@ class MemoryCard {
     struct ReadSectorAwaiter {
         ReadSectorAwaiter(MemoryCard &device, Port port, uint16_t sector, void *buffer)
             : m_device(device), m_port(port), m_sector(sector), m_buffer(buffer) {}
-        bool await_ready() const { return false; }
+        ~ReadSectorAwaiter() {
+            if (m_waiting) m_device.abandonTransfer();
+        }
+        bool await_ready() {
+            m_result = checkSector(m_sector);
+            return m_result != Error::OK;
+        }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
+            m_waiting = true;
             m_device.readSector(m_port, m_sector, m_buffer, [handle, this](Error result) {
+                m_waiting = false;
                 m_result = result;
                 handle.resume();
             });
@@ -234,15 +242,24 @@ class MemoryCard {
         uint16_t m_sector;
         void *m_buffer;
         Error m_result = Error::OK;
+        bool m_waiting = false;
     };
 
     struct WriteSectorAwaiter {
         WriteSectorAwaiter(MemoryCard &device, Port port, uint16_t sector, const void *buffer)
             : m_device(device), m_port(port), m_sector(sector), m_buffer(buffer) {}
-        bool await_ready() const { return false; }
+        ~WriteSectorAwaiter() {
+            if (m_waiting) m_device.abandonTransfer();
+        }
+        bool await_ready() {
+            m_result = checkSector(m_sector);
+            return m_result != Error::OK;
+        }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
+            m_waiting = true;
             m_device.writeSector(m_port, m_sector, m_buffer, [handle, this](Error result) {
+                m_waiting = false;
                 m_result = result;
                 handle.resume();
             });
@@ -255,6 +272,7 @@ class MemoryCard {
         uint16_t m_sector;
         const void *m_buffer;
         Error m_result = Error::OK;
+        bool m_waiting = false;
     };
 
     ReadSectorAwaiter readSector(Port port, uint16_t sector, void *buffer) { return {*this, port, sector, buffer}; }
@@ -271,6 +289,14 @@ class MemoryCard {
     // If the IRQ transport ever misbehaves on a particular setup, flip this to
     // false to fall back to polling without touching anything else.
     static constexpr bool c_useIrq = true;
+
+    // For the awaiters. A call that fails at once would leave its result in the
+    // callback queue, where a destroyed coroutine cannot take it back.
+    static Error checkSector(uint16_t sector) { return sector < c_sectorCount ? Error::OK : Error::BadSector; }
+    // The transfer goes on without anyone to report to.
+    void abandonTransfer() {
+        m_userCallback = [](Error) {};
+    }
 
     // -- Retry / dispatch layer --------------------------------------------
     Error singleSectorRead(Port port, uint16_t sector, uint8_t *out);
