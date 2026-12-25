@@ -18,9 +18,7 @@
  *   0xa0  i16  scale[64]   MDEC(3) scale matrix
  *   0x120 u16  rl[rlWords]
  *
- * The job was compiled in until 2026-09-18, which meant the guest binary changed
- * per arm and a generated header was tracked in git. It is read at runtime now,
- * so one build serves every arm. ⛔ There is deliberately NO fallback job: a rig
+ * The job is read at runtime, so one build serves every arm. There is deliberately NO fallback job: a rig
  * that quietly decodes a default when its input is missing reports a real-looking
  * result for an experiment that never ran.
  */
@@ -63,10 +61,9 @@ static uint32_t le32(const uint8_t *p) {
 
 // ---------------------------------------------------------------------------
 // PROVENANCE. A capture that cannot say which machine wrote it is not a hardware
-// measurement, and until 2026-09-18 none of these could: this rig runs identically
-// under pcsx-redux and on a console, so `-testmode` output and silicon output were
-// byte-identical files with the same name. One of them was then sitting on disk with
-// nobody able to say which it was.
+// measurement. This rig runs identically under pcsx-redux and on a console, so
+// without a header `-testmode` output and silicon output would be byte-identical
+// files with the same name.
 //
 // This records OBSERVATIONS and draws no conclusion, deliberately. `emuId` is the raw
 // word, not the boolean, so a devkit or another emulator putting something else in
@@ -345,12 +342,9 @@ int main() {
     strcat(outName, ".bin");
     int fd = PCcreat(outName, 0);
     if (fd >= 0) {
-        // Header then payload. ⛔ A capture written before 2026-09-18 has no header and
-        // starts straight into pixels, so an old file is distinguishable from a new one
-        // by its first four bytes rather than by its date - which is the point, because
-        // the old ones cannot say where they came from and must not be read as if they
-        // could. Do not "repair" one by re-running: that produces a second file with
-        // the same ambiguity and a newer mtime.
+        // Header then payload, so a capture says which machine wrote it. A file
+        // that starts straight into pixels cannot, and is not a measurement. Do
+        // not "repair" one by re-running: that produces a second file.
         int wh = PCwrite(fd, &cap, sizeof(cap));
         int w = PCwrite(fd, s_out, sizeof(s_out));
         PCclose(fd);
