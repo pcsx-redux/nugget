@@ -220,6 +220,7 @@ class MainScene final : public psyqo::Scene {
 
     void initLerps();
     void startLerp(LerpId id);
+    void cancelBoot();
     void applyLerps();
     void calculateFrame();
     void facesSort(unsigned *faces, int count);
@@ -620,6 +621,17 @@ void MainScene::renderFailure() {
 #endif
 }
 
+// Back to the cube that turns slowly, from anywhere in the boot sequence.
+void MainScene::cancelBoot() {
+    m_scheduleBoot = 0;
+    m_bootFrames = 0;
+    m_xRotAccel = m_yRotAccel = m_zRotAccel = fixedRaw(0);
+    m_scale = fixedRaw(ONE_I);
+    initLerps();
+    startLerp(LERP_TO_IDLE);
+    g_shell.m_sound.scheduleIdle();
+}
+
 void MainScene::frame() {
     unsigned fps = g_shell.m_fps;
 
@@ -636,6 +648,9 @@ void MainScene::frame() {
         } else if (bootFrames == (int)(fps * 2)) {
             startLerp(LERP_TO_BLACK);
         } else if (bootFrames == (int)(fps * 4)) {
+            // All this took long enough to change discs.
+            g_shell.m_checker.confirm();
+        } else if (g_shell.m_checker.isConfirmed()) {
             g_shell.requestBoot();  // does not return
         }
     }
@@ -651,6 +666,10 @@ void MainScene::frame() {
         m_wasError = false;
         g_shell.m_sound.scheduleIdle();
         startLerp(LERP_TO_IDLE);
+    }
+    if (!isSuccess && m_wasSuccess) {
+        m_wasSuccess = false;
+        cancelBoot();
     }
     if (isError && !m_wasError) {
         m_wasError = true;

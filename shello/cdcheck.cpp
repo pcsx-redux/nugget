@@ -68,6 +68,18 @@ psyqo::Coroutine<> CDChecker::probe() {
     }
 }
 
+psyqo::Coroutine<> CDChecker::recheck() {
+    // The drive says that the lid is open until it is asked with the lid closed,
+    // so the first answer covers all the time since the verdict. A lid opening
+    // right now can answer in place of the status, with an error.
+    uint8_t status = 0;
+    m_confirmed = co_await m_cdrom.getStatus(&status) && ((status & 0x10) == 0);
+    if (m_confirmed) co_return;
+    m_failure = Failure::None;
+    m_state = State::Checking;
+    co_await probe();
+}
+
 psyqo::Coroutine<> CDChecker::waitForLid() {
     const bool inEmulator = pcsx_present();
     unsigned polls = 0;
