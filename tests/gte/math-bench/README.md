@@ -4,10 +4,10 @@ Measures, on real silicon, the cycles per element of routing a math operation
 through the GTE against `psyqo::SoftMath`'s CPU implementation - counting the
 mtc2/ctc2/mfc2 round trips and the hazard nops, not just the cop2 op.
 
-Distinct from `src/mips/tests/gte/latency`, which measures hazard *boundaries*
+Distinct from `tests/gte/latency`, which measures hazard *boundaries*
 (how many instruction slots must separate a GTE op from the next write to one
 of its inputs). That answers a different question and uses no timer at all.
-The timing methodology here is copied from `src/mips/tests/bus/load-timings`.
+The timing methodology here is copied from `tests/bus/load-timings`.
 
 Hardware results and the API conclusions they support: [RESULTS.md](RESULTS.md).
 
@@ -78,8 +78,8 @@ arm reads zeros, which is exactly what the first emulator run showed.
 ## Build
 
 ```
-make -C src/mips/tests/gte/math-bench CPPFLAGS_Release=-O2   # primary
-make -C src/mips/tests/gte/math-bench                        # -Os variant
+make -C tests/gte/math-bench CPPFLAGS_Release=-O2   # primary
+make -C tests/gte/math-bench                        # -Os variant
 ```
 
 `libpsyqo.a` is built at `-Os` either way (`psyqo.mk` hardcodes it), so the two
@@ -97,8 +97,8 @@ On the emulator the timings are meaningless - Redux models neither GTE latency
 nor memory access costs - and the instrument check says so in-band. Use the
 emulator to validate the correctness dump, hardware for the numbers.
 
-## Not registered in `src/mips/tests/Makefile`
+## Built, but not run, with the other tests
 
 Deliberate. This is a benchmark, not a test: it has no pass/fail criterion, its
 numbers are only meaningful on hardware, and it parks rather than halting. Build
-it explicitly with the commands above.
+and run it explicitly, as above.

@@ -384,6 +384,7 @@ CESTER_TEST(test_name, gte_latency_tests,                                  \
     irq_restore(saved_sr);                                                 \
     report_sweep(label, &baseline, &sanity_pre, results);                  \
     cester_assert_true(!results_equal(&baseline, &sanity_pre));            \
+    cester_assert_true(results_equal(&baseline, &results[MAX_N]));         \
 )
 
 #define MAKE_CTRL_TEST(test_name, scene_setup, op_imm, dst_reg, canary, label) \
@@ -403,4 +404,5 @@ CESTER_TEST(test_name, gte_latency_tests,                                  \
     irq_restore(saved_sr);                                                 \
     report_sweep(label, &baseline, &sanity_pre, results);                  \
     cester_assert_true(!results_equal(&baseline, &sanity_pre));            \
+    cester_assert_true(results_equal(&baseline, &results[MAX_N]));         \
 )

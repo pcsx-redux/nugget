@@ -159,3 +159,56 @@ test('an unlisted ps-exe exits 2 and leaves the refusal in the results file', ()
     assert.ok(out.summary.description.startsWith('MANIFEST REFUSED: 1 unlisted'));
     fs.rmSync(root, { recursive: true, force: true });
 });
+
+// Runs `hwfarm.js run` with a stand-in for npx, so nothing reaches the farm:
+// every submitted test comes back with `verdict`.
+function runNamed(verdict, names) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hwfarm-test-'));
+    const log = path.join(root, 'submitted');
+    const bin = path.join(root, 'bin');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'npx'), `#!${process.execPath}
+const args = process.argv.slice(2);
+const has = (a) => args.includes(a);
+if (has('submit')) {
+    require('node:fs').appendFileSync(${JSON.stringify(log)}, args[args.indexOf('--exe') + 1] + '\\n');
+    console.log(JSON.stringify({ ticket: { ticketId: 'ticket_1' } }));
+} else if (has('status')) {
+    console.log(JSON.stringify({ state: 'DONE', failure: null }));
+} else {
+    console.log(JSON.stringify({ resultEnvelopes: [{ verdict: ${JSON.stringify(verdict)}, warnings: [] }] }));
+}
+`, { mode: 0o755 });
+    let status = 0;
+    let output;
+    try {
+        output = execFileSync(process.execPath, [path.join(__dirname, 'hwfarm.js'), 'run', '--out', 'out.json', ...names],
+                              { cwd: root, stdio: 'pipe', encoding: 'utf8',
+                                env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
+    } catch (e) {
+        status = e.status;
+        output = `${e.stdout}${e.stderr}`;
+    }
+    const submitted = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : [];
+    fs.rmSync(root, { recursive: true, force: true });
+    return { status, output, submitted };
+}
+
+test('a run by name exits 0 when every test passes', () => {
+    const r = runNamed('PASS', ['cpu', 'dma']);
+    assert.deepStrictEqual(r.submitted, ['tests/cpu/cpu/cpu.ps-exe', 'tests/dma/dma/dma.ps-exe']);
+    assert.strictEqual(r.status, 0);
+});
+
+test('a run by name exits 1 when a test fails', () => {
+    const r = runNamed('FAIL', ['cpu', 'dma']);
+    assert.match(r.output, /failure: 2 failed: cpu dma/);
+    assert.strictEqual(r.status, 1);
+});
+
+test('an unknown name exits 2 and submits nothing', () => {
+    const r = runNamed('PASS', ['cpu', 'cpuu']);
+    assert.match(r.output, /cpuu/);
+    assert.deepStrictEqual(r.submitted, []);
+    assert.strictEqual(r.status, 2);
+});

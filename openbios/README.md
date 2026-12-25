@@ -22,7 +22,7 @@ Any recent project needs automated testing. Having source code available for all
 
 ## Building
 
-The currently supported build method for this project requires docker. You can use the `dockermake.sh` script at the root of the repository as a replacement for the `make` command, and use the `Makefile` present here. Under Windows, the `build.bat` can be used. If using [Visual Studio Code](https://code.visualstudio.com/), one can use the task "make_openbios" to compile: CTRL-P then `task make_openbios` to compile.
+The currently supported build method for this project requires docker. You can use the `dockermake.sh` script at the root of the repository as a replacement for the `make` command, and use the `Makefile` present here. `build.sh` here does just that, and `build.bat` is its counterpart for Windows. Any other option goes to `../dockermake.sh`, or `..\dockermake.bat`, run from this directory.
 
 It is also possible to build using any PS1 compatible compiler, but this isn't the current method used in the CI, so it's mostly untested. Check [PSYQo's getting started](../psyqo/GETTING_STARTED.md) document to install such toolchain in case docker isn't an acceptable solution to build this project.
 
@@ -30,8 +30,10 @@ The result of the compilation should be a file called `openbios.elf` that contai
 
 The Makefile features several toggles to mutate the way the compilation works. Don't forget to run `make clean` prior to try a different set of compilation options.
 
-- `BUILD=SmallDebug` will produce a working, yet somewhat debuggable version of the code.
-- `BOOT=cart` will build the kernel as an expansion port ROM, bootable from an Action Replay or similar cheat carts. This will disable support for booting from a cart in order to prevent bootlooping.
+- `BUILD=SmallDebug` will produce a working, yet somewhat debuggable version of the code. `BUILD=Debug`, without any optimization, does not fit in the ROM nor in the kernel's RAM, and does not link.
+- `BOOT=cart` will build the kernel as an expansion port ROM, bootable from an Action Replay or similar cheat carts. This will disable support for booting from a cart in order to prevent bootlooping. The image is about 226 KB with the default shell, which is more than the 128 KB of most cheat carts; the build does not check, as larger carts exist. See `PACK_SHELL` for one that fits.
+- `PACK_SHELL=true` will compress the shell, and leave the memory card manager and the music player out of the default one. With `BOOT=cart` the image is then just under 128 KB (130680 bytes out of 131072 with gcc 16.2), or 105 KB with `OPENBIOS_SHELL=shell`. This needs the `ps1-packer` tool of [PCSX-Redux](https://github.com/grumpycoders/pcsx-redux), taken from the root of its tree when this repository is its `src/mips`, and from the `PATH` otherwise. `PS1PACKER=/path/to/ps1-packer` selects another one.
+- `OPENBIOS_SHELL=shell` will embed the older and smaller C shell instead of `shello`. With `BOOT=cart` and no `PACK_SHELL`, the image is about 129 KB, still over 128 KB.
 - `BOARD=system573` will build a kernel that can run on the Konami System 573 arcade board. This option is only useful alongside `EMBED_PSEXE`, as it will force `BOOT=rom` and `BOOT_MODE=psexe`; as with Konami's BIOS, game booting is not implemented in the kernel and must be handled by a custom shell.
 - `BOARD=zn1` or `BOARD=zn2` will build a kernel that can run on the Sony ZN-1 or ZN-2 arcade boards respectively. This option is only useful alongside `EMBED_PSEXE`, as it will force `BOOT=rom` and `BOOT_MODE=psexe`; unlike the official ZN BIOSes, OpenBIOS does *not* implement game decryption and booting in the kernel.
 - `EMBED_PSEXE=binary.ps-exe` will embed the specified executable into the kernel and run it before the shell.

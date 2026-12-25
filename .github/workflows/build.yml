@@ -38,6 +38,15 @@ jobs:
       - name: No GTE command in a delay slot
         run: tools/build-checks/cop2-delay-slot/check.sh
 
+      - name: Link settings
+        run: tools/build-checks/link-settings/check.sh
+
+      - name: OpenBIOS options
+        run: tools/build-checks/openbios-options/check.sh
+
+      - name: Docker scripts
+        run: tools/build-checks/docker-scripts/check.sh
+
       - name: OpenBIOS
         run: make -C openbios -j2 all
 
@@ -60,6 +69,9 @@ jobs:
 
       - name: Tests
         run: make -C tests -j2 all PCSX_TESTS=true
+
+      - name: Nothing changed, nothing linked
+        run: tools/build-checks/relink/check.sh
 
       - uses: actions/setup-node@v7
         with:

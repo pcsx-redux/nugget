@@ -9,6 +9,12 @@ CESTER_TEST(adpcm_decode_silent, spu_tests,
     SPU_ASSERT_GOLDEN(silent);
 )
 
+// The comparison itself: a constant that is not zero is not silence.
+CESTER_TEST(adpcm_golden_rejects_a_constant, spu_tests,
+    for (int i = 0; i < 512; i++) s_capture[i] = 0x1234;
+    cester_assert_int_ne(0, spu_compare_golden("silent", s_capture, silent));
+)
+
 CESTER_TEST(adpcm_decode_sinewave, spu_tests,
     run_voice1_with_sample(kAdpcmSine, 0x1000);
     SPU_ASSERT_GOLDEN(sine);

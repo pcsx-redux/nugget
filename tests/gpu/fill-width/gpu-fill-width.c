@@ -33,16 +33,6 @@ SOFTWARE.
  * and compares each pixel with the expected pattern.
  */
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include <stdint.h>
 
 #include "../common/gpu-readback.h"
@@ -225,8 +215,8 @@ CESTER_TEST(xLowBitsAllSet, fillwidth,
     cester_assert_uint_eq(0, s_columns[FX_ALLSET + 1][2]);
 )
 
-// The same at X=3F7h and 3FFh: the fill goes on at X=0. Redux stops at the right edge.
-CESTER_MAYBE_TEST(xLowBitsAtTheRightEdge, fillwidth,
+// The same at X=3F7h and 3FFh: the fill goes on at X=0.
+CESTER_TEST(xLowBitsAtTheRightEdge, fillwidth,
     cester_assert_uint_eq(ALL_PIXELS, s_plain[FX_EDGE]);
     cester_assert_uint_eq(0x0000ffff, s_columns[FX_EDGE][0]);
     cester_assert_uint_eq(ALL_PIXELS, s_v0 ? s_swapped[FXN - 1] : s_plain[FXN - 1]);

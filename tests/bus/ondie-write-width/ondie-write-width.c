@@ -43,8 +43,9 @@ SOFTWARE.
 //
 // Interrupts masked. The touched registers are put back at the end.
 //
-// The emulator models narrow MMIO stores as byte-lane writes, so the full-word
-// cases are skipped under PCSX_TESTS and asserted only on hardware.
+// The emulator models narrow stores to the DMA, timer and interrupt registers
+// as byte-lane writes, so those cases are skipped under PCSX_TESTS and asserted
+// only on hardware.
 
 #include <stdint.h>
 
@@ -296,7 +297,7 @@ CESTER_MAYBE_TEST(istat_byte_acks_low_byte, onwidth,
 // in bits 24-31 and the GPU runs it, so A0/A1 are ignored and the shifted word
 // reaches the port; sb +0 with the opcode in the unselected bytes shows that all
 // four arrive. GP1(03)=0 turns the display on; GP0(E1) clears texpage.
-CESTER_MAYBE_TEST(gpu_ports_ignore_address_lane, onwidth,
+CESTER_TEST(gpu_ports_ignore_address_lane, onwidth,
     rw_sw(GP1_ADDR, 0, 0x03000001u); // display off
     uint32_t pre = gpustat_settled();
     rw_sb(GP1_ADDR, 3, 0x03u); // bus 0x03000000 -> GP1(03) param 0 -> display on

@@ -54,7 +54,7 @@ top level, because other projects build them by path.
 
 A toolchain will need to be installed before any of the projects can be built. The [PSYQo's Getting Started](../psyqo/GETTING_STARTED.md) documentation has instructions on how to install the toolchain.
 
-Use the `Makefile` in each project to build that project. `cube` is the exception: it links against the converted Sony libraries, which have to be produced locally first. See [psyq](../psyq/README.md).
+Use the `Makefile` in each project to build that project. `cube` and [the PsyQ alloc-tracker one](../psyq/examples/alloc-tracker) are the exceptions: they link against the converted Sony libraries, which have to be produced locally first. See [psyq](../psyq/README.md).
 
 The header of the PS-X EXE files these builds produce carries an info block, described in [psexe-header.md](psexe-header.md).
 

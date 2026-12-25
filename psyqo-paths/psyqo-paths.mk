@@ -5,11 +5,11 @@ LIBRARIES += $(PSYQOPATHSDIR)libpsyqo-paths.a
 
 include $(PSYQOPATHSDIR)../psyqo/psyqo.mk
 
-$(PSYQOPATHSDIR)libpsyqo-paths.a:
+$(PSYQOPATHSDIR)libpsyqo-paths.a: FORCE
 	$(MAKE) -C $(PSYQOPATHSDIR) BUILD=$(BUILD) CPPFLAGS_$(BUILD)="$(CPPFLAGS_$(BUILD))" LDFLAGS_$(BUILD)="$(LDFLAGS_$(BUILD))"
 
 clean::
 	$(MAKE) -C $(PSYQOPATHSDIR) clean
 
-.PHONY: clean $(PSYQOPATHSDIR)libpsyqo-paths.a
+.PHONY: clean FORCE
 endif

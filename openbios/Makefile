@@ -109,8 +109,8 @@ CPPFLAGS += -DNUGGET_BIOS_LONG_CALLS
 
 ifneq ($(BOARD),psx)
 # Disable cheat cart builds and CD-ROM/shell support for arcade boards.
-BOOT = rom
-BOOT_MODE = psexe
+override BOOT = rom
+override BOOT_MODE = psexe
 ifeq ($(BOARD),system573)
 CPPFLAGS += -DOPENBIOS_BOARD_SYS573
 else ifeq ($(BOARD),zn1)
@@ -214,10 +214,14 @@ endif
 # Only Release reserves the code cave. The other builds are for local
 # debugging and do not fit under it.
 LDFLAGS_Release += -Wl,--defsym=__openbios_reserve_code_cave=1
+# The compiler still adds calls to memset after LTO has dropped an unused one.
+LDFLAGS_LTO += -Wl,-u,memset
+LDFLAGS_LTOFast += -Wl,-u,memset
 
 include ../common.mk
 
-../$(OPENBIOS_SHELL)/shell_data.o: shell
+# The empty recipe has make look whether the file did change.
+../$(OPENBIOS_SHELL)/shell_data.o: shell ;
 
 # The executable is aligned to 32 bytes in order to make it easier for tools and
 # homebrew apps to locate it by searching the ROM.

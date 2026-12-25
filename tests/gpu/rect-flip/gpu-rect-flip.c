@@ -317,8 +317,8 @@ CESTER_TEST(everyPixelIsATexel, rectflip,
 
 // From an odd U0 the first texel of each group of four is replaced by the one
 // before it: 9 10 11 11 13 14 15 15. The upload before each draw has emptied
-// the texture cache. Redux counts straight up.
-CESTER_MAYBE_TEST(oddStartRepeatsTexels, rectflip,
+// the texture cache.
+CESTER_TEST(oddStartRepeatsTexels, rectflip,
     for (int p = 0; p < STARTS; p++) {
         if (!(s_start[p] & 1)) continue;
         for (int i = 0; i < W; i++) {
@@ -337,9 +337,8 @@ CESTER_TEST(noFlipCountsUp, rectflip,
 )
 
 // v2: X flip starts at U0 | 1 and counts down, Y flip starts at V0 and counts
-// down, and neither changes the other axis. v0: as without flip. Redux does
-// not flip.
-CESTER_MAYBE_TEST(flipMatchesGpuVersion, rectflip,
+// down, and neither changes the other axis. v0: as without flip.
+CESTER_TEST(flipMatchesGpuVersion, rectflip,
     for (int arm = XFLIP; arm < ARMS; arm++) {
         for (int p = 0; p < STARTS; p++) {
             if (!s_v0 && arm != YFLIP) {
@@ -396,7 +395,7 @@ CESTER_MAYBE_TEST(oddStartRepeatsOneTexelPerCacheLine, rectflip,
 // The second is the texel to its right, without the window, or the same texel
 // when the next one is in another cache line. With a window of 8 texels that
 // is texel 8 at 4bpp, which is outside of the window, and texel 7 at 8bpp.
-CESTER_MAYBE_TEST(secondPixelSkipsTheWindow, rectflip,
+CESTER_TEST(secondPixelSkipsTheWindow, rectflip,
     for (int i = 0; i < PAIRS; i++) {
         int u = (1 + i) & 7;
         cester_assert_int_eq(u ? u : 8, s_pairs[0][WINDOW][i]);
@@ -406,7 +405,7 @@ CESTER_MAYBE_TEST(secondPixelSkipsTheWindow, rectflip,
 
 // Columns outside of the drawing area count: a pair that the edge cuts in two
 // still draws its second pixel as one.
-CESTER_MAYBE_TEST(pairsStartAtTheUnclippedEdge, rectflip,
+CESTER_TEST(pairsStartAtTheUnclippedEdge, rectflip,
     for (int depth = 0; depth < 2; depth++) {
         for (int arm = CLIP1; arm < PAIR_ARMS; arm++) {
             for (int i = 0; i < PAIRS; i++) {

@@ -107,7 +107,7 @@ constexpr int32_t dDiv(int32_t a, int32_t b, unsigned scale) {
  * which is not a power of 2 will produce slower codegen. This is
  * used for the external representation of the fixed point number.
  */
-template <unsigned precisionBits = 12, std::integral T = int32_t, unsigned Scale = 1u << precisionBits>
+template <unsigned precisionBits = 12, std::integral T = int32_t, unsigned Scale = (1u << precisionBits)>
     requires((precisionBits > 0) && (precisionBits < 32) && ((sizeof(T) == 4) || (sizeof(T) == 2) || sizeof(T) == 1))
 class FixedPoint {
     using signedUpType = std::conditional<sizeof(T) == 4, int64_t, int32_t>::type;

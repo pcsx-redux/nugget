@@ -74,6 +74,7 @@ class TestScene final : public psyqo::Scene {
     unsigned m_failures = 0;
 
     RawFragment<3> m_fills[5];
+    RawFragment<255> m_nops[16];
     RawFragment<1> m_mark;
 
     void check(const char *name, bool pass, uint32_t stat, unsigned reads = 1);
@@ -175,6 +176,12 @@ void TestScene::inFlight() {
         m_fills[i].words[2] = (256u << 16) | 512u;
         app.gpu().chain(m_fills[i]);
     }
+    // The emulator runs the fills at once and ends the transfer after a time
+    // that goes with the number of words, so GP0(00h) words keep it running.
+    for (auto &nops : m_nops) {
+        for (auto &word : nops.words) word = 0;
+        app.gpu().chain(nops);
+    }
     // 0x00ff00 is 0x03e0 in 15 bits, a pair of pixels reads 0x03e003e0.
     m_fills[4].words[0] = 0x0200ff00;
     m_fills[4].words[1] = (uint32_t(kProbeY) << 16) | kProbeX;
@@ -199,10 +206,8 @@ void TestScene::inFlight() {
     uint32_t pixels = readPixelPair(kProbeX, kProbeY);
     ramsyscall_printf("in-flight: dma busy at reinitialize = %d, chain completed = %d, probe pixels %08x\n",
                       busy ? 1 : 0, done ? 1 : 0, pixels);
-    if (!busy) {
-        ramsyscall_printf("%-34s gpustat %08x  INCONCLUSIVE (transfer had finished)\n", "reinit during chain", stat);
-        return;
-    }
+    // With the transfer over before reinitialize(), the arm shows nothing.
+    check("transfer running at reinitialize", busy, stat, reads);
     check("reinit during chain", done && ((stat & 0x7ff) == 0) && (pixels == 0x03e003e0) && !displayOff(stat), stat,
           reads);
 }

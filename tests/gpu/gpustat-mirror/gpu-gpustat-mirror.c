@@ -186,13 +186,13 @@ CESTER_TEST(modeBitsShowInGpustat, gpustatmirror,
 
 // Bit 7 shows in GPUSTAT.14 on the v2 GPU. The v0 GPU leaves it 0.
 // Bit 0 is written with it and shows that the write arrived.
-CESTER_MAYBE_TEST(reverseBitShowsOnV2Only, gpustatmirror,
+CESTER_TEST(reverseBitShowsOnV2Only, gpustatmirror,
     cester_assert_uint_eq((s_v0 ? 0x20000 : 0x24000), (s_mirror[7] & MIRROR_BITS));
 )
 
 // GP0(E1h).11 shows in GPUSTAT.15 on the v2 GPU once GP1(09h).0 is set, with
 // 1 MB of VRAM too. The v0 GPU leaves it 0.
-CESTER_MAYBE_TEST(texpageBit11NeedsTheGate, gpustatmirror,
+CESTER_TEST(texpageBit11NeedsTheGate, gpustatmirror,
     for (int g = 0; g < 2; g++) {
         for (int e = 0; e < 2; e++) {
             uint32_t bit15 = !s_v0 && g && e ? 0x8000 : 0;
@@ -208,15 +208,14 @@ CESTER_TEST(dividersWithoutBit6, gpustatmirror,
     assertDivider(3, 4);
 )
 
-// Bit 6 gives 7 clocks per dot whatever bits 0-1 say. Redux keeps the 512/640
-// rate for 42h/43h, so this is hardware-only.
-CESTER_MAYBE_TEST(bit6OverridesBits0And1, gpustatmirror,
+// Bit 6 gives 7 clocks per dot whatever bits 0-1 say.
+CESTER_TEST(bit6OverridesBits0And1, gpustatmirror,
     for (int i = 4; i < 8; i++) assertDivider(i, 7);
 )
 
 // The scanline length the dividers are worked out from, by the CPU clock: 3413
 // clocks of 53.693175 MHz are 2152.9 cycles of 33.8688 MHz.
-CESTER_MAYBE_TEST(scanlineIs3413VideoClocks, gpustatmirror,
+CESTER_TEST(scanlineIs3413VideoClocks, gpustatmirror,
     for (int i = 0; i < 8; i++) {
         cester_assert_uint_gt(s_cycles[i], 2151 * LINES);
         cester_assert_uint_lt(s_cycles[i], 2155 * LINES);
