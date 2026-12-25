@@ -12,7 +12,7 @@ Every test lives in `tests/<group>/<test>/`, builds a ps-exe from its own `Makef
 | `gpu/` | the GPU: commands, GPUSTAT, FIFO, DMA to the GPU, timing, 2MB VRAM |
 | `gpu/raster/` | rasterizer characterization, one directory per subject; shared helpers in `gpu/raster/common/` |
 | `gte/` | the GTE: instructions, latencies, store and write-to-use delays |
-| `libc/` | the C library: heap, string functions, memcpy/memset and their unroll sweep |
+| `libc/` | the C library: heap, allocator, string functions, memcpy/memset and their unroll sweep |
 | `mdec/` | the MDEC and the BS decoder |
 | `psyqo/` | tests that build against psyqo and check psyqo's own behaviour |
 | `pocketstation/` | the PocketStation itself: its ARM CPU, memory map, IR and LCD, reached from the PS1 through the memory card port |

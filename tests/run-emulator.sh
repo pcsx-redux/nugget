@@ -142,6 +142,7 @@ TESTS=(
     "load-timings;bus/load-timings/load-timings;interpreter dynarec;$CESTER;"
     "loadexe;bios/loadexe/loadexe;interpreter dynarec;$CESTER;"
     "memcpy;libc/memcpy/memcpy;interpreter dynarec;$CESTER;"
+    "libc-alloc;libc/alloc/libc-alloc;interpreter dynarec;$CESTER;"
     "lz4;libc/lz4/lz4;interpreter dynarec;$CESTER;"
     "modplayer-state;spu/modplayer-state/modplayer-state;interpreter dynarec;$CESTER;"
     "spdplayer-state;spu/spdplayer-state/spdplayer-state;interpreter dynarec;$CESTER;"
