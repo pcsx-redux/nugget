@@ -143,3 +143,36 @@ TEST_CASE("FixedPoint between C++ and Lua", "[Lua]") {
     REQUIRE(!L.isFixedPoint(3));
     L.close();
 }
+
+// Lua finds the name of a field by the address of the C string.
+TEST_CASE("Field names in a buffer which changes", "[Lua]") {
+    psyqo::Lua L;
+    alignas(4) char name[4] = "a0";
+    L.newTable();
+    for (int round = 0; round < 3; round++) {
+        for (int i = 0; i < 10; i++) {
+            name[1] = '0' + i;
+            L.pushNumber(round * 10 + i);
+            L.setField(1, name);
+        }
+        L.gc(LUA_GCCOLLECT, 0);
+    }
+    for (int i = 0; i < 10; i++) {
+        name[1] = '0' + i;
+        L.getField(1, name);
+        REQUIRE(L.toNumber(-1) == 20 + i);
+        L.pop();
+    }
+    // A name nothing else holds, collected and asked for again.
+    name[0] = 'z';
+    for (int i = 0; i < 50; i++) {
+        L.getField(1, name);
+        REQUIRE(L.isNil(-1));
+        L.pop();
+        L.gc(LUA_GCSTEP, 0);
+    }
+    name[1] = 0;
+    L.getField(1, name);
+    REQUIRE(L.isNil(-1));
+    L.close();
+}

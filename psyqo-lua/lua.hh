@@ -92,6 +92,14 @@ struct Lua {
     void pushf(const char* fmt, ...);
     void push(lua_CFunction f, int closure = 0) { lua_pushcclosure(L, f, closure); }
     void push(lua_CPPFunction f);
+    // A lambda taking a Lua and without a capture is called without going
+    // through the closure that push(lua_CPPFunction) makes.
+    template <typename F>
+        requires(std::is_empty_v<F> && std::is_default_constructible_v<F> && std::is_invocable_r_v<int, F, Lua> &&
+                 !std::is_convertible_v<F, lua_CFunction>)
+    void push(F) {
+        lua_pushcfunction(L, [](lua_State* L) -> int { return F{}(Lua(L)); });
+    }
     void push(void* p) { lua_pushlightuserdata(L, p); }
     void pushGlobalTable() { lua_pushglobaltable(L); }
 
