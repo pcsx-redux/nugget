@@ -81,6 +81,9 @@ enum {
     MC_STATUS_ERROR4 = 5,
 };
 extern int g_mcStatus[2];
+// The event that told of a failed background transfer in each slot, or 0. The
+// program may not have seen it yet, so calls for the other slot leave it alone.
+extern volatile uint32_t g_mcUnseenError[2];
 
 extern int g_mcHandlerDelayPatch;
 extern int g_mcCardInfoPatchActivated;

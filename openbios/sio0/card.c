@@ -28,6 +28,7 @@ SOFTWARE.
 
 #include <stdatomic.h>
 
+#include "common/hardware/cop0.h"
 #include "common/hardware/hwregs.h"
 #include "common/hardware/irq.h"
 #include "common/hardware/sio.h"
@@ -37,17 +38,28 @@ SOFTWARE.
 #include "openbios/sio0/sio0.h"
 
 int g_mcStatus[2];
+volatile uint32_t g_mcUnseenError[2];
 int g_mcCardInfoPatchActivated = 0;
 static uint8_t s_mcCommand[2];
 static uint8_t s_mcFlagByte[2];
 
+static void mcUndeliver(int port, uint32_t spec) {
+    // The transfer in the other slot must not fail in between. This can be in a
+    // callback, where a syscall to turn the interrupts off is not possible.
+    uint32_t status = readCOP0Status();
+    writeCOP0Status(status & ~1);
+    if (g_mcUnseenError[1 - port] != spec) syscall_undeliverEvent(EVENT_BU, spec);
+    writeCOP0Status(status);
+}
+
 void mcResetStatus(int port) {
     g_mcStatus[port] = MC_STATUS_PENDING;
+    g_mcUnseenError[port] = 0;
 
-    syscall_undeliverEvent(EVENT_BU, 0x0004);
-    syscall_undeliverEvent(EVENT_BU, 0x8000);
-    syscall_undeliverEvent(EVENT_BU, 0x2000);
-    syscall_undeliverEvent(EVENT_BU, 0x0100);
+    mcUndeliver(port, 0x0004);
+    mcUndeliver(port, 0x8000);
+    mcUndeliver(port, 0x2000);
+    mcUndeliver(port, 0x0100);
 }
 
 int mcWaitForStatus(int port) { return mcWaitForStatusAndReturnIndex(port) == 0; }

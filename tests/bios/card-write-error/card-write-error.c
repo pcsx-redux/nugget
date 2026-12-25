@@ -576,6 +576,7 @@ CESTER_BODY(
         {"four sectors, two of them and a spare bad", 4, {64, 65, 36}, 0},
     };
     static const int16_t s_noneBad[1] = {0};
+    static const int16_t s_lastBad[2] = {71, 0};
     static const int16_t s_longBad[4] = {66, 71, 37, 0};
 )
 
@@ -717,6 +718,38 @@ CESTER_TEST(both_slots, ti,
             CHECK(0x0800, info);
             CU(cardWriteTest)(port);
             settleBackground();
+        }
+        // A failure in the background reaches the program, whatever it waits for
+        // in the other slot. The retail kernel takes the event back. Seen once,
+        // it does not come again, and that of a call that waits never does.
+        for (int turn = 0; turn < 2; turn++) {
+            for (int i = 0; i < 2; i++) {
+                CU(format)(i ? "bu10:" : "bu00:");
+                syscall_close(syscall_open(s_names[i], PSXF_CREAT | (1 << 16)));
+            }
+            int fd = syscall_open(s_names[slot], PSXF_WRITE);
+            int other = syscall_open(s_names[s_background], PSXF_WRITE | PSXF_ASYNC);
+            s_badIn[slot] = s_noneBad;
+            s_badIn[s_background] = s_lastBad;
+            startBoth();
+            poll();
+            syscall_write(other, s_big, 8 * 128);
+            waitLines(600 + turn * 262);
+            int r = syscall_write(fd, s_long, sizeof(s_long));
+            syscall_close(fd);
+            uint32_t came = poll() & 0xff00;
+            fd = syscall_open(s_names[slot], PSXF_WRITE);
+            s_badIn[slot] = s_lastBad;
+            int second = syscall_write(fd, s_big, 8 * 128);
+            uint32_t after = poll() & 0xff00;
+            endBoth();
+            syscall_close(fd);
+            syscall_close(other);
+            OBS("W15", "slot %d, turn %d: write %x, background events %04x; a write that fails %x, events %04x", slot + 1, turn, r, came, second, after);
+            if (openBios) CHECK(sizeof(s_long), r);
+            if (openBios) CHECK(0x0200, came);
+            CHECK(-1, second);
+            CHECK(0, after);
         }
         // A command for one slot, at any time of a transfer in the other one.
         int ended = 0;

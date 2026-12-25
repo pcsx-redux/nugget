@@ -34,6 +34,7 @@ SOFTWARE.
 #include "common/syscalls/syscalls.h"
 #include "openbios/card/card.h"
 #include "openbios/fileio/fileio.h"
+#include "openbios/kernel/events.h"
 #include "openbios/kernel/libcmisc.h"
 #include "openbios/kernel/setjmp.h"
 #include "openbios/sio0/card.h"
@@ -329,6 +330,16 @@ int cardInfo(int deviceId) {
 }
 
 void buFinishAndTrigger(int port, int spec) {
+    // When the program has seen the other slot's error, this event is not that
+    // one, and a call that waits for this slot takes it back.
+    if ((g_mcUnseenError[1 - port] == spec) && !isEventPending(EVENT_BU, spec)) g_mcUnseenError[1 - port] = 0;
+    switch (g_buOperation[port]) {
+        case 2:
+        case 3:
+        case 5:
+        case 7:
+            if (spec != 0x0004) g_mcUnseenError[port] = spec;
+    }
     g_buOperation[port] = 0;
     s_buCurrentState[port] = 0;
     s_buCurrentSector[port] = 0;
