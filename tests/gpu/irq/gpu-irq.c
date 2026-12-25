@@ -31,10 +31,10 @@ SOFTWARE.
 // GPUSTAT and the I_STAT bit it raises (no interrupt handler is installed,
 // interrupts stay masked).
 //
-// psx-spx (docs/graphicsprocessingunitgpu.md):
-//   GP0(1Fh) Interrupt Request (IRQ1)          -> sets   GPUSTAT.24  (:592)
-//   GP1(02h) Acknowledge GPU Interrupt (IRQ1)  -> clears GPUSTAT.24  (:658)
-//   GPUSTAT.24 Interrupt Request (0=Off, 1=IRQ)                       (:907)
+// psx-spx (docs/ps1/gpu):
+//   GP0(1Fh) Interrupt Request (IRQ1)          -> sets   GPUSTAT.24
+//   GP1(02h) Acknowledge GPU Interrupt (IRQ1)  -> clears GPUSTAT.24
+//   GPUSTAT.24 Interrupt Request (0=Off, 1=IRQ)
 // A GP1(00h) full reset also clears the flag.
 //
 // Real hardware is ground truth; PCSX-Redux is the device-under-test. Every

@@ -10,7 +10,7 @@ A README in each group says for every test what it checks, how much that matters
 2. Some games or homebrew depend on it, or it shows as a glitch.
 3. Exact hardware behavior that no game is known to need.
 
-Levels 1 and 2 name the game, the issue or the ordinary code that they rest on. Start with level 1 of `cpu/`, then of `dma/` and `timers/`.
+Levels 1 and 2 name the game, the issue or the ordinary code that they rest on. Start with level 1 of `cpu/`, then of `dma/`, `timers/` and `gpu/`.
 
 A test is a plain ps-exe that needs nothing from PCSX-Redux. Exceptions are some in `tooling/`, and tests whose row says so. It prints with the BIOS function putchar (B0h, function 3Dh), so show that output. Most print a summary at the end, such as `Synthesis: SUCCESS Tests: 32 | Passing: 32 | Failing: 0`; the pattern for each test is in `run-emulator.sh`. After that they run `break` with code 4 and the exit code in $a0. Build them without `PCSX_TESTS=true`: that setting leaves out the cases that PCSX-Redux fails.
 
@@ -23,8 +23,8 @@ A test is a plain ps-exe that needs nothing from PCSX-Redux. Exceptions are some
 | `cdrom/` | the CD-ROM controller and what streams from it |
 | [`cpu/`](cpu/) | the R3000A and cop0: branches, delay slots, caches, SR/Cause, multiply timing |
 | [`dma/`](dma/) | the DMA controller itself; GPU-side DMA tests sit in `gpu/` |
-| `gpu/` | the GPU: commands, GPUSTAT, FIFO, DMA to the GPU, timing, 2MB VRAM |
-| `gpu/raster/` | rasterizer characterization, one directory per subject; shared helpers in `gpu/raster/common/` |
+| [`gpu/`](gpu/) | the GPU: commands, GPUSTAT, FIFO, DMA to the GPU, timing, 2MB VRAM |
+| [`gpu/raster/`](gpu/raster/) | rasterizer characterization, one directory per subject; shared helpers in `gpu/raster/common/` |
 | `gte/` | the GTE: instructions, latencies, store and write-to-use delays |
 | `libc/` | the C library: heap, allocator, string functions, memcpy/memset and their unroll sweep |
 | [`mdec/`](mdec/) | the MDEC and the BS decoder |

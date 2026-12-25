@@ -35,7 +35,7 @@ SOFTWARE.
 // This suite instead pins the documented rule with a few clear assertions,
 // each structured so both outcomes are well-formed (no wedge).
 //
-// The rule (psx-spx "Render Line" / docs/graphicsprocessingunitgpu.md):
+// The rule (psx-spx "Render Line" / docs/ps1/gpu):
 // in poly-line mode the vertex list ends when a word satisfies
 //   (word & 0xF000F000) == 0x50005000
 // i.e. nibble 3 (bits 12-15) AND nibble 7 (bits 28-31) both equal 0x5. The
@@ -63,9 +63,7 @@ SOFTWARE.
 // assertion also logs an OBS line (see raster-helpers.h) so a hardware run
 // yields a greppable ground-truth dump regardless of pass/fail.
 //
-// Verified on hardware: all four tests pass on real
-// silicon, and match PCSX-Redux (no soft-GPU divergence observed for the
-// terminator rule).
+// Verified on hardware: all six tests pass on real silicon.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"

@@ -124,7 +124,7 @@ static int measure(const char *display, uint32_t w, uint32_t h, uint32_t bs) {
 
 static int s_old;
 
-// Redux ends an upload after 7 cycles per block and a download after 1 per word.
+// The times are checked on consoles only.
 static void checkTime(uint32_t expected, uint32_t got) {
     if (PCSX_TESTS) return;
     cester_assert_uint_ge(got, expected - expected / 25);

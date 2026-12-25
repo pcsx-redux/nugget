@@ -1,8 +1,10 @@
 #!/bin/bash
 # Every test directory has to be in both run lists, run-emulator.sh and
 # .github/scripts/hwfarm.js, as a test or as a skip, and needs a row in the
-# README.md of its group: | [`name`](name/) | ... This compares all of them
-# with the Makefiles, so it needs no toolchain and no build.
+# README.md of its group: | [`name`](name/) | ... That is the first one found
+# going up from the test, and `name` is the directory below it, so one row can
+# stand for a directory of small programs. This compares all of them with the
+# Makefiles, so it needs no toolchain and no build.
 
 set -eu
 cd "$(dirname "$0")/.."
@@ -31,16 +33,22 @@ compare tests/run-emulator.sh <<< "$emulator"
 compare .github/scripts/hwfarm.js <<< "$farm"
 
 # A group without a README.md has none of its tests described yet.
+described=$(while read -r t; do
+    d=${t%/*}
+    while [[ $d == */* ]]; do
+        name=${d##*/} d=${d%/*}
+        [ -f "tests/$d/README.md" ] && { echo "$d $name"; break; }
+    done
+done <<< "$wanted" | sort -u)
 while read -r group; do
     readme=tests/$group/README.md
-    [ -f "$readme" ] || continue
-    tests=$(sed 's|/[^/]*$||' <<< "$wanted" | sed -n "s|^$group/\\([^/]*\\)\$|\\1|p" | sort -u)
+    tests=$(sed -n "s|^$group \(.*\)|\1|p" <<< "$described")
     rows=$(sed -n 's/^| \[`\([^`]*\)`\](\1\/) |.*/\1/p' "$readme" | sort)
     while read -r t; do echo "tests/$group/$t has no row in $readme"; fail=1; done \
         < <(comm -23 <(echo "$tests") <(echo "$rows"))
     while read -r t; do echo "$readme has a row for $t, which is no test, or has it twice"; fail=1; done \
         < <(comm -13 <(echo "$tests") <(echo "$rows"))
-done < <(sed 's|/[^/]*/[^/]*$||' <<< "$wanted" | sort -u)
+done < <(cut -d' ' -f1 <<< "$described" | sort -u)
 
 [ $fail -eq 0 ] && echo "$(echo "$wanted" | wc -l) tests, all in both lists"
 exit $fail
