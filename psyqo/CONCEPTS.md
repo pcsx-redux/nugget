@@ -257,6 +257,25 @@ If the above coroutine system is too expensive, there is a less capable but more
 
 This system does not allow for loops or conditions, but will consume less resources overall than coroutines. It can be beneficial to use this system if the code is not expected to be very complex.
 
+## Debugging without the kernel
+A program that calls `psyqo::Kernel::takeOverKernel()` removes the kernel, and with it the debug monitor that the [psxmon](https://github.com/pcsx-redux/psxmon) host tool talks to. PSYQo can put a small monitor in the program itself, so that file access on the host, `printf`, the exit code and crash reports keep working on a console, with the same tool:
+
+```c++
+#include "psyqo/host-link.hh"
+#include "psyqo/monitor.hh"
+
+int main() {
+    psyqo::installSIO1Driver();              // Which wire the host is on.
+    psyqo::Monitor::install();               // PCDRV, console text, and the exit code.
+    psyqo::Monitor::registerCrashReport();   // Optional: crashes and failed asserts are reported to the host.
+    psyqo::Monitor::registerStop();          // Optional: the host can stop the program between two frames.
+    psyqo::Kernel::takeOverKernel();
+    return app.run();
+}
+```
+
+Each call only adds its own code to the binary. The functions of `common/kernel/pcdrv.h`, such as `PCopen` and `PCexit`, can then be used anywhere but in an interrupt handler. Interrupts are off while the host is served, and a call waits forever if there is no host, so this is for development builds. The [header](monitor.hh) has the details.
+
 ## Further reading
 The [Tetris](examples/tetris) example has a thorough usage of the library so far, and is a great example of how to use it. The library itself is also thoroughly documented, and the [nugget website](https://pcsx-redux.github.io/nugget/reference/) has a page for each header.
 

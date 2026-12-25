@@ -79,14 +79,6 @@ KernelEventFunction allocateEventFunction(eastl::function<void()>&& lambda) {
     __builtin_unreachable();
 }
 
-int printfStub(const char* fmt, ...) {
-    va_list args;
-    va_start(args, fmt);
-    int r = vxprintf([](const char* data, int size, void*) { syscall_write(1, data, size); }, nullptr, fmt, args);
-    va_end(args);
-    return r;
-}
-
 eastl::array<eastl::function<bool(uint32_t)>, 16> s_breakHandlers;
 eastl::fixed_vector<eastl::function<bool(uint32_t)>, 4> s_psyqoBreakHandlers;
 
@@ -115,6 +107,14 @@ void psyqo::Kernel::queuePsyqoBreakHandler(eastl::function<bool(uint32_t)>&& han
 bool psyqo::Kernel::isKernelTakenOver() { return s_tookOverKernel; }
 
 extern "C" {
+// What the A0 printf call becomes. The monitor's A0 dispatcher also calls it.
+int psyqoPrintf(const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    int r = vxprintf([](const char* data, int size, void*) { syscall_write(1, data, size); }, nullptr, fmt, args);
+    va_end(args);
+    return r;
+}
 void psyqoExceptionHandler(uint32_t ireg) {
     constexpr uint32_t start = static_cast<uint32_t>(psyqo::Kernel::IRQ::VBlank);
     constexpr uint32_t end = static_cast<uint32_t>(psyqo::Kernel::IRQ::Max);
@@ -148,7 +148,7 @@ void psyqo::Kernel::takeOverKernel() {
         for (unsigned i = 0; i < 4; i++) exceptionHandler[i] = psyqoExceptionVector[i];
         uint32_t* const handlers = reinterpret_cast<uint32_t*>(0xa0);
         // We want to redirect printf, but nothing else.
-        uintptr_t printfAddr = reinterpret_cast<uintptr_t>(printfStub);
+        uintptr_t printfAddr = reinterpret_cast<uintptr_t>(psyqoPrintf);
         uint16_t hi = printfAddr >> 16;
         uint16_t lo = printfAddr & 0xffff;
         if (lo >= 0x8000) hi++;
@@ -169,16 +169,23 @@ void psyqo::Kernel::takeOverKernel() {
     });
 }
 
-void psyqo::Kernel::installCrashHandler() {
-    if (s_tookOverKernel) {
-        uintptr_t crashHandlerAddr = reinterpret_cast<uintptr_t>(Internal::crashHandler);
-        uint16_t hi = crashHandlerAddr >> 16;
-        uint16_t lo = crashHandlerAddr & 0xffff;
-        psyqoExceptionHandlerStop[0] = Mips::Encoder::lui(Mips::Encoder::Reg::V1, hi);
-        psyqoExceptionHandlerStop[1] = Mips::Encoder::ori(Mips::Encoder::Reg::V1, lo);
-        flushCache();
-    }
-    s_crashHandlerPtr = Internal::crashHandler;
+static void setCrashHandler(void (*handler)(uint32_t, uint32_t*)) {
+    // Only runs with the kernel taken over, which may still be to come.
+    uintptr_t crashHandlerAddr = reinterpret_cast<uintptr_t>(handler);
+    uint16_t hi = crashHandlerAddr >> 16;
+    uint16_t lo = crashHandlerAddr & 0xffff;
+    psyqoExceptionHandlerStop[0] = Mips::Encoder::lui(Mips::Encoder::Reg::V1, hi);
+    psyqoExceptionHandlerStop[1] = Mips::Encoder::ori(Mips::Encoder::Reg::V1, lo);
+    psyqo::Kernel::flushCache();
+    s_crashHandlerPtr = handler;
+}
+
+void psyqo::Kernel::installCrashHandler() { setCrashHandler(Internal::crashHandler); }
+
+void psyqo::Kernel::Internal::setCrashReport(void (*report)(uint32_t, uint32_t*)) {
+    // The crash screen calls the report once it is drawn.
+    crashReport = report;
+    if (!s_crashHandlerPtr) setCrashHandler(report);
 }
 
 void psyqo::Kernel::queueIRQHandler(IRQ irq, eastl::function<void()>&& lambda) {
@@ -189,10 +196,17 @@ void psyqo::Kernel::queueIRQHandler(IRQ irq, eastl::function<void()>&& lambda) {
     handlers[index].push_back(eastl::move(lambda));
 }
 
+// With a crash report, an abort ends in one. The category is past the ones
+// that can have a handler, so the break goes to the crash handler.
+static inline void breakForCrashReport() {
+    if (psyqo::Kernel::Internal::crashReport) asm volatile("break 16, 0" : : : "memory");
+}
+
 [[noreturn]] void psyqo::Kernel::Internal::abort(const char* msg, std::source_location loc) {
     fastEnterCriticalSection();
     ramsyscall_printf("Abort at %s:%i: %s\n", loc.file_name(), loc.line(), msg);
     pcsx_message(msg);
+    breakForCrashReport();
     pcsx_debugbreak();
     while (1) asm("");
     __builtin_unreachable();
@@ -200,6 +214,7 @@ void psyqo::Kernel::queueIRQHandler(IRQ irq, eastl::function<void()>&& lambda) {
 
 [[noreturn]] void psyqo::Kernel::Internal::abort() {
     fastEnterCriticalSection();
+    breakForCrashReport();
     pcsx_debugbreak();
     while (1) asm("");
     __builtin_unreachable();
@@ -401,7 +416,9 @@ void psyqo::Kernel::Internal::prepare(Application& application) {
     dicr |= 0x800000;
     Hardware::CPU::DICR = dicr;
 
-    for (auto& i : getInitializers()) i(application);
+    // Not a range for: an initializer can add another one, to run after all the others.
+    auto& initializers = getInitializers();
+    for (unsigned i = 0; i < initializers.size(); i++) initializers[i](application);
 }
 
 namespace {

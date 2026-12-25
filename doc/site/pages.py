@@ -80,6 +80,8 @@ REFERENCE = {
     'Debugging': [
         ('Profiler', 'psyqo/profiler.hh'),
         ('ShadowStack', 'psyqo/shadow-stack.hh'),
+        ('Monitor', 'psyqo/monitor.hh'),
+        ('HostLink', 'psyqo/host-link.hh'),
     ],
     'Lua': [
         ('Lua', 'psyqo-lua/lua.hh'),

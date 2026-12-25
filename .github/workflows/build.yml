@@ -104,6 +104,7 @@ jobs:
           monitor/tests/slot-null/check.sh
           monitor/tests/protocol/run.sh "$GITHUB_WORKSPACE/squashfs-root/AppRun" openbios/openbios.bin \
             monitor/hosts/retail/monitor-retail.ps-exe
+          tests/psyqo/monitor/check.py "$GITHUB_WORKSPACE/squashfs-root/AppRun" openbios/openbios.bin
 
       - name: FastDebug shadow stack
         # Rebuilds psyqo instrumented, so it has to come after everything
