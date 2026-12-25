@@ -32,14 +32,16 @@ farm=$(node .github/scripts/hwfarm.js list)
 compare tests/run-emulator.sh <<< "$emulator"
 compare .github/scripts/hwfarm.js <<< "$farm"
 
-# A group without a README.md has none of its tests described yet.
 described=$(while read -r t; do
     d=${t%/*}
     while [[ $d == */* ]]; do
         name=${d##*/} d=${d%/*}
         [ -f "tests/$d/README.md" ] && { echo "$d $name"; break; }
     done
+    [[ $d == */* || -f "tests/$d/README.md" ]] || echo "- ${t%/*}"
 done <<< "$wanted" | sort -u)
+while read -r t; do echo "tests/$t is in a group without a README.md"; fail=1; done \
+    < <(sed -n 's/^- //p' <<< "$described")
 while read -r group; do
     readme=tests/$group/README.md
     tests=$(sed -n "s|^$group \(.*\)|\1|p" <<< "$described")
@@ -48,7 +50,7 @@ while read -r group; do
         < <(comm -23 <(echo "$tests") <(echo "$rows"))
     while read -r t; do echo "$readme has a row for $t, which is no test, or has it twice"; fail=1; done \
         < <(comm -13 <(echo "$tests") <(echo "$rows"))
-done < <(cut -d' ' -f1 <<< "$described" | sort -u)
+done < <(sed '/^- /d; s/ .*//' <<< "$described" | sort -u)
 
-[ $fail -eq 0 ] && echo "$(echo "$wanted" | wc -l) tests, all in both lists"
+[ $fail -eq 0 ] && echo "$(echo "$wanted" | wc -l) tests, all in both lists and in a README.md"
 exit $fail
