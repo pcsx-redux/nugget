@@ -529,7 +529,10 @@ void MainScene::render() {
     int hull = m_hull;
     if (hull) {
         unsigned counter = m_hullFrame++;
+        // It fades out in two thirds of a second. On the last frame p can be past
+        // the end, which would wrap the colours around.
         unsigned p = counter * 256 * 3 / (2 * fps);
+        if (p > 256) p = 256;
         psyqo::Color c = lerp(m_fg, m_bg, p);
         Fixed s = lerp(Fixed(1.0), Fixed(1.75), fixedRaw(int32_t(counter * ONE_I * 3 / (2 * fps))));
         Matrix3D m;
@@ -553,7 +556,7 @@ void MainScene::render() {
             lf.primitive.pointB = ve[(i + 1) % hull];
             ot.insert(lf, 25 - i);
         }
-        if (counter >= 40) m_hull = 0;
+        if (p == 256) m_hull = 0;
     }
 
     unsigned faces[6];

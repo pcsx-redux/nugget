@@ -325,7 +325,10 @@ static void render() {
     int hull = s_hull;
     if (hull) {
         unsigned counter = s_hullFrame++;
+        // It fades out in two thirds of a second. On the last frame p can be past
+        // the end, which would wrap the colors around.
         unsigned p = counter * 256 * 3 / (2 * s_FPS);
+        if (p > 256) p = 256;
         union Color c = lerpC(s_fg, s_bg, p);
         struct GPULineCommand cmd = {
             .shading = S_FLAT,
@@ -348,7 +351,7 @@ static void render() {
         }
         sendGPUVertex(&ve[0]);
         GPU_DATA = 0x50005000;
-        if (counter >= 40) s_hull = 0;
+        if (p == 256) s_hull = 0;
     }
 
     unsigned faces[6];
