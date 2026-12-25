@@ -1,9 +1,8 @@
-ifneq ($(word 2,$(CURDIR)),)
-$(error nugget cannot build in a path with a space: $(CURDIR))
-endif
-
 ifndef PSYQODIR
 PSYQODIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+ifneq ($(word 2,$(PSYQODIR)),)
+$(error nugget cannot build in a path with a space: $(PSYQODIR))
+endif
 
 LIBRARIES += $(PSYQODIR)libpsyqo.a
 CPPFLAGS += -I$(PSYQODIR)../third_party/EASTL/include -I$(PSYQODIR)../third_party/EABase/include/Common

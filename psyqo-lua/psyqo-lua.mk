@@ -1,9 +1,8 @@
-ifneq ($(word 2,$(CURDIR)),)
-$(error nugget cannot build in a path with a space: $(CURDIR))
-endif
-
 ifndef PSYQOLUADIR
 PSYQOLUADIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+ifneq ($(word 2,$(PSYQOLUADIR)),)
+$(error nugget cannot build in a path with a space: $(PSYQOLUADIR))
+endif
 
 LIBRARIES += $(PSYQOLUADIR)libpsyqo-lua.a $(PSYQOLUADIR)../third_party/psxlua/src/liblua.a
 

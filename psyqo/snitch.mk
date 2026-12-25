@@ -1,9 +1,8 @@
-ifneq ($(word 2,$(CURDIR)),)
-$(error nugget cannot build in a path with a space: $(CURDIR))
-endif
-
 ifndef SNITCHDIR
 SNITCHDIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))snitch/
+ifneq ($(word 2,$(SNITCHDIR)),)
+$(error nugget cannot build in a path with a space: $(SNITCHDIR))
+endif
 
 # snitch-main.cpp reads its arguments from the PCDRV host, through args.c.
 SRCS += $(SNITCHDIR)../../common/crt0/args.c

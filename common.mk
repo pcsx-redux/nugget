@@ -1,13 +1,12 @@
-ifneq ($(word 2,$(CURDIR)),)
-$(error nugget cannot build in a path with a space: $(CURDIR))
-endif
-
 BUILD ?= Release
 
 PREFIX ?= mipsel-none-elf
 FORMAT ?= elf32-littlemips
 
 ROOTDIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+ifneq ($(word 2,$(ROOTDIR)),)
+$(error nugget cannot build in a path with a space: $(ROOTDIR))
+endif
 
 CC  = $(PREFIX)-gcc
 CXX = $(PREFIX)-g++
@@ -221,6 +220,9 @@ endif
 %.dep: %.S
 	@echo $@: > $@
 
+# Not make's own rule, which would write foo.s over when it came from foo.S.
+%.s: %.S
+
 # An include that is gone, but still in an old .dep, only means a rebuild.
 %.inc: ;
 
@@ -234,19 +236,20 @@ DEPS += $(patsubst %.S,   %.dep,$(filter %.S,$(SRCS)))
 # with, so a build with other DEFINES, BUILD or CPPFLAGS rebuilds it instead of
 # mixing objects from both. The file is per source, not per target, because two
 # targets can compile the same source with different flags. It is rewritten
-# only when the flags change, and is named .dep so the usual ignore patterns
-# cover it. Flags added after this file is included are not tracked. Reading a
-# file needs GNU make 4.2.
+# only when the flags change, or when foo.c became foo.cpp, which can be older
+# than the object, and is named .dep so the usual ignore patterns cover it. Flags
+# added after this file is included are not tracked. Reading a file needs GNU
+# make 4.2.
 FLAGS_STAMPS := $(addsuffix .flags.dep, $(basename $(SRCS)))
 ifeq ($(filter 3.% 4.0 4.0.% 4.1 4.1.%,$(MAKE_VERSION)),)
 FLAGS_NOW := CC=$(CC);CXX=$(CXX);ARCHFLAGS=$(ARCHFLAGS);TARGET_ARCH=$(TARGET_ARCH);CPPFLAGS=$(CPPFLAGS);CFLAGS=$(CFLAGS);CXXFLAGS=$(CXXFLAGS);ASFLAGS=$(ASFLAGS)
 define FLAGS_TRACK
-ifneq ($$(FLAGS_NOW),$$(file <$(1).flags.dep))
-$$(file >$(1).flags.dep,$$(FLAGS_NOW))
+ifneq ($(2);$$(FLAGS_NOW),$$(file <$(1).flags.dep))
+$$(file >$(1).flags.dep,$(2);$$(FLAGS_NOW))
 endif
 $(1).o $(1).dep: $(1).flags.dep
 endef
-$(foreach b,$(basename $(SRCS)),$(eval $(call FLAGS_TRACK,$(b))))
+$(foreach s,$(SRCS),$(eval $(call FLAGS_TRACK,$(basename $(s)),$(suffix $(s)))))
 endif
 
 dep: $(DEPS)
@@ -259,11 +262,11 @@ endif
 
 # What TARGET is built into, whatever TYPE it was last built with. Nothing else:
 # the directory can hold another program, or a library that is not built here.
-OUTPUTS = $(BINDIR)lib$(TARGET).a $(addprefix $(BINDIR)$(TARGET).,$(sort elf map cpe ps-exe $(TYPE)))
-OUTPUTS += $(addprefix $(BINDIR)Overlay,$(OVERLAYSECTION))
+NUGGET_OUTPUTS = $(BINDIR)lib$(TARGET).a $(addprefix $(BINDIR)$(TARGET).,$(sort elf map cpe ps-exe $(TYPE)))
+NUGGET_OUTPUTS += $(addprefix $(BINDIR)Overlay,$(OVERLAYSECTION))
 
 clean::
-	rm -f $(OBJS) $(OUTPUTS) $(DEPS) $(if $(CLEAN_AND_MORE),,$(FLAGS_STAMPS) $(LINK_STAMP))
+	rm -f $(OBJS) $(NUGGET_OUTPUTS) $(DEPS) $(if $(CLEAN_AND_MORE),,$(FLAGS_STAMPS) $(LINK_STAMP))
 
 ifneq ($(MAKECMDGOALS), clean)
 ifneq ($(MAKECMDGOALS), deepclean)
