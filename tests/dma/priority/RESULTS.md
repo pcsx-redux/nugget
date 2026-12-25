@@ -35,5 +35,8 @@ Nothing moves while the enables are clear.
 | 3 | 3 | DMA6 completes before DMA2 starts |
 | 0 | 0 | DMA6 completes before DMA2 starts |
 
+With equal numbers the channel served longest ago goes first, and here that was
+DMA6.
+
 The cut-in point varies between runs, which is why those two rows print
 UNSTABLE.
