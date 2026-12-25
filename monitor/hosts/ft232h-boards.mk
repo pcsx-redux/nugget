@@ -20,6 +20,8 @@
 #                 some 0 bits arrive as 1 at any write delay. With it, reads
 #                 fail at read delay 1 and work from 2; this uses 3
 
+# FT232HBoards in psyqo/host-link.hh has the same values.
+
 ifeq ($(MONITOR_FT232H_BOARD),psx232h-a20)
 CPPFLAGS += -DMONITOR_FT232H_DATA=0xbf000000 -DMONITOR_FT232H_STATUS=0xbf100000
 CPPFLAGS += '-DMONITOR_FT232H_EXP1_CONFIG=((23 << 16) | 0x2422)'

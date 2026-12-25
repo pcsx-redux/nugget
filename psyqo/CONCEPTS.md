@@ -269,10 +269,13 @@ int main() {
     psyqo::Monitor::install();               // PCDRV, console text, and the exit code.
     psyqo::Monitor::registerCrashReport();   // Optional: crashes and failed asserts are reported to the host.
     psyqo::Monitor::registerStop();          // Optional: the host can stop the program between two frames.
+    psyqo::Monitor::registerVRAMCapture();   // Optional: with the above, `psxmon screenshot`.
     psyqo::Kernel::takeOverKernel();
     return app.run();
 }
 ```
+
+For a link through the parallel port, call `psyqo::installFT232HDriver` instead, with the board it is on, such as `psyqo::FT232HBoards::c_powerReplay`.
 
 Each call only adds its own code to the binary. The functions of `common/kernel/pcdrv.h`, such as `PCopen` and `PCexit`, can then be used anywhere but in an interrupt handler. Interrupts are off while the host is served, and a call waits forever if there is no host, so this is for development builds. The [header](monitor.hh) has the details.
 

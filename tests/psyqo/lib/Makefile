@@ -23,6 +23,7 @@ test-gpu.cpp \
 test-gpu-live.cpp \
 live-gpu.cpp \
 test-coroutine.cpp \
+test-host-link.cpp \
 test-font.cpp \
 test-hwregs.cpp \
 test-gte-registers.cpp \

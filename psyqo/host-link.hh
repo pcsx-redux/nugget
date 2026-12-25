@@ -125,4 +125,47 @@ const Driver* get();
  */
 void installSIO1Driver();
 
+/**
+ * @brief Where an FT232H, or something that works like it, is on a board.
+ *
+ * @details The chip is two byte registers on the parallel port, one for the
+ * data and one for its status. There is no way to detect them, so the program
+ * has to know which board it is for. `FT232HBoards` has the known ones.
+ */
+struct FT232HBoard {
+    uint32_t data;    ///< Address of the data register, in KSEG1.
+    uint32_t status;  ///< Address of the status register, in KSEG1.
+    /**
+     * @brief The value for the delay and size register of the expansion region
+     * 1, or zero to leave it as it is.
+     */
+    uint32_t exp1Config = 0;
+    bool activeLow = false;  ///< The two status bits are 0 for ready.
+};
+
+/**
+ * @brief The boards that monitor/hosts/ft232h-boards.mk describes.
+ */
+namespace FT232HBoards {
+constexpr FT232HBoard c_psx232hA20 = {0xbf000000, 0xbf100000, (23 << 16) | 0x2422};
+constexpr FT232HBoard c_psx232hA0 = {0xbf060004, 0xbf060005};
+constexpr FT232HBoard c_picoDevUSB = {0xbf000000, 0xbf000001, (23 << 16) | 0x84};
+constexpr FT232HBoard c_picoDevUART = {0xbf000002, 0xbf000003, (23 << 16) | 0x84};
+constexpr FT232HBoard c_pioDevLite = {0xbf200000, 0xbf200001, (22 << 16) | 0x243f};
+constexpr FT232HBoard c_orion = {0xbf020000, 0xbf060000, (23 << 16) | 0x921, true};
+constexpr FT232HBoard c_powerReplay = {0xbf060008, 0xbf060009, (19 << 16) | 0x2830};
+}  // namespace FT232HBoards
+
+/**
+ * @brief Uses an FT232H on the parallel port as the link to the host.
+ *
+ * @details This is for a chip set to its CPU-style FIFO mode, which the host
+ * sees as a serial port. As with `installSIO1Driver`, this function should be
+ * called from `main`, and its cost will only be added to the binary if it is
+ * called.
+ *
+ * @param board The board, such as `FT232HBoards::c_powerReplay`. It is copied.
+ */
+void installFT232HDriver(const FT232HBoard& board);
+
 }  // namespace psyqo
