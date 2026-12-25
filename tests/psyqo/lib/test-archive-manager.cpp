@@ -27,6 +27,7 @@ SOFTWARE.
 // ArchiveManager against an archive in RAM, laid out by hand from the format
 // description in psyqo-paths/tools/mkarchive.lua.
 
+#include "aborts.hh"
 #include "fake-cdrom.hh"
 #include "psyqo-paths/archive-manager.hh"
 #include "snitch_all.hpp"
@@ -271,6 +272,17 @@ TEST_CASE("ArchiveManager has no entries before initialization", "[archive]") {
     CHECK(archive.getFirstIndexEntry() == nullptr);
     CHECK(archive.getIndexEntry("raw") == nullptr);
     CHECK(archive.getIndexEntry(uint64_t(5)) == nullptr);
+}
+
+TEST_CASE("ArchiveManager cannot be destroyed in the middle of a read", "[archive][destroyed]") {
+    static Disc d;
+    alignas(ArchiveManager) static uint8_t storage[sizeof(ArchiveManager)];
+    static ArchiveManager* archive;
+    archive = new (storage) ArchiveManager();
+    d.cdrom.m_later = true;
+    archive->initialize(c_archive, d.cdrom, [](bool) {});
+    const bool refused = aborts([]() { archive->~ArchiveManager(); });
+    CHECK(refused);
 }
 
 // Last: a manager that lost its callback stays busy, and the next initialize() aborts.

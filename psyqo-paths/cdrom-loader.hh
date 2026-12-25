@@ -48,7 +48,12 @@ namespace psyqo::paths {
  * be read at a time, but it is safe to call readFile() again from the
  * callback. If preferred, the loader can be cascaded into another `TaskQueue`.
  * Also, for convenience, readFile() can be awaited on using the co_await
- * keyword in a coroutine.
+ * keyword in a coroutine. If that coroutine is destroyed while it waits, it is
+ * not resumed, but the read goes on.
+ *
+ * Destroying the loader in the middle of a read aborts the program. Keep it, the
+ * parser, the path and any buffer given to `setBuffer` until the callback, or
+ * when nothing is left to be called, until `CDRomDevice::isIdle` returns true.
  */
 
 class CDRomLoader {
@@ -80,6 +85,11 @@ class CDRomLoader {
     };
 
   public:
+    CDRomLoader() = default;
+    CDRomLoader(CDRomLoader &&) = default;
+    CDRomLoader &operator=(CDRomLoader &&) = default;
+    ~CDRomLoader();
+
     /**
      * @brief Set the Buffer object for the next read operation.
      *

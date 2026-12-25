@@ -26,6 +26,7 @@ SOFTWARE.
 
 // CDRomLoader against a disc in RAM.
 
+#include "aborts.hh"
 #include "fake-cdrom.hh"
 #include "psyqo-paths/cdrom-loader.hh"
 #include "snitch_all.hpp"
@@ -194,4 +195,15 @@ TEST_CASE("CDRomLoader: the callback can run a queue with the next read", "[cdro
     CHECK(resolved == 1);
     CHECK(finished == 1);
     CHECK(there);
+}
+
+TEST_CASE("CDRomLoader cannot be destroyed in the middle of a read", "[cdrom-loader][destroyed]") {
+    static Disc d;
+    alignas(CDRomLoader) static uint8_t storage[sizeof(CDRomLoader)];
+    static CDRomLoader* loader;
+    loader = new (storage) CDRomLoader();
+    d.cdrom.m_later = true;
+    loader->readFile("A.TXT;1", d.parser, [](Buffer<uint8_t>&&) {});
+    const bool refused = aborts([]() { loader->~CDRomLoader(); });
+    CHECK(refused);
 }

@@ -31,7 +31,7 @@ SOFTWARE.
 // A drive that answers at once, from a small disc in RAM. Sectors 16 to 47 are
 // there, the others read as zeroes. It holds an ISO9660 descriptor and a root
 // directory, which addFile() adds to. With m_later set, it answers when finish()
-// is called instead.
+// is called instead. A read of sectors to address 0 fails, and is counted.
 class FakeCDRom final : public psyqo::CDRom {
   public:
     static constexpr uint32_t c_first = 16;
@@ -71,7 +71,9 @@ class FakeCDRom final : public psyqo::CDRom {
     void readSectors(uint32_t lba, uint32_t count, void* buffer, eastl::function<void(bool)>&& callback) override {
         auto done = eastl::move(callback);
         m_lastLBA = lba;
-        m_result = lba != m_failAt;
+        const bool nowhere = count && !buffer;
+        if (nowhere) m_nullReads++;
+        m_result = (lba != m_failAt) && !nowhere;
         if (m_result) copy(lba, count, buffer);
         if (m_later) {
             m_done = eastl::move(done);
@@ -91,6 +93,7 @@ class FakeCDRom final : public psyqo::CDRom {
 
     uint32_t m_failAt = 0;  // reading from this sector fails
     uint32_t m_lastLBA = 0;
+    unsigned m_nullReads = 0;
     bool m_later = false;
 
   private:

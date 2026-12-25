@@ -43,6 +43,10 @@ namespace psyqo {
  * @details This class is a simple ISO9660 parser. It is not meant to be a full
  * implementation, but rather a simple parser that can be used to find the
  * files to be loaded.
+ *
+ * A coroutine that is destroyed while it waits for one of these methods is not
+ * resumed, but the operation goes on. The parser has to live until the CDRom
+ * device is done, see `CDRomDevice::isIdle`.
  */
 
 class ISO9660Parser {

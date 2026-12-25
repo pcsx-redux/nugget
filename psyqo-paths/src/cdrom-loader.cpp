@@ -28,6 +28,10 @@ SOFTWARE.
 
 #include "psyqo/kernel.hh"
 
+psyqo::paths::CDRomLoader::~CDRomLoader() {
+    Kernel::assert(!m_pending, "CDRomLoader destroyed in the middle of a read");
+}
+
 void psyqo::paths::CDRomLoader::setupQueue(eastl::string_view path, psyqo::ISO9660Parser& parser,
                                            eastl::function<void(Buffer<uint8_t>&&)>&& callback) {
     Kernel::assert(!m_pending, "Only one file can be read at a time");

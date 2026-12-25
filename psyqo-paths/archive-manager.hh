@@ -59,6 +59,12 @@ namespace psyqo::paths {
  * ArchiveManager object multiple times, or to have multiple ArchiveManager objects.
  * The latter is recommended, as it allows for caching of the index in memory, and
  * allows for faster loading times.
+ *
+ * A coroutine that is destroyed while it waits for one of these methods is not
+ * resumed, but the read goes on. Destroying the ArchiveManager in the middle of it
+ * aborts the program. Keep it, and any buffer given to `setBuffer`, until the
+ * callback, or when nothing is left to be called, until `CDRomDevice::isIdle`
+ * returns true.
  */
 class ArchiveManager {
     struct InitAwaiterWithFilename {
@@ -144,6 +150,11 @@ class ArchiveManager {
     };
 
   public:
+    ArchiveManager() = default;
+    ArchiveManager(ArchiveManager &&) = default;
+    ArchiveManager &operator=(ArchiveManager &&) = default;
+    ~ArchiveManager();
+
     /**
      * @brief The IndexEntry struct represents an entry in the archive index.
      *

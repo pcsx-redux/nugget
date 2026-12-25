@@ -36,6 +36,10 @@ eastl::array<void (psyqo::paths::ArchiveManager::*)(const psyqo::paths::ArchiveM
              psyqo::toUnderlying(psyqo::paths::ArchiveManager::IndexEntry::Method::COUNT)>
     psyqo::paths::ArchiveManager::s_decompressors = {nullptr};
 
+psyqo::paths::ArchiveManager::~ArchiveManager() {
+    Kernel::assert(!m_pending, "ArchiveManager destroyed in the middle of a read");
+}
+
 void psyqo::paths::ArchiveManager::setupInitQueue(eastl::string_view archiveName, ISO9660Parser& parser,
                                                   eastl::function<void(bool)>&& callback) {
     startInitQueue(eastl::move(callback));
