@@ -174,6 +174,7 @@ static __attribute__((noreturn)) void fatal(int code) {
 
 #ifndef OPENBIOS_BOOT_MODE_NO_CDROM
 static char s_binaryPath[128];
+#define MAX_BINARY_PATH (sizeof(s_binaryPath) - 1)
 
 // The SYSTEM.CNF parser in the retail BIOS is hopelessly and
 // irrevocably buggy. These bugs will not be reproduced here,
@@ -257,6 +258,13 @@ static void findStringItem(const char *systemCnf, char *const binaryPath, char *
         started = 1;
         if ((parseArg = (c == '\t') || (c == ' '))) break;
         if ((c == '\r') || (c == '\n') || (c == 0)) break;
+        // Too long to be kept. Half a path is another file's, so there is no path
+        // then, which fails like a file that is not there. The retail kernel
+        // writes over its tables' sizes and crashes.
+        if ((binPtr - binaryPath) == MAX_BINARY_PATH) {
+            binPtr = binaryPath;
+            break;
+        }
         *binPtr++ = c;
     }
     *binPtr = 0;
@@ -433,16 +441,20 @@ static void loadConfiguration(const char *systemCnfPath, const char *binaryPath)
     } else {
         psxprintf("setup file    : %s\n", systemCnfPath);
         SETJMPFATAL(0x38f);
-        int sysCnfSize = syscall_read(fd, g_readBuffer, 2048);
-        if (sysCnfSize == 0) {
-            s_configuration = g_defaultConfiguration;
-            strcpy(s_binaryPath, binaryPath);
-        } else {
-            g_readBuffer[sysCnfSize] = 0;
-            syscall_close(fd);
-            SETJMPFATAL(0x390);
-            loadSystemCnf(g_readBuffer, &s_configuration, s_binaryPath);
+        int sysCnfSize = syscall_read(fd, g_readBuffer, sizeof(g_readBuffer));
+        // An empty file is an error to read. As in the retail kernel, it names no
+        // file to boot, and PSX.EXE does not take its place.
+        if (sysCnfSize < 0) sysCnfSize = 0;
+        // Leaves room for the terminator. A word that the end of the buffer may
+        // have cut in half goes with it.
+        if (sysCnfSize == sizeof(g_readBuffer)) {
+            do sysCnfSize--;
+            while (sysCnfSize && g_readBuffer[sysCnfSize] && !isspace(g_readBuffer[sysCnfSize]));
         }
+        g_readBuffer[sysCnfSize] = 0;
+        syscall_close(fd);
+        SETJMPFATAL(0x390);
+        loadSystemCnf(g_readBuffer, &s_configuration, s_binaryPath);
     }
 }
 #endif

@@ -192,11 +192,13 @@ psyqo::Coroutine<CDChecker::Failure> CDChecker::examineFiles() {
 
     DirEntry entry;
     if (!co_await m_isoParser.getDirentry("SYSTEM.CNF;1", &entry)) co_return Failure::Unreadable;
-    // The BIOS falls back to PSX.EXE without a SYSTEM.CNF, or with an empty one.
-    if ((entry.type != DirEntry::FILE) || (entry.size == 0)) {
+    // The BIOS falls back to PSX.EXE without a SYSTEM.CNF, but not with an empty one.
+    if (entry.type != DirEntry::FILE) {
         if (!co_await m_isoParser.getDirentry("PSX.EXE;1", &entry)) co_return Failure::Unreadable;
         co_return (entry.type == DirEntry::FILE) ? Failure::None : Failure::NotAGame;
     }
+
+    if (entry.size == 0) co_return Failure::NoBootLine;
 
     const uint32_t size = entry.size < sizeof(m_sector) ? entry.size : sizeof(m_sector);
     if (!co_await m_cdrom.readSectorsForCoroutine(entry.LBA, 1, m_sector)) co_return Failure::Unreadable;
