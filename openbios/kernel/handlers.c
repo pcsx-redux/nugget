@@ -81,7 +81,11 @@ void installKernelHandlers() {
 }
 
 void unimplemented(uint32_t table, uint32_t call, uint32_t ra) {
-    struct Registers *regs = &__globals.threads[0].registers;
+    struct Thread *thread = __globals.processes[0].thread;
+    // The dump is most useful when the kernel's memory is damaged, so this pointer may be, too.
+    uint32_t offset = (uint32_t)thread - (uint32_t)__globals.threads;
+    if ((offset >= __globals.threadBlockSize) || (offset % sizeof(struct Thread))) thread = __globals.threads;
+    struct Registers *regs = &thread->registers;
     uint32_t badv;
     asm("mfc0 %0, $8\nnop\n" : "=r"(badv));
     psxprintf("=== Unimplemented %x:%x syscall from 0x%08x ===\r\n", table, call, ra);
