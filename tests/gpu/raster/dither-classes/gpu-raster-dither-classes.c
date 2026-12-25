@@ -44,12 +44,6 @@ SOFTWARE.
 #define PCSX_TESTS 0
 #endif
 
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include <stdint.h>
 
 #include "../../common/gpu-readback.h"
@@ -300,8 +294,7 @@ CESTER_TEST(gouraudPolygonsAreDithered, ditherclasses,
     cester_assert_char_eq('D', s_result[1][TRI_GOURAUD_MOD]);
 )
 
-// Redux does not dither these.
-CESTER_MAYBE_TEST(flatModulatedPolygonsAreDithered, ditherclasses,
+CESTER_TEST(flatModulatedPolygonsAreDithered, ditherclasses,
     cester_assert_char_eq('D', s_result[1][TRI_FLAT_MOD]);
     cester_assert_char_eq('D', s_result[1][QUAD_FLAT_MOD]);
 )
@@ -312,13 +305,12 @@ CESTER_TEST(flatAndRawPolygonsAreNot, ditherclasses,
     cester_assert_char_eq('F', s_result[1][QUAD_FLAT]);
 )
 
-// GP0(35h): the raw bit wins over the gouraud one. Redux dithers it.
-CESTER_MAYBE_TEST(rawGouraudPolygonIsNot, ditherclasses,
+// GP0(35h): the raw bit wins over the gouraud one.
+CESTER_TEST(rawGouraudPolygonIsNot, ditherclasses,
     cester_assert_char_eq('F', s_result[1][TRI_GOURAUD_RAW]);
 )
 
-// Redux does not dither lines.
-CESTER_MAYBE_TEST(linesAreDithered, ditherclasses,
+CESTER_TEST(linesAreDithered, ditherclasses,
     cester_assert_char_eq('D', s_result[1][LINE_MONO]);
     cester_assert_char_eq('D', s_result[1][LINE_SHADED]);
     cester_assert_char_eq('D', s_result[1][LINE_MONO_VERTICAL]);

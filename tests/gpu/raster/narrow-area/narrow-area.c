@@ -35,12 +35,6 @@ SOFTWARE.
 #define PCSX_TESTS 0
 #endif
 
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"
 #include "common/hardware/hwregs.h"
@@ -112,17 +106,17 @@ CESTER_TEST(twoRows, narrowArea,
     check("two rows", 30, 25, 50, 26, expected);
 )
 
-CESTER_MAYBE_TEST(oneColumn, narrowArea,
+CESTER_TEST(oneColumn, narrowArea,
     static const int expected[7] = {11, 11, 11, 11, 1, 11, 1};
     check("one column", 40, 20, 40, 30, expected);
 )
 
-CESTER_MAYBE_TEST(oneRow, narrowArea,
+CESTER_TEST(oneRow, narrowArea,
     static const int expected[7] = {21, 21, 21, 21, 21, 1, 1};
     check("one row", 30, 25, 50, 25, expected);
 )
 
-CESTER_MAYBE_TEST(onePixel, narrowArea,
+CESTER_TEST(onePixel, narrowArea,
     static const int expected[7] = {1, 1, 1, 1, 1, 1, 1};
     check("one pixel", 40, 25, 40, 25, expected);
 )

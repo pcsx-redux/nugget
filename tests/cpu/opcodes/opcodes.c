@@ -311,7 +311,7 @@ CESTER_TEST(cop0_usable, opcodes,
 // MFC0 and MTC0, by register. Those of the TLB, 0 to 2, 4 and 10, are reserved
 // instructions, also where the others raise a coprocessor unusable exception,
 // in user mode without CU0. 16 to 31 never raise any.
-CESTER_MAYBE_TEST(cop0_usable_by_register, opcodes,
+CESTER_TEST(cop0_usable_by_register, opcodes,
     for (unsigned m = 0; m < 4; m++) for (unsigned i = 0; i < 64; i++) {
         unsigned reg = i & 31;
         unsigned cu0 = m & 1;
@@ -503,7 +503,7 @@ CESTER_TEST(no_code_in_kseg2, opcodes,
 // the destination register as it was. That is easy to mistake for a value read,
 // so each read is done twice, over different old contents, and with a register
 // that does exist read into the same destination before it.
-CESTER_MAYBE_TEST(cop0_registers_16_to_31, opcodes,
+CESTER_TEST(cop0_registers_16_to_31, opcodes,
     static const uint32_t values[2] = {0x1111aaaa, 0xeeee5555};
     for (unsigned s = 0; s < 2; s++) for (unsigned v = 0; v < 2; v++) for (unsigned reg = 16; reg < 32; reg++) {
         uint32_t opcode = OP_MFC0(V1, reg);
