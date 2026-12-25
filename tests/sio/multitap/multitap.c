@@ -222,9 +222,9 @@ CESTER_TEST(multitapLongRead, multitap_tests,
     cester_assert_uint_eq(s_reply[1], 0x41);
 )
 
-/* psx-spx says a request made during a long read gets a short garbage
-   reply next; a real tap only does that when the host did not send 42h at
-   the start of slot A's block (see multitapReq1Replay). With 42h there, as
+/* A request made during a long read gets a short garbage reply next only when
+   the host did not send 42h at the start of slot A's block (see
+   multitapReq1Replay). With 42h there, as
    psyqo's AdvancedPad sends it, the next one is another long read. */
 CESTER_TEST(multitapRequestDuringLongRead, multitap_tests,
     if (s_req1) return;
