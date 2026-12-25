@@ -33,6 +33,7 @@ SOFTWARE.
 #include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 #include "psyqo-paths/archive-manager.hh"
+#include "psyqo-paths/str-player.hh"
 #include "psyqo/application.hh"
 #include "psyqo/cdrom-device.hh"
 #include "psyqo/coroutine.hh"
@@ -141,6 +142,18 @@ psyqo::Coroutine<> ArchiveTest::runChecks() {
     check("a file found by a number", entry != nullptr, 0);
     data = co_await m_archive.readFile(entry, m_cdrom);
     check("number: contents", matches(data, 3000, 0), data.size());
+
+    // Too big to be loaded, so its sectors are read where they are.
+    uint32_t lba = 0;
+    uint32_t sectors = 0;
+    const bool found = psyqo::paths::resolveMovie(m_archive, "stream", &lba, &sectors);
+    check("stream: sectors", found && sectors == 1100, sectors);
+    data.resize(2048);
+    const uint32_t* words = reinterpret_cast<const uint32_t*>(data.data());
+    bool read = co_await m_cdrom.readSectorsForCoroutine(lba, 1, data.data());
+    check("stream: first sector", read && words[0] == 0, words[0]);
+    read = co_await m_cdrom.readSectorsForCoroutine(lba + sectors - 1, 1, data.data());
+    check("stream: last sector", read && words[0] == 1099, words[0]);
     finish();
 }
 
