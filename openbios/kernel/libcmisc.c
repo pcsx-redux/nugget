@@ -370,9 +370,9 @@ char *psxstrncpy(char *dst, const char *src, int n) {
 
 int psxstrlen(const char *s) {
     if (!s) return 0;
-    int n = 0;
-    while (s[n]) n++;
-    return n;
+    const char *p = s;
+    while (*p++);
+    return p - s - 1;
 }
 
 // Retail strstr does not back up the haystack after a partial match, so it
