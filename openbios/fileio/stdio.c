@@ -25,9 +25,9 @@ SOFTWARE.
 */
 
 #include <stdarg.h>
+#include <stdint.h>
 
 #include "common/hardware/hwregs.h"
-#include "common/libc/xprintf.h"
 #include "common/psxlibc/ctype.h"
 #include "common/psxlibc/ioctl.h"
 #include "common/syscalls/syscalls.h"
@@ -334,12 +334,180 @@ __attribute__((section(".ramtext"))) void psxputs(const char* s) {
     }
 }
 
-static void xprintfcallback(const char* str, int size, void* dummy) {
-    while (size--) syscall_putchar(*str++);
+static void repeat(char c, int count) {
+    while (count-- > 0) syscall_putchar(c);
 }
 
-/* psxprintf itself lives in printf.s */
-int psxvprintf(const char* fmt, va_list ap) { return vxprintf(xprintfcallback, NULL, fmt, ap); }
+/* The retail printf, as measured. What sets it apart from the C one:
+   - flags, width and precision can come in any order, the last one counts;
+   - the sign and the 0x of a number are part of its precision;
+   - %s and %c are padded with zeros too;
+   - %hu, %hx and %ho extend the sign of the halfword, l wins over h, and
+     D, U, O and p always take a whole word;
+   - an unknown conversion prints its letter, without any padding, and one that
+     the end of the string cuts short prints nothing;
+   - the result and %n only count what the conversions printed, and not the text
+     between them.
+   psxprintf itself lives in printf.s */
+int psxvprintf(const char* fmt, va_list ap) {
+    int count = 0;
+    while (1) {
+        char c = *fmt++;
+        if (c == 0) return count;
+        if (c != '%') {
+            syscall_putchar(c);
+            continue;
+        }
+
+        char digits[12];
+        char prefix[2];
+        const char* text = digits;
+        int prefixLength = 0, length = 0, zeros = 0;
+        int width = 0, precision = -1;
+        int left = 0, alternate = 0, isHalf = 0, isLong = 0;
+        char pad = ' ', sign = 0;
+
+    more:
+        switch (c = *fmt++) {
+            case 0:
+                return count;
+            case ' ':
+                if (!sign) sign = ' ';
+                goto more;
+            case '+':
+                sign = '+';
+                goto more;
+            case '-':
+                left = 1;
+                goto more;
+            case '#':
+                alternate = 1;
+                goto more;
+            case '0':
+                pad = '0';
+                goto more;
+            case '1' ... '9':
+                width = c - '0';
+                while (isdigit(*fmt)) width = width * 10 + *fmt++ - '0';
+                goto more;
+            case '*':
+                width = va_arg(ap, int);
+                if (width < 0) {
+                    left = 1;
+                    width = -width;
+                }
+                goto more;
+            case '.':
+                if (*fmt == '*') {
+                    fmt++;
+                    precision = va_arg(ap, int);
+                } else {
+                    precision = 0;
+                    while (isdigit(*fmt)) precision = precision * 10 + *fmt++ - '0';
+                }
+                goto more;
+            case 'h':
+                isHalf = 1;
+                goto more;
+            case 'l':
+                isLong = 1;
+                goto more;
+            case 'L':
+                goto more;
+            case 'n':
+                if (isHalf && !isLong) {
+                    *va_arg(ap, int16_t*) = count;
+                } else {
+                    *va_arg(ap, int*) = count;
+                }
+                continue;
+            case 'c':
+                digits[0] = va_arg(ap, int);
+                length = 1;
+                break;
+            case 's':
+                text = va_arg(ap, const char*);
+                if (!text) text = "(null)";
+                while ((length != precision) && text[length]) length++;
+                break;
+            case 'D':
+            case 'U':
+            case 'O':
+            case 'p':
+                isLong = 1;
+                break;
+            case 'd':
+            case 'i':
+            case 'u':
+            case 'o':
+            case 'x':
+            case 'X':
+                break;
+            default:
+                syscall_putchar(c);
+                count++;
+                continue;
+        }
+
+        if ((c != 'c') && (c != 's')) {
+            uint32_t value = va_arg(ap, uint32_t);
+            if (isHalf && !isLong) value = (int16_t)value;
+            unsigned base = 10;
+            char ten = 'a' - 10;
+            switch (c) {
+                case 'd':
+                case 'i':
+                case 'D':
+                    if ((int32_t)value < 0) {
+                        value = -value;
+                        sign = '-';
+                    }
+                    if (sign) prefix[prefixLength++] = sign;
+                    break;
+                case 'o':
+                case 'O':
+                    base = 8;
+                    break;
+                case 'X':
+                    ten = 'A' - 10;
+                    // fall through
+                case 'x':
+                    if (alternate && value) {
+                        prefix[prefixLength++] = '0';
+                        prefix[prefixLength++] = c;
+                    }
+                    // fall through
+                case 'p':
+                    base = 16;
+                    break;
+            }
+            char* first = digits + sizeof(digits);
+            if (value || precision) {
+                do {
+                    unsigned digit = value % base;
+                    *--first = digit + (digit < 10 ? '0' : ten);
+                    value /= base;
+                } while (value);
+                if ((base == 8) && alternate && (*first != '0')) *--first = '0';
+            }
+            text = first;
+            length = digits + sizeof(digits) - first;
+            // Zeros up to the width are for numbers without a precision.
+            if ((precision < 0) && (pad == '0') && !left) precision = width;
+            pad = ' ';
+            zeros = precision - prefixLength - length;
+            if (zeros < 0) zeros = 0;
+        }
+
+        int total = prefixLength + zeros + length;
+        if (!left) repeat(pad, width - total);
+        for (int i = 0; i < prefixLength; i++) syscall_putchar(prefix[i]);
+        repeat('0', zeros);
+        for (int i = 0; i < length; i++) syscall_putchar(text[i]);
+        if (left) repeat(' ', width - total);
+        count += (total < width) ? width : total;
+    }
+}
 
 int psxrename(const char* oldName, const char* newName) {
     struct File* oldFile = findEmptyFile();

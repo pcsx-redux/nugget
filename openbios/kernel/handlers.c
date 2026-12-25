@@ -84,25 +84,26 @@ void unimplemented(uint32_t table, uint32_t call, uint32_t ra) {
     struct Registers *regs = &__globals.threads[0].registers;
     uint32_t badv;
     asm("mfc0 %0, $8\nnop\n" : "=r"(badv));
-    psxprintf("=== Unimplemented %x:%x syscall from %p ===\r\n", table, call, ra);
-    psxprintf("epc = %p - status = %p - cause = %p - badv = %p\r\n", regs->returnPC, regs->SR, regs->Cause, badv);
-    psxprintf("r0 = %p - at = %p - v0 = %p - v1 = %p\r\n", regs->GPR.r[0], regs->GPR.r[1], regs->GPR.r[2],
-              regs->GPR.r[3]);
-    psxprintf("a0 = %p - a1 = %p - a2 = %p - a3 = %p\r\n", regs->GPR.r[4], regs->GPR.r[5], regs->GPR.r[6],
-              regs->GPR.r[7]);
-    psxprintf("t0 = %p - t1 = %p - t2 = %p - t3 = %p\r\n", regs->GPR.r[8], regs->GPR.r[9], regs->GPR.r[10],
-              regs->GPR.r[11]);
-    psxprintf("t4 = %p - t5 = %p - t6 = %p - t7 = %p\r\n", regs->GPR.r[12], regs->GPR.r[13], regs->GPR.r[14],
-              regs->GPR.r[15]);
-    psxprintf("s0 = %p - s1 = %p - s2 = %p - s3 = %p\r\n", regs->GPR.r[16], regs->GPR.r[17], regs->GPR.r[18],
-              regs->GPR.r[19]);
-    psxprintf("s4 = %p - s5 = %p - s6 = %p - s7 = %p\r\n", regs->GPR.r[20], regs->GPR.r[21], regs->GPR.r[22],
-              regs->GPR.r[23]);
-    psxprintf("t8 = %p - t9 = %p - k0 = %p - k1 = %p\r\n", regs->GPR.r[24], regs->GPR.r[25], regs->GPR.r[26],
-              regs->GPR.r[27]);
-    psxprintf("gp = %p - sp = %p - s8 = %p - ra = %p\r\n", regs->GPR.r[28], regs->GPR.r[29], regs->GPR.r[30],
-              regs->GPR.r[31]);
-    psxprintf("hi = %p - lo = %p\r\n", regs->GPR.r[32], regs->GPR.r[33]);
+    psxprintf("=== Unimplemented %x:%x syscall from 0x%08x ===\r\n", table, call, ra);
+    psxprintf("epc = 0x%08x - status = 0x%08x - cause = 0x%08x - badv = 0x%08x\r\n", regs->returnPC, regs->SR,
+              regs->Cause, badv);
+    psxprintf("r0 = 0x%08x - at = 0x%08x - v0 = 0x%08x - v1 = 0x%08x\r\n", regs->GPR.r[0], regs->GPR.r[1],
+              regs->GPR.r[2], regs->GPR.r[3]);
+    psxprintf("a0 = 0x%08x - a1 = 0x%08x - a2 = 0x%08x - a3 = 0x%08x\r\n", regs->GPR.r[4], regs->GPR.r[5],
+              regs->GPR.r[6], regs->GPR.r[7]);
+    psxprintf("t0 = 0x%08x - t1 = 0x%08x - t2 = 0x%08x - t3 = 0x%08x\r\n", regs->GPR.r[8], regs->GPR.r[9],
+              regs->GPR.r[10], regs->GPR.r[11]);
+    psxprintf("t4 = 0x%08x - t5 = 0x%08x - t6 = 0x%08x - t7 = 0x%08x\r\n", regs->GPR.r[12], regs->GPR.r[13],
+              regs->GPR.r[14], regs->GPR.r[15]);
+    psxprintf("s0 = 0x%08x - s1 = 0x%08x - s2 = 0x%08x - s3 = 0x%08x\r\n", regs->GPR.r[16], regs->GPR.r[17],
+              regs->GPR.r[18], regs->GPR.r[19]);
+    psxprintf("s4 = 0x%08x - s5 = 0x%08x - s6 = 0x%08x - s7 = 0x%08x\r\n", regs->GPR.r[20], regs->GPR.r[21],
+              regs->GPR.r[22], regs->GPR.r[23]);
+    psxprintf("t8 = 0x%08x - t9 = 0x%08x - k0 = 0x%08x - k1 = 0x%08x\r\n", regs->GPR.r[24], regs->GPR.r[25],
+              regs->GPR.r[26], regs->GPR.r[27]);
+    psxprintf("gp = 0x%08x - sp = 0x%08x - s8 = 0x%08x - ra = 0x%08x\r\n", regs->GPR.r[28], regs->GPR.r[29],
+              regs->GPR.r[30], regs->GPR.r[31]);
+    psxprintf("hi = 0x%08x - lo = 0x%08x\r\n", regs->GPR.r[32], regs->GPR.r[33]);
     psxprintf("=== halting ===\r\n");
     pcsx_debugbreak();
     while (1);
