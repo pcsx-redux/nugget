@@ -58,7 +58,8 @@ static void buClear() {
     g_buOperation[0] = 0;
     g_buAutoFormat = 0;
 
-    mcResetStatus();
+    mcResetStatus(0);
+    mcResetStatus(1);
 
     struct BuDirectoryEntry *ptr1 = g_buDirEntries[0], *ptr2 = g_buDirEntries[1];
 
@@ -107,10 +108,12 @@ static uint8_t *buMakeBrokenEntry(int port, int32_t sector) {
 // A card reports a failed write with the next command, so this asks it after the
 // write. What the write itself reports, 4, is about the one before.
 static int buWriteAndCheck(int deviceId, int sector, uint8_t *buffer) {
+    int port = deviceId >= 0 ? deviceId : deviceId + 15;
+    port >>= 4;
     if (!syscall_mcWriteSector(deviceId, sector, buffer)) return 0;
-    int status = mcWaitForStatusAndReturnIndex();
+    int status = mcWaitForStatusAndReturnIndex(port);
     if ((status != 0) && (status != 4)) return 0;
-    return cardInfo(deviceId) && mcWaitForStatus();
+    return cardInfo(deviceId) && mcWaitForStatus(port);
 }
 
 // When the sector had a replacement already, that one is what failed. Its entry
@@ -152,7 +155,7 @@ int buFormat(int deviceId) {
     syscall_mcAllowNewCard();
 
     if (!syscall_mcWriteSector(deviceId, 0, buffer)) return 0;
-    mcWaitForStatus();
+    mcWaitForStatus(port);
 
     for (unsigned i = 0; i < 15; i++) {
         struct BuDirectoryEntry *entry = &g_buDirEntries[port][i];
@@ -163,7 +166,7 @@ int buFormat(int deviceId) {
         memcpy(buffer, entry, sizeof(struct BuDirectoryEntry));
         buComputeSectorChecksum(buffer);
         if (!syscall_mcWriteSector(deviceId, i + 1, buffer)) return 0;
-        mcWaitForStatusAndReturnIndex();
+        mcWaitForStatusAndReturnIndex(port);
     }
 
     for (unsigned i = 0; i < 20; i++) {
@@ -172,7 +175,7 @@ int buFormat(int deviceId) {
         memcpy(buffer, broken, sizeof(uint32_t));
         buComputeSectorChecksum(buffer);
         if (!syscall_mcWriteSector(deviceId, i + 16, buffer)) return 0;
-        mcWaitForStatusAndReturnIndex();
+        mcWaitForStatusAndReturnIndex(port);
     }
 
     return 1;
@@ -241,14 +244,14 @@ int buInit(int deviceId) {
     int32_t *const broken = g_buBroken[port];
 
     if (!syscall_mcReadSector(deviceId, 0, buffer)) goto buInitFailure;
-    if (!mcWaitForStatus()) goto buInitFailure;
+    if (!mcWaitForStatus(port)) goto buInitFailure;
     if (buffer[0] != 'M' || buffer[1] != 'C') {
         if (g_buAutoFormat) return buFormat(deviceId);
         goto buInitFailure;
     }
     syscall_mcAllowNewCard();
     syscall_mcWriteSector(deviceId, 0x3f, buffer);
-    mcWaitForStatus();
+    mcWaitForStatus(port);
     for (unsigned i = 0; i < 15; i++) {
         psxbzero(&dirEntries[i], sizeof(struct BuDirectoryEntry));
         dirEntries[i].allocState = 0xa0;
@@ -256,7 +259,7 @@ int buInit(int deviceId) {
     }
     for (unsigned i = 0; i < 15; i++) {
         if (!syscall_mcReadSector(deviceId, i + 1, buffer)) goto buInitFailure;
-        if (!mcWaitForStatus()) goto buInitFailure;
+        if (!mcWaitForStatus(port)) goto buInitFailure;
         if (!buVerifySectorChecksum(buffer)) goto buInitFailure;
         memcpy(&dirEntries[i], buffer, sizeof(struct BuDirectoryEntry));
     }
@@ -288,7 +291,7 @@ int buInit(int deviceId) {
     }
     for (unsigned i = 0; i < 20; i++) {
         if (!syscall_mcReadSector(deviceId, i + 16, buffer)) goto buInitFailure;
-        if (!mcWaitForStatus()) goto buInitFailure;
+        if (!mcWaitForStatus(port)) goto buInitFailure;
         if (!buVerifySectorChecksum(buffer)) goto buInitFailure;
         memcpy(&broken[i], buffer, 4);
     }
@@ -387,10 +390,10 @@ static int buReplacementStep(int deviceId, int port, int isFine) {
 }
 
 void buLowLevelOpCompleted() {
-    g_mcOverallSuccess = 1;
     int deviceId = syscall_mcGetLastDevice();
     int port = deviceId >= 0 ? deviceId : deviceId + 15;
     port >>= 4;
+    g_mcStatus[port] = MC_STATUS_SUCCESS;
     uint8_t *buffer = g_buBuffer[port];
     struct BuDirectoryEntry *dirEntries = g_buDirEntries[port];
     int32_t *broken = g_buBroken[port];
@@ -419,8 +422,7 @@ void buLowLevelOpCompleted() {
             int actualSector = buGetReallocated(port, absoluteSector);
             if (actualSector == -1) actualSector = absoluteSector;
             if (!syscall_mcReadSector(deviceId, actualSector, g_buOpBuffer[port])) {
-                g_mcOverallSuccess = 0;
-                g_mcErrors[0] = 1;
+                g_mcStatus[port] = MC_STATUS_ERROR1;
                 buFinishAndTrigger(port, 0x8000);
             }
             break;
@@ -428,8 +430,7 @@ void buLowLevelOpCompleted() {
         case 5: {
             int result = buReplacementStep(deviceId, port, 1);
             if (!result) {
-                g_mcOverallSuccess = 0;
-                g_mcErrors[0] = 1;
+                g_mcStatus[port] = MC_STATUS_ERROR1;
                 buFinishAndTrigger(port, 0x8000);
             }
             if (result != 2) break;
@@ -439,9 +440,9 @@ void buLowLevelOpCompleted() {
         }
         case 3: {
             if (--g_buOpSectorCount[port] == 0) {
-                g_mcOverallSuccess = 0;
+                g_mcStatus[port] = MC_STATUS_PENDING;
                 if (!cardInfo(deviceId)) {
-                    g_mcErrors[0] = 1;
+                    g_mcStatus[port] = MC_STATUS_ERROR1;
                     buFinishAndTrigger(port, 0x8000);
                 }
                 g_buOperation[port] = 7;
@@ -454,8 +455,7 @@ void buLowLevelOpCompleted() {
             if (actualSector == -1) actualSector = absoluteSector;
             g_buOpActualSector[port] = actualSector;
             if (!syscall_mcWriteSector(deviceId, actualSector, g_buOpBuffer[port])) {
-                g_mcOverallSuccess = 0;
-                g_mcErrors[0] = 1;
+                g_mcStatus[port] = MC_STATUS_ERROR1;
                 buFinishAndTrigger(port, 0x8000);
             }
             break;
@@ -464,8 +464,7 @@ void buLowLevelOpCompleted() {
             switch (s_buCurrentState[port]) {
                 case 1:
                     if ((buffer[0] != 'M') || (buffer[1] != 'C')) {
-                        g_mcOverallSuccess = 0;
-                        g_mcErrors[2] = 1;
+                        g_mcStatus[port] = MC_STATUS_ERROR3;
                         buFinishAndTrigger(port, 0x2000);
                         return;
                     }
@@ -476,8 +475,7 @@ void buLowLevelOpCompleted() {
                         dirEntries[i].allocState = 0xa0;
                     }
                     if (!syscall_mcReadSector(deviceId, 1, buffer)) {
-                        g_mcOverallSuccess = 0;
-                        g_mcErrors[0] = 1;
+                        g_mcStatus[port] = MC_STATUS_ERROR1;
                         buFinishAndTrigger(port, 0x8000);
                         return;
                     }
@@ -490,8 +488,7 @@ void buLowLevelOpCompleted() {
                     }
                     if (++s_buCurrentSector[port] < 15) {
                         if (syscall_mcReadSector(deviceId, s_buCurrentSector[port] + 1, buffer)) return;
-                        g_mcOverallSuccess = 0;
-                        g_mcErrors[0] = 1;
+                        g_mcStatus[port] = MC_STATUS_ERROR1;
                         buFinishAndTrigger(port, 0x8000);
                         return;
                     }
@@ -536,8 +533,7 @@ void buLowLevelOpCompleted() {
                     }
                     if (++s_buCurrentSector[port] < 20) {
                         if (syscall_mcReadSector(deviceId, s_buCurrentSector[port] + 16, buffer)) return;
-                        g_mcOverallSuccess = 0;
-                        g_mcErrors[0] = 1;
+                        g_mcStatus[port] = MC_STATUS_ERROR1;
                         buFinishAndTrigger(port, 0x8000);
                         return;
                     }
@@ -546,8 +542,7 @@ void buLowLevelOpCompleted() {
             }
             break;
         default:
-            g_mcOverallSuccess = 0;
-            g_mcErrors[0] = 1;
+            g_mcStatus[port] = MC_STATUS_ERROR1;
             buFinishAndTrigger(port, 0x8000);
             break;
     }
@@ -559,24 +554,24 @@ void buLowLevelOpError1() {
     port >>= 4;
 
     if ((g_buOperation[port] == 5) && buReplacementStep(deviceId, port, 0)) return;
-    g_mcErrors[0] = 1;
+    g_mcStatus[port] = MC_STATUS_ERROR1;
     if (g_buOperation[port]) buFinishAndTrigger(port, 0x8000);
 }
 
 void buLowLevelOpError2() {
-    g_mcErrors[1] = 1;
     int deviceId = syscall_mcGetLastDevice();
     int port = deviceId >= 0 ? deviceId : deviceId + 15;
     port >>= 4;
+    g_mcStatus[port] = MC_STATUS_ERROR2;
 
     if (g_buOperation[port]) buFinishAndTrigger(port, 0x0100);
 }
 
 void buLowLevelOpError3() {
-    g_mcErrors[2] = 1;
     int deviceId = syscall_mcGetLastDevice();
     int port = deviceId >= 0 ? deviceId : deviceId + 15;
     port >>= 4;
+    g_mcStatus[port] = MC_STATUS_ERROR3;
 
     if (g_buOperation[port]) buFinishAndTrigger(port, 0x2000);
 }
@@ -584,10 +579,10 @@ void buLowLevelOpError3() {
 // The write that just ended is fine, but the card says that the one before it
 // was not.
 void buLowLevelOpError4() {
-    g_mcErrors[3] = 1;
     int deviceId = syscall_mcGetLastDevice();
     int port = deviceId >= 0 ? deviceId : deviceId + 15;
     port >>= 4;
+    g_mcStatus[port] = MC_STATUS_ERROR4;
 
     if (g_buOperation[port] == 0) return;
     if (g_buOperation[port] == 3) {
@@ -595,7 +590,7 @@ void buLowLevelOpError4() {
         // and what went past the end of the file has no sector to replace.
         if ((g_buOpSectorStart[port] == g_buOpFirstSector[port]) ||
             (buRelativeToAbsoluteSector(port, g_buOpFile[port]->LBA, g_buOpSectorStart[port] - 1) == -1)) {
-            g_mcErrors[3] = 0;
+            g_mcStatus[port] = MC_STATUS_PENDING;
             buLowLevelOpCompleted();
             return;
         }
@@ -603,13 +598,13 @@ void buLowLevelOpError4() {
         g_buOperation[port] = 5;
         s_buCurrentState[port] = 0;
         s_buBehind[port] = 1;
-        g_mcErrors[3] = 0;
+        g_mcStatus[port] = MC_STATUS_PENDING;
         if (syscall_cardInfoInternal(deviceId)) return;
     } else if (g_buOperation[port] == 5) {
-        g_mcErrors[3] = 0;
+        g_mcStatus[port] = MC_STATUS_PENDING;
         if (buReplacementStep(deviceId, port, 1)) return;
     }
-    g_mcErrors[3] = 1;
+    g_mcStatus[port] = MC_STATUS_ERROR4;
     buFinishAndTrigger(port, 0x8000);
 }
 
@@ -651,10 +646,10 @@ static int buWriteTOCInternal(int deviceId, struct JmpBuf *buf, int (*filter)(in
         if ((filter == NULL) || (filter(bitmap[index]) == 0)) {
             memcpy(buffer, &g_buDirEntries[port][index], sizeof(struct BuDirectoryEntry));
             buComputeSectorChecksum(buffer);
-            if (!syscall_mcWriteSector(deviceId, index + 1, buffer) || !mcWaitForStatus()) psxlongjmp(buf, 1);
+            if (!syscall_mcWriteSector(deviceId, index + 1, buffer) || !mcWaitForStatus(port)) psxlongjmp(buf, 1);
         }
         if (++index != 15) continue;
-        if (cardInfo(deviceId) && mcWaitForStatus()) return 1;
+        if (cardInfo(deviceId) && mcWaitForStatus(port)) return 1;
         psxlongjmp(buf, 1);
     }
 }

@@ -34,9 +34,9 @@ int stopCard();
 uint8_t getCardStatus(int port);
 uint8_t waitCardStatus(int port);
 
-void mcResetStatus();
-int mcWaitForStatus();
-int mcWaitForStatusAndReturnIndex();
+void mcResetStatus(int port);
+int mcWaitForStatus(int port);
+int mcWaitForStatusAndReturnIndex(int port);
 void mcAllowNewCard();
 int mcGetLastDevice();
 int mcReadSector(int deviceId, int sector, uint8_t* buffer);
@@ -54,15 +54,33 @@ extern uint32_t g_mcChecksum[2];
 extern int g_mcSector[2];
 extern int g_mcDeviceId[2];
 extern int g_mcActionInProgress;
-extern int g_skipErrorOnNewCard;
 extern uint8_t g_mcFlags[2];
+// A bit for each slot that lets a new card through. The end of a command clears
+// both, unless the bit is only for the other slot and that one has a command in
+// progress. It must not wait for a later one, the card can be another by then.
+extern uint8_t g_skipErrorOnNewCard;
+static inline int __attribute__((always_inline)) mcIsNewCardAllowed(int port) {
+    return (g_skipErrorOnNewCard >> port) & 1;
+}
+static inline void __attribute__((always_inline)) mcEndNewCard(int port) {
+    if (mcIsNewCardAllowed(port) || (g_mcFlags[1 - port] & 1)) g_skipErrorOnNewCard = 0;
+}
 extern int g_mcPortFlipping;
 extern int g_mcLastPort;
 extern int g_mcGotError;
 extern int g_mcFastTrackActive;
 
-extern int g_mcOverallSuccess;
-extern int g_mcErrors[4];
+// How the last command of each slot ended. The other slot can have a transfer in
+// the background, so whoever waits for a command looks at its own slot only.
+enum {
+    MC_STATUS_PENDING = 0,
+    MC_STATUS_SUCCESS = 1,
+    MC_STATUS_ERROR1 = 2,
+    MC_STATUS_ERROR2 = 3,
+    MC_STATUS_ERROR3 = 4,
+    MC_STATUS_ERROR4 = 5,
+};
+extern int g_mcStatus[2];
 
 extern int g_mcHandlerDelayPatch;
 extern int g_mcCardInfoPatchActivated;

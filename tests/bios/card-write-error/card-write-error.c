@@ -489,3 +489,250 @@ CESTER_TEST(bad_sectors, ti,
     closeCardEvents();
     CU(stopCard)();
 )
+
+CESTER_BODY(
+    // Two cards with bad sectors. The transfer in the background slot goes on
+    // while the program waits for something in the other one.
+    #define LONG_SECTORS 48
+    static uint8_t s_long[LONG_SECTORS * 128];
+    static int s_background;
+    static const int16_t *s_badIn[2];
+    static volatile int s_wasBadIn[2];
+    static void flagIn(int slot) {
+        if (!s_wasBadIn[slot]) return;
+        s_wasBadIn[slot] = 0;
+        s_flagWanted = 1;
+        // In the background this is the end of the bad write, with its slot's
+        // next turn two frames later.
+        if (slot == s_background) pcsx_execSlot(slot + 1);
+        else failLastWrite(slot);
+    }
+    static int bothCardWrite(int port, int sector, const uint8_t *buffer) {
+        int slot = port >> 4;
+        flagIn(slot);
+        s_bad = s_badIn[slot];
+        int bad = s_wasBadIn[slot] = isBad(sector);
+        return ((int (*)(int, int, const uint8_t *))s_cardWrite)(port, bad ? UNUSED_SECTOR : sector, buffer);
+    }
+    static int bothCardInfo(int port) {
+        flagIn(port >> 4);
+        return ((int (*)(int))s_cardInfo)(port);
+    }
+    static uint32_t settleBackground(void) {
+        uint32_t came = 0;
+        uint32_t start = lines();
+        while (since(start) < 60000 && !(came & 0xff00)) {
+            came |= poll();
+        }
+        return came & 0xff00;
+    }
+    static const char *const s_names[2] = {"bu00:BIMEMTEST-E", "bu10:BIMEMTEST-E"};
+    static const char *const s_others[2] = {"bu00:BIMEMTEST-F", "bu10:BIMEMTEST-F"};
+    static const char *const s_thirds[2] = {"bu00:BIMEMTEST-G", "bu10:BIMEMTEST-G"};
+    static void startBoth(void) {
+        volatile uint32_t *entry = (volatile uint32_t *)CU(getB0Table)() + 0x4e;
+        s_cardWrite = entry[0];
+        s_cardInfo = entry[-1];
+        s_flagWanted = 0;
+        s_wasBadIn[0] = s_wasBadIn[1] = 0;
+        entry[0] = (uint32_t)bothCardWrite;
+        entry[-1] = (uint32_t)bothCardInfo;
+    }
+    static void endBoth(void) {
+        volatile uint32_t *entry = (volatile uint32_t *)CU(getB0Table)() + 0x4e;
+        entry[0] = s_cardWrite;
+        entry[-1] = s_cardInfo;
+    }
+    static int startLong(int fd, uint32_t seed) {
+        for (int i = 0; i < LONG_SECTORS; i++) fill(s_long + i * 128, seed + i);
+        poll();
+        return syscall_write(fd, s_long, sizeof(s_long));
+    }
+    // How many sectors of the file hold what was written, after the card's
+    // directory was read again.
+    static int goodSectors(int slot, uint32_t seed, int count) {
+        poll();
+        CU(cardLoad)(slot << 4);
+        settle(50000, 0xff00);
+        int fd = syscall_open(s_names[slot], PSXF_READ);
+        int good = 0;
+        for (int i = 0; i < count; i++) {
+            if (syscall_read(fd, s_frame, 128) != 128) break;
+            good += holds(s_frame, seed + i);
+        }
+        syscall_close(fd);
+        return good;
+    }
+
+    static const struct {
+        const char *what;
+        int count;
+        int16_t bad[5];
+        int fails;
+    } s_bothCases[] = {
+        {"one sector", 1, {0}, 0},
+        {"one bad sector", 1, {64}, 1},
+        {"four sectors, the second one bad", 4, {65}, 0},
+        {"four sectors, two of them and a spare bad", 4, {64, 65, 36}, 0},
+    };
+    static const int16_t s_noneBad[1] = {0};
+    static const int16_t s_longBad[4] = {66, 71, 37, 0};
+)
+
+// The program waits for a transfer in one slot while the other slot has its own
+// in the background. How each ends is up to its own card. The retail kernel
+// takes the end of one for that of the other: it reports a failed write as good,
+// and good ones as failed.
+CESTER_TEST(both_slots, ti,
+    CU(startCard)();
+    openCardEvents();
+    int openBios = isOpenBiosPresent();
+    for (int slot = 0; slot < 2; slot++) {
+        s_background = 1 - slot;
+        for (int number = 0; number < sizeof(s_bothCases) / sizeof(s_bothCases[0]); number++) {
+            // The slots take turns, a frame each. A step is a quarter of both.
+            for (int turn = 0; turn < 4; turn += s_bothCases[number].count == 1 ? 1 : 2) {
+                for (int i = 0; i < 2; i++) {
+                    CU(format)(i ? "bu10:" : "bu00:");
+                    syscall_close(syscall_open(s_names[i], PSXF_CREAT | (1 << 16)));
+                }
+                int count = s_bothCases[number].count;
+                uint32_t seed = 1000 + number * 256 + turn * 64;
+                for (int i = 0; i < 4; i++) fill(s_big + i * 128, seed + i);
+                int fd = syscall_open(s_names[slot], PSXF_WRITE);
+                int other = syscall_open(s_names[s_background], PSXF_WRITE | PSXF_ASYNC);
+                s_badIn[slot] = s_bothCases[number].bad;
+                s_badIn[s_background] = s_longBad;
+                startBoth();
+                int q = startLong(other, seed + 8);
+                waitLines(600 + turn * 131);
+                int r = syscall_write(fd, s_big, count * 128);
+                uint32_t came = settleBackground();
+                endBoth();
+                syscall_close(other);
+                syscall_close(fd);
+                int good = goodSectors(slot, seed, count);
+                int goodOther = goodSectors(s_background, seed + 8, LONG_SECTORS);
+                OBS("W9", "slot %d, %s, turn %d: write %x, %d good; background %x, events %04x, %d good", slot + 1, s_bothCases[number].what, turn, r, good, q, came, goodOther);
+                if (!openBios) continue;
+                CHECK(s_bothCases[number].fails ? -1 : count * 128, r);
+                if (r == count * 128) CHECK(count, good);
+                CHECK(0x0100, came);
+                CHECK(LONG_SECTORS, goodOther);
+            }
+        }
+        // The other calls that wait.
+        for (int turn = 0; turn < 4; turn += 2) {
+            for (int i = 0; i < 2; i++) {
+                CU(format)(i ? "bu10:" : "bu00:");
+                syscall_close(syscall_open(s_names[i], PSXF_CREAT | (1 << 16)));
+            }
+            uint32_t seed = 3000 + turn * 64;
+            for (int i = 0; i < 4; i++) fill(s_big + i * 128, seed + i);
+            int fd = syscall_open(s_names[slot], PSXF_READ | PSXF_WRITE);
+            syscall_write(fd, s_big, 4 * 128);
+            CU(lseek)(fd, 0, 0);
+            clearBig();
+            int other = syscall_open(s_names[s_background], PSXF_WRITE | PSXF_ASYNC);
+            s_badIn[slot] = s_badIn[s_background] = s_noneBad;
+            startLong(other, seed + 8);
+            waitLines(600 + turn * 131);
+            int n = syscall_read(fd, s_big, 4 * 128);
+            int good = 0;
+            for (int i = 0; i < 4; i++) good += holds(s_big + i * 128, seed + i);
+            syscall_close(fd);
+            fd = syscall_open(s_others[slot], PSXF_CREAT | (1 << 16));
+            int createError = fd < 0 ? CU(getErrno)() : 0;
+            if (fd >= 0) syscall_close(fd);
+            int renamed = CU(rename)(s_others[slot], s_thirds[slot]);
+            int erased = CU(erase)(s_thirds[slot]);
+            uint32_t came = settleBackground();
+            syscall_close(other);
+            int goodOther = goodSectors(s_background, seed + 8, LONG_SECTORS);
+            OBS("W10", "slot %d, turn %d: read %x, %d good, create error %x, rename %d, erase %d; background events %04x, %d good", slot + 1, turn, n, good, createError, renamed, erased, came, goodOther);
+            if (!openBios) continue;
+            CHECK(4 * 128, n);
+            CHECK(4, good);
+            CHECK(0, createError);
+            CHECK(1, renamed);
+            CHECK(1, erased);
+            CHECK(0x0100, came);
+            CHECK(LONG_SECTORS, goodOther);
+        }
+        // To let a new card through in one slot does not hide an error in the
+        // other. The background's error is there when its next turn starts.
+        for (int turn = 0; turn < 4; turn += 2) {
+            CU(format)(s_background ? "bu10:" : "bu00:");
+            syscall_close(syscall_open(s_names[s_background], PSXF_CREAT | (1 << 16)));
+            int other = syscall_open(s_names[s_background], PSXF_WRITE | PSXF_ASYNC);
+            s_badIn[slot] = s_noneBad;
+            s_badIn[s_background] = s_longBad;
+            startBoth();
+            startLong(other, 5000 + turn * 64);
+            uint32_t start = lines();
+            while (!s_flagWanted && since(start) < 10000) __asm__ volatile("" : : : "memory");
+            waitLines(turn * 131);
+            int r = CU(cardWriteTest)(slot << 4);
+            // Its events are the same ones.
+            uint32_t first = settleBackground();
+            uint32_t came = settleBackground();
+            endBoth();
+            syscall_close(other);
+            int good = goodSectors(s_background, 5000 + turn * 64, LONG_SECTORS);
+            OBS("W11", "slot %d, turn %d: write test %d, events %04x; background events %04x, %d good", slot + 1, turn, r, first, came, good);
+            if (!openBios) continue;
+            CHECK(0x0100, first);
+            CHECK(0x0100, came);
+            CHECK(LONG_SECTORS, good);
+        }
+        // To let a new card through ends with the transfer in the other slot,
+        // so the kernel tells when the card has been out since.
+        {
+            int port = slot << 4;
+            CU(cardWriteTest)(port);
+            settleBackground();
+            int other = syscall_open(s_names[s_background], PSXF_WRITE | PSXF_ASYNC);
+            startLong(other, 6000);
+            waitLines(1000);
+            syscall_mcAllowNewCard();
+            uint32_t came = settleBackground();
+            syscall_close(other);
+            pcsx_execSlot(slot + 3);
+            waitLines(1000);
+            // The emulator's card is a new one after a select without it.
+            uint8_t in;
+            int critical = enterCriticalSection();
+            SIOS[0].ctrl = SIO_CTRL_TXEN | SIO_CTRL_DTR | (slot ? SIO_CTRL_PORTSEL : 0);
+            cardDelay(300);
+            cardByte(0x81, &in);
+            SIOS[0].ctrl = 0;
+            if (critical) leaveCriticalSection();
+            pcsx_execSlot(slot + 3);
+            waitLines(1000);
+            poll();
+            CU(cardInfo)(port);
+            uint32_t info = settleBackground();
+            OBS("W14", "slot %d: background events %04x, card changed, _card_info events %04x", slot + 1, came, info);
+            CHECK(0x0100, came);
+            CHECK(0x0800, info);
+            CU(cardWriteTest)(port);
+            settleBackground();
+        }
+        // A command for one slot, at any time of a transfer in the other one.
+        int ended = 0;
+        for (int turn = 0; turn < 24; turn++) {
+            int other = syscall_open(s_names[s_background], PSXF_WRITE | PSXF_ASYNC);
+            startLong(other, 7000);
+            waitLines(526 + turn * 22);
+            syscall_mcReadSector(slot << 4, 0, s_frame);
+            ended += settleBackground() == 0x0100;
+            syscall_close(other);
+        }
+        OBS("W12", "slot %d: %d of 24 background transfers ended well", slot + 1, ended);
+        if (openBios) CHECK(24, ended);
+        CU(format)("bu00:");
+        CU(format)("bu10:");
+    }
+    closeCardEvents();
+    CU(stopCard)();
+)
