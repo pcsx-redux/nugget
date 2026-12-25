@@ -586,13 +586,11 @@ void TorusScene::frame() {
 
     // So we need to adjust the GTE rendering context accordingly. We're going to render the torus with a
     // sort of telephoto lens angle, in a 256x256 destination texture. The widest torus reaches 6.1 units from
-    // its center, which lands 90 pixels from the center of its shadow at worst, whatever way it's turned. The last
-    // 72 lines of the texture are on the part of the platform which is below the screen, so the shadow is centered
-    // in what's above them. This way, the whole outline of the shadow can always be seen.
+    // its center, which lands 125 pixels from the center of the texture at worst, whatever way it's turned.
     psyqo::GTE::write<psyqo::GTE::Register::TRZ, psyqo::GTE::Unsafe>(40000);
-    psyqo::GTE::write<psyqo::GTE::Register::H, psyqo::GTE::Unsafe>(112);
+    psyqo::GTE::write<psyqo::GTE::Register::H, psyqo::GTE::Unsafe>(156);
     psyqo::GTE::write<psyqo::GTE::Register::OFX, psyqo::GTE::Unsafe>(psyqo::FixedPoint<16>(128.0).raw());
-    psyqo::GTE::write<psyqo::GTE::Register::OFY, psyqo::GTE::Unsafe>(psyqo::FixedPoint<16>(91.0).raw());
+    psyqo::GTE::write<psyqo::GTE::Register::OFY, psyqo::GTE::Unsafe>(psyqo::FixedPoint<16>(128.0).raw());
 
     // We don't need to sort the quads, or try to cull them, as they'll all be mushed together in a single
     // black-ish shadow blob. So we just first have a pass of projecting all of the vertices for our
