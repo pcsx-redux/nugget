@@ -132,6 +132,7 @@ TESTS=(
     "gte-read-delay;gte/read-delay/gte-read-delay;interpreter dynarec;$CESTER;"
     "fetch-map;cpu/fetch-map/fetch-map;interpreter;$CESTER;"
     "gte-store-delay-branch;gte/store-delay-branch/gte-store-delay-branch;interpreter dynarec;$CESTER;"
+    "gte-store-results;gte/store-results/gte-store-results;interpreter dynarec;$CESTER;"
     "icache;cpu/icache/icache;interpreter;$CESTER;"
     "isc-const;cpu/isc-const/isc-const;interpreter dynarec;$CESTER;"
     "load-delay;cpu/load-delay/load-delay;interpreter dynarec;$CESTER;"
