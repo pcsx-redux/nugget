@@ -28,6 +28,16 @@ SOFTWARE.
 
 #include "psyqo/gpu.hh"
 
+psyqo::TaskQueue& psyqo::TaskQueue::operator=(TaskQueue&& other) {
+    if (this == &other) return *this;
+    m_queue = eastl::move(other.m_queue);
+    for (auto& task : m_queue) task.m_taskQueue = this;
+    m_catch = eastl::move(other.m_catch);
+    m_finally = eastl::move(other.m_finally);
+    other.reset();
+    return *this;
+}
+
 void psyqo::TaskQueue::reset() {
     m_queue.clear();
     m_catch = nullptr;
@@ -90,15 +100,14 @@ void psyqo::TaskQueue::runNext() {
 void psyqo::TaskQueue::runCatch() {
     m_running = false;
     Task* parent = m_parent;
-    if (m_catch && m_finally) {
+    if (m_catch) {
         // A copy, as the queue needs its own in the next run, and as the catch
         // handler or this one can set the queue up again.
         auto finally = m_finally;
         m_catch(this);
-        finally(this);
-    } else {
-        if (m_catch) m_catch(this);
-        if (m_finally) m_finally(this);
+        if (finally) finally(this);
+    } else if (m_finally) {
+        m_finally(this);
     }
     if (parent) parent->reject();
 }

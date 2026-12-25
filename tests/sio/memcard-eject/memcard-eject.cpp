@@ -165,11 +165,11 @@ void completed(Error error) {
     s_doneAt = app.gpu().getLiveFrameCount();
 }
 
-psyqo::Coroutine<> transfer(bool write) {
+psyqo::Coroutine<> transfer(bool write, uint16_t sector = kSector) {
     if (write) {
-        completed(co_await app.m_card.writeSector(kPort, kSector, s_pattern));
+        completed(co_await app.m_card.writeSector(kPort, sector, s_pattern));
     } else {
-        completed(co_await app.m_card.readSector(kPort, kSector, s_buffer));
+        completed(co_await app.m_card.readSector(kPort, sector, s_buffer));
     }
 }
 
@@ -271,6 +271,19 @@ void TestScene::launch(const Case &c) {
 
 void TestScene::frame() {
     if (m_case == kCaseCount) {
+        // Destroying a coroutine that waits for a transfer frees what the
+        // awaiter is in, so its end must not resume it. The driver stays usable.
+        for (uint16_t sector : {kSector, uint16_t(MC::c_sectorCount)}) {
+            s_name = sector == kSector ? "destroyed coroutine" : "destroyed coroutine, bad sector";
+            s_completions = 0;
+            auto coroutine = transfer(false, sector);
+            coroutine.resume();
+            unsigned before = s_completions;
+            coroutine = {};
+            m_start = app.gpu().getLiveFrameCount();
+            while (app.gpu().getLiveFrameCount() - m_start < 30) app.gpu().pumpCallbacks();
+            check(s_completions == before, "does not resume");
+        }
         // With interrupts off no acknowledge is ever serviced. The call fails,
         // and it has to return.
         s_name = "blocking read, interrupts off";

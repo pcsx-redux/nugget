@@ -47,6 +47,20 @@ class TaskQueue {
   public:
     class Task;
 
+    TaskQueue() = default;
+    TaskQueue(const TaskQueue &) = delete;
+    TaskQueue &operator=(const TaskQueue &) = delete;
+
+    /**
+     * @brief Moves the tasks and the handlers to this queue, and leaves the
+     * other one empty.
+     *
+     * @details Neither queue may be running. A task made by `schedule` keeps
+     * running the queue it was made from.
+     */
+    TaskQueue(TaskQueue &&other) { *this = eastl::move(other); }
+    TaskQueue &operator=(TaskQueue &&other);
+
     /**
      * @brief Resets the queue.
      *

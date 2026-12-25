@@ -40,14 +40,20 @@ psyqo::GPU::GPU() {}
 
 void psyqo::GPU::waitReady() {
     while ((Hardware::GPU::Ctrl & uint32_t(0x04000000)) == 0) {
-        pumpCallbacks();
+        pumpWhileWaiting();
     }
 }
 
 void psyqo::GPU::waitFifo() {
     while ((Hardware::GPU::Ctrl & uint32_t(0x02000000)) == 0) {
-        pumpCallbacks();
+        pumpWhileWaiting();
     }
+}
+
+// What the main loop runs must not run in a DMA callback. Not inlined, which keeps the two above
+// as short as they can be when there is nothing to wait for.
+[[gnu::noinline]] void psyqo::GPU::pumpWhileWaiting() {
+    if (!Kernel::Internal::s_inDMACallback) pumpCallbacks();
 }
 
 namespace {
@@ -147,6 +153,9 @@ void psyqo::GPU::applyConfiguration(const psyqo::GPU::Configuration &config) {
     } else {
         m_refreshRate = 50;
     }
+
+    // The reset left a drawing area of one pixel.
+    enableScissor();
 }
 
 void psyqo::GPU::initialize(const psyqo::GPU::Configuration &config) {
@@ -266,7 +275,7 @@ void psyqo::GPU::initialize(const psyqo::GPU::Configuration &config) {
 }
 
 void psyqo::GPU::checkOTCAndTriggerCallback() {
-    auto &OTCs = m_OTCs[m_parity ^ 1];
+    auto &OTCs = m_OTCs[m_OTCsIndex ^ 1];
     if (!OTCs.empty()) {
         auto &otc = OTCs.front();
         DMA_CTRL[DMA_GPUOTC].MADR = uint32_t(otc.start);
@@ -421,7 +430,10 @@ static void completeWithoutTransfer(eastl::function<void()> &&callback, psyqo::D
     auto status = psyqo::Kernel::Internal::getCop0Status();
     psyqo::Kernel::fastEnterCriticalSection();
     if (dmaCallback == psyqo::DMA::FROM_ISR) {
+        bool nested = psyqo::Kernel::Internal::s_inDMACallback;
+        psyqo::Kernel::Internal::s_inDMACallback = true;
         callback();
+        psyqo::Kernel::Internal::s_inDMACallback = nested;
     } else {
         psyqo::Kernel::queueCallbackFromISR(eastl::move(callback));
     }
@@ -530,7 +542,9 @@ void psyqo::GPU::chain(uintptr_t *first, uintptr_t *last, size_t count) {
         m_chainHeadOversized = oversized;
     } else {
         uint32_t tailValue = m_chainTailCount | (reinterpret_cast<uintptr_t>(first) & 0xffffff);
-        if (oversized || (count > (c_chainThreshold / 4))) {
+        // Of an already constructed chain, count is the size of the last node.
+        size_t firstCount = first == last ? count : *first >> 24;
+        if (oversized || (firstCount > (c_chainThreshold / 4))) {
             tailValue |= 0x00800000;
             if (oversized) tailValue |= 1;
         }
@@ -567,6 +581,7 @@ void psyqo::GPU::sendChain(eastl::function<void()> &&callback, DMA::DmaCallback 
     Kernel::assert(!m_dmaCallback, "Only one GPU DMA transfer at a time is permitted");
     Kernel::assert((ptr & 3) == 0, "Unaligned DMA transfer");
     m_chainHead = m_chainTail = nullptr;
+    m_OTCsIndex ^= 1;
     m_fromISR = dmaCallback == DMA::FROM_ISR;
     m_dmaCallback = eastl::move(callback);
     uint32_t head = *chainHead;
@@ -616,12 +631,17 @@ bool psyqo::GPU::isChainTransferred() const {
 
 uintptr_t psyqo::GPU::armTimer(uint32_t deadline, eastl::function<void(uint32_t)> &&callback) {
     m_timers.emplace_back(eastl::move(callback), deadline, 0, 0, false);
+    return numberTimer();
+}
+
+uintptr_t psyqo::GPU::numberTimer() {
+    m_timers.back().serial = m_nextTimerSerial++;
     return reinterpret_cast<uintptr_t>(&m_timers.back());
 }
 
 uintptr_t psyqo::GPU::armPeriodicTimer(uint32_t interval, eastl::function<void(uint32_t)> &&callback) {
     m_timers.emplace_back(eastl::move(callback), m_currentTime + interval, interval, 0, true);
-    return reinterpret_cast<uintptr_t>(&m_timers.back());
+    return numberTimer();
 }
 
 void psyqo::GPU::changeTimerPeriod(uintptr_t id, uint32_t period, bool reset) {
@@ -690,6 +710,10 @@ void psyqo::GPU::pumpCallbacks() {
     // Both advance before any callback runs: one that pumps must not count these hblanks again.
     uint32_t currentTime = m_currentTime = m_currentTime + (hsyncCounter - lastHSyncCounter) * US_PER_HBLANK;
     m_lastHSyncCounter = hsyncCounter;
+    // Timers armed from here on for exactly this moment wait for the next pump, so that a callback
+    // which arms one for now cannot hold us here forever. Those whose deadline has passed run in
+    // this pump: a callback that adds a period to its last deadline catches up.
+    const uint32_t firstNewSerial = m_nextTimerSerial;
     bool done = false;
     while (!done) {
         done = true;
@@ -697,6 +721,7 @@ void psyqo::GPU::pumpCallbacks() {
             auto &timer = *it;
             if (timer.paused || timer.cancelled) continue;
             if ((int32_t)(timer.deadline - currentTime) > 0) continue;
+            if ((timer.deadline == currentTime) && ((int32_t)(timer.serial - firstNewSerial) >= 0)) continue;
             // The callback may arm timers, cancel any of them, its own included, or pump.
             if (timer.periodic) {
                 timer.deadline += timer.period;
@@ -726,7 +751,9 @@ void psyqo::GPU::pumpCallbacks() {
     }
 }
 
-void psyqo::GPU::scheduleOTC(uintptr_t *start, uint32_t count) { m_OTCs[m_parity].emplace_back(start, count); }
+void psyqo::GPU::scheduleOTC(uintptr_t *start, uint32_t count) {
+    m_OTCs[m_OTCsIndex].emplace_back(start, count);
+}
 
 uint32_t psyqoFrameCounter = 0;
 
