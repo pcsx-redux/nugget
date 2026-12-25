@@ -63,6 +63,7 @@ const TESTS = [
     'dma-arbitration;dma/arbitration/dma-arbitration',
     'gpu-command;gpu/command/gpu-command',
     'gpu-async-stress;gpu/async-stress/gpu-async-stress',
+    'gpu-abort-drawing;gpu/abort-drawing/gpu-abort-drawing',
     'gpu-dfe-480i;gpu/dfe-480i/gpu-dfe-480i',
     'gpu-dfe-modes;gpu/dfe-modes/gpu-dfe-modes',
     'gpu-fill-width;gpu/fill-width/gpu-fill-width',
