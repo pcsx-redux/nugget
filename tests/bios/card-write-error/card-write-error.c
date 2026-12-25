@@ -769,3 +769,53 @@ CESTER_TEST(both_slots, ti,
     closeCardEvents();
     CU(stopCard)();
 )
+
+// A write whose last sector failed leaves the card saying so. A program that
+// then makes, renames or erases a file has nothing to do with that. The retail
+// kernel refuses, after it freed the second block of the file to erase, and it
+// can hang when it is to make a file.
+CESTER_TEST(after_an_error, ti,
+    CU(startCard)();
+    openCardEvents();
+    int openBios = isOpenBiosPresent();
+    static const struct {
+        const char *what;
+        uint8_t states[5];
+    } calls[] = {
+        {"rename", {0x51, 0x51, 0x53, 0xa0, 0xa0}},
+        {"erase", {0xa1, 0x51, 0x53, 0xa0, 0xa0}},
+        {"erase of two blocks", {0x51, 0xa1, 0xa3, 0xa0, 0xa0}},
+        {"create", {0x51, 0x51, 0x53, 0x51, 0xa0}},
+        {"create of two blocks", {0x51, 0x51, 0x53, 0x51, 0x53}},
+    };
+    for (int slot = 0; slot < 2; slot++) {
+        for (int call = 0; call < (openBios ? 5 : 3); call++) {
+            CU(format)(slot ? "bu10:" : "bu00:");
+            syscall_close(syscall_open(s_names[slot], PSXF_CREAT | (1 << 16)));
+            syscall_close(syscall_open(s_others[slot], PSXF_CREAT | (2 << 16)));
+            failLastWrite(slot);
+            int worked;
+            if (call >= 3) {
+                int fd = syscall_open(s_thirds[slot], PSXF_CREAT | ((call - 2) << 16));
+                worked = fd >= 0;
+                if (worked) syscall_close(fd);
+            } else if (call == 0) {
+                worked = CU(rename)(s_names[slot], s_thirds[slot]);
+            } else {
+                worked = CU(erase)(call == 1 ? s_names[slot] : s_others[slot]);
+            }
+            int error = worked ? 0 : CU(getErrno)();
+            OBS("W13", "slot %d, %s: %d, error %x", slot + 1, calls[call].what, worked, error);
+            if (openBios) CHECK(1, worked);
+            for (int i = 0; i < 5; i++) {
+                sectorRead(slot << 4, i + 1, s_frame);
+                LOG("OBS   entry %d: %02x, %s\n", i + 1, s_frame[0], s_frame + 10);
+                if (openBios) CHECK(calls[call].states[i], s_frame[0]);
+                if (openBios && call == 0 && i == 0) CHECK('G', s_frame[20]);
+            }
+        }
+        CU(format)(slot ? "bu10:" : "bu00:");
+    }
+    closeCardEvents();
+    CU(stopCard)();
+)

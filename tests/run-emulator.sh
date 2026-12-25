@@ -155,7 +155,7 @@ TESTS=(
     "memcard-files;bios/memcard-files/memcard-files;interpreter;$CESTER;;120"
     "card-conformance;bios/card-conformance/card-conformance;interpreter dynarec;$CESTER;-exec PCSX.settings.emulator.Mcd2Inserted=false;240"
     "card-conformance-no-writes;bios/card-conformance-no-writes/card-conformance-no-writes;interpreter dynarec;$CESTER;-exec PCSX.settings.emulator.Mcd1Inserted=false;120"
-    "card-write-error;bios/card-write-error/card-write-error;interpreter dynarec;$CESTER;-exec dofile('tests/bios/card-write-error/setup.lua');400"
+    "card-write-error;bios/card-write-error/card-write-error;interpreter dynarec;$CESTER;-exec dofile('tests/bios/card-write-error/setup.lua');600"
     "pad-empty-port;bios/pad-empty-port/pad-empty-port;interpreter;$CESTER;-debugger -exec dofile('tests/bios/pad-empty-port/setup.lua')"
     "ack-wait;bios/ack-wait/ack-wait;interpreter dynarec;$CESTER;"
     "memcard-pad;sio/memcard-pad/memcard-pad;interpreter;^memcard-pad port 0: all [0-9]+ checks passed;;120"

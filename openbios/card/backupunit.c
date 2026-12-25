@@ -590,6 +590,11 @@ void buLowLevelOpError3() {
 // The write that just ended is fine, but the card says that the one before it
 // was not.
 void buLowLevelOpError4() {
+    // Unless the card refused this one too, and maybe tells of that only now.
+    if (g_mcWriteRefused) {
+        buLowLevelOpError1();
+        return;
+    }
     int deviceId = syscall_mcGetLastDevice();
     int port = deviceId >= 0 ? deviceId : deviceId + 15;
     port >>= 4;
@@ -647,21 +652,30 @@ int buReadTOC(int deviceId) {
 static int filterInner(int state) { return state != 0x52; }
 static int filterFirst(int state) { return state != 0x51; }
 
-static int buWriteTOCInternal(int deviceId, struct JmpBuf *buf, int (*filter)(int), int *bitmap) {
+// Returns if there was a write in this call of buWriteTOC. Until there is, an
+// error that the card reports is about a write before it, and says nothing about
+// the directory. A good write ends it.
+static int buWriteTOCInternal(int deviceId, struct JmpBuf *buf, int (*filter)(int), int *bitmap, int written) {
     int index = 0;
     int port = deviceId >= 0 ? deviceId : deviceId + 15;
     port >>= 4;
     uint8_t *buffer = g_buBuffer[port];
+    int status;
 
     while (1) {
         if ((filter == NULL) || (filter(bitmap[index]) == 0)) {
             memcpy(buffer, &g_buDirEntries[port][index], sizeof(struct BuDirectoryEntry));
             buComputeSectorChecksum(buffer);
-            if (!syscall_mcWriteSector(deviceId, index + 1, buffer) || !mcWaitForStatus(port)) psxlongjmp(buf, 1);
+            if (!syscall_mcWriteSector(deviceId, index + 1, buffer)) psxlongjmp(buf, 1);
+            status = mcWaitForStatusAndReturnIndex(port);
+            if ((status != 0) && (written || (status != 4))) psxlongjmp(buf, 1);
+            written = 1;
         }
         if (++index != 15) continue;
-        if (cardInfo(deviceId) && mcWaitForStatus(port)) return 1;
-        psxlongjmp(buf, 1);
+        if (!cardInfo(deviceId)) psxlongjmp(buf, 1);
+        status = mcWaitForStatusAndReturnIndex(port);
+        if ((status != 0) && (written || (status != 1))) psxlongjmp(buf, 1);
+        return written;
     }
 }
 
@@ -669,8 +683,8 @@ int buWriteTOC(int deviceId, int *bitmap) {
     struct JmpBuf buf;
     int gotError = psxsetjmp(&buf);
     if (!gotError) {
-        buWriteTOCInternal(deviceId, &buf, filterInner, bitmap);
-        buWriteTOCInternal(deviceId, &buf, filterFirst, bitmap);
+        int written = buWriteTOCInternal(deviceId, &buf, filterInner, bitmap, 0);
+        buWriteTOCInternal(deviceId, &buf, filterFirst, bitmap, written);
         // so... no final block? (0x53)
     }
 

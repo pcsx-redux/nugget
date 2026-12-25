@@ -84,6 +84,8 @@ extern int g_mcStatus[2];
 // The event that told of a failed background transfer in each slot, or 0. The
 // program may not have seen it yet, so calls for the other slot leave it alone.
 extern volatile uint32_t g_mcUnseenError[2];
+// If the card refused the write that also came with the error of the one before.
+extern uint8_t g_mcWriteRefused;
 
 extern int g_mcHandlerDelayPatch;
 extern int g_mcCardInfoPatchActivated;

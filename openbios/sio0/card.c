@@ -39,6 +39,7 @@ SOFTWARE.
 
 int g_mcStatus[2];
 volatile uint32_t g_mcUnseenError[2];
+uint8_t g_mcWriteRefused;
 int g_mcCardInfoPatchActivated = 0;
 static uint8_t s_mcCommand[2];
 static uint8_t s_mcFlagByte[2];
@@ -208,14 +209,16 @@ int __attribute__((section(".ramtext"))) mcWriteHandler() {
             b = exchangeByte(0);
             if (b != 0x5d) return -1;
             while ((SIOS[0].stat & SIO_STAT_RXRDY) == 0);
+            b = SIOS[0].fifo;
             if (!mcIsNewCardAllowed(port) && ((s_mcFlagByte[port] & 4) != 0)) {
+                g_mcWriteRefused = b != 0x47;
                 g_mcLastPort = g_mcPortFlipping;
                 g_mcFlags[g_mcPortFlipping] = 1;
                 syscall_buLowLevelOpError4();
                 deliverEvent(EVENT_CARD, 0x8001);
                 g_mcGotError = 1;
             }
-            return SIOS[0].fifo == 0x47 ? 1 : -1;
+            return b == 0x47 ? 1 : -1;
         default:
             return -1;
     }
