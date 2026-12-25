@@ -226,6 +226,11 @@ static void emitStopped(uint16_t reason, uint32_t epc, uint32_t a, uint32_t b) {
     sendWord32(epc);
     sendWord32(a);
     sendWord32(b);
+    /* Whatever the host has sent by now is a STOP that crossed this one, maybe
+       without its end (the SIO1 FIFO holds 8 of its 11 bytes), and would garble
+       the next command. That command cannot be here yet: the host sends it once
+       it has the checksum. */
+    transportStopPending();
     transportSendEnd();
 }
 
