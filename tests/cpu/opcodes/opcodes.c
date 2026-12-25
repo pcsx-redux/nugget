@@ -196,7 +196,7 @@ CESTER_TEST(reserved_opcodes, opcodes,
 
 // The cop0 opcodes with bit 25 set look at bits 0-4 only: 1, 2, 6 and 8, the TLB
 // opcodes of other CPUs, raise the exception, and the rest does not.
-CESTER_MAYBE_TEST(cop0_commands, opcodes,
+CESTER_TEST(cop0_commands, opcodes,
     for (unsigned f = 0; f < 64; f++) {
         unsigned low = f & 31;
         uint32_t want = low == 1 || low == 2 || low == 6 || low == 8 ? RI : NONE;
@@ -207,7 +207,7 @@ CESTER_MAYBE_TEST(cop0_commands, opcodes,
 )
 
 // 10h and 30h are RFE. The others leave SR alone. KSEG0 only.
-CESTER_MAYBE_TEST(cop0_commands_and_sr, opcodes,
+CESTER_TEST(cop0_commands_and_sr, opcodes,
     for (unsigned f = 0; f < 64; f++) {
         unsigned low = f & 31;
         if (low == 1 || low == 2 || low == 6 || low == 8) continue;
@@ -228,7 +228,7 @@ CESTER_MAYBE_TEST(cop0_commands_and_sr, opcodes,
 // Bits 25-21 of a coprocessor opcode. 8 and 0Ch are the branches (rt=0: taken).
 // CFC0 and CTC0 are reserved. The other odd values do nothing, and don't write
 // the register in rt.
-CESTER_MAYBE_TEST(coprocessor_moves, opcodes,
+CESTER_TEST(coprocessor_moves, opcodes,
     for (unsigned cop = 0; cop < 4; cop++) for (unsigned rs = 0; rs < 16; rs++) for (unsigned s = 0; s < 2; s++) {
         if (rs < 8 && !(rs & 1) && !(cop == 0 && (rs == 2 || rs == 6))) continue;
         uint32_t opcode = 0x40000000u | (cop << 26) | (rs << 21);
@@ -258,7 +258,7 @@ CESTER_MAYBE_TEST(coprocessor_moves, opcodes,
 // branches in kernel mode too. A reserved opcode raises its own exception
 // whatever the mode and CU0 are, and one that does nothing never raises any.
 // User mode can't run code in KSEG0 or KSEG1, so this one runs in KUSEG.
-CESTER_MAYBE_TEST(cop0_usable, opcodes,
+CESTER_TEST(cop0_usable, opcodes,
     static const struct { uint32_t user, cu0; } modes[4] = {{0, 0}, {0, 1}, {1, 0}, {1, 1}};
     for (unsigned m = 0; m < 4; m++) for (unsigned i = 0; i < 48; i++) {
         unsigned low = i - 16;
@@ -302,7 +302,7 @@ CESTER_TEST(cop123_without_cu_bit, opcodes,
 )
 
 // With the bit set, none of them raises anything.
-CESTER_MAYBE_TEST(cop123_with_cu_bit, opcodes,
+CESTER_TEST(cop123_with_cu_bit, opcodes,
     cop123(1);
     cester_assert_uint_eq(0, s_bad);
     cester_assert_uint_eq(3 * 80 * 2, s_checked);
@@ -334,7 +334,7 @@ CESTER_TEST(regimm, opcodes,
 
 // The rt field of BLEZ and BGTZ is not ignored: the comparison is with that
 // register. BLEZ jumps if rs is negative or equal to rt, BGTZ if neither.
-CESTER_MAYBE_TEST(blez_bgtz_compare_with_rt, opcodes,
+CESTER_TEST(blez_bgtz_compare_with_rt, opcodes,
     static const uint32_t values[6] = {0, 1, 7, 0xffffffff, 0x80000000, 0x7fffffff};
     for (unsigned s = 0; s < 2; s++) for (unsigned o = 0; o < 2; o++)
     for (unsigned a = 0; a < 6; a++) for (unsigned b = 0; b < 6; b++) {
@@ -359,7 +359,7 @@ CESTER_MAYBE_TEST(blez_bgtz_compare_with_rt, opcodes,
 
 // The unused bits of all other opcodes are ignored. Each opcode runs with all
 // its unused bits set, and with each of them alone.
-CESTER_MAYBE_TEST(unused_operand_bits, opcodes,
+CESTER_TEST(unused_operand_bits, opcodes,
     static const struct { uint32_t opcode, unused; } arms[] = {
         {RRR(0, A0, V0, 0x00) | 0xc0, 0x03e00000}, {RRR(0, A0, V0, 0x02) | 0xc0, 0x03e00000},  // sll, srl
         {RRR(0, A0, V0, 0x03) | 0xc0, 0x03e00000},                                             // sra
@@ -446,7 +446,7 @@ CESTER_MAYBE_TEST(lohi_read_then_write, opcodes,
 // There is no code in KSEG2: fetching from it is a bus error, with EPC at the
 // target. That includes the cache control register and the words around it,
 // which can be read as data.
-CESTER_MAYBE_TEST(no_code_in_kseg2, opcodes,
+CESTER_TEST(no_code_in_kseg2, opcodes,
     static const uint32_t targets[9] = {0xc0000000, 0xc0001000, 0xd0000000, 0xffff0000, 0xfffe0200,
                                         0xfffe0000, 0xfffe0010, 0xfffe0100, 0xfffe0130};
     for (unsigned s = 0; s < 2; s++) for (unsigned i = 0; i < 9; i++) {
