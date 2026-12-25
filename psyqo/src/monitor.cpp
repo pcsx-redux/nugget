@@ -29,10 +29,13 @@ SOFTWARE.
 #include <stddef.h>
 #include <stdint.h>
 
+#include "common/hardware/dma.h"
 #include "common/util/encoder.hh"
 #include "monitor/cop0dbg.h"
 #include "monitor/monitor.h"
 #include "psyqo/application.hh"
+#include "psyqo/gpu.hh"
+#include "psyqo/hardware/gpu.hh"
 #include "psyqo/host-link.hh"
 #include "psyqo/kernel.hh"
 #include "psyqo/src/monitor-transport.hh"
@@ -47,6 +50,9 @@ uint16_t s_caps = 0;
 // The host asked for a stop while the program was stopped for something else.
 // Its frame is gone from the link: the next frame callback acts on this.
 bool s_stopPending = false;
+// The commands registerVRAMCapture adds.
+int (*s_vramCommand)(uint16_t type, const uint16_t* args, unsigned count) = nullptr;
+const psyqo::GPU* s_gpu = nullptr;
 
 // The registers vector.s saves, as words from 0x100, in the order of the REGS
 // table: r0 to r31, SR, LO, HI. It reloads those with c_reloaded.
@@ -208,8 +214,52 @@ int runCommand(Stop& stop, uint16_t type, const uint16_t* args, unsigned count) 
             if (stop.reason != MON_STOP_INTERRUPT) s_stopPending = true;
             return c_answered;
         default:
-            return MON_EBADCMD;
+            return s_vramCommand ? s_vramCommand(type, args, count) : MON_EBADCMD;
     }
+}
+
+// Interrupts are off, so this can't go through psyqo::GPU.
+int vramCommand(uint16_t type, const uint16_t* args, unsigned count) {
+    namespace GPUPort = psyqo::Hardware::GPU;
+    if (type == MON_GET_DISPLAY) {
+        const auto region = s_gpu->getDisplayRegion();
+        Wire::transportSendBegin(MON_DATA, 2 + 6);
+        sendWord32(12);
+        Wire::transportSendWord(region.pos.x);
+        Wire::transportSendWord(region.pos.y);
+        Wire::transportSendWord(region.size.w);
+        Wire::transportSendWord(region.size.h);
+        sendWord32(GPUPort::Ctrl);
+        Wire::transportSendEnd();
+        return c_answered;
+    }
+    if (type != MON_READ_VRAM) return MON_EBADCMD;
+    if (count < 4) return MON_EBADLEN;
+    const uint32_t width = args[2], height = args[3];
+    if ((args[0] >= 1024) || (args[1] >= 512) || (width - 1 >= 1024) || (height - 1 >= 512)) return MON_EBADADDR;
+    // The frame may still be drawing, and an upload of the program running.
+    // After a crash, neither has to end.
+    unsigned polls = 1 << 20;
+    while ((DMA_CTRL[DMA_GPU].CHCR & 0x01000000) || ((GPUPort::Ctrl & uint32_t(0x14000000)) != 0x14000000)) {
+        if (--polls == 0) return MON_EBADSTATE;
+    }
+    GPUPort::Data = 0xc0000000;
+    GPUPort::Data = args[0] | (uint32_t(args[1]) << 16);
+    GPUPort::Data = width | (height << 16);
+    while ((GPUPort::Ctrl & uint32_t(0x08000000)) == 0);
+    for (uint32_t left = width * height; left;) {
+        const uint32_t pixels = left > (c_chunk / 2) ? (c_chunk / 2) : left;
+        Wire::transportSendBegin(MON_DATA, 2 + pixels);
+        sendWord32(pixels * 2);
+        for (uint32_t i = 0; i < pixels; i += 2) {
+            const uint32_t pair = GPUPort::Data;
+            Wire::transportSendWord(pair & 0xffff);
+            if (i + 1 < pixels) Wire::transportSendWord(pair >> 16);
+        }
+        Wire::transportSendEnd();
+        left -= pixels;
+    }
+    return c_answered;
 }
 
 // Tells the host about a stop, and serves it until CONT.
@@ -397,5 +447,15 @@ void psyqo::Monitor::registerStop() {
             }
             asm volatile("break 14, %0" : : "i"(c_stopBreak) : "memory");
         });
+    });
+}
+
+void psyqo::Monitor::registerVRAMCapture() {
+    Kernel::Internal::addInitializer([](Application& app) {
+        if (!Kernel::isKernelTakenOver()) return;
+        requireDriver();
+        s_caps |= MON_CAP_VRAM;
+        s_gpu = &app.gpu();
+        s_vramCommand = vramCommand;
     });
 }

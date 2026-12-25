@@ -39,10 +39,12 @@ SOFTWARE.
 #include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 #include "psyqo/application.hh"
+#include "psyqo/fragments.hh"
 #include "psyqo/gpu.hh"
 #include "psyqo/hardware/cpu.hh"
 #include "psyqo/host-link.hh"
 #include "psyqo/kernel.hh"
+#include "psyqo/primitives/misc.hh"
 #include "psyqo/scene.hh"
 
 // After psyqo, whose names the macros of hwregs.h would replace.
@@ -60,8 +62,8 @@ uint32_t g_code[256][4] __attribute__((aligned(4096)));
 
 namespace {
 
-// d: the SIO1 driver, m: the monitor, c: crash report, s: stop, h: crash
-// screen, t: takeover, 9: SIO1 already in use at reload 9, 4: a break handler
+// d: the SIO1 driver, m: the monitor, c: crash report, s: stop, v: capture of
+// the VRAM, h: crash screen, t: takeover, 9: SIO1 already in use at reload 9, 4: a break handler
 // of its own for category 4. After d, a fake driver over it, b: always has data
 // until the first STOPPED is out, i: receives most of a STOP during that frame,
 // w: can stop taking data.
@@ -226,6 +228,21 @@ void callFromInterrupt() {
     while (true) asm volatile("");
 }
 
+// Pixels for the host to read at 512,0, and the whole frame in one color. It
+// is sent when the next frame starts, for the buffer that is drawn to then.
+void draw() {
+    if (g_frames == 1) {
+        static uint16_t s_pixels[64 * 80];
+        for (unsigned i = 0; i < 64 * 80; i++) s_pixels[i] = i * 13;
+        app.gpu().waitChainIdle();
+        app.gpu().uploadToVRAM(s_pixels, {{{{.x = 512, .y = 0}}}, {{{.x = 64, .y = 80}}}});
+    }
+    static psyqo::Fragments::SimpleFragment<psyqo::Prim::FastFill> s_fills[2];
+    auto& fill = s_fills[app.gpu().getParity()];
+    app.gpu().getNextClear(fill.primitive, {{uint8_t(g_frames << 3), uint8_t((g_frames >> 5) << 3), 0x80}});
+    app.gpu().chain(fill);
+}
+
 // CPU cycles that the frame callbacks take: registerStop's, with nothing received.
 void frameCost() {
     psyqo::Kernel::fastEnterCriticalSection();
@@ -262,6 +279,11 @@ void MonitorScene::frame() {
     // "stop" runs until the host says so.
     if ((first == 's') && (second == 't')) {
         if (!g_leave) return;
+    }
+    // "vram" does too. Each frame has a color of its own.
+    if ((first == 'v') && !g_leave) {
+        draw();
+        return;
     }
     switch (first) {
         case 'f':
@@ -345,6 +367,9 @@ int main() {
                 break;
             case 's':
                 psyqo::Monitor::registerStop();
+                break;
+            case 'v':
+                psyqo::Monitor::registerVRAMCapture();
                 break;
             case 'h':
                 psyqo::Kernel::installCrashHandler();

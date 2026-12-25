@@ -415,6 +415,8 @@ class GPU {
      * 115200 bauds, with the interrupts off for most of that time. Timers and
      * callbacks still run in between, and can't start a GPU transfer. The
      * function needs a bit more than 4kB of stack.
+     *
+     * After `Kernel::takeOverKernel`, this needs `Monitor::install`.
      * @param path The name of the file.
      * @return False if the file could not be created or a write fell short.
      */
