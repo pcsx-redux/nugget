@@ -26,8 +26,8 @@ SOFTWARE.
 
 #pragma once
 
-#include "common/hardware/irq.h"
 #include "common/hardware/hwregs.h"
+#include "common/hardware/irq.h"
 #include "psyqo/application.hh"
 #include "psyqo/gpu.hh"
 #include "psyqo/hardware/gpu.hh"

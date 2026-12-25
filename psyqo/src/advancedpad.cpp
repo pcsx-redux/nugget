@@ -207,9 +207,9 @@ void psyqo::AdvancedPad::pollBus() {
                 if (dataIn == 0x5a || dataIn == 0x00) {  // Verify idhi byte
                     // To-do: Implement config mode
                     // If the LED was previously forced off, as is the case with xloader, the pad will return 0x00 for
-                    // idhi. Pads that take config commands do this once their Analog button is pushed after one. The pad
-                    // will reset after a few seconds of no activity, but we can't wait that long. For
-                    // now, we can just ignore this and treat it as a normal pad
+                    // idhi. Pads that take config commands do this once their Analog button is pushed after one. The
+                    // pad will reset after a few seconds of no activity, but we can't wait that long. For now, we can
+                    // just ignore this and treat it as a normal pad
 
                     // Set number of half-words to read
                     maxTicks = portDevType[port] & 0x0f;
