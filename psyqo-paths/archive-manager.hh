@@ -246,7 +246,9 @@ class ArchiveManager {
      * The archive can be one of `mkarchive`, or the one that PCSX-Redux's
      * `authoring` tool puts at LBA 23.
      * The callback is always called exactly once, with false if the archive was
-     * not found or could not be read. The scheduled variants fail their task then.
+     * not found or could not be read, or if its index does not fit in memory. The
+     * scheduled variants fail their task then. The name is that of a file on the
+     * disc, such as "DATA.ARC;1", and has to be persistent until then.
      *
      * @param archiveName The path of the archive on the disc, as for
      * `ISO9660Parser::getDirentry`.
@@ -263,8 +265,11 @@ class ArchiveManager {
      * `initialize`.
      */
     psyqo::TaskQueue::Task scheduleInitialize(eastl::string_view archiveName, ISO9660Parser &parser) {
-        setupInitQueue(archiveName, parser, {});
-        return m_queue.schedule();
+        return psyqo::TaskQueue::Task([this, archiveName, parser = &parser](auto task) {
+            setupInitQueue(archiveName, *parser, {});
+            m_task = task;
+            m_queue.run();
+        });
     }
     InitAwaiterWithFilename initialize(eastl::string_view archiveName, ISO9660Parser &parser) {
         return {archiveName, parser, *this};
@@ -288,8 +293,11 @@ class ArchiveManager {
      * archive at a known LBA. See `initialize`.
      */
     psyqo::TaskQueue::Task scheduleInitialize(uint32_t LBA, CDRom &device) {
-        setupInitQueue(LBA, device, {});
-        return m_queue.schedule();
+        return psyqo::TaskQueue::Task([this, LBA, device = &device](auto task) {
+            setupInitQueue(LBA, *device, {});
+            m_task = task;
+            m_queue.run();
+        });
     }
     InitAwaiter initialize(uint32_t LBA, CDRom &device) { return {LBA, device, *this}; }
 
@@ -376,13 +384,15 @@ class ArchiveManager {
      * use an already allocated buffer, they can use this function to set the buffer
      * to be used. That buffer has to hold everything the read writes: whole
      * sectors, and for a compressed file the decompressed size rounded up to 4
-     * bytes plus `getSafeMarginLength()`, if that is more.
+     * bytes plus `getSafeMarginLength()`, if that is more. It has to be 4 bytes
+     * aligned. When its size says that it is too small, the file is not read, which
+     * is reported like any other failure to read it.
      *
      * @param buffer The buffer to be used for the next read operation.
      */
     void setBuffer(Buffer<uint8_t> &&buffer) {
         m_data = eastl::move(buffer);
-        m_stale = false;
+        m_leftBy = 0;
     }
 
     /**
@@ -391,13 +401,16 @@ class ArchiveManager {
      * @details This function reads a file from the archive. The file may
      * be specified by its path, hash, or IndexEntry object. The callback
      * will be called with the data of the file, or an empty buffer if the
-     * file could not be read, is not in the archive, or uses a compression
-     * method without a registered decompressor. The scheduled variants fail
-     * their task then; they hand no data out, so call `setBuffer` with your own
-     * buffer before them, and find the data there. The manager keeps that buffer
-     * until the next call to one of these methods, so a queue which holds the
-     * task can run again. Note that the
-     * template variants of this function should be guaranteed to be computing
+     * file could not be read, is not in the archive, needs more memory than
+     * there is, or uses a compression method without a registered decompressor.
+     * The scheduled variants fail their task then; they hand no data out, so call
+     * `setBuffer` with your own buffer before the task runs, and find the data
+     * there. The manager keeps that buffer until something else is read, so a
+     * queue which holds the task can run again; another task needs `setBuffer`
+     * again. They look the file up when the task runs, so a queue can hold them
+     * behind `scheduleInitialize`, and several of them, with a call to `setBuffer`
+     * in between. The tasks allocate memory to hold their parameters. Note that
+     * the template variants of this function should be guaranteed to be computing
      * the hash of the string at compile time.
      *
      * @param path The path of the file in the archive.
@@ -432,21 +445,13 @@ class ArchiveManager {
      */
     template <unsigned S>
     psyqo::TaskQueue::Task scheduleReadFile(const char (&path)[S], CDRom &device) {
-        setupQueue(getIndexEntry(path), device, {});
-        return m_queue.schedule();
+        return scheduleReadFile(djb::hash<uint64_t>(path), device);
     }
     psyqo::TaskQueue::Task scheduleReadFile(eastl::string_view path, CDRom &device) {
-        setupQueue(getIndexEntry(path), device, {});
-        return m_queue.schedule();
+        return scheduleReadFile(djb::hash<uint64_t>(path.data(), path.size()), device);
     }
-    psyqo::TaskQueue::Task scheduleReadFile(uint64_t hash, CDRom &device) {
-        setupQueue(getIndexEntry(hash), device, {});
-        return m_queue.schedule();
-    }
-    psyqo::TaskQueue::Task scheduleReadFile(const IndexEntry *entry, CDRom &device) {
-        setupQueue(entry, device, {});
-        return m_queue.schedule();
-    }
+    psyqo::TaskQueue::Task scheduleReadFile(uint64_t hash, CDRom &device);
+    psyqo::TaskQueue::Task scheduleReadFile(const IndexEntry *entry, CDRom &device);
     template <unsigned S>
     ReadFileAwaiter readFile(const char (&path)[S], CDRom &device) {
         return {getIndexEntry(path), device, *this};
@@ -504,10 +509,13 @@ class ArchiveManager {
     uint32_t m_filesLBA = 0;  // what the sector offsets of the index count from
     CDRom::ReadRequest m_request;
     eastl::string_view m_archiveName;
+    psyqo::TaskQueue::Task *m_task = nullptr;  // the scheduled operation under way
+    uint32_t m_lastScheduled = 0;
+    uint32_t m_reading = 0;  // which scheduled read that is
+    uint32_t m_leftBy = 0;   // m_data is what this one left, or else 0
     bool m_pending = false;
     bool m_success = false;  // the index is there
     bool m_read = false;     // the last read worked
-    bool m_stale = false;    // m_data is what a scheduled read left
 
     void setupInitQueue(eastl::string_view archiveName, ISO9660Parser &parser, eastl::function<void(bool)> &&callback);
     void setupInitQueue(uint32_t LBA, CDRom &device, eastl::function<void(bool)> &&callback);
@@ -517,7 +525,11 @@ class ArchiveManager {
         return method == IndexEntry::Method::NONE ||
                (method < IndexEntry::Method::COUNT && s_decompressors[toUnderlying(method)]);
     }
-    void setupQueue(const IndexEntry *entry, CDRom &device, eastl::function<void(Buffer<uint8_t> &&)> &&callback);
+    static constexpr uint32_t c_notScheduled = 0xffffffff;
+    void setupQueue(const IndexEntry *entry, CDRom &device, eastl::function<void(Buffer<uint8_t> &&)> &&callback,
+                    uint32_t id = c_notScheduled);
+    void runScheduled(const IndexEntry *entry, CDRom &device, uint32_t id, psyqo::TaskQueue::Task *task);
+    void completeScheduled(bool success);
     uint32_t getIndexSectorCount() const {
         static_assert(sizeof(IndexEntry) == 16, "IndexEntry size is not 16 bytes");
         uint32_t indexSize = (getIndexCount() + 1) * sizeof(IndexEntry);

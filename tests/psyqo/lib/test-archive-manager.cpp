@@ -274,6 +274,114 @@ TEST_CASE("ArchiveManager has no entries before initialization", "[archive]") {
     CHECK(archive.getIndexEntry(uint64_t(5)) == nullptr);
 }
 
+TEST_CASE("ArchiveManager: one queue initializes it and reads two files", "[archive]") {
+    static Disc d;
+    ArchiveManager::registerLZ4Decompressor();
+    alignas(4) static uint8_t first[2048];
+    alignas(4) static uint8_t second[2048];
+    static psyqo::TaskQueue queue;
+    static bool good[2];
+    static unsigned rejected;
+    const bool refused = aborts([]() {
+        queue.startWith(d.archive.scheduleInitialize("TEST.ARC;1", d.parser))
+            .then([](auto task) {
+                d.archive.setBuffer(Buffer<uint8_t>(first, sizeof(first)));
+                task->resolve();
+            })
+            .then(d.archive.scheduleReadFile("raw", d.cdrom))
+            .then([](auto task) {
+                good[0] = __builtin_memcmp(first, "stored", 6) == 0;
+                d.archive.setBuffer(Buffer<uint8_t>(second, sizeof(second)));
+                task->resolve();
+            })
+            .then(d.archive.scheduleReadFile(eastl::string_view("packed"), d.cdrom))
+            .then([](auto task) {
+                good[1] = __builtin_memcmp(second, "abcd", 4) == 0;
+                task->resolve();
+            })
+            .butCatch([](auto) { rejected++; });
+    });
+    REQUIRE_FALSE(refused);
+    // The first of these runs does not get past the initialization.
+    for (unsigned run = 0; run < 3; run++) {
+        good[0] = good[1] = false;
+        rejected = 0;
+        __builtin_memset(first, 0, sizeof(first));
+        __builtin_memset(second, 0, sizeof(second));
+        d.cdrom.m_failAt = run == 0 ? c_archive : 0;
+        queue.run();
+        CHECK(rejected == (run == 0 ? 1u : 0u));
+        CHECK(good[0] == (run != 0));
+        CHECK(good[1] == (run != 0));
+    }
+}
+
+TEST_CASE("ArchiveManager can be used again after a queue that failed before its turn", "[archive]") {
+    static Disc d;
+    static psyqo::TaskQueue queue;
+    static unsigned resolved;
+    auto build = []() {
+        queue.startWith([](auto task) { task->reject(); }).then(d.archive.scheduleInitialize("TEST.ARC;1", d.parser));
+    };
+    build();
+    queue.run();
+    bool refused = aborts(build);
+    REQUIRE_FALSE(refused);
+    REQUIRE(d.initialize("TEST.ARC;1") == 1);
+    refused = aborts(
+        []() { queue.startWith([](auto task) { task->reject(); }).then(d.archive.scheduleReadFile("raw", d.cdrom)); });
+    REQUIRE_FALSE(refused);
+    queue.run();
+    refused = aborts([]() {
+        queue.startWith(d.archive.scheduleReadFile("raw", d.cdrom)).then([](auto task) {
+            resolved++;
+            task->resolve();
+        });
+    });
+    REQUIRE_FALSE(refused);
+    queue.run();
+    CHECK(resolved == 1);
+}
+
+TEST_CASE("ArchiveManager reads nothing that does not fit in the heap", "[archive]") {
+    Disc d;
+    uint32_t* index = reinterpret_cast<uint32_t*>(FakeCDRom::sector(c_archive));
+    const uint32_t files = index[2];
+    // An index of 2 MB.
+    index[2] = 0x20000;
+    CHECK(d.initialize("TEST.ARC;1") == 0);
+    CHECK(d.cdrom.m_nullReads == 0);
+    index[2] = files;
+    REQUIRE(d.initialize("TEST.ARC;1") == 1);
+    // A compressed file takes its decompressed size, 2 MB less a byte here.
+    ArchiveManager::registerLZ4Decompressor();
+    ArchiveManager::IndexEntry entry = *d.archive.getIndexEntry("packed");
+    entry.asArray[2] |= 0x1fffff;
+    d.cdrom.m_lastLBA = 0;
+    size_t size = 1;
+    // This drive would write to where the end of the buffer would be with a start of 0.
+    d.cdrom.m_failAt = c_archive + 2;
+    d.archive.readFile(&entry, d.cdrom, [&](Buffer<uint8_t>&& data) { size = data.size(); });
+    CHECK(size == 0);
+    CHECK(d.cdrom.m_lastLBA == 0);
+}
+
+TEST_CASE("ArchiveManager leaves alone what is behind a buffer that is too small", "[archive]") {
+    Disc d;
+    ArchiveManager::registerLZ4Decompressor();
+    REQUIRE(d.initialize("TEST.ARC;1") == 1);
+    alignas(4) static uint8_t memory[2048];
+    for (const char* name : {"raw", "packed"}) {
+        __builtin_memset(memory, 0x11, sizeof(memory));
+        size_t size = 1;
+        d.archive.setBuffer(Buffer<uint8_t>(memory, 1024));
+        d.archive.readFile(eastl::string_view(name), d.cdrom, [&](Buffer<uint8_t>&& data) { size = data.size(); });
+        CHECK(size == 0);
+        CHECK(memory[1024] == 0x11);
+        CHECK(memory[2047] == 0x11);
+    }
+}
+
 TEST_CASE("ArchiveManager cannot be destroyed in the middle of a read", "[archive][destroyed]") {
     static Disc d;
     alignas(ArchiveManager) static uint8_t storage[sizeof(ArchiveManager)];

@@ -190,6 +190,7 @@ class Buffer {
     const T* begin() const { return m_data; }
     const T* end() const { return m_data + m_size.get<SizeField>(); }
     bool empty() const { return size() == 0; }
+    bool isExternal() const { return m_size.get<IsExternalField>(); }
 
   private:
     T* m_data = nullptr;

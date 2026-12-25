@@ -26,28 +26,32 @@ SOFTWARE.
 
 #include "psyqo-paths/cdrom-loader.hh"
 
+#include "psyqo-paths/src/make-room.hh"
 #include "psyqo/kernel.hh"
+
+namespace {
+
+// What a Buffer can say its size is, in whole sectors.
+constexpr uint32_t c_maxSize = 0xfff800;
+
+}  // namespace
 
 psyqo::paths::CDRomLoader::~CDRomLoader() {
     Kernel::assert(!m_pending, "CDRomLoader destroyed in the middle of a read");
 }
 
 void psyqo::paths::CDRomLoader::setupQueue(eastl::string_view path, psyqo::ISO9660Parser& parser,
-                                           eastl::function<void(Buffer<uint8_t>&&)>&& callback) {
+                                           eastl::function<void(Buffer<uint8_t>&&)>&& callback, uint32_t id) {
     Kernel::assert(!m_pending, "Only one file can be read at a time");
-    // Left over by a scheduled read, in case it ran again.
-    if (m_stale) m_data.clear();
-    m_stale = false;
+    // Left over by a scheduled read, in case it runs again.
+    if (m_leftBy && (m_leftBy != id)) m_data.clear();
+    m_leftBy = 0;
+    m_reading = id;
     m_queue.reset();
     m_pending = true;
+    m_success = false;
     m_path = path;
     m_callback = eastl::move(callback);
-    // A scheduled read can run more than once, so nothing below relies on the first run.
-    m_queue.startWith([this](auto task) {
-        m_pending = true;
-        m_success = false;
-        task->resolve();
-    });
     if (!parser.initialized()) {
         m_queue.then(parser.scheduleInitialize());
     }
@@ -61,8 +65,12 @@ void psyqo::paths::CDRomLoader::setupQueue(eastl::string_view path, psyqo::ISO96
                 task->reject();
                 return;
             }
-            uint32_t size = (m_request.entry.size + 2047) & ~2047;
-            m_data.resize(size);
+            // Rounded up to whole sectors, without wrapping.
+            const uint32_t size = m_request.entry.size;
+            if ((size > c_maxSize) || !makeRoom(m_data, (size + 2047) & ~2047)) {
+                task->reject();
+                return;
+            }
             m_request.buffer = m_data.data();
             task->resolve();
         })
@@ -74,7 +82,14 @@ void psyqo::paths::CDRomLoader::setupQueue(eastl::string_view path, psyqo::ISO96
         .finally([this](auto queue) {
             m_pending = false;
             if (!m_callback) {
-                m_stale = true;
+                // Only a scheduled read has someone to find the data. Otherwise, it was a
+                // coroutine, and that is gone.
+                if (m_reading == c_notScheduled) m_data.clear();
+                m_leftBy = m_data.data() ? m_reading : 0;
+                // Last, since the queue goes on from here, and can start the next read.
+                auto task = m_task;
+                m_task = nullptr;
+                if (task) task->complete(m_success);
                 return;
             }
             // Taken out first: the callback can start the next read.

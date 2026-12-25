@@ -98,27 +98,33 @@ class CDRomLoader {
      * appropriate size for the file being read. However, if the user wants to
      * use an already allocated buffer, they can use this function to set the buffer
      * to be used. That buffer has to hold the size of the file rounded up to
-     * whole sectors of 2048 bytes.
+     * whole sectors of 2048 bytes, and be 4 bytes aligned. When its size says that
+     * it is too small, the file is not read, which is reported like any other
+     * failure to read it.
      *
      * @param buffer The buffer to be used for the next read operation.
      */
     void setBuffer(Buffer<uint8_t> &&buffer) {
         m_data = eastl::move(buffer);
-        m_stale = false;
+        m_leftBy = 0;
     }
 
     /**
      * @brief Reads a file from the CDRom.
      *
-     * @param path The path to the file to read. The view must be persistent
-     * until the callback is called.
+     * @param path The path to the file to read, as it is on the disc, such as
+     * "DATA/LEVEL1.BIN;1": upper case usually, and with the version. The view must be
+     * persistent until the callback is called.
      * @param parser The ISO9660Parser to use for reading the file.
      * @param callback The callback to call when the file is read. The callback
      * will be called with the data of the file, or an empty buffer if the file
-     * could not be read or does not exist. The scheduled variant fails its task
-     * then; it hands no data out, so call `setBuffer` with your own buffer before
-     * it, and find the data there. The loader keeps that buffer until the next
-     * call to one of these methods, so a queue which holds the task can run again.
+     * could not be read, does not exist, or needs more memory than there is. The
+     * scheduled variant fails its task then; it hands no data out, so call
+     * `setBuffer` with your own buffer before the task runs, and find the data
+     * there. The loader keeps that buffer until something else is read, so a queue
+     * which holds the task can run again; another task needs `setBuffer` again. A
+     * queue can hold several of these, with a call to `setBuffer` in between. The
+     * task allocates memory to hold its parameters.
      */
     void readFile(eastl::string_view path, ISO9660Parser &parser,
                   eastl::function<void(Buffer<uint8_t> &&)> &&callback) {
@@ -136,22 +142,29 @@ class CDRomLoader {
      * @param parser The ISO9660Parser to use for reading the file.
      */
     psyqo::TaskQueue::Task scheduleReadFile(eastl::string_view path, ISO9660Parser &parser) {
-        setupQueue(path, parser, {});
-        return m_queue.schedule();
+        return psyqo::TaskQueue::Task([this, path, parser = &parser, id = ++m_lastScheduled](auto task) {
+            setupQueue(path, *parser, {}, id);
+            m_task = task;
+            m_queue.run();
+        });
     }
     ReadFileAwaiter readFile(eastl::string_view path, ISO9660Parser &parser) { return {path, parser, *this}; }
 
   private:
     void setupQueue(eastl::string_view path, ISO9660Parser &parser,
-                    eastl::function<void(Buffer<uint8_t> &&)> &&callback);
+                    eastl::function<void(Buffer<uint8_t> &&)> &&callback, uint32_t id = c_notScheduled);
+    static constexpr uint32_t c_notScheduled = 0xffffffff;
     eastl::function<void(Buffer<uint8_t> &&)> m_callback;
     psyqo::TaskQueue m_queue;
     ISO9660Parser::ReadRequest m_request;
     Buffer<uint8_t> m_data;
     eastl::string_view m_path;
+    psyqo::TaskQueue::Task *m_task = nullptr;  // the scheduled read under way
+    uint32_t m_lastScheduled = 0;
+    uint32_t m_reading = 0;  // which scheduled read that is
+    uint32_t m_leftBy = 0;   // m_data is what this one left, or else 0
     bool m_pending = false;
     bool m_success = false;
-    bool m_stale = false;  // m_data is what a scheduled read left
 };
 
 }  // namespace psyqo::paths

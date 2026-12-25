@@ -28,6 +28,7 @@ SOFTWARE.
 
 #include "EASTL/algorithm.h"
 #include "lz4/lz4.h"
+#include "psyqo-paths/src/make-room.hh"
 #include "psyqo/kernel.hh"
 #include "psyqo/utility-polyfill.h"
 #include "ucl-demo/n2e-d.h"
@@ -70,18 +71,15 @@ void psyqo::paths::ArchiveManager::startInitQueue(eastl::function<void(bool)>&& 
     m_pending = true;
     m_success = false;
     m_initCallback = eastl::move(callback);
-    // A scheduled task can run more than once, so nothing after this relies on the first run.
-    m_queue.startWith([this](auto task) {
-        m_pending = true;
-        m_success = false;
-        task->resolve();
-    });
 }
 
 void psyqo::paths::ArchiveManager::finishInitQueue(CDRom& device) {
     m_queue
         .then([this](auto task) {
-            m_index.resize(2048 / sizeof(IndexEntry));
+            if (!makeRoom(m_index, 2048 / sizeof(IndexEntry))) {
+                task->reject();
+                return;
+            }
             m_request.LBA = m_archiveDirentry.LBA;
             m_request.count = 1;
             m_request.buffer = m_index.data();
@@ -95,7 +93,10 @@ void psyqo::paths::ArchiveManager::finishInitQueue(CDRom& device) {
                 return;
             }
             auto indexSectorCount = getIndexSectorCount();
-            m_index.resize(indexSectorCount * 2048 / sizeof(IndexEntry));
+            if (!makeRoom(m_index, indexSectorCount * 2048 / sizeof(IndexEntry))) {
+                task->reject();
+                return;
+            }
             m_request.count = indexSectorCount;
             m_request.buffer = m_index.data();
             task->resolve();
@@ -117,7 +118,11 @@ void psyqo::paths::ArchiveManager::finishInitQueue(CDRom& device) {
             if (!m_success) m_index.clear();
             auto callback = eastl::move(m_initCallback);
             m_initCallback = nullptr;
-            if (callback) callback(m_success);
+            if (callback) {
+                callback(m_success);
+            } else {
+                completeScheduled(m_success);
+            }
         });
 }
 
@@ -140,11 +145,12 @@ const psyqo::paths::ArchiveManager::IndexEntry* psyqo::paths::ArchiveManager::ge
 }
 
 void psyqo::paths::ArchiveManager::setupQueue(const IndexEntry* entry, CDRom& device,
-                                              eastl::function<void(Buffer<uint8_t>&&)>&& callback) {
+                                              eastl::function<void(Buffer<uint8_t>&&)>&& callback, uint32_t id) {
     Kernel::assert(!m_pending, "Only one action can be performed at a time");
-    // Left over by a scheduled read, in case it ran again.
-    if (m_stale) m_data.clear();
-    m_stale = false;
+    // Left over by a scheduled read, in case it runs again.
+    if (m_leftBy && (m_leftBy != id)) m_data.clear();
+    m_leftBy = 0;
+    m_reading = id;
     m_queue.reset();
     m_pending = true;
     m_callback = eastl::move(callback);
@@ -154,7 +160,11 @@ void psyqo::paths::ArchiveManager::setupQueue(const IndexEntry* entry, CDRom& de
     m_queue.finally([this](auto queue) {
         m_pending = false;
         if (!m_callback) {
-            m_stale = true;
+            // Only a scheduled read has someone to find the data. Otherwise, it was a coroutine,
+            // and that is gone.
+            if (m_reading == c_notScheduled) m_data.clear();
+            m_leftBy = m_data.data() ? m_reading : 0;
+            completeScheduled(m_read);
             return;
         }
         // Taken out first: the callback can start the next read.
@@ -169,18 +179,20 @@ void psyqo::paths::ArchiveManager::setupQueue(const IndexEntry* entry, CDRom& de
         m_queue.then([](auto task) { task->reject(); });
         return;
     }
-    // A scheduled read can run more than once, so nothing below relies on the first run.
     m_queue
         .then([this, entry](auto task) {
-            m_pending = true;
-            m_read = false;
             const uint32_t size = entry->getCompressedSize() * 2048;
             uint32_t total = size;
             if (entry->getCompressionMethod() != IndexEntry::Method::NONE) {
                 const uint32_t needed = ((entry->getDecompSize() + 3) & ~3) + getSafeMarginLength();
                 total = eastl::max<uint32_t>(needed, size);
             }
-            m_data.resize(total);
+            if (!makeRoom(m_data, total)) {
+                task->reject();
+                return;
+            }
+            // The buffer of a scheduled read keeps its size: growing it back for the next run could move it.
+            if (m_callback) m_data.resize(total);
             m_request.LBA = getIndexEntrySectorStart(entry);
             m_request.count = entry->getCompressedSize();
             m_request.buffer = m_data.data() + total - size;
@@ -191,11 +203,35 @@ void psyqo::paths::ArchiveManager::setupQueue(const IndexEntry* entry, CDRom& de
             auto decompress = s_decompressors[toUnderlying(entry->getCompressionMethod())];
             if (decompress) (this->*decompress)(entry);
             uint32_t decompSize = entry->getDecompSize();
-            // The buffer of a scheduled read keeps its size: growing it back for the next run could move it.
             if (decompSize && m_callback) m_data.resize(decompSize);
             m_read = true;
             task->resolve();
         });
+}
+
+psyqo::TaskQueue::Task psyqo::paths::ArchiveManager::scheduleReadFile(uint64_t hash, CDRom& device) {
+    return TaskQueue::Task([this, hash, device = &device, id = ++m_lastScheduled](auto task) {
+        runScheduled(getIndexEntry(hash), *device, id, task);
+    });
+}
+
+psyqo::TaskQueue::Task psyqo::paths::ArchiveManager::scheduleReadFile(const IndexEntry* entry, CDRom& device) {
+    return TaskQueue::Task(
+        [this, entry, device = &device, id = ++m_lastScheduled](auto task) { runScheduled(entry, *device, id, task); });
+}
+
+void psyqo::paths::ArchiveManager::runScheduled(const IndexEntry* entry, CDRom& device, uint32_t id,
+                                                TaskQueue::Task* task) {
+    setupQueue(entry, device, {}, id);
+    m_task = task;
+    m_queue.run();
+}
+
+// Has to come last: the queue the task is in goes on from here, and can start the next operation.
+void psyqo::paths::ArchiveManager::completeScheduled(bool success) {
+    auto task = m_task;
+    m_task = nullptr;
+    if (task) task->complete(success);
 }
 
 void psyqo::paths::ArchiveManager::decompressUCL_NRV2E(const IndexEntry* entry) {

@@ -197,6 +197,105 @@ TEST_CASE("CDRomLoader: the callback can run a queue with the next read", "[cdro
     CHECK(there);
 }
 
+TEST_CASE("CDRomLoader can be used again after a queue that failed before its turn", "[cdrom-loader]") {
+    static Disc d;
+    alignas(4) static uint8_t memory[2048];
+    static unsigned rejected, resolved;
+    static bool ready;
+    static psyqo::TaskQueue queue;
+    auto build = []() {
+        queue.startWith([](auto task) { task->complete(ready); })
+            .then(d.loader.scheduleReadFile("A.TXT;1", d.parser))
+            .then([](auto task) {
+                resolved++;
+                task->resolve();
+            })
+            .butCatch([](auto) { rejected++; });
+    };
+    d.loader.setBuffer(Buffer<uint8_t>(memory, sizeof(memory)));
+    build();
+    queue.run();
+    CHECK(rejected == 1);
+    ready = true;
+    const bool refused = aborts(build);
+    REQUIRE_FALSE(refused);
+    queue.run();
+    CHECK(resolved == 1);
+    CHECK(__builtin_memcmp(memory, "hello", 5) == 0);
+}
+
+TEST_CASE("CDRomLoader: one queue reads two files", "[cdrom-loader]") {
+    static Disc d;
+    alignas(4) static uint8_t first[2048];
+    alignas(4) static uint8_t second[8192];
+    static psyqo::TaskQueue queue;
+    static bool good[2];
+    const bool refused = aborts([]() {
+        queue
+            .startWith([](auto task) {
+                d.loader.setBuffer(Buffer<uint8_t>(first, sizeof(first)));
+                task->resolve();
+            })
+            .then(d.loader.scheduleReadFile("A.TXT;1", d.parser))
+            .then([](auto task) {
+                good[0] = __builtin_memcmp(first, "hello", 5) == 0;
+                d.loader.setBuffer(Buffer<uint8_t>(second, sizeof(second)));
+                task->resolve();
+            })
+            .then(d.loader.scheduleReadFile("B.TXT;1", d.parser))
+            .then([](auto task) {
+                good[1] = (second[0] == 0x42) && (second[8191] == 0x42);
+                task->resolve();
+            });
+    });
+    REQUIRE_FALSE(refused);
+    for (unsigned run = 0; run < 2; run++) {
+        good[0] = good[1] = false;
+        __builtin_memset(first, 0, sizeof(first));
+        __builtin_memset(second, 0, sizeof(second));
+        queue.run();
+        CHECK(good[0]);
+        CHECK(good[1]);
+    }
+}
+
+TEST_CASE("CDRomLoader gives an empty buffer for a file larger than the heap", "[cdrom-loader]") {
+    Disc d;
+    d.cdrom.addFile("BIG.BIN;1", 28, 3 * 1024 * 1024);
+    unsigned calls = 0;
+    size_t size = 1;
+    auto done = [&](Buffer<uint8_t>&& data) {
+        calls++;
+        size = data.size();
+    };
+    d.loader.readFile("BIG.BIN;1", d.parser, done);
+    CHECK(calls == 1);
+    CHECK(size == 0);
+    CHECK(d.cdrom.m_nullReads == 0);
+    d.loader.readFile("A.TXT;1", d.parser, done);
+    CHECK(calls == 2);
+    CHECK(size == 5);
+}
+
+TEST_CASE("CDRomLoader leaves alone what is behind a buffer that is too small", "[cdrom-loader]") {
+    Disc d;
+    alignas(4) static uint8_t memory[8192];
+    __builtin_memset(memory, 0x11, sizeof(memory));
+    size_t size = 1;
+    d.loader.setBuffer(Buffer<uint8_t>(memory, 2048));
+    d.loader.readFile("B.TXT;1", d.parser, [&](Buffer<uint8_t>&& data) { size = data.size(); });
+    CHECK(size == 0);
+    CHECK(memory[2048] == 0x11);
+    CHECK(memory[8191] == 0x11);
+
+    // One that belongs to the loader can grow.
+    bool there = false;
+    d.loader.setBuffer(Buffer<uint8_t>(2048));
+    d.loader.readFile("B.TXT;1", d.parser,
+                      [&](Buffer<uint8_t>&& data) { there = (data.size() == 8192) && (data[8191] == 0x42); });
+    CHECK(there);
+}
+
 TEST_CASE("CDRomLoader cannot be destroyed in the middle of a read", "[cdrom-loader][destroyed]") {
     static Disc d;
     alignas(CDRomLoader) static uint8_t storage[sizeof(CDRomLoader)];
