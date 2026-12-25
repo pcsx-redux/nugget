@@ -41,7 +41,12 @@ namespace {
 
 using namespace psyqo::Monitor;
 
+constexpr uint32_t c_stopBreak = 0x30b;
+
 uint16_t s_caps = 0;
+// The host asked for a stop while the program was stopped for something else.
+// Its frame is gone from the link: the next frame callback acts on this.
+bool s_stopPending = false;
 
 // The registers vector.s saves, as words from 0x100, in the order of the REGS
 // table: r0 to r31, SR, LO, HI. It reloads those with c_reloaded.
@@ -198,7 +203,9 @@ int runCommand(Stop& stop, uint16_t type, const uint16_t* args, unsigned count) 
             if (count < 3) return MON_EBADLEN;
             return setRegister(stop, args[0], word32(1));
         case MON_STOP:
-            // It crossed a stop on the wire.
+            // It crossed a stop on the wire. If that was not the one it asks
+            // for, that one is still to come.
+            if (stop.reason != MON_STOP_INTERRUPT) s_stopPending = true;
             return c_answered;
         default:
             return MON_EBADCMD;
@@ -218,8 +225,11 @@ void serve(Stop& stop) {
     // frame, so whatever is here now is older. A link that always has data must
     // not hold us, hence the limit.
     const auto* driver = psyqo::HostLink::get();
-    for (unsigned left = 1024; left && driver->hasData(); left--) driver->get();
+    for (unsigned left = 1024; left && driver->hasData(); left--) {
+        if (driver->get() == 0) s_stopPending = true;
+    }
     driver->rxClose();
+    if (stop.reason == MON_STOP_INTERRUPT) s_stopPending = false;
     Wire::transportSendEnd();
 
     bool written = false;
@@ -309,6 +319,11 @@ bool exitBreak(uint32_t code) {
     return serveBreak(MON_STOP_BREAKPOINT, *reinterpret_cast<const uint32_t*>(epc), epc);
 }
 
+bool stopBreak(uint32_t code) {
+    if (code != c_stopBreak) return false;
+    return serveBreak(MON_STOP_INTERRUPT, 0, readEPC() + 4);
+}
+
 void requireDriver() {
     psyqo::Kernel::assert(psyqo::HostLink::get() != nullptr, "Monitor: no host link driver installed");
 }
@@ -365,5 +380,22 @@ void psyqo::Monitor::registerCrashReport() {
         if (!Kernel::isKernelTakenOver()) return;
         requireDriver();
         Kernel::Internal::setCrashReport(crashReport);
+    });
+}
+
+void psyqo::Monitor::registerStop() {
+    Kernel::Internal::addInitializer([](Application&) {
+        if (!Kernel::isKernelTakenOver()) return;
+        requireDriver();
+        s_caps |= MON_CAP_STOP;
+        Kernel::queuePsyqoBreakHandler(stopBreak);
+        Kernel::Internal::addOnFrame([]() {
+            if (!s_stopPending) {
+                // transportStopPending also starts with this, after saving a lot of registers.
+                if (!HostLink::get()->hasData()) return;
+                if (!Wire::transportStopPending()) return;
+            }
+            asm volatile("break 14, %0" : : "i"(c_stopBreak) : "memory");
+        });
     });
 }
