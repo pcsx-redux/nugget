@@ -135,10 +135,16 @@ class DynamicBumpAllocator {
  * that the memory is properly reused. Also, don't forget to double buffer the
  * allocator when chaining fragments allocated with it.
  *
- * The allocate method works with both primitives, and custom fragments. It will
- * always return a reference to the allocated fragment.
+ * `allocateFragment<P>(args...)` constructs a primitive `P` in a
+ * `Fragments::SimpleFragment<P>`, and returns a reference to that fragment.
+ * `allocate<T>(args...)` constructs an object of any type, such as another kind
+ * of fragment, and returns a reference to it. Destructors are never called.
+ * `reset()` makes all of the memory available again, and `remaining()`, `used()`
+ * and `capacity()` return sizes in bytes.
  *
  * @tparam N The size of the memory buffer in bytes.
+ * @tparam safety Whether to abort when the memory is full. With `Safe::No`, an
+ * allocation past the end is not detected.
  */
 template <size_t N, Safe safety = Safe::Yes>
 using BumpAllocator = internal::BaseBumpAllocator<typename internal::BumpAllocator<N, safety>, safety>;
@@ -148,7 +154,10 @@ using BumpAllocator = internal::BaseBumpAllocator<typename internal::BumpAllocat
  *
  * @details Same interface as `BumpAllocator`, for when the capacity is only known
  * at runtime. It does not own its storage: the caller provides `size` bytes,
- * 4-byte aligned, which must outlive every fragment allocated from it.
+ * 4-byte aligned, which must outlive every fragment allocated from it. The
+ * constructor takes the address of the storage, and its size.
+ *
+ * @tparam safety Whether to check the storage, and to abort when it is full.
  */
 template <Safe safety = Safe::Yes>
 using DynamicBumpAllocator = internal::BaseBumpAllocator<typename internal::DynamicBumpAllocator<safety>, safety>;

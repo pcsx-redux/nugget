@@ -207,7 +207,7 @@ The major design principle of the PSYQo library is asynchronous callbacks. Most 
 In addition to asynchronous callbacks, there are facilities designed to help writing more readable asynchronous code.
 
 ### Coroutines
-C++20 introduced support for coroutines. Coroutines are a way to write asynchronous code in a synchronous manner. They are a very powerful tool, and can be used to write very readable asynchronous code. [PSYQo has support for these coroutines](https://pcsx-redux.github.io/nugget/d6/d6f/structpsyqo_1_1Coroutine.html), and there is [an example](examples/coroutine-demo) showcasing their usage. One important caveat is that the language will silently and implicitly use memory allocation to store the coroutine state, which may be a problem for some users. This is a limitation of the C++ language, and not of PSYQo.
+C++20 introduced support for coroutines. Coroutines are a way to write asynchronous code in a synchronous manner. They are a very powerful tool, and can be used to write very readable asynchronous code. [PSYQo has support for these coroutines](https://pcsx-redux.github.io/nugget/reference/coroutine/), and there is [an example](examples/coroutine-demo) showcasing their usage. One important caveat is that the language will silently and implicitly use memory allocation to store the coroutine state, which may be a problem for some users. This is a limitation of the C++ language, and not of PSYQo.
 
 In order to properly use coroutines, the function will need to have access to its coroutine object, so passing a pointer as a parameter that can give access to the coroutine object is necessary. The coroutine object can then be used to suspend the coroutine, and to resume it at a later time, usually during scheduled callbacks. For example:
 
@@ -253,12 +253,12 @@ void MyScene::frame() {
 The coroutine object will be in a "done" state after the coroutine has terminated, and can be reused by assigning a new coroutine to it. The `value` method will return the result of the coroutine, and can only be called after the coroutine has terminated. The `resume` method will start the coroutine, or resume it if it has been suspended. The `done` method will return `true` if the coroutine has terminated, and `false` otherwise. The coroutine starts in a suspended state, and must be resumed to begin operations. Resuming a coroutine that has already terminated will have no effect. Resuming a coroutine that is already running will likely end up in corruption of the coroutine state, and will likely result in a crash.
 
 ### Task queue
-If the above coroutine system is too expensive, there is a less capable but more efficient way to still have a readable asynchronous code. The [TaskQueue](https://pcsx-redux.github.io/nugget/d4/db5/classpsyqo_1_1TaskQueue.html) class allows for scheduling in advance a series of synchronous or asynchronous tasks that will be executed sequentially, loosely inspired by the JavaScript Promise system. There is a [an example](examples/task-demo) showcasing its usage.
+If the above coroutine system is too expensive, there is a less capable but more efficient way to still have a readable asynchronous code. The [TaskQueue](https://pcsx-redux.github.io/nugget/reference/task/) class allows for scheduling in advance a series of synchronous or asynchronous tasks that will be executed sequentially, loosely inspired by the JavaScript Promise system. There is a [an example](examples/task-demo) showcasing its usage.
 
 This system does not allow for loops or conditions, but will consume less resources overall than coroutines. It can be beneficial to use this system if the code is not expected to be very complex.
 
 ## Further reading
-The [Tetris](examples/tetris) example has a thorough usage of the library so far, and is a great example of how to use it. The library itself is also thoroughly documented, and the [nugget website](https://pcsx-redux.github.io/nugget/d6/d4a/namespacepsyqo.html) has a render of the doxygen documentation.
+The [Tetris](examples/tetris) example has a thorough usage of the library so far, and is a great example of how to use it. The library itself is also thoroughly documented, and the [nugget website](https://pcsx-redux.github.io/nugget/reference/) has a page for each header.
 
 Since the library is still very new and in flux, please refer to this page often as it is being updated with new concepts.
 

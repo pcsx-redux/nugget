@@ -37,7 +37,8 @@ namespace psyqo {
  * and cannot drive it at the same time: two owners clocking the line at once
  * corrupt each other's transfers. A memory card operation can span many
  * sector transfers over many frames, so it takes this lock for its whole
- * duration, and `AdvancedPad` (and `SimplePad`) consult it each frame.
+ * duration, and `AdvancedPad` consults it each frame. `SimplePad` does not: the
+ * BIOS polls the pads for it, without knowing about this lock.
  *
  * The lock is re-entrant: a filesystem operation holds it across all of its
  * sector transfers even though each blocking sector transfer also takes it.
@@ -94,6 +95,8 @@ class SIO0Bus {
      *
      * @details While open, the pad may poll during the owner's transaction,
      * provided no transfer is in flight. Closed by default.
+     *
+     * @param allow Whether to open it.
      */
     static void allowPollsBetweenTransfers(bool allow) { s_pollWindow = allow; }
 
@@ -115,6 +118,9 @@ class SIO0Bus {
      *
      * @details Used to service a pending poll. A single pad driver registers
      * itself here.
+     *
+     * @param service The function to call.
+     * @param context What it gets as its argument.
      */
     static void setPollService(void (*service)(void *), void *context) {
         s_pollService = service;

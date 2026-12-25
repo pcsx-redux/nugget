@@ -76,22 +76,22 @@ class CDRom {
      * keep track of the current state of the request.
      */
     struct ReadRequest {
-        uint32_t LBA = 0;
-        uint32_t count = 0;
-        void *buffer = nullptr;
+        uint32_t LBA = 0;        ///< The first sector.
+        uint32_t count = 0;      ///< The number of sectors.
+        void *buffer = nullptr;  ///< At least 2048 bytes per sector.
     };
 
     /**
-     * @brief Read a sector from the CDRom.
+     * @brief Read sectors from the CDRom.
      *
      * @details The function will make reasonable attempts at reading the
      * disk, but it is not guaranteed to succeed. Failures may be caused
      * by the disk being faulty, the lid being opened, or no valid disk
      * being present. Only one operation can be in progress at a time.
      *
-     * @param sector The sector to read.
-     * @param buffer The buffer to read into.
-     * @param size The size of the buffer.
+     * @param sector The first sector to read, as an LBA.
+     * @param count The number of sectors to read.
+     * @param buffer The buffer to read into, of 2048 bytes per sector.
      * @param callback The callback to call when the read is done. It will be called
      * from the main thread when possible. Its one argument is a boolean indicating
      * whether the read was successful.
@@ -104,9 +104,9 @@ class CDRom {
      * @details This is a convenience function that will schedule a read operation
      * and return a task that can be waited on.
      *
-     * @param sector The sector to read.
-     * @param buffer The buffer to read into.
-     * @param size The size of the buffer.
+     * @param sector The first sector to read, as an LBA.
+     * @param count The number of sectors to read.
+     * @param buffer The buffer to read into, of 2048 bytes per sector.
      * @return A task that can be queued into a `TaskQueue`
      */
     TaskQueue::Task scheduleReadSectors(uint32_t sector, uint32_t count, void *buffer);
@@ -117,7 +117,8 @@ class CDRom {
      * @details This is a convenience function that will schedule a read operation
      * and return a task that can be waited on. The difference with `scheduleReadSectors`
      * is that this method will read its arguments right before the operation is
-     * processed, so the request data can be filled in at the last moment.
+     * processed, so the request data can be filled in at the last moment. The
+     * request has to stay valid until then.
      *
      * @param[in] request The request to schedule.
      * @return A task that can be queued into a `TaskQueue`
@@ -131,9 +132,9 @@ class CDRom {
      * suspend the coroutine until the read operation is complete. This is
      * meant to be used in conjunction with the `co_await` keyword, in a coroutine.
      *
-     * @param sector The sector to read.
+     * @param sector The first sector to read, as an LBA.
      * @param count The number of sectors to read.
-     * @param buffer The buffer to read into.
+     * @param buffer The buffer to read into, of 2048 bytes per sector.
      * @return ReadSectorsAwaiter The awaitable object to be used with the `co_await` keyword.
      */
     ReadSectorsAwaiter readSectorsForCoroutine(uint32_t sector, uint32_t count, void *buffer) {

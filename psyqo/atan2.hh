@@ -49,6 +49,11 @@ namespace psyqo {
  *
  * The arguments are plain integers and only their ratio matters, so feed it
  * whatever units you have. atan2(5, 5) and atan2(10, 10) agree by construction.
+ * The angle of (0, 0) is 0.
+ *
+ * @param y The y coordinate of the vector.
+ * @param x The x coordinate of the vector.
+ * @return The angle, in fractions of Pi.
  */
 [[nodiscard]] Angle atan2(int32_t y, int32_t x);
 

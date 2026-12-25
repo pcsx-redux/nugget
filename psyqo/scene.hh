@@ -42,6 +42,9 @@ class GPU;
  */
 class Scene {
   public:
+    /**
+     * @brief Why a scene starts: it was pushed, or it is on top again.
+     */
     enum class StartReason { Create, Resume };
     /**
      * @brief Starts the scene.
@@ -60,10 +63,13 @@ class Scene {
      * @brief Renders a frame.
      *
      * @details This method will be called when the scene is active, every time
-     * a new frame is to be rendered.
+     * a new frame is to be rendered. The frame flip happens after it returns.
      */
     virtual void frame() {}
 
+    /**
+     * @brief Why a scene ends: it was popped, or another one was pushed.
+     */
     enum class TearDownReason { Destroy, Pause };
     /**
      * @brief Tears down the scene.
@@ -72,7 +78,7 @@ class Scene {
      * active scene. It is meant to clean up the environment, basically
      * reversing the effects of `start`. The argument will indicate whether
      * the scene is being popped, or if another scene is pushed on the stack.
-     * @param reason The reason why the scene is being torn down. DESTROY or PAUSE.
+     * @param reason The reason why the scene is being torn down. Destroy or Pause.
      */
     virtual void teardown(TearDownReason reason) {}
 

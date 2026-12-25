@@ -37,33 +37,25 @@ extern "C" {
  * @brief Prints a formatted string to a callback.
  *
  * @details This function behaves mostly as you'd expect from a typical
- * printf, with some extra formatting options: The '=' flag (similar to
- * '-') causes the output to be centered in the appropriately sized field.
- * The %b field outputs an integer in binary notation. The %c field now
- * accepts a precision. The character output is repeated by the number
- * of times the precision specifies. The %' field works like %c, but
- * takes as its character the next character of the format string,
- * instead of the next. This is useful for when using the precision
- * modifier. For example, `printf("%.78'-")` prints 78 minus signs, the
- * same as `printf("%.78c", '-')` would. %S will display a string that
- * has its control characters escaped using the caret notation. For
- * example, character 26, also known as EOF, will be displayed as ^Z.
- * %z will display a string, and immediately dispose of it using
- * `libc_free()`. %r will display a number as an English ordinal.
- * For example, 1 will be displayed as "1st", 2 as "2nd", etc...
- * Another difference with normal printf, is that %#x will output
- * "0x0" instead of "0" for the value 0. Last but not least, the %f, %e,
- * and %a format specifiers are expecting fixed point values. The scale
- * of the fixed point value will default to 4096 for %f and %e, and 1024
- * for %a, making it suitable for displaying angles. The scale can be
- * specified using the '/' sign. For instance, "%8.3/255f" will render
- * a fixed point number using 8 characters, with 3 decimal places, and
- * a scale of 255. The %f and %a format specifiers will render the fixed
- * point number as a signed number, while the %e format specifier will
- * render it as an unsigned one. Finally, the callback function will be
- * called with the string to print, and the length of the string. The
- * third argument will be the opaque pointer passed through. The `xprintf`
- * variant is also available.
+ * printf, with these differences:
+ *
+ * - The `=` flag, similar to `-`, centers the output in its field.
+ * - `%b` prints an integer in binary.
+ * - `%c` accepts a precision: how many times the character is repeated.
+ * - `%'` works like `%c`, but takes the next character of the format string.
+ *   `printf("%.78'-")` prints 78 minus signs, as `printf("%.78c", '-')` does.
+ * - `%S` prints a string with its control characters in caret notation.
+ *   Character 26, also known as EOF, becomes `^Z`.
+ * - `%z` prints a string, and releases it with `libc_free()`.
+ * - `%r` prints a number as an English ordinal: 1st, 2nd, and so on.
+ * - `%#x` prints `0x0` for the value 0, and not `0`.
+ * - `%f`, `%e` and `%a` print fixed point values. The scale is 4096 for `%f`
+ *   and `%e`, and 1024 for `%a`, which suits angles. A `/` gives another one:
+ *   `%8.3/255f` prints 8 characters, with 3 decimal places, for a scale of 255.
+ *   `%e` takes the number as an unsigned one, the others as a signed one.
+ *
+ * The callback is called with a piece of the text, its length, and the opaque
+ * pointer.
  *
  * @param func The callback function to use.
  * @param opaque The opaque pointer to pass to the callback.
@@ -99,7 +91,7 @@ int vsprintf(char *buf, const char *fmt, va_list ap);
  * terminating null byte.
  * @param fmt The format string.
  * @param ap The vararg list of arguments.
- * @return int The number of bytes written.
+ * @return int The length of the whole string, also when `n` is too small for it.
  */
 int vsnprintf(char *buf, size_t n, const char *fmt, va_list ap);
 

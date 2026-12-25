@@ -11,8 +11,8 @@ needs without dragging along an emulator or a toolchain.
 `src/mips` tree is this repository.
 
 Read the [doc](doc/README.md) folder for what lives here, and
-[PSYQo's Getting Started](psyqo/GETTING_STARTED.md) for toolchain setup. Generated API
-documentation is at <https://pcsx-redux.github.io/nugget/>.
+[PSYQo's Getting Started](psyqo/GETTING_STARTED.md) for toolchain setup. The guides
+and the reference are also at <https://pcsx-redux.github.io/nugget/>.
 
 Issues and pull requests are welcome here. To talk about PlayStation development,
 hacking and reverse engineering, join the PSX.Dev Discord server:

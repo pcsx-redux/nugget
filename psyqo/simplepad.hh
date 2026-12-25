@@ -46,8 +46,11 @@ namespace psyqo {
 
 class SimplePad {
   public:
-    enum Pad { Pad1, Pad2 };
+    enum Pad { Pad1, Pad2 };  ///< The controller port.
 
+    /**
+     * @brief The buttons of a pad.
+     */
     enum Button {
         Select = 0,
         L3 = 1,
@@ -67,10 +70,13 @@ class SimplePad {
         Square = 15,
     };
 
+    /**
+     * @brief What the event callback receives.
+     */
     struct Event {
         enum { PadConnected, PadDisconnected, ButtonPressed, ButtonReleased } type;
-        Pad pad;
-        Button button;
+        Pad pad;        ///< The pad it is about.
+        Button button;  ///< Only set for `ButtonPressed` and `ButtonReleased`.
     };
 
     /**
@@ -81,7 +87,7 @@ class SimplePad {
      * method of the `Application` class, but rather from the `start` method
      * of the root `Scene` object. Also, there can be interference with
      * the BIOS' memory card functions, so this method is explicit to be
-     * called in the right order.
+     * called in the right order. It aborts if the kernel was taken over.
      */
     void initialize();
 
@@ -90,7 +96,8 @@ class SimplePad {
      *
      * @details The event callback will be called for each pad-related event,
      * such as pad connection / disconnection, or button press / release.
-     * The callback will only be called between frames.
+     * The callback will only be called between frames. Without a callback,
+     * no changes are tracked.
      *
      * Scenes that are calling `setOnEvent` during their `start` method should
      * call `setOnEvent` again in their `teardown` method with the `nullptr`

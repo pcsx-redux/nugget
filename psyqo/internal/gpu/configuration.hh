@@ -26,7 +26,17 @@ SOFTWARE.
 
 #pragma once
 
+/**
+ * @brief The settings for `GPU::initialize`.
+ *
+ * @details Each call to `set` changes one setting and returns the object, so
+ * they can be chained. The defaults are 256 pixels, NTSC, 15 bits, progressive,
+ * and clearing the VRAM.
+ */
 struct psyqo::GPU::Configuration {
+    /**
+     * @brief Sets the width of the picture.
+     */
     Configuration &set(Resolution resolution) {
         if (resolution == Resolution::W368) {
             config.hResolution = HR_EXTENDED;
@@ -50,6 +60,13 @@ struct psyqo::GPU::Configuration {
         }
         return *this;
     }
+
+    /**
+     * @brief Sets the video standard.
+     *
+     * @details With `VideoMode::AUTO`, it is PAL when the BIOS is a European
+     * one, and NTSC otherwise.
+     */
     Configuration &set(VideoMode videoMode) {
         switch (videoMode) {
             case VideoMode::AUTO:
@@ -64,6 +81,10 @@ struct psyqo::GPU::Configuration {
         }
         return *this;
     }
+
+    /**
+     * @brief Sets the format of the pixels sent to the screen.
+     */
     Configuration &set(ColorMode colorMode) {
         switch (colorMode) {
             case ColorMode::C15BITS:
@@ -75,11 +96,19 @@ struct psyqo::GPU::Configuration {
         }
         return *this;
     }
+
+    /**
+     * @brief Sets the number of lines: 240 progressive, or 480 interlaced.
+     */
     Configuration &set(Interlace interlace) {
         config.videoInterlace = interlace == Interlace::INTERLACED ? VI_ON : VI_OFF;
         config.vResolution = interlace == Interlace::INTERLACED ? VR_480 : VR_240;
         return *this;
     }
+
+    /**
+     * @brief Sets whether `GPU::initialize` clears the whole VRAM.
+     */
     Configuration &set(MiscSetting setting) {
         switch (setting) {
             case MiscSetting::CLEAR_VRAM:

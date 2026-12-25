@@ -225,3 +225,70 @@ TEST_CASE("uploading an area without pixels only runs the callback", "[upload]")
     gpu().pumpCallbacks();
     REQUIRE(s_done == 2u);
 }
+
+// --- Transfers of nothing ---
+
+namespace {
+
+unsigned s_called;
+uint32_t s_status;
+
+void recordCall() {
+    s_called++;
+    s_status = Kernel::Internal::getCop0Status();
+}
+
+template <typename Send>
+void checkNothingSent(const char* name, Send&& send) {
+    INFO(name);
+    startTimers();
+    Kernel::fastLeaveCriticalSection();
+    uint32_t before = Kernel::Internal::getCop0Status();
+
+    s_called = 0;
+    send(DMA::FROM_MAIN_LOOP);
+    REQUIRE(Kernel::Internal::getCop0Status() == before);
+    REQUIRE(s_called == 0u);
+    gpu().pumpCallbacks();
+    REQUIRE(s_called == 1u);
+    gpu().pumpCallbacks();
+    REQUIRE(s_called == 1u);
+
+    s_called = 0;
+    send(DMA::FROM_ISR);
+    REQUIRE(Kernel::Internal::getCop0Status() == before);
+    REQUIRE(s_called == 1u);
+    REQUIRE((s_status & 1) == 0u);
+
+    // As from an interrupt handler: interrupts have to stay disabled.
+    s_called = 0;
+    Kernel::fastEnterCriticalSection();
+    send(DMA::FROM_MAIN_LOOP);
+    uint32_t afterQueueing = Kernel::Internal::getCop0Status();
+    send(DMA::FROM_ISR);
+    uint32_t afterCalling = Kernel::Internal::getCop0Status();
+    Kernel::Internal::setCop0Status(before);
+    REQUIRE((afterQueueing & 1) == 0u);
+    REQUIRE((afterCalling & 1) == 0u);
+    REQUIRE(s_called == 1u);
+    gpu().pumpCallbacks();
+    REQUIRE(s_called == 2u);
+}
+
+}  // namespace
+
+TEST_CASE("sendChain() without anything chained returns", "[nothing]") {
+    // Overwritten when the end of a chain goes to a null pointer.
+    volatile uint32_t* zero = nullptr;
+    asm("" : "+r"(zero));
+    uint32_t before = *zero;
+    gpu().sendChain();
+    REQUIRE(*zero == before);
+}
+
+TEST_CASE("transfers of nothing call their callback", "[nothing]") {
+    checkNothingSent("sendChain", [](DMA::DmaCallback from) { gpu().sendChain(recordCall, from); });
+    checkNothingSent("uploadToVRAM", [](DMA::DmaCallback from) {
+        gpu().uploadToVRAM(nullptr, Rect{.pos = {{.x = 0, .y = 0}}, .size = {{.w = 0, .h = 16}}}, recordCall, from);
+    });
+}

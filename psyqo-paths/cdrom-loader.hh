@@ -109,6 +109,16 @@ class CDRomLoader {
         setupQueue(path, parser, eastl::move(callback));
         m_queue.run();
     }
+
+    /**
+     * @brief Creates a task which reads a file from the CDRom.
+     *
+     * @details See `readFile` for how to get at the data.
+     *
+     * @param path The path to the file to read. The view must be persistent
+     * until the task is over.
+     * @param parser The ISO9660Parser to use for reading the file.
+     */
     psyqo::TaskQueue::Task scheduleReadFile(eastl::string_view path, ISO9660Parser &parser) {
         setupQueue(path, parser, {});
         return m_queue.schedule();

@@ -31,6 +31,21 @@ SOFTWARE.
 #include "mips.hh"
 
 namespace Mips {
+/**
+ * @brief Makes the code of MIPS I instructions.
+ *
+ * @details Each function has the name of an instruction, and returns its 32-bit
+ * code. The order of the arguments is that of an assembly source: the
+ * destination comes first, and loads and stores take the offset, then the base
+ * register. Only `jalr` takes the address first, as its destination can be left
+ * out. The functions with one register less use the destination as the
+ * first operand too. `andd`, `orr`, `xorr`, `brk` and `nott` are `and`, `or`,
+ * `xor`, `break` and `not`, which are keywords in C++.
+ *
+ * The offset of a branch is in bytes, from the instruction after the branch.
+ * The address given to `j` and `jal` is a whole address, whose upper 4 bits are
+ * dropped. Nothing checks that the values fit.
+ */
 namespace Encoder {
 
 using Reg = Mips::Reg;
@@ -162,6 +177,12 @@ constexpr uint32_t bne(Reg src, Reg tgt, int16_t offset) {
     o &= 0xffff;
     return iclass(0b000101) | tgtVal(tgt) | srcVal(src) | o;
 }
+
+/**
+ * @brief The `break` instruction.
+ *
+ * @param code The break code, 20 bits.
+ */
 constexpr uint32_t brk(uint32_t code) { return (code << 6) | 0b001101; }
 constexpr uint32_t j(uint32_t addr) { return iclass(0b000010) | ((addr >> 2) & 0x03ffffff); }
 constexpr uint32_t jal(uint32_t addr) { return iclass(0b000011) | ((addr >> 2) & 0x03ffffff); }
@@ -238,7 +259,15 @@ constexpr uint32_t rfe() { return 0x42000010; }
 
 // pseudo
 constexpr uint32_t nop() { return 0; }
+
+/**
+ * @brief Loads a signed 16-bit value, as `addiu` from `$zero`.
+ */
 constexpr uint32_t li(Reg tgt, int16_t value) { return addiu(tgt, Reg::R0, value); }
+
+/**
+ * @brief Loads an unsigned 16-bit value, as `ori` from `$zero`.
+ */
 constexpr uint32_t liu(Reg tgt, uint16_t value) { return ori(tgt, Reg::R0, value); }
 constexpr uint32_t move(Reg tgt, Reg src) { return addu(tgt, Reg::R0, src); }
 constexpr uint32_t nott(Reg tgt, Reg src) { return nor(tgt, src, Reg::R0); }

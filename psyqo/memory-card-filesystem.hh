@@ -72,8 +72,8 @@ class GPU;
  *
  * The `SIO0Bus` is owned for the entire transaction. `AdvancedPad` keeps
  * polling between sector transfers, while the card is deselected, and defers
- * a poll that falls during one until it ends (see the `MemoryCard` warning:
- * this filesystem is usable with `AdvancedPad` only, never `SimplePad`).
+ * a poll that falls during one until it ends. As for `MemoryCard`, this
+ * filesystem is usable with `AdvancedPad` only, never `SimplePad`.
  */
 class MemoryCardFileSystem {
   public:
@@ -86,18 +86,18 @@ class MemoryCardFileSystem {
      * frames animate (1 = static).
      */
     struct Icon {
-        uint8_t frameCount;      // 1..3
-        uint16_t clut[16];       // 16-colour palette, BGR555
-        uint8_t pixels[3][128];  // up to 3 frames of 16x16 4bpp
+        uint8_t frameCount;      ///< 1..3
+        uint16_t clut[16];       ///< 16-colour palette, BGR555
+        uint8_t pixels[3][128];  ///< up to 3 frames of 16x16 4bpp
     };
 
     /**
      * @brief A directory listing entry.
      */
     struct FileEntry {
-        char name[21];          // null-terminated Sony filename
-        uint16_t sizeInBlocks;  // 1..15
-        uint8_t firstBlock;     // 1..15
+        char name[21];          ///< null-terminated Sony filename
+        uint16_t sizeInBlocks;  ///< 1..15
+        uint8_t firstBlock;     ///< 1..15
     };
 
     /**
@@ -112,10 +112,16 @@ class MemoryCardFileSystem {
      * 16x16 4bpp bitmap.
      */
     struct FileInfo {
-        uint8_t title[65];  // 64-byte Shift-JIS title field + NUL
-        Icon icon;          // palette + up to 3 animation frames
+        uint8_t title[65];  ///< 64-byte Shift-JIS title field + NUL
+        Icon icon;          ///< palette + up to 3 animation frames
     };
 
+    /**
+     * @brief Creates the filesystem on top of a memory card driver.
+     *
+     * @param card The driver, which has to outlive this object. It has to be
+     * prepared with `MemoryCard::prepare` before any operation.
+     */
     explicit MemoryCardFileSystem(MemoryCard &card) : m_card(card) {}
 
     /**
@@ -133,8 +139,12 @@ class MemoryCardFileSystem {
 
     /**
      * @brief Determines whether a usable, formatted card is present.
-     * @return Via the callback: Error::OK if formatted, Error::NoCard if
+     *
+     * @details The callback gets Error::OK if formatted, Error::NoCard if
      * absent, Error::NotFormatted if present but not a Sony card.
+     *
+     * @param port The port of the card.
+     * @param callback Called from the main loop, with the result.
      */
     void getCardState(Port port, eastl::function<void(Error)> &&callback);
 
@@ -146,6 +156,9 @@ class MemoryCardFileSystem {
      * the first sector of blocks 2, 4 and 8 is written (zeroed), so that a
      * stale copy of the header there cannot make the card read as smaller
      * than it is.
+     *
+     * @param port The port of the card.
+     * @param callback Called from the main loop, with the result.
      */
     void format(Port port, eastl::function<void(Error)> &&callback);
 
@@ -154,8 +167,10 @@ class MemoryCardFileSystem {
      *
      * @details On a 64KiB card the count only covers blocks 1..7.
      *
+     * @param port The port of the card.
      * @param outFreeBlocks Receives the count. Must stay valid until the
      * callback fires.
+     * @param callback Called from the main loop, with the result.
      */
     void getFreeBlockCount(Port port, uint32_t *outFreeBlocks, eastl::function<void(Error)> &&callback);
 
@@ -165,11 +180,14 @@ class MemoryCardFileSystem {
      * @details An interrupted `writeFile` can leave two files of the same name;
      * both are listed.
      *
+     * @param port The port of the card.
      * @param out An array to receive up to `maxEntries` entries. Must stay
      * valid until the callback fires.
+     * @param maxEntries The number of entries there is room for in `out`.
      * @param outCount Receives the number of files found (may exceed
      * `maxEntries`, in which case only `maxEntries` were written). Must stay
      * valid until the callback fires.
+     * @param callback Called from the main loop, with the result.
      */
     void listFiles(Port port, FileEntry *out, uint32_t maxEntries, uint32_t *outCount,
                    eastl::function<void(Error)> &&callback);
@@ -180,10 +198,12 @@ class MemoryCardFileSystem {
      * @details A missing file is not an error: the callback gets Error::OK
      * and *outExists is false. Error::FileNotFound is never returned.
      *
+     * @param port The port of the card.
      * @param name The Sony filename to look up. Must stay valid until the
      * callback fires.
      * @param outExists Receives the answer. Must stay valid until the
      * callback fires.
+     * @param callback Called from the main loop, with the result.
      */
     void fileExists(Port port, const char *name, bool *outExists, eastl::function<void(Error)> &&callback);
 
@@ -195,12 +215,15 @@ class MemoryCardFileSystem {
      * frames. The caller is responsible for knowing the logical length of its
      * own payload (typically via a small header it embeds in `data`).
      *
+     * @param port The port of the card.
      * @param name The Sony filename to read. Must stay valid until the
      * callback fires.
      * @param buffer Receives up to `maxLen` payload bytes. Must stay valid
      * until the callback fires.
+     * @param maxLen The size of `buffer`, in bytes.
      * @param outLen Receives the number of payload bytes available (capped at
      * `maxLen`). Must stay valid until the callback fires.
+     * @param callback Called from the main loop, with the result.
      */
     void readFile(Port port, const char *name, void *buffer, uint32_t maxLen, uint32_t *outLen,
                   eastl::function<void(Error)> &&callback);
@@ -214,10 +237,12 @@ class MemoryCardFileSystem {
      * counterpart to `writeFile`'s title and icon; it reads only the file's
      * first block, never the payload.
      *
+     * @param port The port of the card.
      * @param name The Sony filename to look up. Must stay valid until the
      * callback fires.
      * @param out Receives the title and icon. Must stay valid until the
      * callback fires.
+     * @param callback Called from the main loop, with the result.
      */
     void readFileInfo(Port port, const char *name, FileInfo *out, eastl::function<void(Error)> &&callback);
 
@@ -255,14 +280,18 @@ class MemoryCardFileSystem {
      * BIOS, use the one in the lowest block, which can be the old one. The next
      * `writeFile` or `deleteFile` of that name removes the extra one.
      *
+     * @param port The port of the card.
      * @param name The Sony filename (up to 20 characters). The pointer must
      * stay valid until the callback fires.
      * @param title The save title, as a UTF-8 string, encoded to the 64-byte
      * Shift-JIS field the BIOS manager displays, with printable ASCII promoted
-     * to its fullwidth form. Must stay valid until the callback fires.
+     * to its fullwidth form. For anything else than ASCII, call
+     * `Sjis::registerFullTitleEncoder()` of `common/util/sjis-title-encoder.hh`
+     * once before. Must stay valid until the callback fires.
      * @param icon The save icon. Copied, so it need not outlive the call.
      * @param data The payload bytes. Must stay valid until the callback fires.
      * @param dataLen The number of payload bytes.
+     * @param callback Called from the main loop, with the result.
      */
     void writeFile(Port port, const char *name, const char *title, const Icon &icon, const void *data, uint32_t dataLen,
                    eastl::function<void(Error)> &&callback);
@@ -273,8 +302,10 @@ class MemoryCardFileSystem {
      * @details If an interrupted `writeFile` left two files of that name, both
      * are deleted.
      *
+     * @param port The port of the card.
      * @param name The Sony filename to delete. Must stay valid until the
      * callback fires.
+     * @param callback Called from the main loop, with the result.
      */
     void deleteFile(Port port, const char *name, eastl::function<void(Error)> &&callback);
 
@@ -287,15 +318,89 @@ class MemoryCardFileSystem {
     // is supported, and the remaining queued callbacks still run once each, in
     // order.
 
+    /**
+     * @brief Determines whether a usable, formatted card is present, and waits
+     * for the end.
+     *
+     * @details See `getCardState`. Timers and callbacks run in the meantime.
+     *
+     * @return Error::OK on success.
+     */
     Error getCardStateBlocking(GPU &gpu, Port port);
+
+    /**
+     * @brief Writes a fresh, empty Sony filesystem to the card, and waits for
+     * the end.
+     *
+     * @details See `format`. Timers and callbacks run in the meantime.
+     *
+     * @return Error::OK on success.
+     */
     Error formatBlocking(GPU &gpu, Port port);
+
+    /**
+     * @brief Counts the free 8KiB blocks, and waits for the end.
+     *
+     * @details See `getFreeBlockCount`. Timers and callbacks run in the
+     * meantime.
+     *
+     * @return Error::OK on success.
+     */
     Error getFreeBlockCountBlocking(GPU &gpu, Port port, uint32_t *outFreeBlocks);
+
+    /**
+     * @brief Lists the files on the card, and waits for the end.
+     *
+     * @details See `listFiles`. Timers and callbacks run in the meantime.
+     *
+     * @return Error::OK on success.
+     */
     Error listFilesBlocking(GPU &gpu, Port port, FileEntry *out, uint32_t maxEntries, uint32_t *outCount);
+
+    /**
+     * @brief Reports whether a named file exists, and waits for the end.
+     *
+     * @details See `fileExists`. Timers and callbacks run in the meantime.
+     *
+     * @return Error::OK on success.
+     */
     Error fileExistsBlocking(GPU &gpu, Port port, const char *name, bool *outExists);
+
+    /**
+     * @brief Reads the payload of a file, and waits for the end.
+     *
+     * @details See `readFile`. Timers and callbacks run in the meantime.
+     *
+     * @return Error::OK on success.
+     */
     Error readFileBlocking(GPU &gpu, Port port, const char *name, void *buffer, uint32_t maxLen, uint32_t *outLen);
+
+    /**
+     * @brief Reads a file's title and icon, and waits for the end.
+     *
+     * @details See `readFileInfo`. Timers and callbacks run in the meantime.
+     *
+     * @return Error::OK on success.
+     */
     Error readFileInfoBlocking(GPU &gpu, Port port, const char *name, FileInfo *out);
+
+    /**
+     * @brief Creates or overwrites a file, and waits for the end.
+     *
+     * @details See `writeFile`. Timers and callbacks run in the meantime.
+     *
+     * @return Error::OK on success.
+     */
     Error writeFileBlocking(GPU &gpu, Port port, const char *name, const char *title, const Icon &icon,
                             const void *data, uint32_t dataLen);
+
+    /**
+     * @brief Deletes a file, freeing all of its blocks, and waits for the end.
+     *
+     * @details See `deleteFile`. Timers and callbacks run in the meantime.
+     *
+     * @return Error::OK on success.
+     */
     Error deleteFileBlocking(GPU &gpu, Port port, const char *name);
 
   private:

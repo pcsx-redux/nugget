@@ -1,0 +1,75 @@
+/* The colors of the PlayStation programming book, https://learn.consoledev.net/. */
+
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #23292b;
+  --md-primary-bg-color: #f4f1e8;
+  --md-primary-bg-color--light: #f4f1e8b3;
+  --md-accent-fg-color: #b3560a;
+  --md-accent-fg-color--transparent: #b3560a14;
+  --md-default-bg-color: #fbf9f4;
+  --md-default-fg-color: #22282a;
+  --md-default-fg-color--light: #525b5e;
+  --md-default-fg-color--lighter: #a9afac;
+  --md-default-fg-color--lightest: #22282a14;
+  --md-typeset-a-color: #0c6b45;
+  --md-code-bg-color: #f1ede2;
+  --md-code-fg-color: #2a3133;
+  --md-footer-bg-color: #23292b;
+  --md-footer-bg-color--dark: #1c2123;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-hue: 190;
+  --md-primary-fg-color: #1a1f21;
+  --md-primary-bg-color: #e8e6dc;
+  --md-primary-bg-color--light: #e8e6dcb3;
+  --md-accent-fg-color: #ffb454;
+  --md-accent-fg-color--transparent: #ffb45418;
+  --md-default-bg-color: #15191b;
+  --md-default-fg-color: #dcdcd2;
+  --md-default-fg-color--light: #a3aaa6;
+  --md-default-fg-color--lighter: #5d6664;
+  --md-default-fg-color--lightest: #dcdcd21a;
+  --md-typeset-a-color: #6fdc9c;
+  --md-code-bg-color: #1e2426;
+  --md-code-fg-color: #dcdcd2;
+  --md-footer-bg-color: #111416;
+  --md-footer-bg-color--dark: #0d1011;
+}
+
+:root {
+  --md-text-font: "Avenir Next", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial;
+}
+
+.md-typeset h1 {
+  color: var(--md-default-fg-color);
+  font-weight: 700;
+}
+
+.md-typeset h2 {
+  font-weight: 700;
+  margin-top: 2.4em;
+  padding-top: 0.6em;
+  border-top: 0.05rem solid var(--md-default-fg-color--lightest);
+}
+
+.md-typeset h3 {
+  font-weight: 700;
+  margin-top: 2em;
+}
+
+.md-typeset .include {
+  color: var(--md-default-fg-color--light);
+  margin-top: -0.6em;
+}
+
+.md-typeset table:not([class]) {
+  border: 0;
+  font-size: 0.72rem;
+}
+
+.md-typeset table:not([class]) th {
+  background: none;
+  font-weight: 600;
+  min-width: 0;
+}

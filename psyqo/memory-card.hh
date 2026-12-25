@@ -51,18 +51,23 @@ class GPU;
  * see `MemoryCardFileSystem` for a Sony-compatible filesystem built on top
  * of it. It supports both memory card ports.
  *
- * Each sector transfer is a self-contained synchronous SIO0 exchange, the
- * same proven approach `AdvancedPad` uses to talk to the bus. The Controller
- * interrupt is masked for the duration of a transfer so that nothing else on
- * the bus (a BIOS pad handler, for instance) steals the bytes, and its prior
- * mask state is restored afterwards. As with the rest of psyqo, the class is
+ * A sector transfer is driven by the Controller interrupt: each acknowledge
+ * from the card raises it, and its handler sends the next byte. The interrupt is
+ * masked outside of the transfers. As with the rest of psyqo, the class is
  * meant to be used as a singleton, typically held by the `Application`.
  *
- * Following the conventions of `CDRomDevice`, every operation comes in four
+ * `AdvancedPad` can be used at the same time: it does not poll while a transfer
+ * is in flight (see `SIO0Bus`). `SimplePad` cannot, as the BIOS polls the pads
+ * for it on the same bus, whether there is a transfer or not.
+ *
+ * Following the conventions of `CDRomDevice`, reading and writing come in four
  * forms: a callback variant, a `*Blocking` variant, a coroutine-friendly
  * awaiter, and a `TaskQueue::Task` scheduler. A single sector transfer is
  * short (a few milliseconds), so the blocking variants do not need a `GPU`
- * to pump events.
+ * to pump events. A transfer only starts once the bus has been idle for 263
+ * scanlines, about one frame, since the previous one. The blocking variants
+ * wait for this too. A transfer that fails in a way that may be temporary is
+ * tried up to 3 times.
  */
 class MemoryCard {
   public:
@@ -73,23 +78,23 @@ class MemoryCard {
      * one of these, and `errorMessage` turns it into a human readable string.
      */
     enum class Error : uint8_t {
-        OK = 0,             // No error.
-        NoCard,             // No card present / no acknowledge on the bus.
-        NotFormatted,       // Card is present but is not a valid Sony card.
-        BadChecksum,        // A frame checksum did not match.
-        BadSector,          // The card reported a bad / out of range sector.
-        Timeout,            // The card stopped acknowledging mid-transfer.
-        Unconnected,        // The port could not be selected.
-        ProtocolError,      // Unexpected response byte from the card.
-        DirectoryFull,      // No free directory entry for a new file.
-        OutOfSpace,         // Not enough free blocks for a file.
-        FileNotFound,       // The requested file does not exist.
-        FileExists,         // Reserved, not currently returned: writeFile replaces an existing file.
-        NameTooLong,        // The filename exceeds 20 characters.
-        FileTooLarge,       // The payload would not fit in 15 blocks.
-        SerializeOverflow,  // The serialized payload exceeded the buffer.
-        BadData,            // The payload header / structure is corrupt.
-        BadPort,            // The port argument is invalid.
+        OK = 0,             ///< No error.
+        NoCard,             ///< No card present / no acknowledge on the bus.
+        NotFormatted,       ///< Card is present but is not a valid Sony card.
+        BadChecksum,        ///< A frame checksum did not match.
+        BadSector,          ///< The card reported a bad / out of range sector.
+        Timeout,            ///< The card stopped acknowledging mid-transfer.
+        Unconnected,        ///< The port could not be selected.
+        ProtocolError,      ///< Unexpected response byte from the card.
+        DirectoryFull,      ///< No free directory entry for a new file.
+        OutOfSpace,         ///< Not enough free blocks for a file.
+        FileNotFound,       ///< The requested file does not exist.
+        FileExists,         ///< Reserved, not currently returned: writeFile replaces an existing file.
+        NameTooLong,        ///< The filename exceeds 20 characters.
+        FileTooLarge,       ///< The payload would not fit in 15 blocks.
+        SerializeOverflow,  ///< The serialized payload exceeded the buffer.
+        BadData,            ///< The payload header / structure is corrupt.
+        BadPort,            ///< The port argument is invalid.
     };
 
     /**
@@ -98,11 +103,11 @@ class MemoryCard {
     enum class Port : unsigned { Port0 = 0, Port1 = 1 };
 
     // Geometry constants.
-    static constexpr uint32_t c_sectorSize = 128;      // bytes per sector / frame
-    static constexpr uint32_t c_sectorCount = 1024;    // sectors per card
-    static constexpr uint32_t c_blockSize = 8192;      // bytes per block
-    static constexpr uint32_t c_blockCount = 16;       // blocks per card
-    static constexpr uint32_t c_sectorsPerBlock = 64;  // sectors per block
+    static constexpr uint32_t c_sectorSize = 128;      ///< bytes per sector / frame
+    static constexpr uint32_t c_sectorCount = 1024;    ///< sectors per card
+    static constexpr uint32_t c_blockSize = 8192;      ///< bytes per block
+    static constexpr uint32_t c_blockCount = 16;       ///< blocks per card
+    static constexpr uint32_t c_sectorsPerBlock = 64;  ///< sectors per block
 
     static constexpr uint32_t sectorSize() { return c_sectorSize; }
     static constexpr uint32_t sectorCount() { return c_sectorCount; }
@@ -118,8 +123,7 @@ class MemoryCard {
      * @brief Prepares the SIO0 bus for memory card access.
      *
      * @details Should be called once from `Application::prepare`. It is safe
-     * to also use `AdvancedPad` / `SimplePad` alongside this; they share the
-     * bus and access is naturally serialized on the main thread.
+     * to also use `AdvancedPad` alongside this, but not `SimplePad`.
      */
     void prepare();
 
@@ -146,19 +150,68 @@ class MemoryCard {
     /**
      * @brief Probes the card for presence.
      *
-     * @return Error::OK if a card acknowledges on the given port,
-     * Error::NoCard otherwise.
+     * @details This reads sector 0, so it takes as long as a read.
+     *
+     * @param port The port to look at.
+     * @return Error::OK if a card answers on the given port, Error::NoCard if
+     * nothing does, or the error of the read otherwise, such as Error::Timeout.
      */
     Error probeBlocking(Port port);
 
     // --- Callback variants -------------------------------------------------
-    // One transfer at a time: from the call until its callback runs, another
-    // call of any kind is an error, and asserts.
+    /**
+     * @brief Reads a single 128-byte sector.
+     *
+     * @details One transfer at a time: from the call until its callback runs,
+     * another call of any kind is an error, and asserts.
+     *
+     * @param port The port to read from.
+     * @param sector The sector index (0..1023).
+     * @param buffer A buffer of at least 128 bytes. Must stay valid until the
+     * callback fires.
+     * @param callback Called from the main loop, with the result.
+     */
     void readSector(Port port, uint16_t sector, void *buffer, eastl::function<void(Error)> &&callback);
+
+    /**
+     * @brief Writes a single 128-byte sector.
+     *
+     * @details One transfer at a time, as for `readSector`.
+     *
+     * @param port The port to write to.
+     * @param sector The sector index (0..1023).
+     * @param buffer A buffer of at least 128 bytes. Must stay valid until the
+     * callback fires.
+     * @param callback Called from the main loop, with the result.
+     */
     void writeSector(Port port, uint16_t sector, const void *buffer, eastl::function<void(Error)> &&callback);
 
     // --- TaskQueue schedulers ---------------------------------------------
+
+    /**
+     * @brief Creates a task which reads a single 128-byte sector.
+     *
+     * @param port The port of the card.
+     * @param sector The sector index (0..1023).
+     * @param buffer A buffer of at least 128 bytes. Must stay valid until the
+     * task is over.
+     * @param resultOut Receives the result, unless it is null.
+     * @return A task that can be queued into a `TaskQueue`. It is rejected if
+     * the transfer fails.
+     */
     TaskQueue::Task scheduleReadSector(Port port, uint16_t sector, void *buffer, Error *resultOut);
+
+    /**
+     * @brief Creates a task which writes a single 128-byte sector.
+     *
+     * @param port The port of the card.
+     * @param sector The sector index (0..1023).
+     * @param buffer A buffer of at least 128 bytes. Must stay valid until the
+     * task is over.
+     * @param resultOut Receives the result, unless it is null.
+     * @return A task that can be queued into a `TaskQueue`. It is rejected if
+     * the transfer fails.
+     */
     TaskQueue::Task scheduleWriteSector(Port port, uint16_t sector, const void *buffer, Error *resultOut);
 
     // --- Coroutine-friendly awaiters --------------------------------------

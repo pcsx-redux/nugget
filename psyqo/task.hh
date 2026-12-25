@@ -82,9 +82,10 @@ class TaskQueue {
      * @brief Sets the exception handler.
      *
      * @details This method will set the exception handler. The exception
-     * handler will be called if any of the tasks in the queue throws an
-     * exception. The exception handler will be called with the task queue
-     * as its argument. Calling this while the queue is running is undefined
+     * handler will be called if any of the tasks in the queue calls its
+     * `reject` method, or `complete` with `false`. This is not about C++
+     * exceptions, which are disabled. The exception handler will be called
+     * with the task queue as its argument. Calling this while the queue is running is undefined
      * behavior.
      *
      */
@@ -111,8 +112,8 @@ class TaskQueue {
      * @brief Runs the task queue.
      *
      * @details This method will start running the queue. The queue will
-     * continue to run until all tasks have been executed, or until an
-     * exception is thrown. This method can be called multiple times, in
+     * continue to run until all tasks have been executed, or until one
+     * of them is rejected. This method can be called multiple times, in
      * order to execute the whole queue multiple times. Calling this
      * while the queue is already running is undefined behavior.
      *
@@ -124,6 +125,9 @@ class TaskQueue {
      *
      * @details This method will enable embedding the queue into another
      * one. Exceptions will be cascading.
+     *
+     * @return A task which runs this queue, and is resolved or rejected with
+     * it. The queue has to outlive it.
      */
     Task schedule();
 
@@ -184,6 +188,8 @@ class TaskQueue {
          * either call resolve() or reject() depending on the value of the
          * first argument.
          *
+         * @param success Whether to resolve the task.
+         *
          */
         void complete(bool success) {
             if (success) {
@@ -202,10 +208,12 @@ class TaskQueue {
     /**
      * @brief Creates a delayed task.
      *
-     * @details This method is a convenience method to create a task that will
-     * be executed after a delay. The delay is specified in microseconds.
+     * @details This method is a convenience method to create a task that
+     * resolves after a delay, so the next task in the queue starts then. The
+     * delay is specified in microseconds, and counts from when the task starts.
      *
      * @param delay The delay in microseconds.
+     * @param gpu The GPU object, whose timers are used.
      */
     static Task DelayedTask(uint32_t delay, GPU &);
 

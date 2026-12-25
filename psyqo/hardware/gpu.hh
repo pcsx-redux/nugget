@@ -30,7 +30,14 @@ SOFTWARE.
 
 namespace psyqo::Hardware::GPU {
 
+/**
+ * @brief GP0 when written, for commands and data. GPUREAD when read.
+ */
 extern Register<0x0810> Data;
+
+/**
+ * @brief GP1 when written, for display and DMA settings. GPUSTAT when read.
+ */
 extern Register<0x0814> Ctrl;
 
 }  // namespace psyqo::Hardware::GPU
