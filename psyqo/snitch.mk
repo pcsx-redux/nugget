@@ -12,7 +12,7 @@ CPPFLAGS += -I$(SNITCHDIR)../../third_party/snitch
 include $(SNITCHDIR)../../psyqo/psyqo.mk
 
 $(SNITCHDIR)libsnitch.a: FORCE
-	$(MAKE) -C $(SNITCHDIR) BUILD=$(BUILD)
+	$(MAKE) -C $(SNITCHDIR) TARGET=snitch TYPE=library BINDIR= BUILD=$(BUILD)
 
 # The suite's name in the report, from TARGET.
 $(TARGET)-suite-name.o: $(SNITCHDIR)suite-name.c
@@ -22,7 +22,7 @@ endif
 	$(CC) $(ARCHFLAGS) -DSNITCH_SUITE=$(TARGET) -c -o $@ $<
 
 clean::
-	$(MAKE) -C $(SNITCHDIR) clean
+	$(MAKE) -C $(SNITCHDIR) TARGET=snitch TYPE=library BINDIR= clean
 
 .PHONY: clean FORCE
 endif
