@@ -182,7 +182,8 @@ enum class IRQ : unsigned {
  *
  * @details Interrupts are disabled, the message and the location are printed on
  * the debug console, and the program stays in an endless loop. When
- * `PSYQO_RELEASE` is defined, nothing is printed. A host is only told that the
+ * `PSYQO_RELEASE` is defined, nothing is printed. After `takeOverKernel` a
+ * console only prints them with `Monitor::install`. A host is only told that the
  * application stopped if `Monitor::registerCrashReport` is used.
  *
  * @param msg The message to print.
@@ -206,10 +207,13 @@ enum class IRQ : unsigned {
  * This means the application will no longer be able to call any of the
  * kernel functions, and will have to rely on the psyqo kernel instead.
  * Debugging features from third party addons which hook into the kernel
- * will no longer work. Most calls to the kernel will either be no-ops or
- * will crash the application. Most notably, only the `printf` call will
- * be redirected to psyqo's printf, but will not be printing anywhere, so
- * only emulators hooking into A0 calls will be able to see the output.
+ * will no longer work: a resident debug monitor loses PCDRV, the console
+ * text and the crash reports. The monitor in `psyqo/monitor.hh` gives them
+ * back to a program that installs it. Most calls to the kernel will either
+ * be no-ops or will crash the application. Most notably, only the `printf`
+ * call will be redirected to psyqo's printf, but without the monitor it will
+ * not be printing anywhere, so only emulators hooking into A0 calls will be
+ * able to see the output.
  *
  * Disabling the kernel is a one-way operation, and cannot be undone.
  * The kernel will be taken over before the first call to `prepare`.
@@ -222,9 +226,10 @@ enum class IRQ : unsigned {
  * The first 4kB of memory is reserved for the psyqo kernel.
  *
  * It is noteworthy that while the pros of taking over the kernel are
- * significant, the cons are also significant. The loss of debugging,
- * flexibility, and retail kernel features may not be worth it for most
- * application cases, and should be considered carefully.
+ * significant, the cons are also significant. The loss of flexibility, of
+ * retail kernel features, and of the debugging features that the monitor
+ * does not have, may not be worth it for most application cases, and should
+ * be considered carefully.
  *
  * Last but not least, like with most psyqo features, the added payload
  * to the binary to support the feature will only occur if this function
@@ -389,7 +394,8 @@ void queueCallbackFromISR(eastl::function<void()>&& lambda);
  * 16 categories by psyqo, from 0 to 15. It is also worth noting that
  * category 0 is usually reserved for pcdrv, category 7 is reserved
  * by the compiler to emit division by zero checks, and psyqo uses
- * category 14 for its own purposes. Only one handler can be set per
+ * category 14 for its own purposes. `Monitor::install` takes the
+ * categories 0 and 4. Only one handler can be set per
  * category, and trying to set a handler for a category that already
  * has a handler will cause an assertion failure.
  *
@@ -403,7 +409,7 @@ void setBreakHandler(unsigned category, eastl::function<bool(uint32_t)>&& handle
  * @brief Queues a break handler for psyqo's reserved category.
  *
  * @details There can be several of them, called in the order they were queued,
- * until one returns true.
+ * until one returns true. `Monitor::registerStop` uses the code 0x30b.
  *
  * @param handler The handler to call when a break occurs.
  */
