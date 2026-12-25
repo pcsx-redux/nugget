@@ -134,6 +134,8 @@ This will enable a release build of the library and your binary with [LTO](https
 # Profiling
 [profiler.hh](profiler.hh) times scopes into a ring buffer: install a `psyqo::Profiler::Buffer` once, then put `PSYQO_PROFILE_SCOPE("name")` at the top of any block to time. PCSX-Redux reads the buffer live and draws it as a timeline; on a console, `psyqo::Profiler::dumpPCDRV` writes it to a host file. See the [profiler](examples/profiler) example.
 
+`gpu().dumpDisplayPCDRV("screen.bmp")` writes a screenshot to a host file, and `gpu().dumpVRAMPCDRV("vram.bmp")` all of the VRAM. Both work in PCSX-Redux with `-pcdrv`, and on a console under a debug monitor with a PCDRV host, such as psxmon.
+
 # Further reading
 Moving on to the [Concepts](CONCEPTS.md) page is the next step in understanding how the library functions. The library itself is also thoroughly documented, and the [nugget website](https://pcsx-redux.github.io/nugget/) has these guides and a page for each header.
 
