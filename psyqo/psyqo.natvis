@@ -4,41 +4,41 @@
         psyqo types
     -->
     <Type Name="psyqo::FixedPoint&lt;10,*,*&gt;">
-        <DisplayString>{value / 1024.0} pi</DisplayString>
+        <DisplayString>{value / (double)$T3} pi</DisplayString>
         <Expand>
             <Item Name="[raw]">value</Item>
-            <Item Name="[value]">value / 1024.0</Item>
-            <Item Name="[degrees]">value / 1024.0 * 180.0</Item>
+            <Item Name="[value]">value / (double)$T3</Item>
+            <Item Name="[degrees]">value / (double)$T3 * 180.0</Item>
         </Expand>
     </Type>
-    <Type Name="psyqo::FixedPoint&lt;12,*,*&gt;">
-        <DisplayString>{value / 4096.0}</DisplayString>
+    <Type Name="psyqo::FixedPoint&lt;*,*,*&gt;">
+        <DisplayString>{value / (double)$T3}</DisplayString>
         <Expand>
             <Item Name="[raw]">value</Item>
         </Expand>
     </Type>
     <Type Name="psyqo::Vector&lt;2,*,*&gt;">
-        <DisplayString>({x.value / 4096.0}, {y.value / 4096.0})</DisplayString>
+        <DisplayString>({x.value / (double)(1u &lt;&lt; $T2)}, {y.value / (double)(1u &lt;&lt; $T2)})</DisplayString>
         <Expand>
-            <Item Name="x">x.value / 4096.0</Item>
-            <Item Name="y">y.value / 4096.0</Item>
+            <Item Name="x">x.value / (double)(1u &lt;&lt; $T2)</Item>
+            <Item Name="y">y.value / (double)(1u &lt;&lt; $T2)</Item>
         </Expand>
     </Type>
     <Type Name="psyqo::Vector&lt;3,*,*&gt;">
-        <DisplayString>({x.value / 4096.0}, {y.value / 4096.0}, {z.value / 4096.0})</DisplayString>
+        <DisplayString>({x.value / (double)(1u &lt;&lt; $T2)}, {y.value / (double)(1u &lt;&lt; $T2)}, {z.value / (double)(1u &lt;&lt; $T2)})</DisplayString>
         <Expand>
-            <Item Name="x">x.value / 4096.0</Item>
-            <Item Name="y">y.value / 4096.0</Item>
-            <Item Name="z">z.value / 4096.0</Item>
+            <Item Name="x">x.value / (double)(1u &lt;&lt; $T2)</Item>
+            <Item Name="y">y.value / (double)(1u &lt;&lt; $T2)</Item>
+            <Item Name="z">z.value / (double)(1u &lt;&lt; $T2)</Item>
         </Expand>
     </Type>
     <Type Name="psyqo::Vector&lt;4,*,*&gt;">
-        <DisplayString>({x.value / 4096.0}, {y.value / 4096.0}, {z.value / 4096.0}, {w.value / 4096.0})</DisplayString>
+        <DisplayString>({x.value / (double)(1u &lt;&lt; $T2)}, {y.value / (double)(1u &lt;&lt; $T2)}, {z.value / (double)(1u &lt;&lt; $T2)}, {w.value / (double)(1u &lt;&lt; $T2)})</DisplayString>
         <Expand>
-            <Item Name="x">x.value / 4096.0</Item>
-            <Item Name="y">y.value / 4096.0</Item>
-            <Item Name="z">z.value / 4096.0</Item>
-            <Item Name="w">w.value / 4096.0</Item>
+            <Item Name="x">x.value / (double)(1u &lt;&lt; $T2)</Item>
+            <Item Name="y">y.value / (double)(1u &lt;&lt; $T2)</Item>
+            <Item Name="z">z.value / (double)(1u &lt;&lt; $T2)</Item>
+            <Item Name="w">w.value / (double)(1u &lt;&lt; $T2)</Item>
         </Expand>
     </Type>
     <Type Name="psyqo::Matrix33">
@@ -62,14 +62,16 @@
     <Type Name="psyqo::paths::ArchiveManager::IndexEntry">
         <DisplayString Condition="((asArray[3] &gt;&gt; 29) &amp; 0x7) == 1">#{hash,x} raw={asArray[2] &amp; 0x1FFFFF} UCL {(asArray[3] &gt;&gt; 19) &amp; 0x3FF}sec @sec{asArray[3] &amp; 0x7FFFF}</DisplayString>
         <DisplayString Condition="((asArray[3] &gt;&gt; 29) &amp; 0x7) == 2">#{hash,x} raw={asArray[2] &amp; 0x1FFFFF} LZ4 {(asArray[3] &gt;&gt; 19) &amp; 0x3FF}sec @sec{asArray[3] &amp; 0x7FFFF}</DisplayString>
+        <DisplayString Condition="((asArray[3] &gt;&gt; 29) &amp; 0x7) == 3">#{hash,x} stream {asArray[2]}sec @sec{asArray[3] &amp; 0x7FFFF}</DisplayString>
         <DisplayString>#{hash,x} raw={asArray[2] &amp; 0x1FFFFF} stored {(asArray[3] &gt;&gt; 19) &amp; 0x3FF}sec @sec{asArray[3] &amp; 0x7FFFF}</DisplayString>
         <Expand>
             <Item Name="hash">hash</Item>
-            <Item Name="[decompSize bytes]">asArray[2] &amp; 0x1FFFFF</Item>
-            <Item Name="[padding bytes]">(asArray[2] &gt;&gt; 21) &amp; 0x7FF</Item>
+            <Item Name="[decompSize bytes]" Condition="((asArray[3] &gt;&gt; 29) &amp; 0x7) != 3">asArray[2] &amp; 0x1FFFFF</Item>
+            <Item Name="[padding bytes]" Condition="((asArray[3] &gt;&gt; 29) &amp; 0x7) != 3">(asArray[2] &gt;&gt; 21) &amp; 0x7FF</Item>
             <Item Name="[sectorOffset]">asArray[3] &amp; 0x7FFFF</Item>
-            <Item Name="[compressedSize sectors]">(asArray[3] &gt;&gt; 19) &amp; 0x3FF</Item>
-            <Item Name="[method 0=none 1=ucl 2=lz4]">(asArray[3] &gt;&gt; 29) &amp; 0x7</Item>
+            <Item Name="[stream sectors]" Condition="((asArray[3] &gt;&gt; 29) &amp; 0x7) == 3">asArray[2]</Item>
+            <Item Name="[compressedSize sectors]" Condition="((asArray[3] &gt;&gt; 29) &amp; 0x7) != 3">(asArray[3] &gt;&gt; 19) &amp; 0x3FF</Item>
+            <Item Name="[method 0=none 1=ucl 2=lz4 3=stream]">(asArray[3] &gt;&gt; 29) &amp; 0x7</Item>
         </Expand>
     </Type>
     <!--
@@ -123,7 +125,7 @@
             <Item Name="[length]" Condition="!!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)">mPair.mFirst.heap.mnSize</Item>
             <Item Name="[capacity]" Condition="!!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)">(mPair.mFirst.heap.mnCapacity &amp; ~kHeapMask)</Item>
             <Item Name="[value]" Condition="!!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)">mPair.mFirst.heap.mpBegin,sb</Item>
-            <Item Name="[length]" Condition="!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)">mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize</Item>
+            <Item Name="[length]" Condition="!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)">SSOLayout::SSO_CAPACITY - mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize</Item>
             <Item Name="[capacity]" Condition="!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)">SSOLayout::SSO_CAPACITY</Item>
             <Item Name="[value]" Condition="!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)">mPair.mFirst.sso.mData,sb</Item>
             <Item Name="[uses heap]">!!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)</Item>
@@ -136,7 +138,7 @@
             <Item Name="[length]" Condition="!!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)">mPair.mFirst.heap.mnSize</Item>
             <Item Name="[capacity]" Condition="!!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)">(mPair.mFirst.heap.mnCapacity &amp; ~kHeapMask)</Item>
             <Item Name="[value]" Condition="!!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)">mPair.mFirst.heap.mpBegin,su</Item>
-            <Item Name="[length]" Condition="!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)">mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize</Item>
+            <Item Name="[length]" Condition="!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)">SSOLayout::SSO_CAPACITY - mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize</Item>
             <Item Name="[capacity]" Condition="!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)">SSOLayout::SSO_CAPACITY</Item>
             <Item Name="[value]" Condition="!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)">mPair.mFirst.sso.mData,su</Item>
             <Item Name="[uses heap]">!!(mPair.mFirst.sso.mRemainingSizeField.mnRemainingSize &amp; kSSOMask)</Item>
@@ -271,25 +273,25 @@
         </Expand>
     </Type>
     <Type Name="eastl::SListBase&lt;*&gt;">
-        <DisplayString Condition="mNode.mpNext == 0">[0] {{}}</DisplayString>
-        <DisplayString Condition="mNode.mpNext != 0 &amp;&amp; mNode.mpNext-&gt;mpNext == 0">[1]
+        <DisplayString Condition="mNodeAllocator.mFirst.mpNext == 0">[0] {{}}</DisplayString>
+        <DisplayString Condition="mNodeAllocator.mFirst.mpNext != 0 &amp;&amp; mNodeAllocator.mFirst.mpNext-&gt;mpNext == 0">[1]
         {{
-            {((eastl::SListNode&lt;$T1&gt;*)mNode.mpNext)-&gt;mValue}
+            {((eastl::SListNode&lt;$T1&gt;*)mNodeAllocator.mFirst.mpNext)-&gt;mValue}
         }}</DisplayString>
-        <DisplayString Condition="mNode.mpNext != 0 &amp;&amp; mNode.mpNext-&gt;mpNext != 0 &amp;&amp; mNode.mpNext-&gt;mpNext-&gt;mpNext == 0">[2]
+        <DisplayString Condition="mNodeAllocator.mFirst.mpNext != 0 &amp;&amp; mNodeAllocator.mFirst.mpNext-&gt;mpNext != 0 &amp;&amp; mNodeAllocator.mFirst.mpNext-&gt;mpNext-&gt;mpNext == 0">[2]
         {{
-            {((eastl::SListNode&lt;$T1&gt;*)mNode.mpNext)-&gt;mValue},
-            {((eastl::SListNode&lt;$T1&gt;*)mNode.mpNext-&gt;mpNext)-&gt;mValue}
+            {((eastl::SListNode&lt;$T1&gt;*)mNodeAllocator.mFirst.mpNext)-&gt;mValue},
+            {((eastl::SListNode&lt;$T1&gt;*)mNodeAllocator.mFirst.mpNext-&gt;mpNext)-&gt;mValue}
         }}</DisplayString>
-        <DisplayString Condition="mNode.mpNext != 0 &amp;&amp; mNode.mpNext-&gt;mpNext != 0 &amp;&amp; mNode.mpNext-&gt;mpNext-&gt;mpNext != 0">[?]
+        <DisplayString Condition="mNodeAllocator.mFirst.mpNext != 0 &amp;&amp; mNodeAllocator.mFirst.mpNext-&gt;mpNext != 0 &amp;&amp; mNodeAllocator.mFirst.mpNext-&gt;mpNext-&gt;mpNext != 0">[?]
         {{
-            {((eastl::SListNode&lt;$T1&gt;*)mNode.mpNext)-&gt;mValue},
-            {((eastl::SListNode&lt;$T1&gt;*)mNode.mpNext-&gt;mpNext)-&gt;mValue},
+            {((eastl::SListNode&lt;$T1&gt;*)mNodeAllocator.mFirst.mpNext)-&gt;mValue},
+            {((eastl::SListNode&lt;$T1&gt;*)mNodeAllocator.mFirst.mpNext-&gt;mpNext)-&gt;mValue},
             ...
         }}</DisplayString>
         <Expand>
             <LinkedListItems>
-                <HeadPointer>mNode.mpNext</HeadPointer>
+                <HeadPointer>mNodeAllocator.mFirst.mpNext</HeadPointer>
                 <NextPointer>mpNext</NextPointer>
                 <ValueNode>((eastl::SListNode&lt;$T1&gt;*)this)-&gt;mValue</ValueNode>
             </LinkedListItems>
@@ -389,9 +391,9 @@
             <Synthetic Name="NOTE!">
                 <DisplayString>It is possible to expand parents that do not exist.</DisplayString>
             </Synthetic>
-            <Item Name="Parent">*(eastl::rbtree_node&lt;$T2&gt;*)(mpNodeParent.value &amp; (~uintptr_t(1)))</Item>
-            <Item Name="Left">*(eastl::rbtree_node&lt;$T2&gt;*)mpNodeLeft</Item>
-            <Item Name="Right">*(eastl::rbtree_node&lt;$T2&gt;*)mpNodeRight</Item>
+            <Item Name="Parent">*(eastl::rbtree_node&lt;$T1&gt;*)mpNodeParent</Item>
+            <Item Name="Left">*(eastl::rbtree_node&lt;$T1&gt;*)mpNodeLeft</Item>
+            <Item Name="Right">*(eastl::rbtree_node&lt;$T1&gt;*)mpNodeRight</Item>
         </Expand>
     </Type>
     <Type Name="eastl::rbtree_iterator&lt;*&gt;">

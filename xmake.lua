@@ -42,7 +42,7 @@ rule("ps-exe", function()
         local binary = target:data("nugget.ps-exe.binary")
         local input = binary:targetfile()
         local output = target:targetfile()
-        local sp = target:values("ps-exe.sp") or 0x801fff00
+        local spvalue = target:values("ps-exe.sp")
         depend.on_changed(function()
             local elf = io.readfile(input, {encoding = "binary"})
             local function u16(offset) return string.unpack("<I2", elf, offset + 1) end
@@ -88,7 +88,8 @@ rule("ps-exe", function()
                     local strtab = shdr(sh.link).offset
                     for entry = sh.offset, sh.offset + sh.size - 16, 16 do
                         local name = string.unpack("z", elf, strtab + u32(entry) + 1)
-                        if name == "__heap_start" or name == "__stack_start" or name == "__stack_reserve" then
+                        if name == "__heap_start" or name == "__stack_start" or name == "__stack_reserve"
+                            or name == "_sp" or name == "__sp" then
                             symbols[name] = u32(entry + 4)
                         end
                     end
@@ -101,6 +102,8 @@ rule("ps-exe", function()
                 raise("nugget: %s has a .psexe.tag of %d bytes, more than 96", input, #tag)
             end
             local reserve = symbols.__stack_reserve or 0
+            -- Like ps-exe.ld: _sp when the program defines it, else what the script makes of RAM_SIZE.
+            local sp = spvalue or symbols._sp or symbols.__sp or 0x801fff00
             local info = "NGTB" .. string.pack("<I2I2I4I4I4", 1, 128, symbols.__heap_start,
                 (symbols.__stack_start - reserve) & 0xffffffff, reserve)
                 .. string.rep("\0", 12) .. tag .. string.rep("\0", 96 - #tag)
@@ -121,7 +124,7 @@ rule("ps-exe", function()
             os.mkdir(path.directory(output))
             io.writefile(output, header .. table.concat(image), {encoding = "binary"})
             print("ps-exe %s", output)
-        end, {files = input, values = {tostring(sp)}})
+        end, {files = input, values = {tostring(spvalue)}})
     end)
 end)
 
@@ -155,11 +158,25 @@ rule("nugget", function()
         -- checks these and drops them on compilers that lack the option.
         target:add("cxflags", "-fno-fuse-ops-with-volatile-access")
         target:add("ldflags", "-fno-fuse-ops-with-volatile-access")
+        -- The ps-exe rule reads the symbols, and the stock release modes strip
+        -- them unless something else is already set.
+        if not target:get("strip") then
+            target:set("strip", "none")
+        end
     end)
     before_config(function(target)
         if target:get("kind") == "binary" then
             target:add("deps", "nugget.crt")
-            if target:values("c++") then
+            -- C++ needs the startup code that runs constructors. The "c++" value
+            -- decides when it is set, else the sources do.
+            local cxx = target:values("c++")
+            if cxx == nil then
+                for _, file in ipairs(target:sourcefiles()) do
+                    local ext = path.extension(file)
+                    cxx = cxx or ext == ".cpp" or ext == ".cc" or ext == ".cxx"
+                end
+            end
+            if cxx then
                 target:add("files", path.join(mips, "common", "crt0", "crt0cxx.s"))
                 target:add("files", path.join(mips, "common", "crt0", "cxxglue.c"))
             else

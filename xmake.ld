@@ -139,6 +139,8 @@ SECTIONS {
 
     __heap_start = __heap_base;
 
+    ASSERT(__stack_reserve == 0 || __heap_start + __stack_reserve <= __stack_start, "xmake.ld: the program leaves less than __stack_reserve bytes for the stack")
+
     . = ADDR(.text) - 0x800;
     __end = .;
 
