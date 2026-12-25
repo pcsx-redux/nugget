@@ -25,6 +25,7 @@ SOFTWARE.
 */
 #include "common/hardware/dma.h"
 #include "common/hardware/hwregs.h"
+#include "common/hardware/pcsxhw.h"
 #include "common/psxlibc/device.h"
 #include "common/psxlibc/ioctl.h"
 #include "common/psxlibc/setjmp.h"
@@ -979,6 +980,23 @@ CESTER_TEST(two_consoles, test_instance,
     cester_assert_int_eq(1, results[1]);
     cester_assert_uint_eq(PSXDTTYPE_CHAR | PSXDTTYPE_CONS, flags[0]);
     cester_assert_uint_eq(PSXDTTYPE_CHAR, flags[1]);
+)
+
+// The serial console's function gives the number of characters it sent. It waits
+// for the port, so only in the emulator, where one that is not there is ready.
+// That port also has a character to read all the time, so nothing else here.
+CESTER_TEST(serial_console_write, test_instance,
+    static struct File file;
+    if (!pcsx_present()) return;
+    consoleStart("");
+    B0(0x48, "tty");
+    A0(0x98, 0);
+    file.flags = 2;
+    file.count = 3;
+    file.buffer = "abc";
+    int three = A0(0x5d, &file, PSXWRITE);
+    consoleStop();
+    cester_assert_int_eq(3, three);
 )
 
 // The functions of the devices, called directly. No other unit than 0 and 1 of

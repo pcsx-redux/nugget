@@ -146,7 +146,8 @@ static __attribute__((section(".ramtext"))) void ttyPutChar(int c) {
 }
 
 __attribute__((section(".ramtext"))) int dev_tty_action(struct File *file, enum FileAction action) {
-    int count = file->count;
+    const int size = file->count;
+    int count = size;
     switch (action) {
         case PSXREAD:
             while (count > 0) {
@@ -157,10 +158,11 @@ __attribute__((section(".ramtext"))) int dev_tty_action(struct File *file, enum 
                         syscall_cdevscan();
                     } while (s_circ.start == s_circ.end);
                 }
-                if (s_circ.start == s_circ.end) return count - file->count;
+                if (s_circ.start == s_circ.end) return size - file->count;
                 *file->buffer++ = syscall_circgetc(&s_circ);
                 count = --file->count;
             }
+            count = size - file->count;
             break;
         case PSXWRITE:
             if ((file->flags & PSXF_WRITE) != 0) {
@@ -168,6 +170,7 @@ __attribute__((section(".ramtext"))) int dev_tty_action(struct File *file, enum 
                     ttyPutChar(*file->buffer++);
                     count = --file->count;
                 }
+                count = size - file->count;
                 break;
             }
         default:
