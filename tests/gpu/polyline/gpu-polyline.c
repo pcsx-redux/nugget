@@ -41,7 +41,8 @@ SOFTWARE.
 // i.e. nibble 3 (bits 12-15) AND nibble 7 (bits 28-31) both equal 0x5. The
 // terminator is recognized on the FIRST word of a vertex - the position
 // word for a flat poly-line (GP0(0x48)), the color word for gouraud
-// (GP0(0x58)). A single matching nibble is not enough. Note 0x55555555 also
+// (GP0(0x58)). It only counts after the first two vertices. A single matching
+// nibble is not enough. Note 0x55555555 also
 // satisfies the mask, which is why the common terminator works.
 //
 // Method: draw white segments into a sentinel-cleared region. Each attempt
