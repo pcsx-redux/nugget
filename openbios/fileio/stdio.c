@@ -165,7 +165,13 @@ int psxread(int fd, void* buffer, int size) {
     return ret;
 }
 
-int psxwrite(int fd, void* buffer, int size) {
+static __attribute__((noinline, long_call)) void reportOffset() {
+    romsyscall_printf("offset not on block boundary");
+}
+
+// What runs for every character written to the console is in RAM. From the ROM
+// one took 5000 cycles, where the retail kernel takes 600.
+__attribute__((section(".ramtext"))) int psxwrite(int fd, void* buffer, int size) {
     struct File* file = getFileFromHandle(fd);
     if (!file || file->flags == 0) {
         psxerrno = PSXEBADF;
@@ -185,7 +191,7 @@ int psxwrite(int fd, void* buffer, int size) {
         if (device->flags & PSXDTTYPE_BLOCK) {
             int blockSize = device->blockSize;
             if (file->offset % blockSize) {
-                romsyscall_printf("offset not on block boundary");
+                reportOffset();
                 return -1;
             }
             file->count /= blockSize;
@@ -214,7 +220,7 @@ int psxclose(int fd) {
     return fd;
 }
 
-int psxioctl(int fd, int cmd, int arg) {
+__attribute__((section(".ramtext"))) int psxioctl(int fd, int cmd, int arg) {
     struct File* file = getFileFromHandle(fd);
     uint32_t flags;
     if (!file || !(flags = file->flags)) {
@@ -249,7 +255,7 @@ int psxputc(int c, int fd) {
     return psxwrite(fd, &ch, 1);
 }
 
-void psxputchar(int c) {
+__attribute__((section(".ramtext"))) void psxputchar(int c) {
     if (c == '\t') {
         do {
             psxputchar(' ');
@@ -322,7 +328,7 @@ char* psxgets(char* const s) {
     return s;
 }
 
-void psxputs(const char* s) {
+__attribute__((section(".ramtext"))) void psxputs(const char* s) {
     if (!s) s = "<NULL>";
     char c;
     while ((c = *s++)) {
