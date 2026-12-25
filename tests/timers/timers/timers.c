@@ -451,7 +451,7 @@ CESTER_TEST(timerDotclock256NTSC, timer_tests,
     cester_assert_cmp(dpl, >=, 341 - 1); cester_assert_cmp(dpl, <=, 341 + 1);
 )
 
-/* 256px PAL: 3406/10 = 340.6 -> 340 */
+/* 256px PAL: 3405/10 = 340.5 -> 340 */
 CESTER_TEST(timerDotclock256PAL, timer_tests,
     struct DisplayModeConfig cfg = { HR_256, VR_240, VM_PAL, CD_15BITS, VI_OFF, HRE_NORMAL };
     setDisplayMode(&cfg);
@@ -473,7 +473,7 @@ CESTER_TEST(timerDotclock320NTSC, timer_tests,
     cester_assert_cmp(dpl, >=, 426 - 1); cester_assert_cmp(dpl, <=, 426 + 1);
 )
 
-/* 320px PAL: 3406/8 = 425.75 -> 426 (only mode that rounds up) */
+/* 320px PAL: 3405/8 = 425.6 -> 426 (only mode that rounds up) */
 CESTER_TEST(timerDotclock320PAL, timer_tests,
     struct DisplayModeConfig cfg = { HR_320, VR_240, VM_PAL, CD_15BITS, VI_OFF, HRE_NORMAL };
     setDisplayMode(&cfg);
@@ -495,7 +495,7 @@ CESTER_TEST(timerDotclock512NTSC, timer_tests,
     cester_assert_cmp(dpl, >=, 682 - 1); cester_assert_cmp(dpl, <=, 682 + 1);
 )
 
-/* 512px PAL: 3406/5 = 681.2 -> 681 */
+/* 512px PAL: 3405/5 = 681 */
 CESTER_TEST(timerDotclock512PAL, timer_tests,
     struct DisplayModeConfig cfg = { HR_512, VR_240, VM_PAL, CD_15BITS, VI_OFF, HRE_NORMAL };
     setDisplayMode(&cfg);
@@ -517,7 +517,7 @@ CESTER_TEST(timerDotclock640NTSC, timer_tests,
     cester_assert_cmp(dpl, >=, 853 - 1); cester_assert_cmp(dpl, <=, 853 + 1);
 )
 
-/* 640px PAL: 3406/4 = 851.5 -> 851 */
+/* 640px PAL: 3405/4 = 851.25 -> 851 */
 CESTER_TEST(timerDotclock640PAL, timer_tests,
     struct DisplayModeConfig cfg = { HR_640, VR_240, VM_PAL, CD_15BITS, VI_OFF, HRE_NORMAL };
     setDisplayMode(&cfg);
@@ -539,7 +539,7 @@ CESTER_TEST(timerDotclock368NTSC, timer_tests,
     cester_assert_cmp(dpl, >=, 487 - 1); cester_assert_cmp(dpl, <=, 487 + 1);
 )
 
-/* 368px PAL: 3406/7 = 486.57 -> 486 */
+/* 368px PAL: 3405/7 = 486.4 -> 486 */
 CESTER_TEST(timerDotclock368PAL, timer_tests,
     struct DisplayModeConfig cfg = { HR_256, VR_240, VM_PAL, CD_15BITS, VI_OFF, HRE_368 };
     setDisplayMode(&cfg);
