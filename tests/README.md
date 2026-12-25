@@ -12,7 +12,7 @@ A README in each group says for every test what it checks, how much that matters
 
 Levels 1 and 2 name the game, the issue or the ordinary code that they rest on. Start with level 1 of `cpu/`.
 
-A test is a plain ps-exe that needs nothing from PCSX-Redux, unless its row says so. It prints with the BIOS function putchar (B0h, function 3Dh), so show that output. Most print a summary at the end, such as `Synthesis: SUCCESS Tests: 32 | Passing: 32 | Failing: 0`; the pattern for each test is in `run-emulator.sh`. After that they run `break` with code 4 and the exit code in $a0. Build them without `PCSX_TESTS=true`: that setting leaves out the cases that PCSX-Redux fails.
+A test is a plain ps-exe that needs nothing from PCSX-Redux. Exceptions are some in `tooling/`, and tests whose row says so. It prints with the BIOS function putchar (B0h, function 3Dh), so show that output. Most print a summary at the end, such as `Synthesis: SUCCESS Tests: 32 | Passing: 32 | Failing: 0`; the pattern for each test is in `run-emulator.sh`. After that they run `break` with code 4 and the exit code in $a0. Build them without `PCSX_TESTS=true`: that setting leaves out the cases that PCSX-Redux fails.
 
 ## Groups
 
