@@ -56,6 +56,14 @@ A toolchain will need to be installed before any of the projects can be built. T
 
 Use the `Makefile` in each project to build that project. `cube` and [the PsyQ alloc-tracker one](../psyq/examples/alloc-tracker) are the exceptions: they link against the converted Sony libraries, which have to be produced locally first. See [psyq](../psyq/README.md).
 
+The [documentation site](https://pcsx-redux.github.io/nugget/) is made from the guides and from the comments in the headers. To see it with your changes, with Doxygen and Python installed:
+
+```sh
+pip install -r doc/site/requirements.txt
+doc/site/generate.py site-build
+mkdocs serve -f site-build/mkdocs.yml
+```
+
 The header of the PS-X EXE files these builds produce carries an info block, described in [psexe-header.md](psexe-header.md).
 
 ## Who
