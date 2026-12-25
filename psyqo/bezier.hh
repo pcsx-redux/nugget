@@ -30,6 +30,9 @@ SOFTWARE.
 
 namespace psyqo {
 
+/**
+ * @brief Cubic Bezier curves, computed in software.
+ */
 namespace Bezier {
 
 /**
@@ -46,7 +49,7 @@ struct Weights {
  * not drift toward it. Three are rounded to nearest, and the one of the end point
  * that `t` is closest to is what remains.
  *
- * @param t The point on the curve to sample, from 0.0 to 1.0.
+ * @param t The point on the curve to sample, from 0.0 to 1.0. It is not checked.
  * @return Weights The weights of the start, the two control points, and the end.
  */
 constexpr Weights weights(FixedPoint<> t) {
@@ -76,10 +79,22 @@ constexpr Weights weights(FixedPoint<> t) {
  * @param b Control point 1.
  * @param c Control point 2.
  * @param d End of the Bezier curve.
- * @param t The point on the curve to sample, from 0.0 to 1.0.
+ * @param t The point on the curve to sample, from 0.0 to 1.0. It is not checked.
  * @return Vec2 The point on the curve at t.
  */
 Vec2 cubic(const Vec2& a, const Vec2& b, const Vec2& c, const Vec2& d, FixedPoint<> t);
+
+/**
+ * @brief Cubic Bezier curve helper function, for 3D points.
+ *
+ * @param a Start of the Bezier curve.
+ * @param b Control point 1.
+ * @param c Control point 2.
+ * @param d End of the Bezier curve.
+ * @param t The point on the curve to sample, from 0.0 to 1.0. It is not
+ * checked.
+ * @return Vec3 The point on the curve at t.
+ */
 Vec3 cubic(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, FixedPoint<> t);
 
 }  // namespace Bezier

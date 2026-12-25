@@ -114,6 +114,9 @@ class Profiler {
      */
     static void uninstall();
 
+    /**
+     * @brief Whether a buffer is installed.
+     */
     static bool installed() { return s_header != nullptr; }
 
     /**
@@ -162,11 +165,14 @@ class Profiler {
         uint32_t m_generation;
     };
 
+    /**
+     * @brief The run times that `bench` measured, in system clock cycles.
+     */
     struct BenchResult {
-        uint32_t count = 0;
+        uint32_t count = 0;  ///< The number of runs.
         uint32_t min = 0;
         uint32_t max = 0;
-        uint32_t total = 0;
+        uint32_t total = 0;  ///< The sum of them all.
         uint32_t mean() const { return count ? total / count : 0; }
     };
 

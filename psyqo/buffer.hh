@@ -31,6 +31,7 @@ SOFTWARE.
 
 namespace psyqo {
 
+// The allocator of Buffer. Sizes are numbers of elements of type T, and not of bytes.
 struct PsyqoAllocator {
     template <typename T>
     static inline T* allocate(size_t size) {
@@ -47,6 +48,14 @@ struct PsyqoAllocator {
     }
 };
 
+/**
+ * @brief A buffer of `T` on the heap of psyqo.
+ *
+ * @details This is `Utilities::Buffer` with the allocator of psyqo. It is what
+ * the file loaders return.
+ *
+ * @tparam T The type of the elements. They are copied as bytes.
+ */
 template <typename T>
 using Buffer = Utilities::Buffer<T, PsyqoAllocator>;
 

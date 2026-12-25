@@ -52,6 +52,14 @@ namespace Prim {
 struct Quad {
     Quad() : command(0x28000000) {}
     Quad(Color c) : command(0x28000000 | (c.packed & 0x00ffffff)) {}
+
+    /**
+     * @brief Copies the command of another primitive, with a color added.
+     *
+     * @details The bits of `c` are ORed into the color of `other`, so this only
+     * gives `c` when that one is black. The transparency is copied. The other
+     * fields are not.
+     */
     Quad(const Quad& other, Color c) : command(other.command | (c.packed & 0x00ffffff)) {}
     Quad& setColor(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
@@ -106,10 +114,21 @@ static_assert(sizeof(Quad) == (sizeof(uint32_t) * 5), "Quad is not 5 words");
  * - `pointA`, `pointB`, `pointC`, `pointD`
  * - `uvA`, `uvB`, `uvC`, `uvD`
  * - `clutIndex`, `tpage`
+ *
+ * The texels are multiplied by the color, where 0x80 in a component leaves that
+ * one as it is. This is the default.
  */
 struct TexturedQuad {
     TexturedQuad() : command(0x2c808080) {}
     TexturedQuad(Color c) : command(0x2c000000 | (c.packed & 0x00ffffff)) {}
+
+    /**
+     * @brief Copies the command of another primitive, with a color added.
+     *
+     * @details The bits of `c` are ORed into the color of `other`, so this only
+     * gives `c` when that one is black. The transparency is copied. The other
+     * fields are not.
+     */
     TexturedQuad(const TexturedQuad& other, Color c) : command(other.command | (c.packed & 0x00ffffff)) {}
     TexturedQuad& setColor(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
@@ -155,6 +174,14 @@ static_assert(sizeof(TexturedQuad) == (sizeof(uint32_t) * 9), "TexturedQuad is n
 struct GouraudQuad {
     GouraudQuad() : command(0x38000000) {}
     GouraudQuad(Color c) : command(0x38000000 | (c.packed & 0x00ffffff)) {}
+
+    /**
+     * @brief Copies the command of another primitive, with a color added.
+     *
+     * @details The bits of `c` are ORed into the first color of `other`, so
+     * this only gives `c` when that one is black. The transparency is copied.
+     * The other fields are not.
+     */
     GouraudQuad(const GouraudQuad& other, Color c) : command(other.command | (c.packed & 0x00ffffff)) {}
     GouraudQuad& setColorA(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
@@ -225,6 +252,17 @@ struct GouraudQuad {
         pointD = v;
         return *this;
     }
+
+    /**
+     * @brief Sets the four colors, each blended with the far color of the GTE.
+     *
+     * @details Each color becomes `(1 - IR0) * color + IR0 * far color`, with
+     * `IR0` and the far color as loaded in the GTE. This uses the `RGB`
+     * registers, `MAC1` to `MAC3`, and `IR1` to `IR3`. The command of the
+     * primitive is written with the first color, so nothing else has to set it.
+     *
+     * @tparam transparency Whether the primitive will be semi-transparent.
+     */
     template <Transparency transparency = Transparency::Auto>
     void interpolateColors(const Color* a, const Color* b, const Color* c, const Color* d) {
         uint32_t rgb;
@@ -246,6 +284,12 @@ struct GouraudQuad {
         GTE::read<GTE::Register::RGB1>(&colorC.packed);
         GTE::read<GTE::Register::RGB2>(&colorD.packed);
     }
+
+    /**
+     * @brief The same, from colors which are not in memory.
+     *
+     * @tparam transparency Whether the primitive will be semi-transparent.
+     */
     template <Transparency transparency = Transparency::Auto>
     void interpolateColors(Color a, Color b, Color c, Color d) {
         uint32_t rgb;
@@ -294,12 +338,23 @@ static_assert(sizeof(GouraudQuad) == (sizeof(uint32_t) * 8), "GouraudQuad is not
  * - `colorA`, `colorB`, `colorC`, `colorD`
  * - `uvA`, `uvB`, `uvC`, `uvD`
  * - `clutIndex`, `tpage`
+ *
  * Note that `colorA` can only be set using the constructor, or the
- * `setColorA` method.
+ * `setColorA` method. A color of 0x80 in a component leaves that one of the
+ * texel as it is. The default constructor sets `colorA` to black, and leaves
+ * the others as they are.
  */
 struct GouraudTexturedQuad {
     GouraudTexturedQuad() : command(0x3c000000) {}
     GouraudTexturedQuad(Color c) : command(0x3c000000 | (c.packed & 0x00ffffff)) {}
+
+    /**
+     * @brief Copies the command of another primitive, with a color added.
+     *
+     * @details The bits of `c` are ORed into the first color of `other`, so
+     * this only gives `c` when that one is black. The transparency is copied.
+     * The other fields are not.
+     */
     GouraudTexturedQuad(const GouraudTexturedQuad& other, Color c) : command(other.command | (c.packed & 0x00ffffff)) {}
     GouraudTexturedQuad& setColorA(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
@@ -350,6 +405,17 @@ struct GouraudTexturedQuad {
         return *this;
     }
     bool isSemiTrans() const { return command & 0x02000000; }
+
+    /**
+     * @brief Sets the four colors, each blended with the far color of the GTE.
+     *
+     * @details Each color becomes `(1 - IR0) * color + IR0 * far color`, with
+     * `IR0` and the far color as loaded in the GTE. This uses the `RGB`
+     * registers, `MAC1` to `MAC3`, and `IR1` to `IR3`. The command of the
+     * primitive is written with the first color, so nothing else has to set it.
+     *
+     * @tparam transparency Whether the primitive will be semi-transparent.
+     */
     template <Transparency transparency = Transparency::Auto>
     void interpolateColors(const Color* a, const Color* b, const Color* c, const Color* d) {
         uint32_t rgb;
@@ -371,6 +437,12 @@ struct GouraudTexturedQuad {
         GTE::read<GTE::Register::RGB1>(&colorC.packed);
         GTE::read<GTE::Register::RGB2>(&colorD.packed);
     }
+
+    /**
+     * @brief The same, from colors which are not in memory.
+     *
+     * @tparam transparency Whether the primitive will be semi-transparent.
+     */
     template <Transparency transparency = Transparency::Auto>
     void interpolateColors(Color a, Color b, Color c, Color d) {
         uint32_t rgb;

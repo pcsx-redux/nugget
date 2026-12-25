@@ -34,6 +34,16 @@ namespace psyqo {
 
 namespace Prim {
 
+/**
+ * @brief The primitive which changes the texture page.
+ *
+ * @details It sets what sprites use as their texture page, how semi-transparent
+ * rectangles, sprites, lines, and untextured triangles and quads are blended,
+ * the dithering, and whether the GPU can draw to the displayed area. A textured
+ * triangle or quad has a `TPageAttr` of its own, which replaces all of these
+ * settings but the dithering and the displayed area, also for what follows.
+ * Send this primitive again before sprites that come after one.
+ */
 struct TPage {
     TPage() : command(0xe100) {}
     PrimPieces::TPageAttr attr;
@@ -65,6 +75,8 @@ static_assert(sizeof(DrawingAreaStart) == sizeof(uint32_t), "DrawingAreaStart is
  * @brief The DrawingAreaEnd primitive.
  *
  * @details This primitive will define the end location of the drawing area.
+ * The end is exclusive: the last column drawn is `p.x - 1`, and the last line
+ * is `p.y - 1`.
  * It will be used by the `GPU` class when changing buffers, so there shouldn't
  * be any need to use it directly. Any primitive drawn outside of the drawing
  * area will be clipped away. There is no set method for the `Vertex` field, as
@@ -82,7 +94,7 @@ static_assert(sizeof(DrawingAreaEnd) == sizeof(uint32_t), "DrawingAreaEnd is not
 /**
  * @brief The DrawingOffset primitive.
  *
- * @details This primitive will define the end location of the drawing area.
+ * @details This primitive will define the offset of the drawing coordinates.
  * It will be used by the `GPU` class when changing buffers, so there shouldn't
  * be any need to use it directly. Any primitive drawn will be shifted by the
  * offset specified in the constructor. There is no set method for the `Vertex`
@@ -112,14 +124,25 @@ static_assert(sizeof(DrawingOffset) == sizeof(uint32_t), "DrawingOffset is not 3
  * counter-intuitive compared with modern hardware, but it's the way the PS1 GPU works.
  */
 struct MaskControl {
+    /**
+     * @brief What is written in bit 15 of the pixels, which is the mask.
+     */
     enum Set {
-        FromSource,
-        ForceSet,
+        FromSource,  ///< Bit 15 of the texel, or 0 without a texture.
+        ForceSet,    ///< Always 1.
     };
+
+    /**
+     * @brief Whether to leave alone the pixels whose mask is set.
+     */
     enum class Test {
         No,
         Yes,
     };
+
+    /**
+     * @brief By default, the mask comes from the source, and is not tested.
+     */
     MaskControl() : command(0xe6000000) {}
     MaskControl(Set set, Test test) : command(0xe6000000 | set | (static_cast<uint32_t>(test) << 1)) {}
     MaskControl(Test test, Set set) : MaskControl(set, test) {}
@@ -172,7 +195,7 @@ struct VRAMUpload {
     uint32_t command;
 
   public:
-    Rect region;
+    Rect region;  ///< Where the pixels go. The width is a number of 16-bit pixels.
 };
 static_assert(sizeof(VRAMUpload) == (sizeof(uint32_t) * 3), "VRAMUpload is not 96 bits");
 

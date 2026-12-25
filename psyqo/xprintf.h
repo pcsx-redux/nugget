@@ -26,6 +26,12 @@ SOFTWARE.
 
 #pragma once
 
+/**
+ * @file psyqo/xprintf.h
+ * @brief The `printf` family, for the console, for buffers, and for the strings
+ * of EASTL.
+ */
+
 #include <stdarg.h>
 #include <stddef.h>
 
@@ -36,6 +42,9 @@ SOFTWARE.
 extern "C" {
 #endif
 
+/**
+ * @brief `vxprintf` with its arguments in place.
+ */
 static inline int xprintf(void (*func)(const char *, int, void *), void *arg, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -44,6 +53,11 @@ static inline int xprintf(void (*func)(const char *, int, void *), void *arg, co
     return ret;
 }
 
+/**
+ * @brief Prints a formatted string to a buffer, which has to be big enough.
+ *
+ * @return int The length of the string.
+ */
 static inline int sprintf(char *buf, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -52,6 +66,12 @@ static inline int sprintf(char *buf, const char *fmt, ...) {
     return ret;
 }
 
+/**
+ * @brief Prints a formatted string to a buffer of `n` bytes, and cuts it if it
+ * is too long.
+ *
+ * @return int The length that the whole string has.
+ */
 static inline int snprintf(char *buf, size_t n, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -60,6 +80,12 @@ static inline int snprintf(char *buf, size_t n, const char *fmt, ...) {
     return ret;
 }
 
+/**
+ * @brief Prints a formatted string to newly allocated memory. Release it with
+ * `psyqo_free`.
+ *
+ * @return int The length of the string.
+ */
 static inline int asprintf(char **out, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -70,6 +96,14 @@ static inline int asprintf(char **out, const char *fmt, ...) {
 
 static inline void writeToTTYCallback(const char *str, int len, void *opaque) { syscall_write(1, str, len); }
 static inline int vprintf(const char *fmt, va_list ap) { return vxprintf(writeToTTYCallback, NULL, fmt, ap); }
+/**
+ * @brief Prints a formatted string to the console of the kernel.
+ *
+ * @details After `psyqo::Kernel::takeOverKernel` there is none, and the text
+ * goes nowhere.
+ *
+ * @return int The length of the string.
+ */
 static inline int printf(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -106,6 +140,9 @@ static inline void vfsprintf(eastl::fixed_string<char, nodeCount, bEnableOverflo
         &str, fmt, ap);
 }
 
+/**
+ * @brief `vfsprintf` with its arguments in place.
+ */
 template <int nodeCount, bool bEnableOverflow = true>
 static inline void fsprintf(eastl::fixed_string<char, nodeCount, bEnableOverflow> &str, const char *fmt, ...) {
     str.clear();
@@ -136,6 +173,11 @@ static inline eastl::string vsprintf(const char *fmt, va_list ap) {
     return ret;
 }
 
+/**
+ * @brief `vsprintf` with its arguments in place.
+ *
+ * @return eastl::string The formatted string.
+ */
 static inline eastl::string sprintf(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);

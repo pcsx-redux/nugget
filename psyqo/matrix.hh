@@ -30,8 +30,17 @@ SOFTWARE.
 
 namespace psyqo {
 
+/**
+ * @brief A 3x3 matrix in 20.12 fixed point, stored by rows.
+ *
+ * @details `vs[1].x` is the first number of the second row. A matrix applied to
+ * a vector gives the dot product of each row with that vector.
+ *
+ * The GTE holds its matrices as 16-bit numbers with 12 fractional bits, so for
+ * a matrix loaded there each number has to be in [-8.0, 8.0).
+ */
 struct Matrix33 {
-    Vec3 vs[3];
+    Vec3 vs[3];  ///< The three rows.
 };
 
 }  // namespace psyqo

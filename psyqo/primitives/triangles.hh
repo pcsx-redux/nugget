@@ -45,6 +45,14 @@ namespace Prim {
 struct Triangle {
     Triangle() : command(0x20000000) {}
     Triangle(Color c) : command(0x20000000 | (c.packed & 0x00ffffff)) {}
+
+    /**
+     * @brief Copies the command of another primitive, with a color added.
+     *
+     * @details The bits of `c` are ORed into the color of `other`, so this only
+     * gives `c` when that one is black. The transparency is copied. The other
+     * fields are not.
+     */
     Triangle(const Triangle& other, Color c) : command(other.command | (c.packed & 0x00ffffff)) {}
     Triangle& setColor(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
@@ -95,10 +103,21 @@ static_assert(sizeof(Triangle) == (sizeof(uint32_t) * 4), "Triangle is not 4 wor
  * - `pointA`, `pointB`, `pointC`
  * - `uvA`, `uvB`, `uvC`
  * - `clutIndex`, `tpage`
+ *
+ * The texels are multiplied by the color, where 0x80 in a component leaves that
+ * one as it is. This is the default.
  */
 struct TexturedTriangle {
     TexturedTriangle() : command(0x24808080) {}
     TexturedTriangle(Color c) : command(0x24000000 | (c.packed & 0x00ffffff)) {}
+
+    /**
+     * @brief Copies the command of another primitive, with a color added.
+     *
+     * @details The bits of `c` are ORed into the color of `other`, so this only
+     * gives `c` when that one is black. The transparency is copied. The other
+     * fields are not.
+     */
     TexturedTriangle(const TexturedTriangle& other, Color c) : command(other.command | (c.packed & 0x00ffffff)) {}
     TexturedTriangle& setColor(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
@@ -142,6 +161,14 @@ static_assert(sizeof(TexturedTriangle) == (sizeof(uint32_t) * 7), "TexturedTrian
 struct GouraudTriangle {
     GouraudTriangle() : command(0x30000000) {}
     GouraudTriangle(Color c) : command(0x30000000 | (c.packed & 0x00ffffff)) {}
+
+    /**
+     * @brief Copies the command of another primitive, with a color added.
+     *
+     * @details The bits of `c` are ORed into the first color of `other`, so
+     * this only gives `c` when that one is black. The transparency is copied.
+     * The other fields are not.
+     */
     GouraudTriangle(const GouraudTriangle& other, Color c) : command(other.command | (c.packed & 0x00ffffff)) {}
     GouraudTriangle& setColorA(Color c) {
         uint32_t wasSemiTrans = command & 0x02000000;
@@ -199,6 +226,17 @@ struct GouraudTriangle {
         pointC = v;
         return *this;
     }
+
+    /**
+     * @brief Sets the three colors, each blended with the far color of the GTE.
+     *
+     * @details Each color becomes `(1 - IR0) * color + IR0 * far color`, with
+     * `IR0` and the far color as loaded in the GTE. This uses the `RGB`
+     * registers, `MAC1` to `MAC3`, and `IR1` to `IR3`. The command of the
+     * primitive is written with the first color, so nothing else has to set it.
+     *
+     * @tparam transparency Whether the primitive will be semi-transparent.
+     */
     template <Transparency transparency = Transparency::Auto>
     void interpolateColors(const Color* a, const Color* b, const Color* c) {
         GTE::write<GTE::Register::RGB0, GTE::Unsafe>(&a->packed);
@@ -216,6 +254,12 @@ struct GouraudTriangle {
         GTE::read<GTE::Register::RGB1>(&colorB.packed);
         GTE::read<GTE::Register::RGB2>(&colorC.packed);
     }
+
+    /**
+     * @brief The same, from colors which are not in memory.
+     *
+     * @tparam transparency Whether the primitive will be semi-transparent.
+     */
     template <Transparency transparency = Transparency::Auto>
     void interpolateColors(Color a, Color b, Color c) {
         GTE::write<GTE::Register::RGB0, GTE::Unsafe>(a.packed);
@@ -250,7 +294,7 @@ static_assert(sizeof(GouraudTriangle) == (sizeof(uint32_t) * 6), "GouraudTriangl
  * @brief A textured, blended triangle.
  *
  * @details This primitive will draw a textured triangle with its texels
- * blended with the interpolated color values of its vertices. It will be draw
+ * blended with the interpolated color values of its vertices. It will be drawn
  * between the `pointA`, `pointB`, and `pointC` vertices. The primitive has
  * weird-looking ordering of members, but it is necessary to accommodate the
  * way the hardware wants the triangle information to be sent to it. The
@@ -259,10 +303,21 @@ static_assert(sizeof(GouraudTriangle) == (sizeof(uint32_t) * 6), "GouraudTriangl
  * - `colorA`, `colorB`, `colorC`
  * - `uvA`, `uvB`, `uvC`
  * - `clutIndex`, `tpage`
+ *
+ * A color of 0x80 in a component leaves that one of the texel as it is. The
+ * default constructor sets `colorA` to black, and leaves the others as they are.
  */
 struct GouraudTexturedTriangle {
     GouraudTexturedTriangle() : command(0x34000000) {}
     GouraudTexturedTriangle(Color c) : command(0x34000000 | (c.packed & 0x00ffffff)) {}
+
+    /**
+     * @brief Copies the command of another primitive, with a color added.
+     *
+     * @details The bits of `c` are ORed into the first color of `other`, so
+     * this only gives `c` when that one is black. The transparency is copied.
+     * The other fields are not.
+     */
     GouraudTexturedTriangle(const GouraudTexturedTriangle& other, Color c)
         : command(other.command | (c.packed & 0x00ffffff)) {}
     GouraudTexturedTriangle& setColorA(Color c) {
@@ -309,6 +364,17 @@ struct GouraudTexturedTriangle {
         return *this;
     }
     bool isSemiTrans() const { return command & 0x02000000; }
+
+    /**
+     * @brief Sets the three colors, each blended with the far color of the GTE.
+     *
+     * @details Each color becomes `(1 - IR0) * color + IR0 * far color`, with
+     * `IR0` and the far color as loaded in the GTE. This uses the `RGB`
+     * registers, `MAC1` to `MAC3`, and `IR1` to `IR3`. The command of the
+     * primitive is written with the first color, so nothing else has to set it.
+     *
+     * @tparam transparency Whether the primitive will be semi-transparent.
+     */
     template <Transparency transparency = Transparency::Auto>
     void interpolateColors(const Color* a, const Color* b, const Color* c) {
         GTE::write<GTE::Register::RGB0, GTE::Unsafe>(&a->packed);
@@ -326,6 +392,12 @@ struct GouraudTexturedTriangle {
         GTE::read<GTE::Register::RGB1>(&colorB.packed);
         GTE::read<GTE::Register::RGB2>(&colorC.packed);
     }
+
+    /**
+     * @brief The same, from colors which are not in memory.
+     *
+     * @tparam transparency Whether the primitive will be semi-transparent.
+     */
     template <Transparency transparency = Transparency::Auto>
     void interpolateColors(Color a, Color b, Color c) {
         GTE::write<GTE::Register::RGB0, GTE::Unsafe>(a.packed);

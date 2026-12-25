@@ -135,14 +135,21 @@ class ArchiveManager {
      * information about the file in the archive and make decisions based on it.
      */
     union IndexEntry {
+        /**
+         * @brief How the data of a file is stored.
+         */
         enum class Method : uint32_t {
-            NONE = 0,
+            NONE = 0,  ///< Not compressed.
             UCL_NRV2E = 1,
             LZ4 = 2,
-            // Raw sectors stored as-is, such as an STR movie with interleaved
-            // XA audio, meant to be streamed rather than loaded. The entry's
-            // first 32-bit field holds the sector count instead of the
-            // decompressed size and padding. `readFile` refuses these.
+            /**
+             * @brief Raw sectors stored as-is, such as an STR movie with
+             * interleaved XA audio, meant to be streamed rather than loaded.
+             *
+             * @details The entry's first 32-bit field holds the sector count
+             * instead of the decompressed size and padding. `readFile` refuses
+             * these.
+             */
             STREAM = 3,
             COUNT = 4,
         };
@@ -153,24 +160,40 @@ class ArchiveManager {
         typedef Utilities::BitSpan<Method, 3> MethodField;
         typedef Utilities::BitField<DecompSizeField, PaddingField, SectorOffsetField, CompressedSizeField, MethodField>
             CompressedEntry;
-        // Return the decompressed size of the file in bytes.
+        /**
+         * @brief The decompressed size of the file in bytes.
+         */
         uint32_t getDecompSize() const { return entry.get<DecompSizeField>(); }
-        // Return the padding size in bytes. This is only relevant for
-        // compressed files. The padding is used at the beginning of the
-        // compressed data to align it to a 2048 byte boundary, and
-        // allows in-place decompression of the data.
+        /**
+         * @brief The padding size in bytes.
+         *
+         * @details This is only relevant for compressed files. The padding is
+         * used at the beginning of the compressed data to align it to a 2048
+         * byte boundary, and allows in-place decompression of the data.
+         */
         uint32_t getPadding() const { return entry.get<PaddingField>(); }
-        // Return the sector the file starts at. mkarchive counts from the start of
-        // the archive, the authoring tool from the start of the disc;
-        // getIndexEntrySectorStart() gives the LBA for both.
+        /**
+         * @brief The sector the file starts at.
+         *
+         * @details mkarchive counts from the start of the archive, the
+         * authoring tool from the start of the disc;
+         * `getIndexEntrySectorStart()` gives the LBA for both.
+         */
         uint32_t getSectorOffset() const { return entry.get<SectorOffsetField>(); }
-        // Return the size of the compressed data in sectors. For uncompressed
-        // data, this is the same as the size of the data in bytes, just rounded
-        // up to the next 2048 byte boundary.
+        /**
+         * @brief The size of the compressed data in sectors.
+         *
+         * @details For uncompressed data, this is the size of the data, rounded
+         * up to the next 2048 byte boundary.
+         */
         uint32_t getCompressedSize() const { return entry.get<CompressedSizeField>(); }
-        // Return the compression method used to compress the data.
+        /**
+         * @brief The compression method used to compress the data.
+         */
         Method getCompressionMethod() const { return entry.get<MethodField>(); }
-        // Return the number of sectors of a STREAM entry.
+        /**
+         * @brief The number of sectors of a `STREAM` entry.
+         */
         uint32_t getStreamSectors() const { return asArray[2]; }
         uint32_t asArray[4];
         struct {
@@ -194,11 +217,21 @@ class ArchiveManager {
      * `authoring` tool puts at LBA 23.
      * The callback is always called exactly once, with false if the archive was
      * not found or could not be read. The scheduled variants fail their task then.
+     *
+     * @param archiveName The path of the archive on the disc, as for
+     * `ISO9660Parser::getDirentry`.
+     * @param parser The parser, which has to be initialized.
+     * @param callback Called at the end, with whether it worked.
      */
     void initialize(eastl::string_view archiveName, ISO9660Parser &parser, eastl::function<void(bool)> &&callback) {
         setupInitQueue(archiveName, parser, eastl::move(callback));
         m_queue.run();
     }
+
+    /**
+     * @brief Creates a task which initializes the archive manager. See
+     * `initialize`.
+     */
     psyqo::TaskQueue::Task scheduleInitialize(eastl::string_view archiveName, ISO9660Parser &parser) {
         setupInitQueue(archiveName, parser, {});
         return m_queue.schedule();
@@ -206,10 +239,24 @@ class ArchiveManager {
     InitAwaiterWithFilename initialize(eastl::string_view archiveName, ISO9660Parser &parser) {
         return {archiveName, parser, *this};
     }
+
+    /**
+     * @brief Asynchronous initialization of the archive manager, for an archive
+     * at a known LBA.
+     *
+     * @param LBA The first sector of the archive.
+     * @param device The CDRom device to read with.
+     * @param callback Called at the end, with whether it worked.
+     */
     void initialize(uint32_t LBA, CDRom &device, eastl::function<void(bool)> &&callback) {
         setupInitQueue(LBA, device, eastl::move(callback));
         m_queue.run();
     }
+
+    /**
+     * @brief Creates a task which initializes the archive manager, for an
+     * archive at a known LBA. See `initialize`.
+     */
     psyqo::TaskQueue::Task scheduleInitialize(uint32_t LBA, CDRom &device) {
         setupInitQueue(LBA, device, {});
         return m_queue.schedule();
@@ -272,6 +319,14 @@ class ArchiveManager {
     const IndexEntry *getIndexEntry(const char (&path)[S]) const {
         return getIndexEntry(djb::hash<uint64_t>(path));
     }
+
+    /**
+     * @brief Get the IndexEntry object for the hash of a path.
+     *
+     * @param hash The 64-bit djb2 hash of the path.
+     * @return IndexEntry* Pointer to the IndexEntry object, or nullptr if there
+     * is none.
+     */
     const IndexEntry *getIndexEntry(uint64_t hash) const;
 
     /**
@@ -314,6 +369,10 @@ class ArchiveManager {
      * task can run again. Note that the
      * template variants of this function should be guaranteed to be computing
      * the hash of the string at compile time.
+     *
+     * @param path The path of the file in the archive.
+     * @param device The CDRom device to read with.
+     * @param callback Called at the end, with the data of the file.
      */
     template <unsigned S>
     void readFile(const char (&path)[S], CDRom &device, eastl::function<void(Buffer<uint8_t> &&)> &&callback) {
@@ -332,6 +391,15 @@ class ArchiveManager {
         setupQueue(entry, device, eastl::move(callback));
         m_queue.run();
     }
+
+    /**
+     * @brief Creates a task which reads a file from the archive.
+     *
+     * @details See `readFile` for how to get at the data.
+     *
+     * @param path The path of the file in the archive.
+     * @param device The CDRom device to read with.
+     */
     template <unsigned S>
     psyqo::TaskQueue::Task scheduleReadFile(const char (&path)[S], CDRom &device) {
         setupQueue(getIndexEntry(path), device, {});
@@ -374,6 +442,11 @@ class ArchiveManager {
     static void registerUCL_NRV2EDecompressor() {
         s_decompressors[toUnderlying(IndexEntry::Method::UCL_NRV2E)] = &ArchiveManager::decompressUCL_NRV2E;
     }
+
+    /**
+     * @brief Register the decompressor for LZ4. See
+     * `registerUCL_NRV2EDecompressor`.
+     */
     static void registerLZ4Decompressor() {
         s_decompressors[toUnderlying(IndexEntry::Method::LZ4)] = &ArchiveManager::decompressLZ4;
     }

@@ -26,8 +26,11 @@ SOFTWARE.
 
 #pragma once
 
-/*
- * A BS frame decoder. Takes the compressed frame a .STR video sector chain
+/**
+ * @file bsdec.h
+ * @brief A BS frame decoder.
+ *
+ * @details Takes the compressed frame a .STR video sector chain
  * carries and produces the run-level halfwords the MDEC wants, which the caller
  * then DMAs to MDEC0. Plain C, no dependencies beyond stdint, no allocation, no
  * hardware access - it is pure bitstream work, so it builds and runs on a host
@@ -61,16 +64,19 @@ SOFTWARE.
 
 #include <stdint.h>
 
+/**
+ * @brief What happened to a frame. See `bsdecUsable`.
+ */
 enum BsdecError {
     BSDEC_OK = 0,
     /* Refusals. Nothing is written to out. */
-    BSDEC_SHORT,            /* fewer than 8 bytes, so not even a header */
-    BSDEC_NOT_BS,           /* word 0 is not the MDEC decode command */
-    BSDEC_BAD_VERSION,      /* version field outside 1..3 */
-    BSDEC_OUTPUT_TOO_SMALL, /* out holds fewer than bsdecRlHalfwords() entries */
+    BSDEC_SHORT,            /**< fewer than 8 bytes, so not even a header */
+    BSDEC_NOT_BS,           /**< word 0 is not the MDEC decode command */
+    BSDEC_BAD_VERSION,      /**< version field outside 1..3 */
+    BSDEC_OUTPUT_TOO_SMALL, /**< out holds fewer than bsdecRlHalfwords() entries */
     /* Malformed bitstreams. out still holds a complete, DMA-able frame. */
-    BSDEC_TRUNCATED,        /* ended more than a pad block early; rest padded */
-    BSDEC_OVERLONG,         /* a block ran past the header's length; excess dropped. Whole blocks
+    BSDEC_TRUNCATED,        /**< ended more than a pad block early; rest padded */
+    BSDEC_OVERLONG,         /**< a block ran past the header's length; excess dropped. Whole blocks
                              * after that length are dropped too, but do not raise this */
 };
 
@@ -90,13 +96,13 @@ static inline int bsdecUsable(uint8_t error) {
  * counter 2 at system clock / 8, so one tick is 236 ns. Built only when
  * BSDEC_PROFILE is defined; the symbols do not exist otherwise. */
 struct BsdecProf {
-    uint32_t tDc;         /* ticks in the DC path, summed over blocks */
-    uint32_t tAc;         /* ticks in the AC/VLC loop, summed over blocks */
-    uint32_t blocks;      /* blocks decoded */
-    uint32_t acSymbols;   /* VLC codes read in the AC loop */
-    uint32_t refillCalls; /* bsdecRefill entries */
-    uint32_t refillBytes; /* bytes the refill loop actually pulled */
-    uint32_t dcScanIters; /* iterations of the 9-deep DC code-length scan */
+    uint32_t tDc;         /**< ticks in the DC path, summed over blocks */
+    uint32_t tAc;         /**< ticks in the AC/VLC loop, summed over blocks */
+    uint32_t blocks;      /**< blocks decoded */
+    uint32_t acSymbols;   /**< VLC codes read in the AC loop */
+    uint32_t refillCalls; /**< bsdecRefill entries */
+    uint32_t refillBytes; /**< bytes the refill loop actually pulled */
+    uint32_t dcScanIters; /**< iterations of the 9-deep DC code-length scan */
 };
 
 #ifdef BSDEC_PROFILE
@@ -104,15 +110,18 @@ struct BsdecProf *bsdecProfile(void);
 void bsdecProfileReset(void);
 #endif
 
+/**
+ * @brief What `bsdecFrame` returns.
+ */
 struct BsdecResult {
-    uint32_t mdecCommand; /* write this to MDEC0 before the DMA */
-    uint32_t halfwords;   /* run-level halfwords written, padding included */
-    uint32_t blocks;      /* blocks the bitstream actually carried; check this against
+    uint32_t mdecCommand; /**< write this to MDEC0 before the DMA */
+    uint32_t halfwords;   /**< run-level halfwords written, padding included */
+    uint32_t blocks;      /**< blocks the bitstream actually carried; check this against
                            * the count the picture size implies, six per macroblock,
                            * which the caller knows and a BS header does not */
-    uint16_t qScale;      /* the one quantization scale the whole frame uses */
-    uint8_t version;      /* 1, 2 or 3 */
-    uint8_t error;        /* enum BsdecError */
+    uint16_t qScale;      /**< the one quantization scale the whole frame uses */
+    uint8_t version;      /**< 1, 2 or 3 */
+    uint8_t error;        /**< enum BsdecError */
 };
 
 /**
@@ -121,6 +130,9 @@ struct BsdecResult {
  * @details Read straight out of the header, so it costs two bytes and can be
  * called before every decode. This is the size out must have. Returns 0 if the
  * buffer is too short to hold a header.
+ *
+ * @param in The compressed frame.
+ * @param inBytes Its size, in bytes.
  */
 uint32_t bsdecRlHalfwords(const void *in, uint32_t inBytes);
 
@@ -137,4 +149,9 @@ uint32_t bsdecRlHalfwords(const void *in, uint32_t inBytes);
  * bitstream carrying more than its header declares is cut at the declared
  * length. That is deliberate - a video decoder that refuses a damaged frame
  * outright drops a frame where it could have shown most of one.
+ *
+ * @param in The compressed frame.
+ * @param inBytes Its size, in bytes.
+ * @param out Receives the run-level halfwords.
+ * @param outHalfwords The number of halfwords there is room for in `out`.
  */struct BsdecResult bsdecFrame(const void *in, uint32_t inBytes, uint16_t *out, uint32_t outHalfwords);

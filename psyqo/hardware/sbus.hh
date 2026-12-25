@@ -30,8 +30,19 @@ SOFTWARE.
 
 namespace psyqo::Hardware::SBus {
 
+/**
+ * @brief The delay and size settings of the SPU.
+ */
 extern Register<0x0014> Dev4Ctrl;
+
+/**
+ * @brief The delay and size settings of the CD-ROM controller.
+ */
 extern Register<0x0018> Dev5Ctrl;
+
+/**
+ * @brief COM_DELAY, the delays that the devices have in common.
+ */
 extern Register<0x0020> ComCtrl;
 
 }  // namespace psyqo::Hardware::SBus

@@ -48,6 +48,11 @@ namespace psyqo {
  * insists on calling `new` and `delete` silently within the coroutine object.
  * This may be a problem for users who don't want to use the heap.
  *
+ * A coroutine is created suspended: the first call to `resume` starts it. It
+ * can also be awaited from another coroutine, with `co_await` on the call which
+ * creates it. That starts it, and the waiting coroutine resumes with its return
+ * value, from a callback in the main loop.
+ *
  * @tparam T The type the coroutine returns. `void` by default.
  */
 
@@ -138,7 +143,7 @@ struct Coroutine {
      * after an asynchronous operation has completed. It is safe to call it from
      * within the coroutine itself, meaning it is safe to call it from a callback
      * which may execute in the same callstack as the coroutine. In this case, the
-     * next `co_yield` on the `Awaiter` object will be a no-op.
+     * next `co_await` on the `Awaiter` object will be a no-op.
      */
     void resume() {
         if (!m_handle) return;
@@ -275,6 +280,12 @@ struct Coroutine {
         }
     };
 
+    /**
+     * @brief Awaits the end of this coroutine from another one.
+     *
+     * @details The result of the `co_await` expression is what the coroutine
+     * returns.
+     */
     ChainAwaiter operator co_await() && {
         auto h = m_handle;
         m_handle = nullptr;
@@ -321,6 +332,11 @@ class StackfulBase {
  * execution without requiring the entire call stack to be coroutine-aware.
  * It is suitable for use in scenarios where you need to yield execution
  * from legacy code without converting it to C++20 coroutines.
+ *
+ * The stack is a part of the object. Nothing detects an overflow.
+ *
+ * @tparam StackSize The size of the stack in bytes, 64kB by default. It is
+ * rounded up to a multiple of 8.
  */
 template <unsigned StackSize = 0x10000>
 class Stackful : public StackfulBase {
@@ -332,10 +348,12 @@ class Stackful : public StackfulBase {
     Stackful &operator=(const Stackful &) = delete;
 
     /**
-     * @brief Initialize the coroutine with a function and an argument.
+     * @brief Initialize the coroutine with a function.
+     *
+     * @details The function starts at the first call to `resume`. The coroutine
+     * can be initialized again once it is no longer alive.
      *
      * @param func Function to be executed by the coroutine.
-     * @param arg Argument to be passed to the function.
      */
     void initialize(eastl::function<void()> &&func) {
         initializeInternal(eastl::move(func), m_stack.data, c_stackSize);

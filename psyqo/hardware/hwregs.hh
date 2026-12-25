@@ -30,6 +30,12 @@ SOFTWARE.
 
 namespace psyqo::Hardware {
 
+/**
+ * @brief Whether accesses to a register go through the write queue of the CPU.
+ *
+ * @details `Use` is for the addresses from 0x1f801000, and `Bypass` for the
+ * same registers seen from 0xbf801000.
+ */
 enum class WriteQueue {
     Use = true,
     Bypass = false,
@@ -44,8 +50,27 @@ struct BasicAccess {
 
 template <uint32_t offset, typename T = uint32_t, WriteQueue writeQueue = WriteQueue::Use,
           typename Access = BasicAccess<offset, writeQueue == WriteQueue::Use ? 0x1f801000 : 0xbf801000, T>>
+
+/**
+ * @brief A hardware register, used like a variable.
+ *
+ * @details Reading the object reads the register, and assigning to it writes
+ * it. Each operator does one read, one write, or a read then a write, so an
+ * interrupt can come in between for those like `|=`.
+ *
+ * @tparam offset The offset of the register from 0x1f801000, in bytes.
+ * @tparam T The type of the register, which is the size of the accesses.
+ * @tparam writeQueue Whether to go through the write queue of the CPU.
+ * @tparam Access How to get at the register, for those which need more than an
+ * address.
+ */
 struct Register {
     static constexpr uint32_t BaseAddress = writeQueue == WriteQueue::Use ? 0x1f801000 : 0xbf801000;
+
+    /**
+     * @brief Reads the register and drops the value, for those where a read has
+     * an effect.
+     */
     void throwAway() const { *Access::accessPtr(); }
     operator T() const { return access(); }
     T operator=(T value) const {
@@ -160,6 +185,13 @@ struct Register {
     bool operator>=(T value) const { return access() >= value; }
     T operator[](int index) const { return access(index); }
 
+    /**
+     * @brief The register as a volatile reference.
+     *
+     * @param index For a group of registers of this type in a row, which one,
+     * counted in elements and not in bytes. The operator `[]` reads one of
+     * them.
+     */
     volatile T& access(int index = 0) const { return Access::access(index); }
 };
 

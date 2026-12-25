@@ -30,6 +30,8 @@ namespace psyqo {
 
 /**
  * @brief Shared type for safe and unsafe operations throughout the codebase.
+ *
+ * @details `Yes` compiles the checks in, `No` leaves them out.
  */
 enum class Safe : unsigned { No, Yes };
 

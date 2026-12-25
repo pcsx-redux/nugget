@@ -46,7 +46,7 @@ namespace psyqo {
  * @endcode
  *
  * @param[in] buffer The buffer to checksum.
- * @param[in] size The size of the buffer in bytes.
+ * @param[in] length The size of the buffer in bytes.
  * @param[in] sum The previous sum to continue the checksum for.
  * @return The adler32 checksum of the buffer.
  */
@@ -59,7 +59,7 @@ uint32_t adler32(uint8_t* buffer, unsigned length, uint32_t sum = 1);
  * on bytes.
  *
  * @param[in] buffer The buffer to checksum.
- * @param[in] size The size of the buffer in bytes.
+ * @param[in] length The size of the buffer in bytes.
  * @param[in] sum The previous sum to continue the checksum for.
  * @return The adler32 checksum of the buffer.
  */
@@ -75,7 +75,7 @@ uint32_t adler32_bytes(uint8_t* buffer, unsigned length, uint32_t sum = 1);
  * version.
  *
  * @param[in] buffer The buffer to checksum.
- * @param[in] size The size of the buffer in words.
+ * @param[in] length The size of the buffer in words.
  * @param[in] sum The previous sum to continue the checksum for.
  * @return The adler32 checksum of the buffer.
  */

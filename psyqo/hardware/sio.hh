@@ -30,38 +30,67 @@ SOFTWARE.
 
 #include "psyqo/hardware/hwregs.hh"
 
+/**
+ * @brief The registers of SIO0, the serial port of the controllers and memory
+ * cards.
+ */
 namespace psyqo::Hardware::SIO {
+/**
+ * @brief The bits of `Ctrl`.
+ */
 enum Control : uint16_t {
-    CTRL_TXEN = (1 << 0),       // Transmit Enable
-    CTRL_DTR = (1 << 1),        // Data Terminal Ready, aka Select (output)
-    CTRL_RXE = (1 << 2),        // Receive Enable
-    CTRL_SBRK = (1 << 3),       // Send Break character
-    CTRL_ERRRES = (1 << 4),     // Error Reset
-    CTRL_RTS = (1 << 5),        // Request to Send (output)
-    CTRL_IR = (1 << 6),         // Internal Reset, resets most SIO registers
-    CTRL_RXIRQMODE = (1 << 8),  // Receive IRQ Mode (0..3 = IRQ when RX FIFO contains 1,2,4,8 bytes)
-    CTRL_TXIRQEN = (1 << 10),   // Transmit IRQ Enable
-    CTRL_RXIRQEN = (1 << 11),   // Receive IRQ Enable
-    CTRL_ACKIRQEN = (1 << 12),  // Acknowledge IRQ Enable
-    CTRL_PORTSEL = (1 << 13),   // Port Select
+    CTRL_TXEN = (1 << 0),       ///< Transmit Enable
+    CTRL_DTR = (1 << 1),        ///< Data Terminal Ready, aka Select (output)
+    CTRL_RXE = (1 << 2),        ///< Receive Enable
+    CTRL_SBRK = (1 << 3),       ///< Send Break character
+    CTRL_ERRRES = (1 << 4),     ///< Error Reset
+    CTRL_RTS = (1 << 5),        ///< Request to Send (output)
+    CTRL_IR = (1 << 6),         ///< Internal Reset, resets most SIO registers
+    CTRL_RXIRQMODE = (1 << 8),  ///< Receive IRQ Mode (0..3 = IRQ when RX FIFO contains 1,2,4,8 bytes)
+    CTRL_TXIRQEN = (1 << 10),   ///< Transmit IRQ Enable
+    CTRL_RXIRQEN = (1 << 11),   ///< Receive IRQ Enable
+    CTRL_ACKIRQEN = (1 << 12),  ///< Acknowledge IRQ Enable
+    CTRL_PORTSEL = (1 << 13),   ///< Port Select
 };
 
+/**
+ * @brief The bits of `Stat`.
+ */
 enum Status : uint32_t {
-    STAT_TXRDY = (1 << 0),    // TX buffer is empty
-    STAT_RXRDY = (1 << 1),    // RX buffer has data
-    STAT_TXEMPTY = (1 << 2),  // No data in TX buffer
-    STAT_PE = (1 << 3),       // Parity Error
-    STAT_OE = (1 << 4),       // Overrun Error
-    STAT_FE = (1 << 5),       // Framing Error
-    STAT_SYNDET = (1 << 6),   // Sync Detect
-    STAT_ACK = (1 << 7),      // ACK signal level (input)
-    STAT_CTS = (1 << 8),      // Clear to Send (input), unused on SIO0
-    STAT_IRQ = (1 << 9),      // Interrupt Request
+    STAT_TXRDY = (1 << 0),    ///< TX buffer is empty
+    STAT_RXRDY = (1 << 1),    ///< RX buffer has data
+    STAT_TXEMPTY = (1 << 2),  ///< No data in TX buffer
+    STAT_PE = (1 << 3),       ///< Parity Error
+    STAT_OE = (1 << 4),       ///< Overrun Error
+    STAT_FE = (1 << 5),       ///< Framing Error
+    STAT_SYNDET = (1 << 6),   ///< Sync Detect
+    STAT_ACK = (1 << 7),      ///< ACK signal level (input)
+    STAT_CTS = (1 << 8),      ///< Clear to Send (input), unused on SIO0
+    STAT_IRQ = (1 << 9),      ///< Interrupt Request
 };
 
+/**
+ * @brief The byte to send when written, and the received one when read.
+ */
 extern psyqo::Hardware::Register<0x0040, uint8_t, psyqo::Hardware::WriteQueue::Bypass> Data;
+
+/**
+ * @brief The status, as `STAT_` bits.
+ */
 extern psyqo::Hardware::Register<0x0044, uint32_t, psyqo::Hardware::WriteQueue::Bypass> Stat;
+
+/**
+ * @brief The format: clock factor, number of bits, parity.
+ */
 extern psyqo::Hardware::Register<0x0048, uint16_t, psyqo::Hardware::WriteQueue::Bypass> Mode;
+
+/**
+ * @brief The control register, as `CTRL_` bits.
+ */
 extern psyqo::Hardware::Register<0x004a, uint16_t, psyqo::Hardware::WriteQueue::Bypass> Ctrl;
+
+/**
+ * @brief The reload value of the baud rate timer.
+ */
 extern psyqo::Hardware::Register<0x004e, uint16_t, psyqo::Hardware::WriteQueue::Bypass> Baud;
 }  // namespace psyqo::Hardware::SIO

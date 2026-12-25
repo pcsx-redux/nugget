@@ -78,6 +78,10 @@ struct Rect {
     union {
         Vertex b, size;
     };
+
+    /**
+     * @brief Whether the width and the height are both 0.
+     */
     bool isEmpty() { return (size.w == 0) && (size.h == 0); }
 };
 static_assert(sizeof(Rect) == sizeof(uint64_t), "Rect is not 64 bits");
@@ -86,6 +90,7 @@ static_assert(sizeof(Rect) == sizeof(uint64_t), "Rect is not 64 bits");
  * @brief The Color struct
  *
  * @details Represents a 24-bits color, that works properly in GPU binary primitives.
+ * The primitives replace the `user` byte with the number of their command.
  */
 
 union Color {
@@ -97,11 +102,28 @@ union Color {
 static_assert(sizeof(Color) == sizeof(uint32_t), "Color is not 32 bits");
 
 namespace Prim::TPageAttr {
+/**
+ * @brief How a semi-transparent pixel is combined with what is in VRAM.
+ *
+ * @details In order: the average of both, their sum, the back minus the front,
+ * and the back plus a quarter of the front.
+ */
 enum SemiTrans { HalfBackAndHalfFront, FullBackAndFullFront, FullBackSubFullFront, FullBackAndQuarterFront };
+
+/**
+ * @brief The format of the texels: 4 or 8 bits, which index a CLUT, or 16 bits,
+ * which are colors.
+ */
 enum ColorMode { Tex4Bits, Tex8Bits, Tex16Bits };
 }  // namespace Prim::TPageAttr
 
 namespace Prim {
+/**
+ * @brief What `interpolateColors` makes of the transparency of a primitive.
+ *
+ * @details `Auto` keeps what the primitive was set to. The two others set it,
+ * and need no read of the primitive.
+ */
 enum class Transparency { Auto, Opaque, SemiTransparent };
 }
 
@@ -112,8 +134,9 @@ namespace PrimPieces {
  *
  * @details This is a common building block piece used in primitives.
  * The binary representation is meant to be the same as the CLUT argument for
- * GPU commands. The constructor can take either a `Vertex` or the raw x and y
- * coordinates for the CLUT to use.
+ * GPU commands. The constructor can take either a `Vertex`, which is a position in
+ * VRAM, or the raw x and y fields. The raw x is in units of 16 pixels, 0 to 63, and
+ * the raw y is the line, 0 to 511. Neither is checked.
  *
  * Remember that CLUTs are aligned to 16 pixels, so the vertex coordinates are rounded
  * to the lowest multiple of 16 on the X axis.
@@ -133,7 +156,7 @@ static_assert(sizeof(ClutIndex) == sizeof(uint16_t), "ClutIndex is not 16 bits")
  *
  * @details This is a common building block piece used in primitives.
  * The binary representation is meant to be the same as the texture argument for
- * GPU commands.
+ * GPU commands. `u` and `v` are in texels, from the corner of the texture page.
  */
 struct alignas(uint32_t) TexInfo {
     uint8_t u;
@@ -152,12 +175,19 @@ struct TPageAttr;
  * in a primitive's attribute while keeping the other attributes intact.
  */
 struct TPageLoc {
+    /**
+     * @brief Sets the column of the page, 0 to 15, in units of 64 pixels.
+     */
     TPageLoc& setPageX(uint8_t x) {
         info &= ~0x000f;
         x &= 0x000f;
         info |= x;
         return *this;
     }
+
+    /**
+     * @brief Sets the row of the page, 0 or 1, in units of 256 lines.
+     */
     TPageLoc& setPageY(uint8_t y) {
         info &= ~0x0010;
         y &= 0x0001;
@@ -180,6 +210,10 @@ static_assert(sizeof(TPageLoc) == sizeof(uint8_t), "TPageLoc is not 8 bits");
  * GPU commands. See the `TPage` struct for actual usage, or the various triangle and
  * quad primitives.
  *
+ * By default, this is the page at (0, 0), with 4-bit texels, without dithering, and
+ * without drawing to the display area. The GPU ignores these last two settings in the
+ * attribute of a triangle or a quad: only `TPage` changes them.
+ *
  * When dealing with tpage attributes, it can be more efficient to create a new
  * `TPageAttr` object on the stack, setting its properties, and then assigning it
  * to the primitive's attribute, instead of directly manipulating the existing one,
@@ -201,35 +235,59 @@ struct TPageAttr {
         info = other.info;
         return *this;
     }
+
+    /**
+     * @brief Sets the column of the page, 0 to 15, in units of 64 pixels.
+     */
     TPageAttr& setPageX(uint8_t x) {
         info &= ~0x000f;
         x &= 0x000f;
         info |= x;
         return *this;
     }
+
+    /**
+     * @brief Sets the row of the page, 0 or 1, in units of 256 lines.
+     */
     TPageAttr& setPageY(uint8_t y) {
         info &= ~0x0010;
         y &= 0x0001;
         info |= y << 4;
         return *this;
     }
+
+    /**
+     * @brief Sets the location of the page, and keeps the other settings.
+     */
     TPageAttr& setPageLoc(TPageLoc loc) {
         info &= ~0x001f;
         info |= loc.info;
         return *this;
     }
+
+    /**
+     * @brief Sets how semi-transparent pixels are combined with VRAM.
+     */
     TPageAttr& set(Prim::TPageAttr::SemiTrans trans) {
         info &= ~0x0060;
         uint32_t t = static_cast<uint32_t>(trans);
         info |= t << 5;
         return *this;
     }
+
+    /**
+     * @brief Sets the format of the texels.
+     */
     TPageAttr& set(Prim::TPageAttr::ColorMode mode) {
         info &= ~0x0180;
         uint32_t m = static_cast<uint32_t>(mode);
         info |= m << 7;
         return *this;
     }
+
+    /**
+     * @brief Sets whether 24-bit colors are dithered when drawn to 15 bits.
+     */
     TPageAttr& setDithering(bool dithering) {
         if (dithering) {
             info |= 0x0200;
@@ -238,10 +296,18 @@ struct TPageAttr {
         }
         return *this;
     }
+
+    /**
+     * @brief Stops the GPU from drawing to the area which is on screen.
+     */
     TPageAttr& disableDisplayArea() {
         info &= ~0x0400;
         return *this;
     }
+
+    /**
+     * @brief Lets the GPU draw to the area which is on screen.
+     */
     TPageAttr& enableDisplayArea() {
         info |= 0x0400;
         return *this;
@@ -288,9 +354,10 @@ struct UVCoords {
 static_assert(sizeof(UVCoords) == sizeof(uint16_t), "UVCoords is not 16 bits");
 
 /**
- * @brief A primitive's UV coordinates attribute.
+ * @brief A primitive's UV coordinates attribute, filling a whole word.
  *
- * @details This is a common building block piece used in primitives.
+ * @details This is a common building block piece used in primitives. The GPU
+ * ignores the `user` field.
  */
 struct UVCoordsPadded {
     uint8_t u;

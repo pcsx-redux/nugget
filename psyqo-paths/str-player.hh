@@ -71,72 +71,129 @@ class ArchiveManager;
  */
 class StrPlayer {
   public:
+    /**
+     * @brief When a decoded frame gets shown.
+     */
     enum class Present : uint8_t {
-        // Show a decoded frame at the first vblank after the NEXT frame has
-        // arrived off the disc, the way Sony's libraries do: the disc sets the
-        // rate, and the vblank wait keeps the swap out of the visible picture.
-        // A 320x240 24-bit frame takes about 480 scanlines to decode, so a
-        // 30 fps movie holds 30 fps at 60 Hz but is shown at 25 fps at 50 Hz,
-        // dropping one frame in six.
+        /**
+         * @brief Show a decoded frame at the first vblank after the NEXT frame
+         * has arrived off the disc, the way Sony's libraries do.
+         *
+         * @details The disc sets the rate, and the vblank wait keeps the swap
+         * out of the visible picture. A 320x240 24-bit frame takes about 480
+         * scanlines to decode, so a 30 fps movie holds 30 fps at 60 Hz but is
+         * shown at 25 fps at 50 Hz, dropping one frame in six.
+         */
         STREAM,
-        // Switch the display to a frame the moment it is decoded, wherever the
-        // beam is. Keeps 30 fps at 50 Hz, but the swap lands anywhere in the
-        // picture and tears visibly on fast motion.
+        /**
+         * @brief Switch the display to a frame the moment it is decoded,
+         * wherever the beam is.
+         *
+         * @details Keeps 30 fps at 50 Hz, but the swap lands anywhere in the
+         * picture and tears visibly on fast motion.
+         */
         ASAP,
     };
 
+    /**
+     * @brief The settings of a playback.
+     */
     struct Options {
-        bool rgb24 = true;
-        bool audio = true;
-        // Off for a movie encoded for single speed.
+        bool rgb24 = true;  ///< Output 24 bits per pixel instead of 15. The GPU has to be configured for the same.
+        bool audio = true;  ///< Play the XA audio.
+        /**
+         * @brief Off for a movie encoded for single speed.
+         */
         bool doubleSpeed = true;
-        // Setfilter: only play the XA channel matching file/channel. When false,
-        // the drive plays every audio sector it meets.
+        /**
+         * @brief Setfilter: only play the XA channel matching `xaFile` and
+         * `xaChannel`.
+         *
+         * @details When false, the drive plays every audio sector it meets.
+         */
         bool xaFilter = false;
         uint8_t xaFile = 0;
         uint8_t xaChannel = 0;
-        Present present = Present::STREAM;
-        // Number of frames the reassembly ring holds, and the sector budget of a
-        // single frame. A frame using more chunks than this is dropped.
+        Present present = Present::STREAM;  ///< When a decoded frame gets shown.
+        /**
+         * @brief Number of frames the reassembly ring holds, at least 2.
+         */
         uint8_t frameSlots = 3;
+
+        /**
+         * @brief The sector budget of a single frame, 1 to 32.
+         *
+         * @details A frame using more chunks than this is dropped.
+         */
         uint8_t maxSectorsPerFrame = 12;
-        // Run-level buffer for bsdec, in halfwords; two are allocated. A frame
-        // needing more is dropped. Retail 320x240 movies need up to 26304
-        // (Suikoden II) and 25600 (Castlevania SOTN).
+        /**
+         * @brief Run-level buffer for bsdec, in halfwords; two are allocated.
+         *
+         * @details A frame needing more is dropped. Retail 320x240 movies need
+         * up to 26304 (Suikoden II) and 25600 (Castlevania SOTN).
+         */
         uint32_t rlHalfwords = 28672;
-        // Size of the display the frame is centered in, in pixels.
+        /**
+         * @brief Width of the display the frame is centered in, in pixels.
+         */
         uint16_t displayWidth = 320;
-        uint16_t displayHeight = 240;
-        // Where in VRAM to decode, for a frame drawn as a texture: always 15-bit (rgb24 is ignored). -1 for the back
-        // buffer. One rectangle, not double buffered: each frame lands in it during frame(), so a caller that draws
-        // from it waits for its own chain to finish before calling frame().
+        uint16_t displayHeight = 240;  ///< Its height, in lines.
+        /**
+         * @brief Where in VRAM to decode, for a frame drawn as a texture, or -1
+         * for the back buffer.
+         *
+         * @details The pixels are always 15-bit then (`rgb24` is ignored). This
+         * is one rectangle, not double buffered: each frame lands in it during
+         * `frame()`, so a caller that draws from it waits for its own chain to
+         * finish before calling `frame()`.
+         */
         int16_t vramX = -1;
-        int16_t vramY = 0;
+        int16_t vramY = 0;  ///< The line, when `vramX` is set.
     };
 
+    /**
+     * @brief The state of the playback. See `frame`.
+     */
     enum class Status : uint8_t { IDLE, PLAYING, ENDED, FAILED };
 
+    /**
+     * @brief What happened since the last call to `play`.
+     */
     struct Stats {
-        uint32_t framesShown = 0;
-        uint32_t framesDropped = 0;   // lost in reassembly: missing chunks, or no free slot
-        uint32_t dropIncomplete = 0;  // of which a new frame started before every chunk arrived
-        uint32_t dropRingFull = 0;    // of which the decoder was behind and no slot was free
-        uint32_t framesRejected = 0;  // complete, but bsdec or the MDEC refused them
+        uint32_t framesShown = 0;     ///< frames presented
+        uint32_t framesDropped = 0;   ///< lost in reassembly: missing chunks, or no free slot
+        uint32_t dropIncomplete = 0;  ///< of which a new frame started before every chunk arrived
+        uint32_t dropRingFull = 0;    ///< of which the decoder was behind and no slot was free
+        uint32_t framesRejected = 0;  ///< complete, but bsdec or the MDEC refused them
         uint32_t videoSectors = 0;
         uint32_t otherSectors = 0;
         uint32_t readErrors = 0;
         uint32_t badAddresses = 0;
         uint32_t lastFrameNumber = 0;
-        // Vsyncs between two consecutive presented frames, 1, 2, 3, and 4 or more.
+        /**
+         * @brief Vsyncs between two consecutive presented frames, 1, 2, 3, and
+         * 4 or more.
+         */
         uint32_t vsyncHistogram[4] = {};
-        // Scanline the display switch happened on, counted from the start of
-        // vblank, in buckets of 32 lines. Only filled in Present::ASAP.
+        /**
+         * @brief Scanline the display switch happened on, counted from the
+         * start of vblank, in buckets of 32 lines. Only filled in
+         * `Present::ASAP`.
+         */
         uint32_t switchLineHistogram[10] = {};
-        // Scanlines from the start of a decode to its last column landing in
-        // VRAM, in buckets of 64 lines, the last one 704 and up.
+        /**
+         * @brief Scanlines from the start of a decode to its last column
+         * landing in VRAM, in buckets of 64 lines, the last one 704 and up.
+         */
         uint32_t decodeLineHistogram[12] = {};
     };
 
+    /**
+     * @brief Creates a player. Nothing is allocated until `play`.
+     *
+     * @param cdrom The CD-ROM device, which has to be prepared and reset.
+     * @param gpu The GPU object.
+     */
     StrPlayer(CDRomDevice &cdrom, GPU &gpu) : m_cdrom(cdrom), m_gpu(gpu) {}
     ~StrPlayer();
 
@@ -145,6 +202,11 @@ class StrPlayer {
      *
      * @details The CD-ROM device must be idle. Returns false if the buffers
      * could not be allocated. Playback actually happens in `frame()`.
+     *
+     * @param lba The first sector of the movie.
+     * @param sectors The number of sectors.
+     * @param options The settings. The other overload uses the defaults.
+     * @return Whether the playback started.
      */
     bool play(uint32_t lba, uint32_t sectors, const Options &options);
     bool play(uint32_t lba, uint32_t sectors);
@@ -192,6 +254,9 @@ class StrPlayer {
      */
     void stop();
 
+    /**
+     * @brief What happened since the last call to `play`.
+     */
     const Stats &stats() const { return m_stats; }
 
   private:
@@ -298,7 +363,12 @@ class StrPlayer {
  * @brief Resolves an ISO9660 path into the sector run of a movie.
  *
  * @details The callback receives the start LBA and the sector count, or false if
- * the path does not exist.
+ * the path does not exist, is not a file, or could not be read.
+ *
+ * @param parser The parser, which has to be initialized.
+ * @param path The path of the movie, as for `ISO9660Parser::getDirentry`. It is
+ * not copied, so it has to stay valid until the callback is called.
+ * @param callback The callback to call with the result.
  */
 void resolveMovie(ISO9660Parser &parser, eastl::string_view path,
                   eastl::function<void(bool success, uint32_t lba, uint32_t sectors)> &&callback);
@@ -308,6 +378,12 @@ void resolveMovie(ISO9660Parser &parser, eastl::string_view path,
  *
  * @details The entry must use the STREAM method: raw sectors, stored as-is, whose
  * count is held in the entry's first 32-bit field. Returns false otherwise.
+ *
+ * @param archive The archive, which has to be initialized.
+ * @param path The path of the movie in the archive.
+ * @param lba Receives the start LBA.
+ * @param sectors Receives the sector count.
+ * @return Whether the entry was found and uses the STREAM method.
  */
 bool resolveMovie(const ArchiveManager &archive, eastl::string_view path, uint32_t *lba, uint32_t *sectors);
 

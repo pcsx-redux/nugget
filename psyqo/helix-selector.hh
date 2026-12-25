@@ -67,9 +67,12 @@ namespace psyqo {
  */
 class HelixSelector {
   public:
+    /**
+     * @brief What the event callback receives.
+     */
     struct Event {
         enum Type { SelectionChanged, Activated } type;
-        unsigned index;
+        unsigned index;  ///< The item, from 0.
     };
 
     /**
@@ -82,11 +85,11 @@ class HelixSelector {
      * `fade` is 0..1 and only ramps at the far end of the strip; use it for colour.
      */
     struct Slot {
-        unsigned index;
-        Vertex a, b, c, d;
-        Vertex glyph;
-        FixedPoint<> scale;
-        FixedPoint<> fade;
+        unsigned index;      ///< Which item it is.
+        Vertex a, b, c, d;   ///< The corners.
+        Vertex glyph;        ///< The center of the sector.
+        FixedPoint<> scale;  ///< The perspective ratio.
+        FixedPoint<> fade;   ///< 0 to 1.
     };
 
     /**
@@ -101,32 +104,62 @@ class HelixSelector {
         Vertex tip, left, right;
     };
 
+    /**
+     * @brief The geometry of the selector. The radii are in pixels for an item
+     * at a depth of `cameraDistance`, and the lengths of the cursor are in
+     * pixels.
+     */
     struct Config {
         Vertex center = {{.x = 160, .y = 120}};
-        FixedPoint<> innerRadius = 44.0;  // cylinder radii, before projection
+        FixedPoint<> innerRadius = 44.0;  ///< cylinder radii, before projection
         FixedPoint<> outerRadius = 68.0;
-        FixedPoint<> cameraDistance = 128.0;  // h in the r = R * h / z divide
-        FixedPoint<> cursorZ = 150.0;         // z of the item under the cursor
-        FixedPoint<> pitch = 10.0;            // z travelled per item; negative brings later items closer
-        FixedPoint<> gap = 0.88;              // fraction of the angular step drawn
-        FixedPoint<> settleRate = 0.3;        // per frame, toward the target
-        unsigned itemsPerTurn = 20;
-        // How much helix is on screen, in items. Since spokes are fixed, these do
-        // not decide WHETHER two quads share an angle - `i` and `i + itemsPerTurn`
-        // always do - they decide how many LAPS of that are visible either side of
-        // the cursor. `(nearSpan + farSpan + 1) / itemsPerTurn` turns, roughly.
-        unsigned nearSpan = 13;           // items emitted toward the camera
-        unsigned farSpan = 13;            // items emitted away from it
-        unsigned fadeItems = 5;           // far-end fade ramp, in items
-        FixedPoint<> cursorGap = 5.0;     // from the inner ring to the marker's tip
-        FixedPoint<> cursorLength = 9.0;  // tip to base, along the spoke
-        FixedPoint<> cursorHalfWidth = 5.0;
+        FixedPoint<> cameraDistance = 128.0;  ///< h in the r = R * h / z divide
+        FixedPoint<> cursorZ = 150.0;         ///< z of the item under the cursor
+        FixedPoint<> pitch = 10.0;            ///< z travelled per item; negative brings later items closer
+        FixedPoint<> gap = 0.88;              ///< fraction of the angular step drawn
+        FixedPoint<> settleRate = 0.3;        ///< per frame, toward the target
+        unsigned itemsPerTurn = 20;           ///< The number of spokes.
+        /**
+         * @brief How much helix is on screen toward the camera, in items.
+         *
+         * @details Since spokes are fixed, `nearSpan` and `farSpan` do not decide
+         * WHETHER two quads share an angle - `i` and `i + itemsPerTurn` always do -
+         * they decide how many LAPS of that are visible either side of the cursor.
+         * `(nearSpan + farSpan + 1) / itemsPerTurn` turns, roughly.
+         */
+        unsigned nearSpan = 13;
+        unsigned farSpan = 13;               ///< items emitted away from it
+        unsigned fadeItems = 5;              ///< far-end fade ramp, in items
+        FixedPoint<> cursorGap = 5.0;        ///< from the inner ring to the marker's tip
+        FixedPoint<> cursorLength = 9.0;     ///< tip to base, along the spoke
+        FixedPoint<> cursorHalfWidth = 5.0;  ///< half of its base
     };
 
+    /**
+     * @brief The largest number of visible items.
+     *
+     * @details When the spans of `Config` ask for more, the furthest ones are
+     * dropped first.
+     */
     static constexpr unsigned c_maxSlots = 48;
 
+    /**
+     * @brief Sets the geometry and the number of items, and selects item 0.
+     *
+     * @param itemCount The number of items. Has to be a multiple of
+     * `config.itemsPerTurn`, so that the list wraps on a whole turn. This
+     * aborts otherwise.
+     * @param config The geometry.
+     */
     void setup(unsigned itemCount, const Config& config);
 
+    /**
+     * @brief Sets the function to call when the selection changes, and on
+     * `activate`.
+     *
+     * @details Only one can be set at a time. It is called from `update` and
+     * from `activate`.
+     */
     void setOnEvent(eastl::function<void(Event)>&& callback) { m_callback = eastl::move(callback); }
 
     /**
@@ -155,7 +188,14 @@ class HelixSelector {
     /** @brief Settle one frame and rebuild the visible slots. */
     void update(const Trig<>& trig);
 
+    /**
+     * @brief The item under the cursor.
+     */
     unsigned currentIndex() const { return m_selected; }
+
+    /**
+     * @brief The number of slots that the last `update` made.
+     */
     unsigned visibleCount() const { return m_slotCount; }
     /** @brief Slot 0 is the furthest from the camera. Draw them in order. */
     const Slot& slot(unsigned n) const { return m_slots[n]; }

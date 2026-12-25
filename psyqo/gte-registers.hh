@@ -50,6 +50,9 @@ typedef FixedPoint<12, int16_t> Short;
 
 /**
  * @brief A GTE-compatible short vector.
+ *
+ * @details The conversion from a `Vec3` keeps the low 16 bits of each component,
+ * so these have to be in [-8.0, 8.0).
  */
 struct PackedVec3 {
     Short x, y, z;
@@ -71,72 +74,76 @@ struct PackedVec3 {
 
 /**
  * @brief The list of available GTE registers.
+ *
+ * @details `write` and `readRaw` move one 32-bit register, as it is. `writeSafe`
+ * and `writeUnsafe` take fixed point numbers, vectors and matrices, and write
+ * the one or several registers that hold them.
  */
 enum class Register {
-    VXY0,   /* Vector 0 (X,Y) */
-    VZ0,    /* Vector 0 (Z) */
-    VXY1,   /* Vector 1 (X,Y) */
-    VZ1,    /* Vector 1 (Z) */
-    VXY2,   /* Vector 2 (X,Y) */
-    VZ2,    /* Vector 2 (Z) */
-    RGB,    /* Color/code value */
-    OTZ,    /* Average Z value (for Ordering Table) */
-    IR0,    /* 16bit Accumulator 0 (Interpolate) */
-    IR1,    /* 16bit Accumulator 1 (Vector) */
-    IR2,    /* 16bit Accumulator 2 (Vector) */
-    IR3,    /* 16bit Accumulator 3 (Vector) */
-    SXY0,   /* Screen XY-coordinate 0 FIFO */
-    SXY1,   /* Screen XY-coordinate 1 FIFO */
-    SXY2,   /* Screen XY-coordinate 2 FIFO */
-    SXYP,   /* Screen XY-coordinate P FIFO */
-    SZ0,    /* Screen Z-coordinate 0 FIFO */
-    SZ1,    /* Screen Z-coordinate 1 FIFO */
-    SZ2,    /* Screen Z-coordinate 2 FIFO */
-    SZ3,    /* Screen Z-coordinate 3 FIFO */
-    RGB0,   /* Color CRGB-code/color 0 FIFO */
-    RGB1,   /* Color CRGB-code/color 1 FIFO */
-    RGB2,   /* Color CRGB-code/color 2 FIFO */
-    RES1,   /* Prohibited */
-    MAC0,   /* 32bit Maths Accumulators 0 (Value) */
-    MAC1,   /* 32bit Maths Accumulators 1 (Vector) */
-    MAC2,   /* 32bit Maths Accumulators 2 (Vector) */
-    MAC3,   /* 32bit Maths Accumulators 3 (Vector) */
-    IRGB,   /* Convert RGB Color (48bit vs 15bit) */
-    ORGB,   /* Convert RGB Color (48bit vs 15bit) */
-    LZCS,   /* Count Leading-Zeroes/Ones (sign bits) */
-    LZCR,   /* Count Leading-Zeroes/Ones (sign bits) */
-    R11R12, /* Rotation matrix (3x3) */
-    R13R21, /* Rotation matrix (3x3) */
-    R22R23, /* Rotation matrix (3x3) */
-    R31R32, /* Rotation matrix (3x3) */
-    R33,    /* Rotation matrix (3x3) */
-    TRX,    /* Translation vector (X) */
-    TRY,    /* Translation vector (Y) */
-    TRZ,    /* Translation vector (Z) */
-    L11L12, /* Light source matrix (3x3) */
-    L13L21, /* Light source matrix (3x3) */
-    L22L23, /* Light source matrix (3x3) */
-    L31L32, /* Light source matrix (3x3) */
-    L33,    /* Light source matrix (3x3) */
-    RBK,    /* Background color(R) */
-    GBK,    /* Background color(G) */
-    BBK,    /* Background color(B) */
-    LR1LR2, /* Light color matrix source (3x3)  */
-    LR3LG1, /* Light color matrix source (3x3)  */
-    LG2LG3, /* Light color matrix source (3x3)  */
-    LB1LB2, /* Light color matrix source (3x3)  */
-    LB3,    /* Light color matrix source (3x3)  */
-    RFC,    /* Far color (R) */
-    GFC,    /* Far color (G) */
-    BFC,    /* Far color (B) */
-    OFX,    /* Screen offset (X) */
-    OFY,    /* Screen offset (Y) */
-    H,      /* Projection plane distance. */
-    DQA,    /* Depth queing parameter A (coeff) */
-    DQB,    /* Depth queing parameter B (offset) */
-    ZSF3,   /* Average Z scale factors */
-    ZSF4,   /* Average Z scale factors */
-    FLAG,   /* Returns any calculation errors */
+    VXY0,   /**< Vector 0 (X,Y) */
+    VZ0,    /**< Vector 0 (Z) */
+    VXY1,   /**< Vector 1 (X,Y) */
+    VZ1,    /**< Vector 1 (Z) */
+    VXY2,   /**< Vector 2 (X,Y) */
+    VZ2,    /**< Vector 2 (Z) */
+    RGB,    /**< Color/code value */
+    OTZ,    /**< Average Z value (for Ordering Table) */
+    IR0,    /**< 16bit Accumulator 0 (Interpolate) */
+    IR1,    /**< 16bit Accumulator 1 (Vector) */
+    IR2,    /**< 16bit Accumulator 2 (Vector) */
+    IR3,    /**< 16bit Accumulator 3 (Vector) */
+    SXY0,   /**< Screen XY-coordinate 0 FIFO */
+    SXY1,   /**< Screen XY-coordinate 1 FIFO */
+    SXY2,   /**< Screen XY-coordinate 2 FIFO */
+    SXYP,   /**< Screen XY-coordinate P FIFO */
+    SZ0,    /**< Screen Z-coordinate 0 FIFO */
+    SZ1,    /**< Screen Z-coordinate 1 FIFO */
+    SZ2,    /**< Screen Z-coordinate 2 FIFO */
+    SZ3,    /**< Screen Z-coordinate 3 FIFO */
+    RGB0,   /**< Color CRGB-code/color 0 FIFO */
+    RGB1,   /**< Color CRGB-code/color 1 FIFO */
+    RGB2,   /**< Color CRGB-code/color 2 FIFO */
+    RES1,   /**< Prohibited */
+    MAC0,   /**< 32bit Maths Accumulators 0 (Value) */
+    MAC1,   /**< 32bit Maths Accumulators 1 (Vector) */
+    MAC2,   /**< 32bit Maths Accumulators 2 (Vector) */
+    MAC3,   /**< 32bit Maths Accumulators 3 (Vector) */
+    IRGB,   /**< Convert RGB Color (48bit vs 15bit) */
+    ORGB,   /**< Convert RGB Color (48bit vs 15bit) */
+    LZCS,   /**< Count Leading-Zeroes/Ones (sign bits) */
+    LZCR,   /**< Count Leading-Zeroes/Ones (sign bits) */
+    R11R12, /**< Rotation matrix (3x3) */
+    R13R21, /**< Rotation matrix (3x3) */
+    R22R23, /**< Rotation matrix (3x3) */
+    R31R32, /**< Rotation matrix (3x3) */
+    R33,    /**< Rotation matrix (3x3) */
+    TRX,    /**< Translation vector (X) */
+    TRY,    /**< Translation vector (Y) */
+    TRZ,    /**< Translation vector (Z) */
+    L11L12, /**< Light source matrix (3x3) */
+    L13L21, /**< Light source matrix (3x3) */
+    L22L23, /**< Light source matrix (3x3) */
+    L31L32, /**< Light source matrix (3x3) */
+    L33,    /**< Light source matrix (3x3) */
+    RBK,    /**< Background color(R) */
+    GBK,    /**< Background color(G) */
+    BBK,    /**< Background color(B) */
+    LR1LR2, /**< Light color matrix source (3x3)  */
+    LR3LG1, /**< Light color matrix source (3x3)  */
+    LG2LG3, /**< Light color matrix source (3x3)  */
+    LB1LB2, /**< Light color matrix source (3x3)  */
+    LB3,    /**< Light color matrix source (3x3)  */
+    RFC,    /**< Far color (R) */
+    GFC,    /**< Far color (G) */
+    BFC,    /**< Far color (B) */
+    OFX,    /**< Screen offset (X) */
+    OFY,    /**< Screen offset (Y) */
+    H,      /**< Projection plane distance. */
+    DQA,    /**< Depth cueing parameter A (coeff) */
+    DQB,    /**< Depth cueing parameter B (offset) */
+    ZSF3,   /**< Average Z scale factors */
+    ZSF4,   /**< Average Z scale factors */
+    FLAG,   /**< Returns any calculation errors */
 };
 
 /**
@@ -151,8 +158,8 @@ enum class Register {
  * used immediately after the operation.
  */
 enum Safety {
-    Unsafe, /* avoid nops */
-    Safe,   /* insert nops */
+    Unsafe, /**< avoid nops */
+    Safe,   /**< insert nops */
 };
 
 /**
@@ -218,6 +225,9 @@ static inline void write(T value) {
  *
  * @tparam reg The register to write to.
  * @param fp The fixed point number to write.
+ *
+ * The registers which hold a single one are VZ0 to VZ2, OTZ, IR0 to IR3, R33,
+ * L33, LB3, ZSF3 and ZSF4. Any other one does not compile.
  */
 template <Register reg, bool valid = false>
 static inline void writeSafe(Short fp) {
@@ -230,6 +240,9 @@ static inline void writeSafe(Short fp) {
  *
  * @tparam reg The register to write to.
  * @param fp The fixed point number to write.
+ *
+ * The registers which hold a single one are VZ0 to VZ2, OTZ, IR0 to IR3, R33,
+ * L33, LB3, ZSF3 and ZSF4. Any other one does not compile.
  */
 template <Register reg, bool valid = false>
 static inline void writeUnsafe(Short fp) {
@@ -242,6 +255,9 @@ static inline void writeUnsafe(Short fp) {
  * @tparam reg The register to write to.
  * @param low The value to write to the lower 16 bits of the register.
  * @param hi The value to write to the higher 16 bits of the register.
+ *
+ * The registers which hold two are VXY0 to VXY2, and the first four of each
+ * matrix, such as R11R12. Any other one does not compile.
  */
 template <Register reg, bool valid = false>
 static inline void writeSafe(Short low, Short hi) {
@@ -255,6 +271,9 @@ static inline void writeSafe(Short low, Short hi) {
  * @tparam reg The register to write to.
  * @param low The value to write to the lower 16 bits of the register.
  * @param hi The value to write to the higher 16 bits of the register.
+ *
+ * The registers which hold two are VXY0 to VXY2, and the first four of each
+ * matrix, such as R11R12. Any other one does not compile.
  */
 template <Register reg, bool valid = false>
 static inline void writeUnsafe(Short low, Short hi) {
@@ -265,16 +284,16 @@ static inline void writeUnsafe(Short low, Short hi) {
  * @brief The list of available GTE pseudo registers.
  */
 enum class PseudoRegister {
-    Rotation,     /* pseudo register for full rotation matrix, mapped to registers R11R12-R33 */
-    Light,        /* pseudo register for full light matrix, mapped to registers L11L12-L33 */
-    Color,        /* pseudo register for full light color matrix, mapped to registers LR1LR2-LB3 */
-    V0,           /* pseudo register for full Vector 0, mapped to registers VXY0 and VZ0 */
-    V1,           /* pseudo register for full Vector 1, mapped to registers VXY1 and VZ1 */
-    V2,           /* pseudo register for full Vector 2, mapped to registers VXY2 and VZ2 */
-    SV,           /* pseudo register for full 16bit Accumulator Vector, mapped to registers IR1-IR3 */
-    LV,           /* pseudo register for full 32bit Maths Accumulator Vector, mapped to registers MAC1-MAC3 */
-    Translation,  /* pseudo register for full Translation vector, mapped to registers TRX-TRZ */
-    ScreenOffset, /* pseudo register for full Screen offset, mapped to registers OFX and OFY */
+    Rotation,     /**< pseudo register for full rotation matrix, mapped to registers R11R12-R33 */
+    Light,        /**< pseudo register for full light matrix, mapped to registers L11L12-L33 */
+    Color,        /**< pseudo register for full light color matrix, mapped to registers LR1LR2-LB3 */
+    V0,           /**< pseudo register for full Vector 0, mapped to registers VXY0 and VZ0 */
+    V1,           /**< pseudo register for full Vector 1, mapped to registers VXY1 and VZ1 */
+    V2,           /**< pseudo register for full Vector 2, mapped to registers VXY2 and VZ2 */
+    SV,           /**< pseudo register for full 16bit Accumulator Vector, mapped to registers IR1-IR3 */
+    LV,           /**< pseudo register for full 32bit Maths Accumulator Vector, mapped to registers MAC1-MAC3 */
+    Translation,  /**< pseudo register for full Translation vector, mapped to registers TRX-TRZ */
+    ScreenOffset, /**< pseudo register for full Screen offset, mapped to registers OFX and OFY */
 };
 
 /**
@@ -282,7 +301,9 @@ enum class PseudoRegister {
  * operation.
  *
  * @tparam reg The pseudo register to write to.
- * @param in The matrix to write.
+ * @param in The matrix to write. Its numbers have to be in [-8.0, 8.0).
+ *
+ * The pseudo registers for this are Rotation, Light and Color.
  */
 template <PseudoRegister reg, bool valid = false>
 static inline void writeSafe(const Matrix33& in) {
@@ -294,7 +315,9 @@ static inline void writeSafe(const Matrix33& in) {
  * after the operation.
  *
  * @tparam reg The pseudo register to write to.
- * @param in The matrix to write.
+ * @param in The matrix to write. Its numbers have to be in [-8.0, 8.0).
+ *
+ * The pseudo registers for this are Rotation, Light and Color.
  */
 template <PseudoRegister reg, bool valid = false>
 static inline void writeUnsafe(const Matrix33& in) {
@@ -306,7 +329,10 @@ static inline void writeUnsafe(const Matrix33& in) {
  * operation.
  *
  * @tparam reg The pseudo register to write to.
- * @param in The vector to write.
+ * @param in The vector to write. For V0 to V2, its numbers have to be in
+ * [-8.0, 8.0).
+ *
+ * The pseudo registers for this are V0, V1, V2 and Translation.
  */
 template <PseudoRegister reg, bool valid = false>
 static inline void writeSafe(const Vec3& in) {
@@ -319,6 +345,10 @@ static inline void writeSafe(const Vec3& in) {
  *
  * @tparam reg The pseudo register to write to.
  * @param in The vector to write.
+ *
+ * The only pseudo register for this is ScreenOffset. The raw values are written
+ * as they are, and OFX and OFY have 16 fractional bits where a `Vec2` has 12, so
+ * the offset in pixels is a sixteenth of the numbers in the vector.
  */
 template <PseudoRegister reg, bool valid = false>
 static inline void writeSafe(const Vec2& in) {
@@ -330,7 +360,10 @@ static inline void writeSafe(const Vec2& in) {
  * the operation.
  *
  * @tparam reg The pseudo register to write to.
- * @param in The vector to write.
+ * @param in The vector to write. For V0 to V2, its numbers have to be in
+ * [-8.0, 8.0).
+ *
+ * The pseudo registers for this are V0, V1, V2 and Translation.
  */
 template <PseudoRegister reg, bool valid = false>
 static inline void writeUnsafe(const Vec3& in) {
@@ -343,6 +376,10 @@ static inline void writeUnsafe(const Vec3& in) {
  *
  * @tparam reg The pseudo register to write to.
  * @param in The vector to write.
+ *
+ * The only pseudo register for this is ScreenOffset. The raw values are written
+ * as they are, and OFX and OFY have 16 fractional bits where a `Vec2` has 12, so
+ * the offset in pixels is a sixteenth of the numbers in the vector.
  */
 template <PseudoRegister reg, bool valid = false>
 static inline void writeUnsafe(const Vec2& in) {
@@ -355,6 +392,8 @@ static inline void writeUnsafe(const Vec2& in) {
  * @tparam reg The register to write to.
  * @tparam safety Whether to insert nops after the operation.
  * @param ptr The pointer to the value to write.
+ *
+ * This is for the data registers only, VXY0 to LZCR.
  */
 template <Register reg, Safety safety = Safe>
 static inline void write(const uint32_t* ptr) {
@@ -406,6 +445,8 @@ static inline uint32_t readRaw() {
  *
  * @tparam reg The register to read from.
  * @param ptr The pointer to the memory location to write to.
+ *
+ * This is for the data registers only, VXY0 to LZCR.
  */
 template <Register reg>
 static inline void read(uint32_t* ptr) {
@@ -423,6 +464,9 @@ static inline void read(uint32_t* ptr) {
  *
  * @tparam reg The pseudo register to read from.
  * @return PackedVec3 The vector read from the pseudo register.
+ *
+ * The pseudo registers for this are SV and LV. Only the low 16 bits of the
+ * numbers in LV are returned: use `read` with a `Vec3` for all of them.
  */
 template <PseudoRegister reg, bool valid = false>
 static inline PackedVec3 readSafe() {
@@ -440,6 +484,9 @@ static inline PackedVec3 readSafe() {
  *
  * @tparam reg The pseudo register to read from.
  * @return PackedVec3 The vector read from the pseudo register.
+ *
+ * The pseudo registers for this are SV and LV. Only the low 16 bits of the
+ * numbers in LV are returned: use `read` with a `Vec3` for all of them.
  */
 template <PseudoRegister reg, bool valid = false>
 static inline PackedVec3 readUnsafe() {
@@ -459,6 +506,14 @@ template <PseudoRegister reg, bool valid = false>
 #endif
 }
 
+/**
+ * @brief Reads a vector from a GTE pseudo register to memory.
+ *
+ * @details The only pseudo register for this is LV.
+ *
+ * @tparam reg The pseudo register to read from.
+ * @param vec The vector to write to.
+ */
 template <PseudoRegister reg, bool valid = false>
 static inline void read(Vec3& vec) {
 #ifndef PS1_PC_PORT
@@ -468,6 +523,7 @@ static inline void read(Vec3& vec) {
 }
 
 // The following are template specializations for the various GTE registers.
+/** @cond */
 template <>
 inline void writeSafe<Register::VXY0>(Short x_, Short y_) {
     uint32_t x = uint16_t(x_.raw());
@@ -991,6 +1047,7 @@ inline void read<PseudoRegister::LV>(Vec3& ptr) {
     read<Register::MAC2>(reinterpret_cast<uint32_t*>(&ptr.y));
     read<Register::MAC3>(reinterpret_cast<uint32_t*>(&ptr.z));
 }
+/** @endcond */
 
 }  // namespace GTE
 

@@ -33,6 +33,13 @@ SOFTWARE.
 
 namespace psyqo {
 
+/**
+ * @brief The sound processor: uploads samples, and plays them.
+ *
+ * @details The SPU has 24 channels, also called voices, which play ADPCM
+ * samples from its own 512kB of sound RAM. Most methods are static. An object
+ * is only needed for the asynchronous uploads.
+ */
 class SPU {
   public:
     /**
@@ -47,8 +54,8 @@ class SPU {
      * @brief The size of a single ADPCM block, in bytes.
      *
      * @details An ADPCM block is a two byte header followed by 28 samples
-     * stored as 4 bit nibbles. The SPU only ever addresses sound RAM in whole
-     * blocks, so every transfer into it is a multiple of this.
+     * stored as 4 bit nibbles. `dmaWrite` only takes a whole number of
+     * blocks. The addresses the SPU itself uses are in units of 8 bytes.
      */
     static constexpr size_t ADPCM_BLOCK_SIZE = 16;
 
@@ -73,12 +80,16 @@ class SPU {
      *
      * @details Registers the SPU's DMA completion handler and arms the
      * corresponding interrupt, which is what lets the callback taking overload
-     * of `dmaWrite` ever complete. Call it once, during application start.
+     * of `dmaWrite` ever complete. Call it once, during application start:
+     * a second call aborts.
      */
     void initAsync();
 
     /**
      * @brief Silences the given channels.
+     *
+     * @details Sets their volume to 0, and starts a silent sample on them. This
+     * waits when one of them was started less than 6 scanlines earlier.
      *
      * @param channelMask A bitmask of the channels to silence.
      */
@@ -121,9 +132,22 @@ class SPU {
     void dmaWrite(uint32_t spuAddress, const void* ramAddress, size_t dataSize, eastl::function<void()>&& callback,
                   DMA::DmaCallback dmaCallback = DMA::FROM_MAIN_LOOP);
 
+    /**
+     * @brief How to play a sample.
+     */
     struct ChannelPlaybackConfig {
-        FixedPoint<12, uint16_t> sampleRate;
+        FixedPoint<12, uint16_t> sampleRate;  ///< The playback rate, 1.0 being 44100Hz.
+
+        /**
+         * @brief The volumes, as the voice volume registers hold them: 0 to
+         * 0x3fff.
+         */
         uint16_t volumeLeft, volumeRight;
+
+        /**
+         * @brief The envelope: the lower ADSR register in the low half, the
+         * upper one in the high half.
+         */
         uint32_t adsr;
     };
 
@@ -155,8 +179,15 @@ class SPU {
      */
     static uint32_t getNextFreeChannel();
 
-    static constexpr uint32_t NO_FREE_CHANNEL = 0xffffffff;
-    static constexpr uint32_t BASE_SAMPLE_RATE = 44100;
+    static constexpr uint32_t NO_FREE_CHANNEL = 0xffffffff;  ///< What `getNextFreeChannel` returns when all are busy.
+    static constexpr uint32_t BASE_SAMPLE_RATE = 44100;      ///< The sample rate of the SPU, in Hz.
+
+    /**
+     * @brief The first address in sound RAM that a program can use, in bytes.
+     *
+     * @details Below it are the capture buffers of the SPU, 4kB, and the silent
+     * sample that `initialize` uploads.
+     */
     static constexpr uint16_t BASE_ALLOC_ADDR = 0x1010;
 
   private:

@@ -42,6 +42,20 @@ SOFTWARE.
 
 namespace psyqo {
 
+/**
+ * @brief A vector of 2, 3 or 4 fixed point numbers.
+ *
+ * @details The arithmetic works on each component. A vector can be added to and
+ * subtracted from another one, and multiplied or divided by one number, either
+ * a fixed point number of the same format or an integer. Nothing checks for
+ * overflow, nor for a division by zero.
+ *
+ * `z` holds a number only when `N` is at least 3, and `w` only when `N` is 4.
+ *
+ * @tparam N The number of components, 2 to 4.
+ * @tparam precisionBits The number of fractional bits of each component.
+ * @tparam T The integer type under each component.
+ */
 template <unsigned N, unsigned precisionBits = 12, std::integral T = int32_t>
     requires((N >= 2) && (N <= 4))
 struct Vector {
@@ -51,6 +65,15 @@ struct Vector {
     PSYQO_NO_UNIQUE_ADDR std::conditional_t<(N > 2), FixedPoint<precisionBits, T>, EmptyZ> z;
     struct EmptyW {};
     PSYQO_NO_UNIQUE_ADDR std::conditional_t<(N > 3), FixedPoint<precisionBits, T>, EmptyW> w;
+
+    /**
+     * @brief Accesses a component by its index.
+     *
+     * @details The operator `[]` does the same.
+     *
+     * @param i The index: 0 is `x`, 1 is `y`, 2 is `z`, 3 is `w`. It is not
+     * checked: an index past the end gives the last component.
+     */
     constexpr FixedPointType& get(unsigned i) {
         if constexpr (N == 2) {
             return (i == 0) ? x : y;
@@ -71,6 +94,13 @@ struct Vector {
     }
     constexpr FixedPointType& operator[](unsigned i) { return get(i); }
     constexpr const FixedPointType& operator[](unsigned i) const { return get(i); }
+
+    /**
+     * @brief Converts the vector to a `Vertex`, for the GPU.
+     *
+     * @details Each component is rounded to the nearest integer. The result is
+     * not checked to fit in 16 bits.
+     */
     constexpr operator Vertex() const
         requires((N == 2) && std::is_signed<T>::value)
     {
@@ -183,6 +213,14 @@ struct Vector {
         }
         return result;
     }
+
+    /**
+     * @brief The unit vector along positive y.
+     *
+     * @details `DOWN` is its opposite. `RIGHT` and `LEFT` are along positive
+     * and negative x, `FORWARD` and `BACKWARD` along positive and negative z.
+     * The screen coordinates of the GPU have y going down instead.
+     */
     static constexpr Vector UP()
         requires(N <= 3)
     {
@@ -239,8 +277,19 @@ struct Vector {
     }
 };
 
+/**
+ * @brief A 2D vector in 20.12 fixed point.
+ */
 typedef Vector<2> Vec2;
+
+/**
+ * @brief A 3D vector in 20.12 fixed point.
+ */
 typedef Vector<3> Vec3;
+
+/**
+ * @brief A vector of 4 numbers in 20.12 fixed point.
+ */
 typedef Vector<4> Vec4;
 
 static_assert(sizeof(Vec2) == 8);

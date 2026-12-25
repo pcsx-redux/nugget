@@ -32,11 +32,28 @@ SOFTWARE.
 #include "common/kernel/pcdrv.h"
 
 namespace psyqo {
+/**
+ * @brief Reads sectors from a disc image on the host, through PCDRV.
+ *
+ * @details This takes the place of `CDRomDevice` during development, with an
+ * emulator or a debugger which has PCDRV. The image has to be raw, with 2352
+ * bytes per sector and the 2048 bytes of data starting at byte 24, as in Mode 2
+ * Form 1.
+ */
 class CDRomPCDrv final : public CDRom {
   public:
-    // instead of eagerly opening in the constructor:
+    /**
+     * @brief Sets the name of the image. It is only opened at the first use.
+     *
+     * @param isoName The name of the file on the host.
+     */
     CDRomPCDrv(const char *isoName) : m_isoName(isoName) {}
 
+    /**
+     * @brief Opens the image if this was not done yet.
+     *
+     * @return Whether the image is open.
+     */
     bool ensureOpen() {
         if (m_isoHandle < 0) {
             PCinit();
@@ -45,6 +62,17 @@ class CDRomPCDrv final : public CDRom {
         return m_isoHandle >= 0;
     }
 
+    /**
+     * @brief Reads sectors from the image.
+     *
+     * @details This blocks until everything is read, and calls the callback
+     * before it returns.
+     *
+     * @param sector The first sector to read, as an LBA.
+     * @param count The number of sectors to read.
+     * @param buffer The buffer to read into, of 2048 bytes per sector.
+     * @param callback The callback to call at the end, with whether it worked.
+     */
     void readSectors(uint32_t sector, uint32_t count, void *buffer, eastl::function<void(bool)> &&callback) override;
 
   private:

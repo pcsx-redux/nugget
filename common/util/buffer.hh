@@ -43,20 +43,25 @@ namespace Utilities {
  * This is useful for when the data is for instance a static array or a pointer
  * allocated by a different allocator.
  *
+ * The constructors and destructors of `T` are not called: new elements are not
+ * initialized. A buffer holds at most 2^24 - 1 elements, and nothing checks
+ * this, the indexes, or whether an allocation worked: when it did not, `data()`
+ * is null and `size()` is still the size that was asked for.
+ *
  * @tparam T The type of the data in the buffer.
  * @tparam Allocator The allocator to use for allocating, deallocating,
  * reallocating and copying the data. The allocator must provide the
- * following functions:
- * - allocate(size_t size): Allocates a buffer of size bytes and returns
+ * following functions, where the sizes are numbers of elements of type T:
+ * - allocate(size_t size): Allocates a buffer of size elements and returns
  *  a pointer to the buffer.
  * - deallocate(void* data): Deallocates the buffer pointed to by data.
  * - reallocate(void* data, size_t size): Reallocates the buffer pointed to by
- * data to size bytes and returns a pointer to the buffer. The behavior needs
+ * data to size elements and returns a pointer to the buffer. The behavior needs
  * to be the same as realloc() in C, meaning that if the size is the same or
  * less, the data is not moved. If the size is greater, the data may be moved
  * to a new location. If the size is 0, the data is deallocated and a null
  * pointer is returned.
- * - copy(void* dest, const void* src, size_t size): Copies size bytes from
+ * - copy(void* dest, const void* src, size_t size): Copies size elements from
  * src to dest. The behavior needs to be the same as memcpy() in C.
  */
 template <typename T, class Allocator>
@@ -67,15 +72,34 @@ class Buffer {
 
   public:
     Buffer() { m_size.clear(); }
+
+    /**
+     * @brief Allocates a buffer.
+     *
+     * @param size The number of elements. They are not initialized.
+     */
     Buffer(size_t size) {
         m_size.clear();
         resize(size);
     }
+
+    /**
+     * @brief Wraps memory that belongs to something else.
+     *
+     * @param data The elements. They have to outlive the buffer, which never
+     * frees them.
+     * @param size The number of elements.
+     */
     Buffer(T* data, size_t size) {
         m_data = data;
         m_size.set<SizeField>(size);
         m_size.set<IsExternalField>(true);
     }
+
+    /**
+     * @brief Copies the elements into newly allocated memory, also from an
+     * external buffer.
+     */
     Buffer(const Buffer& other) {
         uint32_t size = other.m_size.get<SizeField>();
         m_size.set<SizeField>(size);
@@ -83,6 +107,10 @@ class Buffer {
         m_data = Allocator::template allocate<T>(size);
         Allocator::copy(m_data, other.m_data, size);
     }
+
+    /**
+     * @brief Takes the memory of another buffer, which is empty afterwards.
+     */
     Buffer(Buffer&& other) noexcept : m_data(other.m_data), m_size(other.m_size) {
         other.m_data = nullptr;
         other.m_size.clear();
@@ -120,6 +148,9 @@ class Buffer {
         return *this;
     }
 
+    /**
+     * @brief Empties the buffer, and frees its memory unless it is external.
+     */
     void clear() {
         if (!m_size.get<IsExternalField>()) {
             Allocator::deallocate(m_data);
@@ -128,6 +159,15 @@ class Buffer {
         m_size.clear();
     }
 
+    /**
+     * @brief Changes the number of elements.
+     *
+     * @details The memory of an external buffer is not reallocated: only
+     * `size()` changes, and nothing checks that there is enough of it.
+     *
+     * @param size The new number of elements. The added ones are not
+     * initialized.
+     */
     void resize(size_t size) {
         if (!m_size.get<IsExternalField>()) {
             m_data = Allocator::template reallocate<T>(m_data, size);
@@ -137,6 +177,10 @@ class Buffer {
 
     T* data() { return m_data; }
     const T* data() const { return m_data; }
+
+    /**
+     * @brief The number of elements.
+     */
     size_t size() const { return m_size.get<SizeField>(); }
     T& operator[](size_t index) { return m_data[index]; }
     const T& operator[](size_t index) const { return m_data[index]; }

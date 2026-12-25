@@ -132,6 +132,8 @@ struct TIM {
      * This is a blocking transfer with the same rules as
      * `GPU::uploadToVRAM`: no other GPU transfer may be in flight. Called
      * while a frame is running, use `GPU::waitChainIdle` first.
+     *
+     * @param gpu The GPU object.
      */
     void upload(GPU& gpu) const;
 
@@ -139,6 +141,7 @@ struct TIM {
      * @brief Uploads to caller-chosen VRAM coordinates, ignoring the ones in
      * the file.
      *
+     * @param gpu The GPU object.
      * @param texturePosition Where the pixels go. Has to sit on a texture page
      * boundary to be addressable: a multiple of 64 in x, of 256 in y.
      * @param clutPosition Where the palette goes, ignored when the file has no
@@ -164,11 +167,30 @@ struct TIM {
      */
     PrimPieces::ClutIndex clutIndex(Vertex clutPosition) const;
 
+    /**
+     * @brief Whether the file has a palette.
+     */
     bool hasCLUT() const { return m_hasCLUT; }
+
+    /**
+     * @brief The pixel format of the file.
+     */
     Type type() const { return m_type; }
+
+    /**
+     * @brief Why the last call to `parse` failed, or `Error::None`.
+     */
     Error error() const { return m_error; }
 
+    /**
+     * @brief The pixels of the texture, inside of the buffer given to `parse`.
+     */
     const Section& pixels() const { return m_pixels; }
+
+    /**
+     * @brief The palette, inside of the buffer given to `parse`. Its `data` is
+     * null without one.
+     */
     const Section& clut() const { return m_clut; }
 
     /**
@@ -178,6 +200,10 @@ struct TIM {
      * the classic way to end up with a sheared texture.
      */
     unsigned width() const;
+
+    /**
+     * @brief The height of the image, in lines.
+     */
     unsigned height() const { return m_pixels.rect.size.h; }
 
   private:

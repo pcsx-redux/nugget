@@ -165,10 +165,15 @@ struct BitSpan {
  * typedef BitField<Visible, Solid> Flags;
  * @endcode
  *
- * @tparam... T The types of the bit field elements. These need to be BitSpan types.
+ * @tparam T The types of the bit field elements. These need to be BitSpan types.
  */
 template <typename... T>
 struct BitField {
+    /**
+     * @brief Returns the value of an element.
+     *
+     * @tparam Field The element, one of the types of the bit field.
+     */
     template <typename Field>
     constexpr Field::Type get() const {
         constexpr unsigned offset = BitFieldInternal::ComputeOffset<Field, T...>::offset();
@@ -176,6 +181,14 @@ struct BitField {
                        BitFieldInternal::SignedStorageType<(offset % 8) + Field::Width, typename Field::Underlying>>();
         return static_cast<Field::Type>(ret);
     }
+
+    /**
+     * @brief Changes the value of an element.
+     *
+     * @tparam Field The element, one of the types of the bit field.
+     * @param v_ The value. Bits past the width of the element are not checked
+     * for.
+     */
     template <typename Field>
     constexpr void set(Field::Type v_) {
         constexpr unsigned offset = BitFieldInternal::ComputeOffset<Field, T...>::offset();
@@ -183,6 +196,11 @@ struct BitField {
         set<offset, Field::Width,
             BitFieldInternal::SignedStorageType<(offset % 8) + Field::Width, typename Field::Underlying>>(v);
     }
+
+    /**
+     * @brief Sets all the elements to 0. The bit field has no constructor doing
+     * so.
+     */
     void clear() {
         for (unsigned i = 0; i < sizeof(storage); i++) {
             storage[i] = 0;
