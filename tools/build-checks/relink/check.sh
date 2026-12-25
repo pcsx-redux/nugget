@@ -29,9 +29,15 @@ build psyqo-paths/examples/cdrom-loader
 linked || { echo "FAIL: cdrom-loader is not linked again after a change of psyqo-paths"; status=1; }
 
 named="TARGET=named TYPE=cpe BINDIR=out/"
+outs="psyqo/out psyqo/snitch/out psyqo-lua/out psyqo-paths/out"
+rm -rf $outs
 for d in psyqo-paths/examples/cdrom-loader tests/psyqo/lua; do
     make -C $d $named all > "$log" 2>&1
     [ -s $d/out/named.cpe ] || { echo "FAIL: $d does not build with $named"; tail -n 5 "$log"; status=1; }
+    # The libraries built before are still there, so the program links anyway.
+    for out in $outs; do
+        [ ! -e $out ] || { echo "FAIL: make $named in $d builds a library into $out"; status=1; rm -rf $out; }
+    done
     # Only printed, to keep the libraries.
     make -n -C $d $named clean > "$log" 2>&1
     case $d in
