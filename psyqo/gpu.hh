@@ -355,7 +355,9 @@ class GPU {
      * @param data Where to store the 16-bpp pixels, aligned to 4 bytes. The
      * pixels come in pairs: if the area of the region is an odd number, one
      * more is written, with an undefined value.
-     * @param region The region in VRAM to download the pixels from.
+     * @param region The region in VRAM to download the pixels from. If it has
+     * more than 131070 pixels, their number has to be a multiple of 16, as is
+     * the case for any height with a width that is a multiple of 16.
      */
     void downloadFromVRAM(uint16_t *data, Rect region);
 
