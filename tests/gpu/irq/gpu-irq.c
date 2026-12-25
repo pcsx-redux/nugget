@@ -43,16 +43,6 @@ SOFTWARE.
 // Reading GPUSTAT.24 right after the GP1(02h) ack can still return the old
 // value, so the ack helper waits before it reads back.
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"
 #include "common/hardware/hwregs.h"

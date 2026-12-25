@@ -24,16 +24,6 @@ SOFTWARE.
 
 */
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include "common/hardware/counters.h"
 #include "common/hardware/gpu.h"
 #include "common/hardware/hwregs.h"
@@ -695,7 +685,7 @@ CESTER_TEST(timerNTSCFrameLength, timer_tests,
  * target must not cost the counter a tick: it still counts one per
  * line, and the interrupts come every 7 lines.
  * ================================================================= */
-CESTER_MAYBE_TEST(timerHblankMovingTarget, timer_tests,
+CESTER_TEST(timerHblankMovingTarget, timer_tests,
     GPU_STATUS = 0x08000001; /* NTSC, 320 wide, 240 lines */
     GPU_STATUS = 0x03000000; /* display on */
     COUNTERS[1].target = 0xFFFF;
@@ -772,7 +762,7 @@ static int32_t targetWriteDrift(int writes) {
 }
 )
 
-CESTER_MAYBE_TEST(timerTargetWriteKeepsPhase, timer_tests,
+CESTER_TEST(timerTargetWriteKeepsPhase, timer_tests,
     int32_t without = targetWriteDrift(0);
     int32_t with = targetWriteDrift(1);
     ramsyscall_printf("OBS timerTargetWriteKeepsPhase drift without=%d with=%d\n", (int)without, (int)with);
@@ -783,7 +773,7 @@ CESTER_MAYBE_TEST(timerTargetWriteKeepsPhase, timer_tests,
 )
 
 /* A target moved below a running count is not a hit: the counter goes on from where it is. */
-CESTER_MAYBE_TEST(timerTargetMovedBelowCount, timer_tests,
+CESTER_TEST(timerTargetMovedBelowCount, timer_tests,
     COUNTERS[2].target = 0xF000;
     COUNTERS[2].mode = TM_RESET_TARGET | TM_CLK_DIV8;
     while (COUNTERS[2].value < 2000) {}

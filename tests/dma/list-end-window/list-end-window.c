@@ -184,7 +184,7 @@ CESTER_TEST(end_marker, list_end_window,
     cester_assert_uint_eq(1, r.texpage);
 )
 
-CESTER_MAYBE_TEST(high_address_with_the_8mb_window, list_end_window,
+CESTER_TEST(high_address_with_the_8mb_window, list_end_window,
     cester_assert_uint_eq(0x0b00, s_oldDram & 0x0f00);
     struct End a = sendList(0x800000, 2);
     struct End b = sendList(0x900000, 3);

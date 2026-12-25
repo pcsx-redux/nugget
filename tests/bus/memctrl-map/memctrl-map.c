@@ -148,7 +148,7 @@ CESTER_AFTER_ALL(memctrl_map,
 // Bits 16-20 of the Delay/Size registers are left out: a large size opens a
 // window over the I/O registers. The two movable windows are at their smallest
 // while their base changes, for the same reason.
-CESTER_MAYBE_TEST(bits_that_stick, memctrl_map,
+CESTER_TEST(bits_that_stick, memctrl_map,
     static const uint32_t kept[9] = {0x00ffffff, 0x00ffffff, 0xaf00ffff, 0x2f00ffff, 0x2f00ffff,
                                      0x2f00ffff, 0x2f00ffff, 0x2f00ffff, 0x0003ffff};
     for (unsigned r = 0; r < 9; r++) {
@@ -303,7 +303,7 @@ CESTER_MAYBE_TEST(reads_without_a_register, memctrl_map,
 
 // Stores to those words change no register. A store to the upper half of a
 // 16-bit register does reach the register, and writes 0 to it.
-CESTER_MAYBE_TEST(stores_without_a_register, memctrl_map,
+CESTER_TEST(stores_without_a_register, memctrl_map,
     static const uint32_t targets[13] = {0xbf80110c, 0xbf80111c, 0xbf80112c, 0xbf801130, 0xbf80113c, 0xfffe0000, 0xfffe0010,
                                          0xfffe001c, 0xfffe0100, 0xfffe012c, 0xfffe0134, 0xfffe0138, 0xfffe013c};
     static const uint32_t values[3] = {0xffffffff, 0x00000000, 0x12345678};

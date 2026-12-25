@@ -42,22 +42,8 @@ SOFTWARE.
 // all of it, and sb +3 sends its low byte as the opcode.
 //
 // Interrupts masked. The touched registers are put back at the end.
-//
-// The emulator models narrow stores to the DMA, timer and interrupt registers
-// as byte-lane writes, so those cases are skipped under PCSX_TESTS and asserted
-// only on hardware.
 
 #include <stdint.h>
-
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
 
 #include "common/hardware/counters.h"
 #include "common/hardware/dma.h"
@@ -185,7 +171,7 @@ CESTER_AFTER_ALL(onwidth,
 )
 
 // DMA2 MADR (24-bit) latches the whole shifted word: byte enables ignored.
-CESTER_MAYBE_TEST(madr_full_word, onwidth,
+CESTER_TEST(madr_full_word, onwidth,
     const uint32_t m = 0x00FFFFFFu, b = 0x00112233u;
     cester_assert_uint_eq(pred_full(0, SRC, m), run_arm("MADR", DMA2_MADR, m, OP_SB, 0, b));
     cester_assert_uint_eq(pred_full(1, SRC, m), run_arm("MADR", DMA2_MADR, m, OP_SB, 1, b));
@@ -210,7 +196,7 @@ CESTER_TEST(bcr_byte_lanes, onwidth,
 
 // DMA2 CHCR latches the whole shifted word in its defined bits. Offsets that
 // would drive bits 24/28 (start, trigger) are skipped so no transfer starts.
-CESTER_MAYBE_TEST(chcr_full_word, onwidth,
+CESTER_TEST(chcr_full_word, onwidth,
     const uint32_t m = 0x00770703u, b = 0x00770703u;
     cester_assert_uint_eq(pred_full(0, SRC, m), run_arm("CHCR", DMA2_CHCR, m, OP_SB, 0, b));
     cester_assert_uint_eq(pred_full(1, SRC, m), run_arm("CHCR", DMA2_CHCR, m, OP_SB, 1, b));
@@ -221,7 +207,7 @@ CESTER_MAYBE_TEST(chcr_full_word, onwidth,
 
 // CHCR is mirrored at +0Ch: reads and writes there hit the same register, and
 // a narrow store through the mirror full-word latches the same way.
-CESTER_MAYBE_TEST(chcr_mirror, onwidth,
+CESTER_TEST(chcr_mirror, onwidth,
     const uint32_t m = 0x00770703u;
     rw_sw(DMA2_CHCR, 0, 0x00550203u);
     cester_assert_uint_eq(0x00550203u & m, *(volatile uint32_t *)DMA2_MIRROR & m);
@@ -233,7 +219,7 @@ CESTER_MAYBE_TEST(chcr_mirror, onwidth,
 
 // DICR channel-enable/master bits (16-23) latch the whole shifted word. sb +2 is
 // a control: a byte-lane register would read the same there.
-CESTER_MAYBE_TEST(dicr_full_word, onwidth,
+CESTER_TEST(dicr_full_word, onwidth,
     const uint32_t m = 0x00FF0000u, b = 0x00FF0000u;
     cester_assert_uint_eq(pred_full(0, SRC, m), run_arm("DICR", DICR_ADDR, m, OP_SB, 0, b));
     cester_assert_uint_eq(pred_full(1, SRC, m), run_arm("DICR", DICR_ADDR, m, OP_SB, 1, b));
@@ -243,7 +229,7 @@ CESTER_MAYBE_TEST(dicr_full_word, onwidth,
 )
 
 // Timer2 TARGET (low 16 bits) latches the whole shifted word. sh +0 is a control.
-CESTER_MAYBE_TEST(timer_target_full_word, onwidth,
+CESTER_TEST(timer_target_full_word, onwidth,
     const uint32_t m = 0x0000FFFFu, b = 0x00003344u;
     COUNTERS[2].mode = 0;
     cester_assert_uint_eq(pred_full(0, SRC, m), run_arm("T2_TGT", T2_TGT_A, m, OP_SB, 0, b));
@@ -254,7 +240,7 @@ CESTER_MAYBE_TEST(timer_target_full_word, onwidth,
 )
 
 // Timer2 MODE control bits (0-9) latch the whole shifted word. sh +0 is a control.
-CESTER_MAYBE_TEST(timer_mode_full_word, onwidth,
+CESTER_TEST(timer_mode_full_word, onwidth,
     const uint32_t m = 0x000003FFu, b = 0x00000355u;
     cester_assert_uint_eq(pred_full(0, SRC, m), run_arm("T2_MODE", T2_MODE_A, m, OP_SB, 0, b));
     cester_assert_uint_eq(pred_full(1, SRC, m), run_arm("T2_MODE", T2_MODE_A, m, OP_SB, 1, b));
@@ -265,7 +251,7 @@ CESTER_MAYBE_TEST(timer_mode_full_word, onwidth,
 // I_STAT acknowledges by writing 0 to a bit. A byte store respects no byte
 // enable: an sb at +1 drives 0x0000xx00, whose byte 0 is zero, so it
 // acknowledges all of bits 0-7 - including timer2's bit 6 that we armed.
-CESTER_MAYBE_TEST(istat_byte_acks_low_byte, onwidth,
+CESTER_TEST(istat_byte_acks_low_byte, onwidth,
     // positive control: the timer really sets bit 6, and a 0 in byte 0 clears it
     cester_assert_true(make_timer2_bit6());
     uint32_t before = IREG;

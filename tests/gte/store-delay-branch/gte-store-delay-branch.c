@@ -33,16 +33,6 @@ SOFTWARE.
 
 #include <stdint.h>
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include "common/syscalls/syscalls.h"
 
 #undef unix
@@ -118,7 +108,7 @@ CESTER_TEST(read_in_the_delay_slot, gte_store_delay_branch,
     cester_assert_uint_eq(2, readInSlot());
 )
 
-CESTER_MAYBE_TEST(write_in_the_delay_slot, gte_store_delay_branch,
+CESTER_TEST(write_in_the_delay_slot, gte_store_delay_branch,
     cester_assert_uint_eq(2, readAtTarget());
     cester_assert_uint_eq(2, readOneLater());
     cester_assert_uint_eq(5, controlAtTarget());
