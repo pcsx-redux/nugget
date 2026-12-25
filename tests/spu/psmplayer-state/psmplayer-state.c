@@ -32,7 +32,7 @@ SOFTWARE.
 #include "common/syscalls/syscalls.h"
 // Counts the bytes the player uploads to SPU RAM below the reverb work area.
 static uint32_t s_uploaded = 0;
-static void uploadCounted(uint32_t spuAddr, const uint8_t* data, uint32_t size) {
+static void uploadCounted(uint32_t spuAddr, const uint8_t *data, uint32_t size) {
     if (spuAddr < 0x60000) s_uploaded += size;
     spuUploadRAM(spuAddr, data, size);
 }
