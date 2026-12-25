@@ -827,6 +827,72 @@ CESTER_TEST(card_directory, ti,
     }
 )
 
+// The functions of the device, called with a file block of the program's. They
+// answer 0 for success, unlike the calls for programs.
+CESTER_BODY(
+    static struct File s_block;
+    static void device(const char *what, int function, const void *a, const void *b, const void *c, int result, int error) {
+        s_block.errno = 77;
+        int r = ((int (*)(struct File *, const void *, const void *, const void *))((volatile uint32_t *)0x80000200)[function])(&s_block, a, b, c);
+        OBS("C42", "%s %x, error %x", what, r, s_block.errno);
+        CHECK(result, r);
+        CHECK(error, s_block.errno);
+    }
+)
+CESTER_TEST(card_device_functions, ti,
+    cester_assert_int_eq(1, s_ready);
+    if (s_ready) {
+        s_block.deviceId = PORT;
+        s_block.flags = PSXF_READ | PSXF_WRITE;
+        s_block.offset = 0;
+        device("format", 0x6d, 0, 0, 0, 0, 0);
+        device("open a missing name", 0x65, FILE_A, (void *)PSXF_READ, 0, 1, 2);
+        device("create", 0x65, FILE_A, (void *)(0x10000 | PSXF_CREAT), 0, 0, 0);
+        CHECK(0x2000, s_block.length);
+        CHECK(0, s_block.LBA);
+        device("create it again", 0x65, FILE_A, (void *)(0x10000 | PSXF_CREAT), 0, 1, 0x11);
+        fill(s_big, 0x100, 5);
+        device("write", 0x67, s_big, (void *)0x100, 0, 0x100, 0);
+        CHECK(0x100, s_block.offset);
+        clear(s_big, 0x100, 0);
+        s_block.offset = 0;
+        device("read", 0x66, s_big, (void *)0x100, 0, 0x100, 0);
+        CHECK(0x100, s_block.offset);
+        CHECK(1, holds(s_big, 5));
+        s_block.offset = 5;
+        device("read from 5", 0x66, s_big, (void *)0x80, 0, -1, 0x16);
+        s_block.offset = 0x2000;
+        device("read at the end", 0x66, s_big, (void *)0x80, 0, -1, 0x16);
+        device("rename", 0x6e, FILE_A, &s_block, FILE_B, 0, 0);
+        device("rename a missing name", 0x6e, FILE_A, &s_block, FILE_C, 1, 2);
+        device("list", 0x69, "*", &s_entry, 0, (int)&s_entry, 0);
+        CHECK(1, isEntry(FILE_B));
+        device("list more", 0x6a, &s_entry, 0, 0, 0, 2);
+        device("erase", 0x6b, FILE_B, 0, 0, 0, 0);
+        device("erase it again", 0x6b, FILE_B, 0, 0, 1, 2);
+        device("undelete", 0x6c, FILE_B, 0, 0, 0, 0);
+        device("undelete it again", 0x6c, FILE_B, 0, 0, 1, 0x11);
+        device("close", 0x68, 0, 0, 0, 0, 77);
+        // While the card is asked for something.
+        poll();
+        CU(cardInfo)(PORT);
+        device("busy open", 0x65, FILE_B, (void *)PSXF_READ, 0, 1, 0x10);
+        device("busy read", 0x66, s_big, (void *)0x80, 0, -1, 0x10);
+        device("busy write", 0x67, s_big, (void *)0x80, 0, -1, 0x10);
+        device("busy list", 0x69, "*", &s_entry, 0, 0, 0x10);
+        device("busy erase", 0x6b, FILE_B, 0, 0, 1, 0x10);
+        device("busy format", 0x6d, 0, 0, 0, 1, 0x10);
+        device("busy close", 0x68, 0, 0, 0, 1, 77);
+        settle(PORT);
+        poll();
+        // What the card handler calls at the end of a sector, with nothing
+        // going on, delivers no event of the device.
+        static const uint8_t ends[] = {0xa7, 0xa8, 0xa9, 0xaa, 0xae};
+        for (int i = 0; i < 5; i++) ((void (*)(void))((volatile uint32_t *)0x80000200)[ends[i]])();
+        CHECK(0, poll() & 0xff00);
+    }
+)
+
 CESTER_TEST(card_names, ti,
     cester_assert_int_eq(1, s_ready);
     if (s_ready) {

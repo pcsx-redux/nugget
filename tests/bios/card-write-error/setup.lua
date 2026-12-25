@@ -18,3 +18,11 @@ PCSX.settings.spu.Speed = 4
 
 PCSX.execSlots[1] = function() failLastWrite(17) end
 PCSX.execSlots[2] = function() failLastWrite(25) end
+
+-- Take the card out of slot 1 or 2, or put it back.
+PCSX.execSlots[3] = function()
+    PCSX.settings.emulator.Mcd1Inserted = not PCSX.settings.emulator.Mcd1Inserted
+end
+PCSX.execSlots[4] = function()
+    PCSX.settings.emulator.Mcd2Inserted = not PCSX.settings.emulator.Mcd2Inserted
+end

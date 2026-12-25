@@ -34,6 +34,7 @@ int initEvents(int count);
 uint32_t openEvent(uint32_t class, uint32_t spec, uint32_t mode, void (*handler)());
 void deliverEvent(uint32_t class, uint32_t spec);
 void undeliverEvent(uint32_t class, uint32_t spec);
+int isEventPending(uint32_t class, uint32_t spec);
 int testEvent(uint32_t event);
 int enableEvent(uint32_t event);
 int disableEvent(uint32_t event);

@@ -114,9 +114,10 @@ The DTL-H2700 ATCONS block sits behind EXP2 at `0x1F802000`.
   checksum) and lowers it after. The hardware never drops RTS on its own. The
   8-byte FIFO absorbs a few bytes sent after RTS drops. The receive overrun
   bit is not checked.
-- The STOP check in RUNNING (section 5) raises RTS while it drains the link,
-  lowers it after, and then resets the SIO1 error flags, which clears the
-  overrun an 11-byte STOP frame leaves in the 8-byte FIFO.
+- The STOP check in RUNNING and before the checksum of STOPPED (section 5)
+  raises RTS while it drains the link, lowers it after, and then resets the
+  SIO1 error flags, which clears the overrun an 11-byte STOP frame leaves in
+  the 8-byte FIFO.
 - A host that cannot observe the PS1's RTS must send commands only when the
   monitor is waiting for a frame: in HALTED after the response to the
   previous command. STOP in RUNNING is the one exception. Section 5 lists
@@ -399,8 +400,14 @@ STOP while RUNNING (`MON_CAP_STOP`):
 - The IRQ behind the interrupt the target stopped on is left pending and
   unacknowledged in `I_STAT`. After CONT the kernel and the target handle it
   as usual.
-- A STOP that arrives after the target has already stopped for another
-  reason is read in HALTED, where it is a no-op with no reply (section 6).
+- A STOP can cross a stop for another reason on the wire. It then has no
+  effect and no reply, and does not stop the target again after CONT. The part
+  of it that has arrived when the monitor is about to send the checksum of
+  STOPPED is dropped there, with the same drain as above, because the RX FIFO
+  may have lost its end. What arrives later is read in HALTED: a whole frame is
+  a no-op (section 6), and the rest of a cut one is skipped by the frame hunt.
+- So the host must not send its next command before it has received the whole
+  STOPPED, checksum included: a command sent earlier may be dropped.
 
 Command loop, per frame:
 
@@ -561,9 +568,10 @@ stop. With no halted context -> `ERROR(EBADSTATE)`. The resume PC for each
 stop reason is in section 11.
 
 STOP: in HALTED it is a no-op and sends no reply. A STOP the host sent while
-the target was stopping for another reason arrives in HALTED, after the
-STOPPED; an ACK there would match no command the host is waiting on. While
-RUNNING, STOP stops the target on links with `MON_CAP_STOP` (section 5).
+the target was stopping for another reason is dropped before the STOPPED ends,
+or arrives in HALTED after it (section 5); an ACK there would match no command
+the host is waiting on. While RUNNING, STOP stops the target on links with
+`MON_CAP_STOP` (section 5).
 
 ## 7. Events
 

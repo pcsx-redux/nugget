@@ -215,7 +215,7 @@ uint8_t g_mcFlags[2];
 int g_mcOperation;
 struct HandlerInfo g_mcHandlerInfo;
 static int s_mcInitializedAlready = 0;
-int g_skipErrorOnNewCard;
+uint8_t g_skipErrorOnNewCard;
 int g_mcFastTrackActive = 0;
 uint8_t* g_mcFastTrackOperationPtr = NULL;
 uint8_t* g_mcFastTrackBuffer = NULL;
@@ -261,8 +261,8 @@ static void __attribute__((section(".ramtext"))) mcHandler(int v) {
             sysDeqIntRP(1, &g_mcHandlerInfo);
             IREG = ~IRQ_CONTROLLER;
             IMASK &= ~IRQ_CONTROLLER;
+            mcEndNewCard(g_mcPortFlipping);
             if (g_mcGotError) break;
-            g_skipErrorOnNewCard = 0;
             g_mcFlags[g_mcPortFlipping] = 1;
             g_mcLastPort = g_mcPortFlipping;
             syscall_buLowLevelOpCompleted();
@@ -271,8 +271,8 @@ static void __attribute__((section(".ramtext"))) mcHandler(int v) {
         default:
             g_mcActionInProgress = 0;
             SIOS[0].ctrl = 0;
+            mcEndNewCard(g_mcPortFlipping);
             if (!g_mcGotError) {
-                g_skipErrorOnNewCard = 0;
                 g_mcFlags[g_mcPortFlipping] = 0x21;
                 g_mcLastPort = g_mcPortFlipping;
                 syscall_buLowLevelOpError1();
@@ -300,7 +300,7 @@ static void __attribute__((section(".ramtext"))) firstStageCardAction() {
         IREG = ~IRQ_CONTROLLER;
         IMASK &= ~IRQ_CONTROLLER;
         SIOS[0].ctrl = 0;
-        g_skipErrorOnNewCard = 0;
+        mcEndNewCard(g_mcPortFlipping);
         g_mcFlags[g_mcPortFlipping] = 0x11;
         g_mcLastPort = g_mcPortFlipping;
         syscall_buLowLevelOpError2();
@@ -451,7 +451,10 @@ int __attribute__((section(".ramtext"))) stopCard() {
     return 1;
 }
 
-void mcAllowNewCard() { g_skipErrorOnNewCard = 1; }
+// This is for the next command, and there is no telling which slot that is for.
+// But it is not for a slot with a command in progress, where it would hide that
+// the write before failed, or that this is another card now.
+void mcAllowNewCard() { g_skipErrorOnNewCard = (g_mcFlags[0] & 1) | ((g_mcFlags[1] & 1) << 1); }
 
 int mcReadSector(int deviceId, int sector, uint8_t* buffer) {
     int port = deviceId < 0 ? deviceId + 15 : deviceId;
@@ -460,7 +463,7 @@ int mcReadSector(int deviceId, int sector, uint8_t* buffer) {
     if ((g_mcFlags[port] & 1) == 0) return 0;
     if ((sector < 0) || (sector > 0x400)) return 0;
 
-    g_mcOperation = 0;
+    // Not g_mcOperation: the other slot can be in the middle of a transfer.
     g_mcDeviceId[port] = deviceId;
     g_mcUserBuffers[port] = buffer;
     g_mcHandlers[port] = mcReadHandler;
@@ -477,7 +480,6 @@ int mcWriteSector(int deviceId, int sector, uint8_t* buffer) {
     if ((g_mcFlags[port] & 1) == 0) return 0;
     if ((sector < 0) || (sector > 0x400)) return 0;
 
-    g_mcOperation = 0;
     g_mcDeviceId[port] = deviceId;
     g_mcUserBuffers[port] = buffer;
     g_mcHandlers[port] = mcWriteHandler;
@@ -493,7 +495,6 @@ int cardInfoInternal(int deviceId) {
 
     if ((g_mcFlags[port] & 1) == 0) return 0;
 
-    g_mcOperation = 0;
     g_mcDeviceId[port] = deviceId;
     g_mcUserBuffers[port] = NULL;
     g_mcHandlers[port] = mcInfoHandler;

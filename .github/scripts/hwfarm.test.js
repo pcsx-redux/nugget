@@ -13,7 +13,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { classify, summarize, refusal } = require('./hwfarm.js');
+const { classify, summarize, refusal, reportOutage } = require('./hwfarm.js');
 
 const done = { state: 'DONE', failure: null };
 const failed = (code, message = '') => ({ state: 'FAILED', failure: { code, message, retryable: true } });
@@ -161,8 +161,9 @@ test('an unlisted ps-exe exits 2 and leaves the refusal in the results file', ()
 });
 
 // Runs `hwfarm.js run` with a stand-in for npx, so nothing reaches the farm:
-// every submitted test comes back with `verdict`.
-function runNamed(verdict, names) {
+// every submitted test comes back with `verdict`. The first `failing` submits
+// end with `error` on stderr instead.
+function runNamed(verdict, names, failing = 0, error = '', more = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hwfarm-test-'));
     const log = path.join(root, 'submitted');
     const bin = path.join(root, 'bin');
@@ -171,7 +172,13 @@ function runNamed(verdict, names) {
 const args = process.argv.slice(2);
 const has = (a) => args.includes(a);
 if (has('submit')) {
-    require('node:fs').appendFileSync(${JSON.stringify(log)}, args[args.indexOf('--exe') + 1] + '\\n');
+    const fs = require('node:fs');
+    fs.appendFileSync(${JSON.stringify(log)}, args[args.indexOf('--exe') + 1] + '\\n');
+    fs.appendFileSync(${JSON.stringify(log + '.keys')}, args[args.indexOf('--idempotency-key') + 1] + '\\n');
+    if (fs.readFileSync(${JSON.stringify(log)}, 'utf8').split('\\n').length - 1 <= ${failing}) {
+        console.error(${JSON.stringify(error)});
+        process.exit(1);
+    }
     console.log(JSON.stringify({ ticket: { ticketId: 'ticket_1' } }));
 } else if (has('status')) {
     console.log(JSON.stringify({ state: 'DONE', failure: null }));
@@ -184,14 +191,17 @@ if (has('submit')) {
     try {
         output = execFileSync(process.execPath, [path.join(__dirname, 'hwfarm.js'), 'run', '--out', 'out.json', ...names],
                               { cwd: root, stdio: 'pipe', encoding: 'utf8',
-                                env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
+                                env: { ...process.env, HWFARM_POLL_MS: '1', ...more,
+                                       PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
     } catch (e) {
         status = e.status;
         output = `${e.stdout}${e.stderr}`;
     }
-    const submitted = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : [];
+    const lines = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n') : []);
+    const submitted = lines(log);
+    const keys = lines(log + '.keys');
     fs.rmSync(root, { recursive: true, force: true });
-    return { status, output, submitted };
+    return { status, output, submitted, keys };
 }
 
 test('a run by name exits 0 when every test passes', () => {
@@ -211,4 +221,126 @@ test('an unknown name exits 2 and submits nothing', () => {
     assert.match(r.output, /cpuu/);
     assert.deepStrictEqual(r.submitted, []);
     assert.strictEqual(r.status, 2);
+});
+
+test('a submit without an answer is sent again', () => {
+    for (const error of ['error: http_524: HTTP 524 <none>', 'error: fetch failed', 'error: internal_error: boom', '']) {
+        const r = runNamed('PASS', ['cpu', 'dma'], 2, error);
+        assert.deepStrictEqual(r.submitted, [...Array(3).fill('tests/cpu/cpu/cpu.ps-exe'), 'tests/dma/dma/dma.ps-exe']);
+        assert.strictEqual(new Set(r.keys.slice(0, 3)).size, 1);
+        assert.strictEqual(new Set(r.keys).size, 2);
+        assert.strictEqual(r.status, 0);
+    }
+});
+
+test('a refused submit is not sent again', () => {
+    for (const code of ['auth_required', 'http_413']) {
+        const r = runNamed('PASS', ['cpu', 'dma'], 1, `error: ${code}: no`);
+        assert.deepStrictEqual(r.submitted, ['tests/cpu/cpu/cpu.ps-exe', 'tests/dma/dma/dma.ps-exe']);
+        assert.ok(r.output.includes(`error: INFRASTRUCTURE (1): submit failed (${code}) x1`));
+        assert.strictEqual(r.status, 1);
+    }
+});
+
+test('the reason of a lost submit is in the log', () => {
+    assert.match(runNamed('PASS', ['cpu'], 3, 'error: http_524: HTTP 524 <none>').output, /HTTP 524 <none>/);
+});
+
+test('no submit after its time is over', () => {
+    const r = runNamed('PASS', ['cpu', 'dma', 'timers'], 1, 'error: http_524: HTTP 524 <none>', { HWFARM_SUBMIT_MS: '1' });
+    assert.deepStrictEqual(r.submitted, ['tests/cpu/cpu/cpu.ps-exe']);
+    assert.match(r.output, /submit failed \(http_524\) x1, not submitted x2/);
+});
+
+test('a run that is out of time still writes its results', () => {
+    const r = runNamed('PASS', ['cpu', 'dma'], 0, '', { HWFARM_RUN_MS: '1' });
+    assert.strictEqual(r.submitted.length, 2);
+    assert.match(r.output, /INFRASTRUCTURE \(2\): out of time x2/);
+});
+
+test('a farm that is down is given up after five tests', () => {
+    const names = ['cpu', 'dma', 'timers', 'gpu-irq', 'spu', 'sio-reset', 'memops-unroll'];
+    const r = runNamed('PASS', names, 1000, 'error: http_502: HTTP 502 <none>');
+    assert.strictEqual(r.submitted.length, 15);
+    assert.match(r.output, /INFRASTRUCTURE \(7\): submit failed \(http_502\) x5, not submitted x2/);
+});
+
+// --- The issue for nights without a full result ---
+
+const context = {
+    repo: { owner: 'o', repo: 'r' }, serverUrl: 'https://github.com', runId: 9, sha: '9'.repeat(40),
+};
+const url = (id) => `https://github.com/o/r/actions/runs/${id}`;
+
+// `past` has the results of the runs 8, 7, ... : a state, or null for a run
+// without a status of its own.
+function fakeGithub(past, issues = []) {
+    const calls = [];
+    const note = (name) => async (args) => { calls.push([name, args]); };
+    const statuses = (ref) => {
+        const id = Number(ref[0]);
+        const state = past[8 - id] === 'partial' ? 'failure' : past[8 - id];
+        const description = past[8 - id] === 'partial' ? partial.description : `run ${id}`;
+        const pending = { context: 'hwfarm/ps1', state: 'pending', target_url: url(id) };
+        const other = { context: 'hwfarm/ps1', state: 'error', target_url: url(100), description: 'of another run' };
+        return state ? [{ context: 'hwfarm/ps1', state, target_url: url(id), description }, pending, other] : [other];
+    };
+    const github = { rest: {
+        actions: { listWorkflowRuns: async () => ({ data: { workflow_runs: [
+            { id: 9, head_sha: '9'.repeat(40) },
+            ...past.map((_, i) => ({ id: 8 - i, head_sha: String(8 - i).repeat(40) }))] } }) },
+        repos: { listCommitStatusesForRef: async ({ ref }) => ({ data: statuses(ref) }) },
+        issues: { listForRepo: async () => ({ data: issues }), create: note('create'),
+                  createComment: note('comment'), update: note('update') },
+    } };
+    return { github, calls };
+}
+
+const bad = { state: 'error', description: 'INFRASTRUCTURE (8): submit failed (http_524) x8' };
+const good = { state: 'failure', description: '1 failed: cpu' };
+const partial = summarize([r('cpu', 'test'), r('dma', 'infra'), r('gpu', 'infra')]);
+const outage = { number: 5, title: 'hwfarm nightly: no full result' };
+
+test('outage: one night without a result says nothing', async () => {
+    const { github, calls } = fakeGithub(['success', 'error']);
+    assert.strictEqual(await reportOutage({ github, context, summary: bad }), 'first night');
+    assert.deepStrictEqual(calls, []);
+});
+
+test('outage: the second night opens an issue with both', async () => {
+    const { github, calls } = fakeGithub(['error', 'failure', 'error']);
+    assert.strictEqual(await reportOutage({ github, context, summary: bad }), 'opened');
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0][0], 'create');
+    assert.match(calls[0][1].body, /The last 2 runs .*runs\/9\): INFRA.*runs\/8\): run 8$/s);
+});
+
+test('outage: a failed test does not hide the tests without a result', async () => {
+    assert.deepStrictEqual(partial, { state: 'failure', description: '1 failed, 2 without a result: cpu' });
+    const { github, calls } = fakeGithub(['error'], [outage]);
+    assert.strictEqual(await reportOutage({ github, context, summary: partial }), 'commented');
+    assert.strictEqual(calls.length, 1);
+    const past = fakeGithub(['partial', 'success']);
+    assert.strictEqual(await reportOutage({ github: past.github, context, summary: partial }), 'opened');
+});
+
+test('outage: a run without a status of its own is passed over', async () => {
+    const { github, calls } = fakeGithub([null, 'error', 'error', 'success']);
+    assert.strictEqual(await reportOutage({ github, context, summary: bad }), 'opened');
+    assert.match(calls[0][1].body, /The last 3 runs /);
+});
+
+test('outage: an open issue gets a comment, and is closed by a result', async () => {
+    const again = fakeGithub(['error'], [{ number: 4, title: 'another' }, outage]);
+    assert.strictEqual(await reportOutage({ github: again.github, context, summary: bad }), 'commented');
+    assert.deepStrictEqual(again.calls.map(([name, a]) => [name, a.issue_number]), [['comment', 5]]);
+    const over = fakeGithub(['error'], [outage]);
+    assert.strictEqual(await reportOutage({ github: over.github, context, summary: good }), 'closed');
+    assert.deepStrictEqual(over.calls.map(([name, a]) => [name, a.issue_number, a.state]), [['comment', 5, undefined], ['update', 5, 'closed']]);
+});
+
+test('outage: a result with no issue open does nothing', async () => {
+    const { github, calls } = fakeGithub(['error', 'error']);
+    assert.strictEqual(await reportOutage({ github, context, summary: good }), 'nothing');
+    assert.deepStrictEqual(calls, []);
 });

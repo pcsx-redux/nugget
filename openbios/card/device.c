@@ -84,7 +84,7 @@ static int buDevInit(int deviceId) {
         return 0;
     }
 
-    int status = mcWaitForStatusAndReturnIndex();
+    int status = mcWaitForStatusAndReturnIndex(port);
     if (status != 0) {
         if (status != 3) return 0;
         return buInit(deviceId);
@@ -104,7 +104,7 @@ int dev_bu_open(struct File *file, const char *path, int mode) {
 
     if (g_buOperation[port] != 0) return 1;
 
-    mcResetStatus();
+    mcResetStatus(port);
     if (((mode & PSXF_ASYNC) != PSXF_ASYNC) && !buDevInit(deviceId)) return 1;
     if ((mode & PSXF_CREAT) == PSXF_CREAT) {
         syscall_setDeviceStatus(0);
@@ -183,7 +183,7 @@ int dev_bu_close(struct File *file) {
     int port = deviceId >= 0 ? deviceId : deviceId + 15;
     port >>= 4;
     if (g_buOperation[port] == 0) {
-        mcResetStatus();
+        mcResetStatus(port);
         return 0;
     } else {
         return 1;
@@ -226,7 +226,7 @@ static int buReadBuffer(int deviceId, int sector, int sectorCount, char *buffer)
         actualSector = buGetReallocated(port, sector);
         if (actualSector == -1) actualSector = sector;
         if (!syscall_mcReadSector(deviceId, actualSector, buffer)) return 0;
-        int status = mcWaitForStatusAndReturnIndex();
+        int status = mcWaitForStatusAndReturnIndex(port);
         if (status != 0) {
             s_buOpError[port] = status;
             return -1;
@@ -248,7 +248,7 @@ static int buWriteBuffer(int deviceId, int sector, int sectorCount, char *buffer
         actualSector = buGetReallocated(port, sector);
         if (actualSector == -1) actualSector = sector;
         if (!syscall_mcWriteSector(deviceId, actualSector, buffer)) return 0;
-        int status = mcWaitForStatusAndReturnIndex();
+        int status = mcWaitForStatusAndReturnIndex(port);
         if (status == 4) {
             // This write is fine. A card reports a failed one with the next
             // write, so it is the sector before that has to go elsewhere. The
@@ -256,7 +256,7 @@ static int buWriteBuffer(int deviceId, int sector, int sectorCount, char *buffer
             // the one before is not in the buffer and can be another file's.
             if (index > 0) {
                 // This one can have failed as well.
-                int isFine = cardInfo(deviceId) && mcWaitForStatus();
+                int isFine = cardInfo(deviceId) && mcWaitForStatus(port);
                 if (!buReallocateBrokenSectorAndRetry(deviceId, sector - 1, buffer - 0x80) ||
                     (!isFine && !buReallocateBrokenSectorAndRetry(deviceId, sector, buffer))) {
                     s_buOpError[port] = 1;
@@ -273,7 +273,7 @@ static int buWriteBuffer(int deviceId, int sector, int sectorCount, char *buffer
     }
     if (!cardInfo(deviceId)) return 0;
     // A write error of the last sector ends the call, it is not replaced.
-    int status = mcWaitForStatusAndReturnIndex();
+    int status = mcWaitForStatusAndReturnIndex(port);
     if (status != 0) {
         s_buOpError[port] = status;
         return -1;
@@ -290,7 +290,7 @@ int dev_bu_read(struct File *file, void *buffer, int size) {
         file->errno = PSXEBUSY;
         return -1;
     }
-    mcResetStatus();
+    mcResetStatus(port);
     uint32_t offset = file->offset;
     if (((offset & 0x7f) != 0) || (offset >= file->length)) {
         file->errno = PSXEINVAL;
@@ -308,11 +308,11 @@ int dev_bu_read(struct File *file, void *buffer, int size) {
         g_buOpSectorCount[port] = sectorCount;
         g_buOpBuffer[port] = buffer;
         g_buOpFile[port] = file;
-        mcResetStatus();  // yes, again...
+        mcResetStatus(port);  // yes, again...
         if (sectorCount == 0) {
             // you'd think you'd want this as an early out, wouldn't you?
             file->errno = PSXENOERR;
-            g_mcOverallSuccess = 1;
+            g_mcStatus[port] = MC_STATUS_SUCCESS;
             buFinishAndTrigger(port, 4);
             return 0;
         }
@@ -367,7 +367,7 @@ int dev_bu_write(struct File *file, void *buffer, int size) {
         file->errno = PSXEBUSY;
         return -1;
     }
-    mcResetStatus();
+    mcResetStatus(port);
     uint32_t offset = file->offset;
     if (((offset & 0x7f) != 0) || (offset >= file->length)) {
         file->errno = PSXEINVAL;
@@ -385,11 +385,11 @@ int dev_bu_write(struct File *file, void *buffer, int size) {
         g_buOpSectorCount[port] = sectorCount;
         g_buOpBuffer[port] = buffer;
         g_buOpFile[port] = file;
-        mcResetStatus();  // yes, again...
+        mcResetStatus(port);  // yes, again...
         if (sectorCount == 0) {
             // you'd think you'd want this as an early out, wouldn't you?
             file->errno = PSXENOERR;
-            g_mcOverallSuccess = 1;
+            g_mcStatus[port] = MC_STATUS_SUCCESS;
             buFinishAndTrigger(port, 4);
             return 0;
         }
@@ -443,7 +443,7 @@ int dev_bu_erase(struct File *file, const char *path) {
 
     if (g_buOperation[port] != 0) return 1;
 
-    mcResetStatus();
+    mcResetStatus(port);
     if (!buDevInit(deviceId)) return 1;
 
     syscall_setDeviceStatus(0);
@@ -508,7 +508,7 @@ int dev_bu_undelete(struct File *file, const char *path) {
 
     if (g_buOperation[port] != 0) return 1;
 
-    mcResetStatus();
+    mcResetStatus(port);
     if (!buDevInit(deviceId)) return 1;
 
     syscall_setDeviceStatus(0);
@@ -563,7 +563,7 @@ struct DirEntry *dev_bu_firstFile(struct File *file, const char *filename, struc
 
     if (g_buOperation[port] != 0) return NULL;
 
-    mcResetStatus();
+    mcResetStatus(port);
     if (!buDevInit(deviceId)) return NULL;
     for (unsigned i = 0; i < 20; i++) s_findFilePattern[i] = '?';
     if (strlen(filename) == 0) {
@@ -595,7 +595,7 @@ struct DirEntry *dev_bu_nextFile(struct File *file, struct DirEntry *entry) {
         return NULL;
     }
 
-    mcResetStatus();
+    mcResetStatus(port);
     int index = buNextFileInternal(deviceId, s_buNextFileIndex + 1, s_findFilePattern);
     if (index == -1) {
         file->errno = PSXENOENT;
@@ -622,7 +622,7 @@ int dev_bu_format(struct File *file) {
         return 1;
     }
 
-    mcResetStatus();
+    mcResetStatus(port);
     if (!buFormat(deviceId)) {
         file->errno = PSXEBUSY;
         return 1;
@@ -648,7 +648,7 @@ int dev_bu_rename(struct File *file, const char *oldName, struct File *unused, c
 
     if (g_buOperation[port] != 0) return 1;
 
-    mcResetStatus();
+    mcResetStatus(port);
     if (!buDevInit(deviceId)) return 1;
 
     // What the card will have as the name must not be there yet.
