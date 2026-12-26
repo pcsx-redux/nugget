@@ -574,7 +574,10 @@ CESTER_TEST(spu_to_window, dma_ram_edge,
     cester_assert_uint_eq(0x800000u, s_madr);
     cester_assert_uint_eq(0xa0004u, s_bcr);
     // The last of the 8 words can stay in the SPU, or half of it, see spuDma.
-    cester_assert_true(s_good == 7 || s_good == 8);
+    uint32_t whole = PAT(11, 7);
+    uint32_t half = (SENTINEL & 0xffff0000u) | (whole & 0xffffu);
+    cester_assert_int_ge(s_good, 7);
+    cester_assert_true(s_out[7] == whole || s_out[7] == half || s_out[7] == SENTINEL);
     for (int k = 8; k < 32; k++) cester_assert_uint_eq(SENTINEL, s_out[k]);
 )
 CESTER_TEST(spu_from_window, dma_ram_edge,
