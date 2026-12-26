@@ -1,10 +1,10 @@
 # CD-ROM tests
 
-These tests cover the CD-ROM drive as a program sees it: the ports at 1F801800h, the commands and their answers, reading, CD-DA and XA sound, and errors. Three more check the disc code of nugget itself. Start with [`host-ports`](host-ports/), which needs no disc, then [`commands`](commands/) and [`reading`](reading/). [`cd-cmd-latency`](cd-cmd-latency/), [`cd-seek-time`](cd-seek-time/) and [`edc-probe`](edc-probe/) print values and give no pass or fail.
+These tests cover the CD-ROM drive as a program sees it: the ports at 1F801800h, the commands and their answers, reading, CD-DA and XA sound, and errors. Three more check the disc code of nugget itself. Start with [`host-ports`](host-ports/), which needs no disc, then [`commands`](commands/) and [`reading`](reading/). [`cd-cmd-latency`](cd-cmd-latency/), [`cd-seek-time`](cd-seek-time/), [`cd-setmode-reading`](cd-setmode-reading/) and [`edc-probe`](edc-probe/) print values and give no pass or fail.
 
 What each test needs:
 
-- The test disc: `commands`, `reading`, `playback`, `race`, `errors`, `edc-probe` and `cd-seek-time`. The script `create-test-iso.lua` makes it, and PCSX-Redux runs that script. See [common/README.md](common/README.md). In `errors`, two cases also need the lid to be opened during the test. A normal console build skips them.
+- The test disc: `commands`, `reading`, `playback`, `race`, `errors`, `edc-probe`, `cd-seek-time` and `cd-setmode-reading`. The script `create-test-iso.lua` makes it, and PCSX-Redux runs that script. See [common/README.md](common/README.md). In `errors`, two cases also need the lid to be opened during the test. A normal console build skips them.
 - A drive with nothing in it, or with the lid open: `no-disc`.
 - A small disc that its own `setup.lua` makes and mounts in PCSX-Redux: `str-player` and `archive`.
 - No disc: `host-ports`, `command-overlap`, `decoder-regs`, `cd-cmd-latency` and `str-player-alloc`.
@@ -25,4 +25,5 @@ What each test needs:
 | [`command-overlap`](command-overlap/) | A command written while the drive is still busy with another one: which of the two runs. Init loses a command that comes too early. Also what Init and Reset leave of the mute state. | `3`: no game known | Statements in psx-spx, checked on consoles ([nugget#553](https://github.com/pcsx-redux/nugget/pull/553)) |
 | [`decoder-regs`](decoder-regs/) | The registers of the decoder chip, read with command 19h, subfunction 71h. Reading register 12h takes a byte out of the parameter FIFO. | `3`: no game known | Statements in psx-spx, checked on consoles ([nugget#522](https://github.com/pcsx-redux/nugget/pull/522)) |
 | [`cd-seek-time`](cd-seek-time/) | How long a seek, the first sector of a read and a Pause take, by distance, place on the disc and speed. | `3`: no game known | Hardware question: how does the seek time depend on the distance and on the angle of the disc |
+| [`cd-setmode-reading`](cd-setmode-reading/) | Whether sectors still arrive after a GetStat, Setloc or Setmode in the middle of a read, and in the chain Setmode, GetStat, Setloc, ReadN. | `2`: Lagnacure Legend (Japan) sends this chain without a Pause. Its loader goes wrong when an old sector arrives in between | Hardware question: does Setmode hold back the sectors of the read that is running |
 | [`edc-probe`](edc-probe/) | What the drive does with a sector whose checksum or error correction data is wrong: whether it repairs it, delivers it, or stops with an error. | `3`: no game known | Hardware question: what happens at a bad sector ([nugget#407](https://github.com/pcsx-redux/nugget/pull/407)) |
