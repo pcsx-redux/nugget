@@ -31,4 +31,5 @@ SOFTWARE.
 #include "readnosetloc.c"
 #include "seekread.c"
 #include "dmatiming.c"
+#include "answergap.c"
 // clang-format on
