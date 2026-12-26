@@ -79,6 +79,7 @@ const TESTS = [
     'gpu-dfe-modes;gpu/dfe-modes/gpu-dfe-modes',
     'gpu-fill-width;gpu/fill-width/gpu-fill-width',
     'gpu-cache-flush;gpu/cache-flush/gpu-cache-flush',
+    'gpu-texture-feedback;gpu/texture-feedback/gpu-texture-feedback',
     'gpu-cache-keys;gpu/cache-keys/gpu-cache-keys',
     'gpu-clut-load;gpu/clut-load/gpu-clut-load',
     'gpu-rect-flip;gpu/rect-flip/gpu-rect-flip',
