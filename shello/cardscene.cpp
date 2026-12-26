@@ -108,6 +108,8 @@ static const char *describe(Cards::Result result) {
             return "The other card is too full.";
         case Result::Exists:
             return "That card already has this save.";
+        case Result::Damaged:
+            return "A damaged save there has this name.";
         case Result::Changed:
             return "The card changed. Nothing was done.";
         case Result::Removed:

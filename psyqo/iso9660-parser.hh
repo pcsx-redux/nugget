@@ -110,10 +110,15 @@ class ISO9660Parser {
     TaskQueue::Task scheduleInitialize();
     struct InitializeAwaiter {
         InitializeAwaiter(ISO9660Parser& parser) : m_parser(parser) {}
+        ~InitializeAwaiter() {
+            if (m_waiting) m_parser.abandon();
+        }
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
+            m_waiting = true;
             m_parser.initialize([handle, this](bool success) {
+                m_waiting = false;
                 m_success = success;
                 handle.resume();
             });
@@ -123,6 +128,7 @@ class ISO9660Parser {
       private:
         ISO9660Parser& m_parser;
         bool m_success;
+        bool m_waiting = false;
     };
     InitializeAwaiter initialize() { return InitializeAwaiter(*this); }
 
@@ -149,10 +155,15 @@ class ISO9660Parser {
     struct GetDirentryAwaiter {
         GetDirentryAwaiter(ISO9660Parser& parser, eastl::string_view path, DirEntry* entry)
             : m_parser(parser), m_path(path), m_entry(entry) {}
+        ~GetDirentryAwaiter() {
+            if (m_waiting) m_parser.abandon();
+        }
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
+            m_waiting = true;
             m_parser.getDirentry(m_path, m_entry, [handle, this](bool success) {
+                m_waiting = false;
                 m_success = success;
                 handle.resume();
             });
@@ -164,6 +175,7 @@ class ISO9660Parser {
         eastl::string_view m_path;
         DirEntry* m_entry;
         bool m_success;
+        bool m_waiting = false;
     };
     GetDirentryAwaiter getDirentry(eastl::string_view path, DirEntry* entry) {
         return GetDirentryAwaiter(*this, path, entry);
@@ -196,10 +208,15 @@ class ISO9660Parser {
         WalkDirectoryAwaiter(ISO9660Parser& parser, const DirEntry& dir,
                              eastl::function<bool(eastl::string_view name, const DirEntry& entry)> visitor)
             : m_parser(parser), m_dir(dir), m_visitor(eastl::move(visitor)) {}
+        ~WalkDirectoryAwaiter() {
+            if (m_waiting) m_parser.abandon();
+        }
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
+            m_waiting = true;
             m_parser.walkDirectory(m_dir, eastl::move(m_visitor), [handle, this](bool success) {
+                m_waiting = false;
                 m_success = success;
                 handle.resume();
             });
@@ -211,6 +228,7 @@ class ISO9660Parser {
         DirEntry m_dir;
         eastl::function<bool(eastl::string_view name, const DirEntry& entry)> m_visitor;
         bool m_success;
+        bool m_waiting = false;
     };
     WalkDirectoryAwaiter walkDirectory(const DirEntry& dir,
                                        eastl::function<bool(eastl::string_view name, const DirEntry& entry)> visitor) {
@@ -255,6 +273,7 @@ class ISO9660Parser {
     void findDirEntry();
     void walkSector();
     void walkDone(bool success);
+    void abandon();
 
     uint8_t m_buffer[2048];
     eastl::function<void(bool success)> m_callback = nullptr;

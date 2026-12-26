@@ -24,26 +24,23 @@ SOFTWARE.
 
 */
 
-/* gpu-raster phase-23: oversized-primitive cull DISAMBIGUATION.
+/* cull-disambiguation: oversized-primitive cull DISAMBIGUATION.
  *
- * phase-14 established the per-edge limits (|dx| <= 1023, |dy| <= 511) but
+ * cull-thresholds established the per-edge limits (|dx| <= 1023, |dy| <= 511) but
  * scored every "drop" by reading ONE anchor pixel at (5,3) and checking it
  * held the sentinel. Culled and drawn-somewhere-else are the same reading at
  * a single pixel, so the drop verdicts past the boundary are not established.
  *
  * They matter because GP0 vertex coords are 11-bit signed: the GPU keeps
- * bits 0-10 and ignores 11-15 (phase-14 ct_tri_pretrunc_bit11/bit15). So a
+ * bits 0-10 and ignores 11-15 (cull-thresholds ct_tri_pretrunc_bit11/bit15). So a
  * coordinate of 2047 arrives as -1 and 1025 arrives as -1023, and the edge
  * delta is computed on THOSE. Those primitives are not culled at all, they
  * render somewhere else, and A3/A4b/A5 below are where that was settled.
  *
- * Redux turned out to agree on every one of those arms - it sign-extends to
- * 11 bits when it parses the vertex - so the hypothesis that it over-culled
- * the wrapped cases was wrong. What it did NOT agree on was Q2 and O3: the
- * quad's shared diagonal was not in its edge check, and its draw offset did
- * not wrap the way hardware does. The W arms settle that: the vertex plus
- * offset sum is NOT wrapped for setup or the edge check, and the pixel
- * address wraps modulo 2048 on both axes before the drawing-area clip.
+ * The quad's shared diagonal is in the edge check (Q2). The vertex plus draw
+ * offset sum is NOT wrapped for setup or the edge check, and the pixel address
+ * wraps modulo 2048 on both axes before the drawing-area clip (O3 and the W
+ * arms).
  *
  * This binary reports COVERAGE over a full 1024-pixel VRAM row per arm
  * rather than one pixel: count of non-sentinel pixels, and the leftmost and
@@ -75,7 +72,7 @@ static inline void setDrawingOffsetMasked(int16_t x, int16_t y) {
 static void clearBand(void) {
     /* NOT one 1024-wide call. Hardware masks transfer/rect dimensions with
      * dim & 0x3FF, so a width of exactly 1024 becomes 0 and the fill is a
-     * silent no-op - phase-14's own finding, which would have left every arm
+     * silent no-op - the cull-thresholds finding, which would have left every arm
      * below reading stale VRAM instead of the sentinel. Two 512-wide halves. */
     rasterFillRect(0, BAND_Y, 512, BAND_H, RASTER_SENTINEL);
     rasterFillRect(512, BAND_Y, 512, BAND_H, RASTER_SENTINEL);
@@ -170,8 +167,7 @@ int main(void) {
     report("A2_dx1024", "CULL", 0, -1, -1);
 
     /* A3. Base 600, far vertex 600+1025=1625 -> truncates to -423, so the
-     * edge delta is -1023 and the triangle spans -423..600. phase-14 called
-     * this a drop; Redux culls it (raw delta 1025). */
+     * edge delta is -1023 and the triangle spans -423..600. */
     rasterReset();
     clearBand();
     rasterFlatTri(RASTER_CMD_RED, 600, 0, 1625, 0, 600, 40);
@@ -179,31 +175,23 @@ int main(void) {
     report("A3_dx1025_base600", "DRAW span 0..600", 600, 0, 599);
 
     /* A4. Base 600, far vertex 600+2047=2647 -> wraps to 599, edge delta -1.
-     * v1 REVISION: the original third vertex was (600,40), making a triangle
-     * one pixel wide whose coverage at the probe row is empty under the
-     * fill rule - its count=0 was a geometry artifact, not a cull, and
-     * reading it as a cull would have reproduced exactly the phase-14 defect
-     * this binary exists to fix. Third vertex moved to (500,40) for area. */
+     * The shape is about one pixel wide, and the probe row is empty. */
     rasterReset();
     clearBand();
     rasterFlatTri(RASTER_CMD_RED, 600, 0, 2647, 0, 500, 40);
     rasterFlushPrimitive();
-    report("A4_dx2047_fat", "DRAW near 500..600", 0, -1, -1);
+    report("A4_dx2047_fat", "empty on this row", 0, -1, -1);
 
-    /* A4b. A4 is a sliver BY CONSTRUCTION and no choice of third vertex
-     * fixes it: a raw dx of 2047 wraps to -1, so the two vertices end up one
-     * pixel apart whatever else you do, and the shape is a wedge about one
-     * pixel wide at every row. A single-row scan therefore says nothing
-     * about it either way - the same single-point defect this binary exists
-     * to fix, one level down. Scan the whole band instead. */
+    /* A4b. A4 is a sliver: a raw dx of 2047 wraps to -1, so the two vertices
+     * end up one pixel apart. A single-row scan says nothing about it. Scan
+     * the whole band instead. */
     rasterReset();
     clearBand();
     rasterFlatTri(RASTER_CMD_RED, 600, 0, 2647, 0, 500, 40);
     rasterFlushPrimitive();
     reportBand("A4b_dx2047_band", "DRAW somewhere in the band", 11, 552, 599);
 
-    /* A5. Same shape as A4 on a line, which is the primitive Redux's
-     * CheckCoordL gates with the same raw-delta arithmetic. */
+    /* A5. Same shape as A4 on a line. */
     rasterReset();
     clearBand();
     rasterFlatLine(RASTER_CMD_RED, 600, PROBE_Y, 2647, PROBE_Y);
@@ -212,10 +200,7 @@ int main(void) {
 
     /* ---- Q: is the quad's split diagonal in the edge check? ------------
      * PSX quad order v0,v1,v2,v3 rasterizes as (v0,v1,v2) and (v1,v2,v3);
-     * v1-v2 is the shared diagonal. Redux's checkCoord4 walks only the four
-     * perimeter edges v0-v1, v1-v3, v3-v2, v2-v0 and skips the diagonal,
-     * under a comment asserting that is what hardware does. Nothing has
-     * measured it. */
+     * v1-v2 is the shared diagonal. Q2 puts only that edge over the limit. */
 
     /* Q1 control: every edge including the diagonal well inside the limit. */
     rasterReset();
@@ -230,30 +215,27 @@ int main(void) {
      *   v0-v1 dx=512   v1-v3 dx=-512 dy=40
      *   v3-v2 dx=-512  v2-v0 dx=512  dy=-40      all in limit
      *   v1-v2 dx=-1024                           OVER
-     * Diagonal checked -> count drops sharply or to 0. Not checked -> the
-     * quad draws like Q1. */
+     * Hardware culls the quad. */
     rasterReset();
     clearBand();
     rasterFlatQuad(RASTER_CMD_GREEN, 511, 0, 1023, 0, -1, 40, 511, 40);
     rasterFlushPrimitive();
-    report("Q2_quad_diag_1024", "? diagonal in check or not", 0, -1, -1);
+    report("Q2_quad_diag_1024", "CULL", 0, -1, -1);
 
     /* Q3. Over-limit between v0 and v3, which share no triangle: T1 is
      * (v0,v1,v2) and T2 is (v1,v2,v3), so v0-v3 is not an edge of either.
      *   v0=(-1,0) v1=(511,0) v2=(511,40) v3=(1023,40)
      *   all five real edges in limit; v0-v3 dx=1024 OVER.
-     * Draws -> the check ranges over real edges only. Culled -> it ranges
-     * over vertex pairs or a bounding box. */
+     * It draws: the check ranges over real edges only. */
     rasterReset();
     clearBand();
     rasterFlatQuad(RASTER_CMD_GREEN, -1, 0, 511, 0, 511, 40, 1023, 40);
     rasterFlushPrimitive();
-    report("Q3_quad_v0v3_1024", "? edges only or all pairs", 512, 102, 613);
+    report("Q3_quad_v0v3_1024", "DRAW", 512, 102, 613);
 
     /* ---- O: is the 11-bit truncation before or after the draw offset? --
      * This is the case homebrew actually hits: a scrolled world with a large
-     * GP0(E5h) offset. Redux culls on the raw command coords and adds the
-     * offset afterwards, so for Redux the offset can never change a verdict.
+     * GP0(E5h) offset.
      *
      * O3 discriminates. Offset -1000, triangle at x=1500..1600.
      *   truncate-then-offset: 1500->-548, 1600->-448, +(-1000) = -1548..-1448
@@ -359,12 +341,9 @@ int main(void) {
     report("W5_rect_straddle_m1000", "DRAW 948..1023", 76, 948, 1023);
 
     /* ---- R: variable rectangle dimension masking -----------------------
-     * psx-spx line 553 documents  Xsiz = ((Xsiz-1) AND 3FFh) + 1.
-     * phase-14 measured  Xsiz = Xsiz AND 3FFh  but probed only 16/1023/
-     * 1024/1025, and scored each by one anchor pixel. The two formulas
-     * differ ONLY at dim congruent to 0 mod 1024, i.e. at 0, 1024 and 2048,
-     * so those three arms are the whole experiment and phase-14 ran one of
-     * them. Rect drawn at x=200; a coverage scan reports the true width. */
+     * Xsiz = Xsiz AND 3FFh, Ysiz = Ysiz AND 1FFh. Sizes of 0, 1024 and 2048
+     * draw nothing. Rect drawn at x=200; a coverage scan reports the true
+     * width. */
 
     rasterReset();
     clearBand();
@@ -376,37 +355,37 @@ int main(void) {
     clearBand();
     rasterFlatRect(RASTER_CMD_WHITE, 200, 0, 1023, 40);
     rasterFlushPrimitive();
-    report("R2_w1023", "both formulas say 1023", 824, 200, 1023);
+    report("R2_w1023", "mask says 1023", 824, 200, 1023);
 
     rasterReset();
     clearBand();
     rasterFlatRect(RASTER_CMD_WHITE, 200, 0, 1024, 40);
     rasterFlushPrimitive();
-    report("R3_w1024", "doc says 1024, mask says 0", 0, -1, -1);
+    report("R3_w1024", "mask says 0", 0, -1, -1);
 
     rasterReset();
     clearBand();
     rasterFlatRect(RASTER_CMD_WHITE, 200, 0, 1025, 40);
     rasterFlushPrimitive();
-    report("R4_w1025", "both formulas say 1", 1, 200, 200);
+    report("R4_w1025", "mask says 1", 1, 200, 200);
 
     rasterReset();
     clearBand();
     rasterFlatRect(RASTER_CMD_WHITE, 200, 0, 2047, 40);
     rasterFlushPrimitive();
-    report("R5_w2047", "both formulas say 1023", 824, 200, 1023);
+    report("R5_w2047", "mask says 1023", 824, 200, 1023);
 
     rasterReset();
     clearBand();
     rasterFlatRect(RASTER_CMD_WHITE, 200, 0, 2048, 40);
     rasterFlushPrimitive();
-    report("R6_w2048", "doc says 1024, mask says 0", 0, -1, -1);
+    report("R6_w2048", "mask says 0", 0, -1, -1);
 
     rasterReset();
     clearBand();
     rasterFlatRect(RASTER_CMD_WHITE, 200, 0, 0, 40);
     rasterFlushPrimitive();
-    report("R7_w0", "doc says 1024, mask says 0", 0, -1, -1);
+    report("R7_w0", "mask says 0", 0, -1, -1);
 
     /* Height acts on whether the probe row is covered at all. Rect at y=0,
      * probe row y=8: covered iff effective height > 8. */
@@ -414,13 +393,13 @@ int main(void) {
     clearBand();
     rasterFlatRect(RASTER_CMD_WHITE, 200, 0, 16, 512);
     rasterFlushPrimitive();
-    report("R8_h512", "doc says 512 (covered), mask says 0 (empty)", 0, -1, -1);
+    report("R8_h512", "mask says 0 (empty)", 0, -1, -1);
 
     rasterReset();
     clearBand();
     rasterFlatRect(RASTER_CMD_WHITE, 200, 0, 16, 0);
     rasterFlushPrimitive();
-    report("R9_h0", "doc says 1024 (covered), mask says 0 (empty)", 0, -1, -1);
+    report("R9_h0", "mask says 0 (empty)", 0, -1, -1);
 
     ramsyscall_printf("\n=== phase23 complete === Checks: %d | Passing: %d | Failing: %d\n", s_checks,
                       s_checks - s_failures, s_failures);

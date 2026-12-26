@@ -81,6 +81,7 @@ class Cards {
         NoOtherCard,  // nowhere to copy to
         NoRoom,       // not enough free blocks on the other card
         Exists,       // there is one already
+        Damaged,      // there is one already, which is not in the list
         Changed,      // not the card that was on screen
         Removed,      // a card went away half way
         CannotRead,
@@ -136,6 +137,11 @@ class Cards {
 
     Card m_cards[SLOTS];
     int m_watched[SLOTS] = {};
+    struct Retry {
+        int looks = 0;  // until the next try
+        int pause = 1;  // looks between that one and the one after
+    };
+    Retry m_retries[SLOTS];
 
     Operation m_operation = Operation::None;
     Result m_result = Result::None;

@@ -24,22 +24,22 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 20.
+// PS1 GPU rasterizer edge-behavior characterization suite: row-walk-drift.
 //
-// Affine UV row-walk drift diagnostic. Phases 17-19 cover bias model
-// across magnitude, sign, and cross-axis terms. Phase 20 asks the
+// Affine UV row-walk drift diagnostic. affine to stride-sign-cross cover the bias model
+// across magnitude, sign, and cross-axis terms. This test asks the
 // remaining diagnostic question: does the V accumulator drift over
 // long Y traversal?
 //
 // In a 16.16 fixed-point edge walker, each row step adds `dV/dy` to
 // the V accumulator. If the per-step value rounds, the rounding
-// error can accumulate over many rows. Phases 17-19 walked at most
-// 10 rows; phase 20 walks 15 rows and probes V at six Y positions
+// error can accumulate over many rows. Those walked at most
+// 10 rows; this test walks 15 rows and probes V at six Y positions
 // to surface any drift.
 //
 // Triangle T_LONG_K is tall (20 rows), same 10-pixel screen width
-// as phase-18 so per-axis stride dU/dx = dV/dy = K/10 is preserved
-// and probe values are directly comparable to phase-18:
+// as stride-sweep so per-axis stride dU/dx = dV/dy = K/10 is preserved
+// and probe values are directly comparable to stride-sweep:
 //
 //   A=(5,  5)/(0, 0)  B=(15, 5)/(K, 0)  C=(5, 25)/(0, 2K)
 //
@@ -47,7 +47,7 @@ SOFTWARE.
 // vertical AC edge so row-start X is integer for every row), Y at
 // 5, 8, 11, 14, 17, 20. K in {1, 3, 5, 8, 16}. 30 tests total.
 //
-// Bias model under test (phases 17-19 HARDWARE_VERIFIED):
+// Bias model under test (affine to stride-sign-cross, HARDWARE_VERIFIED):
 //   u_sampled = floor(u_real(x, y) + 0.5)  per axis, uniform.
 // Predictions seeded under that model. If row-walk drift exists,
 // deep probes (y=14, 17, 20) deviate from the model while shallow

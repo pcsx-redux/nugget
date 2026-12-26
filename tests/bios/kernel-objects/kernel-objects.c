@@ -40,7 +40,7 @@ SOFTWARE.
 #define PCSX_TESTS 0
 #endif
 
-// OpenBIOS has its own ROM header, and its handler and jump tables are at other
+// OpenBIOS has its own ROM header, and its B0 and C0 tables are at other
 // addresses.
 #if PCSX_TESTS
 #define CESTER_MAYBE_TEST CESTER_SKIP_TEST

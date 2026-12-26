@@ -119,14 +119,21 @@ consteval uint32_t operator""_s(long double value) { return value * 1'000'000; }
 class GPU {
     struct TimerAwaiter {
         TimerAwaiter(GPU &gpu, uint32_t deadline) : m_gpu(gpu), m_deadline(deadline) {}
-        ~TimerAwaiter() {}
+        // The coroutine can be destroyed while it waits.
+        ~TimerAwaiter() {
+            if (m_timer) m_gpu.cancelTimer(m_timer);
+        }
         constexpr bool await_ready() const { return false; }
         void await_suspend(std::coroutine_handle<> handle) {
-            m_gpu.armTimer(m_deadline, [handle](uint32_t) { handle.resume(); });
+            m_timer = m_gpu.armTimer(m_deadline, [this, handle](uint32_t) {
+                m_timer = 0;
+                handle.resume();
+            });
         }
         void await_resume() {}
         GPU &m_gpu;
-        uintptr_t m_deadline;
+        uint32_t m_deadline;
+        uintptr_t m_timer = 0;
     };
 
   public:
@@ -182,7 +189,11 @@ class GPU {
      *
      * @details This blocks until the transfer in progress, if any, and the
      * drawing are finished. The GPU gets reset, but the contents of VRAM stay:
-     * the clear setting of the configuration is not used.
+     * `MiscSetting::CLEAR_VRAM` is ignored, so clear what needs to be.
+     *
+     * Until the next frame flip, the screen shows the buffer at line 0. When
+     * `getParity` is 0, this is also the one that is being drawn, so the
+     * rest of the frame is drawn in plain sight.
      *
      * @param config The new settings.
      */
@@ -324,7 +335,8 @@ class GPU {
      * callback will be called. If `dmaCallback` is set to `FROM_ISR`, the
      * callback will be called from the interrupt handler, and care must be
      * taken to properly synchronize variable changes. Please use the EASTL's
-     * `atomic_signal_fence` function for this purpose. If `dmaCallback`
+     * `atomic_signal_fence` function for this purpose. Such a callback may
+     * capture two words at most, see `DMA::DmaCallback`. If `dmaCallback`
      * is set to `FROM_MAIN_LOOP`, the callback will be called in the same
      * execution context as the main loop, and it is therefore safe to access
      * variables there. The callback will thus be called between calls to the
@@ -360,6 +372,7 @@ class GPU {
      * @brief Sends a fragment to the GPU as a non-blocking call.
      *
      * @details See the non-blocking variant of `uploadToVRAM` for more information about asynchronous transfers.
+     * With `DMA::FROM_ISR`, the callback may capture two words at most.
      *
      * @param fragment The fragment to send to the GPU.
      * @param callback The callback to call upon completion.
@@ -411,14 +424,14 @@ class GPU {
     /**
      * @brief Waits until the GPU is ready to receive a command.
      *
-     * @details Timers and callbacks run in the meantime.
+     * @details Timers and callbacks run in the meantime, except in a DMA callback called from the interrupt handler.
      */
     void waitReady();
 
     /**
      * @brief Waits until the GPU's FIFO is ready to receive data.
      *
-     * @details Timers and callbacks run in the meantime.
+     * @details Timers and callbacks run in the meantime, except in a DMA callback called from the interrupt handler.
      */
     void waitFifo();
 
@@ -486,7 +499,9 @@ class GPU {
      * @brief Chains an ordering table to the next DMA chain transfer.
      *
      * @details This method will chain an ordering table to the next DMA chain transfer. The ordering table
-     * will be cleared automatically after the transfer is complete.
+     * will be cleared automatically after the transfer is complete, before the callback of `sendChain` is called.
+     * It can be filled again from then on. During the transfer, nothing may be inserted into it: with the transfer of
+     * the frame flip, which overlaps the next frame, this takes one table per value of `getParity`.
      *
      * @param table The ordering table to chain.
      */
@@ -522,7 +537,8 @@ class GPU {
      *
      * @details See the non-blocking variant of `uploadToVRAM` for more information about asynchronous transfers.
      * Without anything chained, there is no transfer. The callback is called from the main loop as usual, or, for
-     * `DMA::FROM_ISR`, before this method returns, with interrupts disabled.
+     * `DMA::FROM_ISR`, before this method returns, with interrupts disabled. With `DMA::FROM_ISR`, the callback may
+     * capture two words at most.
      * @param callback The callback to call upon completion.
      * @param dmaCallback `DMA::FROM_MAIN_LOOP` or `DMA::FROM_ISR`.
      */
@@ -586,9 +602,12 @@ class GPU {
      * deadline. The deadline can be computed based on the return value of the `now()` method. It
      * is okay if the deadline rolls over their 32 bits span. Simply doing
      * `gpu().now() + DELAY_IN_MICROSECONDS` will still work, as long as the delay isn't greater
-     * than 30 minutes. Single-use timers will automatically be disabled upon being fired, and
-     * their id will no longer be valid. The returned id is guaranteed to be unique across active
-     * timers, but may collide with the id of timers that got canceled or got disabled on their own.
+     * than 30 minutes. A timer which the callback of another timer arms for the current time fires in
+     * the next `pumpCallbacks`. One whose deadline has already passed fires in the same one, so a
+     * callback that arms the next timer at its own deadline plus a period makes up for late frames.
+     * Single-use timers will automatically be disabled upon being fired, and their id will no longer
+     * be valid. The returned id is guaranteed to be unique across active timers, but may collide
+     * with the id of timers that got canceled or got disabled on their own.
      * @param deadline The deadline of the timer in microseconds.
      * @param callback The callback function to be called when the timer expires. Its argument is the
      * current time, as `now()` returns it.
@@ -604,6 +623,7 @@ class GPU {
      * suspended until the delay has passed. The delay is specified in microseconds, and
      * the timer literals can be used to specify the delay. The function can only be called
      * from within a coroutine, and is meant to be used with the `co_await` keyword.
+     * Destroying the coroutine while it waits cancels the timer.
      * @param microseconds The amount of time to delay the coroutine in microseconds.
      * @return TimerAwaiter The awaitable object to be used with the `co_await` keyword.
      */
@@ -703,6 +723,8 @@ class GPU {
     void scheduleOTC(uintptr_t *start, uint32_t count);
     void checkOTCAndTriggerCallback();
     void applyConfiguration(const Configuration &config);
+    uintptr_t numberTimer();
+    void pumpWhileWaiting();
     void prepareForTakeover();
 
     eastl::function<void(void)> m_dmaCallback = nullptr;
@@ -729,13 +751,19 @@ class GPU {
         bool cancelled = false;
         // How many calls to the callback of a periodic timer are under way.
         uint8_t running = 0;
+        // Counts the timers in the order they were armed.
+        uint32_t serial = 0;
     };
+    // New timers go to the end.
     eastl::fixed_list<Timer, 32> m_timers;
+    uint32_t m_nextTimerSerial = 0;
     struct ScheduledOTC {
         uintptr_t *start;
         uint32_t count;
     };
+    // The tables of the chain being built, and of the one being sent. Each sendChain() swaps them.
     eastl::fixed_list<ScheduledOTC, 32> m_OTCs[2];
+    unsigned m_OTCsIndex = 0;
     uintptr_t *m_chainNext = nullptr;
 
     uint16_t m_lastHSyncCounter = 0;

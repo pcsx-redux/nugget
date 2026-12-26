@@ -33,7 +33,7 @@ SOFTWARE.
 // behavior with one clear assertion.
 //
 // GP0(0x80) copies a rectangle from one VRAM location to another. Word layout
-// (psx-spx "VRAM to VRAM blitting", docs/graphicsprocessingunitgpu.md:494):
+// (psx-spx "VRAM to VRAM blitting", docs/ps1/gpu):
 //   1: 0x80000000
 //   2: source coord      (Yyyy Xxxx)
 //   3: destination coord (Yyyy Xxxx)

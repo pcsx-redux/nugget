@@ -31,6 +31,7 @@ kernel/flushcache.s \
 kernel/handlers.c \
 kernel/libcmem.s \
 kernel/libcmisc.c \
+kernel/libcstr.s \
 kernel/memory-c.c \
 kernel/memory-s.s \
 kernel/misc.c \
@@ -75,6 +76,7 @@ patches/remove_ChgclrPAD_1.c \
 patches/remove_ChgclrPAD_2.c \
 patches/send_pad_1.c \
 patches/send_pad_2.c \
+patches/send_pad_3.c \
 patches/sio0_hook_1.c \
 \
 ../$(OPENBIOS_SHELL)/shell_data.o \
@@ -148,6 +150,13 @@ endif
 
 ifneq ($(INSTALL_TTY_CONSOLE),)
 CPPFLAGS += -DOPENBIOS_INSTALL_TTY_CONSOLE
+endif
+
+ifneq ($(ROM_REGION),)
+ifneq ($(filter A E J,$(firstword $(ROM_REGION))),$(ROM_REGION))
+$(error ROM_REGION has to be A, E or J)
+endif
+LDFLAGS += -Wl,--defsym=__openbios_rom_region=$(shell printf '%d' "'$(ROM_REGION)")
 endif
 
 ifneq ($(LOG_PATCHES),)

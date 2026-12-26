@@ -26,13 +26,11 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-7 expected hardware-truth values for gouraud color precision.
+// Expected hardware-truth values for gouraud color precision.
 //
 // All values HW_VERIFIED on real SCPH-5501 by running the binary via
 // Unirom + psxup.py and grepping ^OBS lines from the captured serial
-// log. Mismatches that surface when the soft renderer runs against
-// this oracle are the deliverable - they enumerate the punch list for
-// the delta-precision refactor.
+// log.
 //
 // Naming: GC = Gouraud Canonical (size 1/2/3 = 8/32/128).
 //         GV = Gouraud Vertical R-only sweep.

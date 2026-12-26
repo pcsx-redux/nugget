@@ -26,17 +26,17 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-22 expected hardware-truth values for SLANTED gouraud color
+// Expected hardware-truth values for SLANTED gouraud color
 // interpolation.
 //
-// Coverage gap closed: phase-7 characterizes gouraud color on
+// Coverage gap closed: gouraud-color characterizes gouraud color on
 // AXIS-ALIGNED triangles (apex at the origin, one vertical + one
-// horizontal edge). phase-3 characterizes SLANTED triangles but only
-// FLAT shaded. phase-17..20 characterize SLANTED triangles but only
+// horizontal edge). edge-walker-stress characterizes SLANTED triangles but only
+// FLAT shaded. affine to row-walk-drift characterize SLANTED triangles but only
 // TEXTURED. None of them exercises a slanted, untextured, gouraud
 // triangle - where the per-row left-edge color seed lands at a
 // FRACTIONAL x and the horizontal span delta both accumulate, so their
-// truncations compound. That primitive is what this phase oracles.
+// truncations compound. That primitive is what this test covers.
 //
 // Naming: SG = Slanted Gouraud. Probe macros are SG<case>_<x>_<y>; the
 // few that sit exactly on a drawn vertex are SG<case>_V<k>_<x>_<y>.
@@ -63,7 +63,7 @@ SOFTWARE.
 //   from. The two encode the same 5-bit channel at the vertices
 //   (0xFF>>3 == 0xF8>>3 == 31) but the gouraud interpolant start value
 //   differs (255 vs 248), which can move an interior pixel by the very
-//   LSB this phase measures - so the cross-check must use 0xFF.
+//   LSB this test measures - so the cross-check must use 0xFF.
 // --------------------------------------------------------------------------
 #define SG_AB_26_22 0x003e
 #define SG_AB_24_23 0x001f

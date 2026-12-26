@@ -24,20 +24,14 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 11.
+// PS1 GPU rasterizer edge-behavior characterization suite: dither.
 //
-// Focused dither characterization. Phase-7's GD probes captured a
-// gradient + dither mix at 16 fixed positions and surfaced 8 cells
-// with a uniform +1057 LSB residue against Redux. Whether that's a
-// rounding tweak or a structural divergence in the dither
-// implementation can't be resolved from the phase-7 probes alone -
-// they conflate base gradient with dither offset.
-//
-// Phase-11 isolates the dither table by using CONSTANT-color gouraud
-// triangles (all three vertices same color) with dither ON. Input
-// color is constant across every pixel; any per-pixel output
-// difference is purely the dither table offset at that pixel
-// position. From this we can:
+// Focused dither characterization. gouraud-color's gradient probes mix the
+// base gradient with the dither offset. This test isolates the dither table by
+// using CONSTANT-color gouraud triangles (all three vertices same color) with
+// dither ON. Input color is constant across every pixel; any per-pixel output
+// difference is purely the dither table offset at that pixel position. From
+// this we can:
 //
 //   1. Empirically reconstruct the 4x4 Bayer table at one base color.
 //   2. Sweep across multiple base colors to confirm offsets are
@@ -45,10 +39,6 @@ SOFTWARE.
 //   3. Confirm dither is screen-space-anchored (same pixel position
 //      = same offset regardless of which triangle covers it).
 //   4. Characterize saturation behavior at the 0/255 boundaries.
-//
-// Output is the oracle for the future dither-precision refactor (the
-// second member of the delta-precision fix family currently
-// addressing phase-7's gouraud gradient finding).
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"

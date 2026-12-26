@@ -64,10 +64,15 @@ class ArchiveManager {
     struct InitAwaiterWithFilename {
         InitAwaiterWithFilename(eastl::string_view name, ISO9660Parser &parser, ArchiveManager &manager)
             : m_name(name), m_parser(parser), m_manager(manager) {}
+        ~InitAwaiterWithFilename() {
+            if (m_waiting) m_manager.m_initCallback = nullptr;
+        }
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
+            m_waiting = true;
             m_manager.initialize(m_name, m_parser, [handle, this](bool success) {
+                m_waiting = false;
                 m_success = success;
                 handle.resume();
             });
@@ -79,14 +84,20 @@ class ArchiveManager {
         ISO9660Parser &m_parser;
         ArchiveManager &m_manager;
         bool m_success;
+        bool m_waiting = false;
     };
     struct InitAwaiter {
         InitAwaiter(uint32_t LBA, CDRom &device, ArchiveManager &manager)
             : m_LBA(LBA), m_device(device), m_manager(manager) {}
+        ~InitAwaiter() {
+            if (m_waiting) m_manager.m_initCallback = nullptr;
+        }
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
+            m_waiting = true;
             m_manager.initialize(m_LBA, m_device, [handle, this](bool success) {
+                m_waiting = false;
                 m_success = success;
                 handle.resume();
             });
@@ -98,6 +109,7 @@ class ArchiveManager {
         CDRom &m_device;
         ArchiveManager &m_manager;
         bool m_success;
+        bool m_waiting = false;
     };
 
   public:
@@ -107,10 +119,16 @@ class ArchiveManager {
     struct ReadFileAwaiter {
         ReadFileAwaiter(const IndexEntry *entry, CDRom &device, ArchiveManager &manager)
             : m_entry(entry), m_device(device), m_manager(manager) {}
+        // Without a callback, the manager drops the file once it is read.
+        ~ReadFileAwaiter() {
+            if (m_waiting) m_manager.m_callback = nullptr;
+        }
         constexpr bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
+            m_waiting = true;
             m_manager.readFile(m_entry, m_device, [handle, this](Buffer<uint8_t> &&data) {
+                m_waiting = false;
                 m_data = eastl::move(data);
                 handle.resume();
             });
@@ -122,6 +140,7 @@ class ArchiveManager {
         CDRom &m_device;
         ArchiveManager &m_manager;
         Buffer<uint8_t> m_data;
+        bool m_waiting = false;
     };
 
   public:

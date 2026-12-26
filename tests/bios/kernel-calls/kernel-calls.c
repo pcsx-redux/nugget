@@ -25,6 +25,7 @@ SOFTWARE.
 */
 #include "common/hardware/dma.h"
 #include "common/hardware/hwregs.h"
+#include "common/hardware/pcsxhw.h"
 #include "common/psxlibc/device.h"
 #include "common/psxlibc/ioctl.h"
 #include "common/psxlibc/setjmp.h"
@@ -608,6 +609,50 @@ CESTER_TEST(gpu_send_dma_and_sync, test_instance,
     cester_assert_int_eq(16, same);
 )
 
+// gpu_send_dma sends whole blocks of 32 pixels. With a size that is not made of
+// them the GPU goes on waiting for the rest, and gpu_sync waits for the GPU: it
+// comes back when an interrupt resets the GPU's commands, or never.
+CESTER_BODY(
+struct Chained { struct Chained * next; void * handler; void * verifier; uint32_t padding; };
+static volatile int s_frames;
+static volatile uint32_t s_stuckStatus;
+static int resetGpuLater(void) {
+    if (!(IREG & 1)) return 0;
+    IREG = ~1;
+    if (++s_frames == 30) {
+        s_stuckStatus = GPU_STATUS;
+        GPU_STATUS = 0x01000000;
+    }
+    return 0;
+}
+)
+CESTER_TEST(gpu_sync_waits_for_the_whole_image, test_instance,
+    static struct Chained element;
+    element.verifier = resetGpuLater;
+    gpuStart();
+    uint32_t mask = IMASK;
+    uint32_t control = DPCR;
+    s_frames = 0;
+    s_stuckStatus = 0;
+    C0(0x02, 0, &element);
+    IMASK = mask | 1;
+    int enabled = enterCriticalSection();
+    leaveCriticalSection();
+    A0(0x47, 0, 0, 10, 4, s_image);
+    waitForDma();
+    int synced = A0(0x4e, 0);
+    int frames = s_frames;
+    if (!enabled) enterCriticalSection();
+    IMASK = mask;
+    C0(0x03, 0, &element);
+    DPCR = control;
+    GPU_STATUS = 0x01000000;
+    cester_assert_int_eq(0, synced);
+    cester_assert_int_ge(frames, 30);
+    // The FIFO is empty, and the GPU busy.
+    cester_assert_uint_eq(0x10000000, s_stuckStatus & 0x14000000);
+)
+
 CESTER_TEST(gpu_command_words, test_instance,
     static const uint32_t fill[] = {0x02ffffff, 0, 0x00020010, 0xe1000003};
     gpuStart();
@@ -979,6 +1024,23 @@ CESTER_TEST(two_consoles, test_instance,
     cester_assert_int_eq(1, results[1]);
     cester_assert_uint_eq(PSXDTTYPE_CHAR | PSXDTTYPE_CONS, flags[0]);
     cester_assert_uint_eq(PSXDTTYPE_CHAR, flags[1]);
+)
+
+// The serial console's function gives the number of characters it sent. It waits
+// for the port, so only in the emulator, where one that is not there is ready.
+// That port also has a character to read all the time, so nothing else here.
+CESTER_TEST(serial_console_write, test_instance,
+    static struct File file;
+    if (!pcsx_present()) return;
+    consoleStart("");
+    B0(0x48, "tty");
+    A0(0x98, 0);
+    file.flags = 2;
+    file.count = 3;
+    file.buffer = "abc";
+    int three = A0(0x5d, &file, PSXWRITE);
+    consoleStop();
+    cester_assert_int_eq(3, three);
 )
 
 // The functions of the devices, called directly. No other unit than 0 and 1 of

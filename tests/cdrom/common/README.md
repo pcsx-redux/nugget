@@ -1,6 +1,6 @@
 # CDRom tests
 
-This directory contains tests for the CDRom controller of the PS1. They are assuming that there is a CD inserted in the drive, and the lid is closed. The tests require a somewhat specific iso to be mounted. The iso can be created using the `create-test-iso.lua` script. PCSX-Redux itself is the interpreter for this script. The disc boots the retail monitor, so build it first with `make -C ../../../monitor/hosts/retail`.
+This directory contains tests for the CDRom controller of the PS1. `commands`, `reading`, `playback`, `race`, `errors` and `edc-probe` need a disc made from a specific iso in the drive, and the lid closed; the [README of the group](../README.md) says what the others need. The iso can be created using the `create-test-iso.lua` script. PCSX-Redux itself is the interpreter for this script. The disc boots the retail monitor, so build it first with `make -C ../../../monitor/hosts/retail`.
 
 The script can be run using the following command:
 
@@ -16,7 +16,7 @@ One important caveat of the test framework is it'll allocate memory for failed t
 
 The tests are checking two things: proper results from the CDRom controller, and approximate timings. The former are exact value checks, and will always reproduce properly on the real hardware. The latter are approximate value checks, and will usually only reproduce properly on the real hardware if the CD is inserted in the drive, the lid is closed, and the drive has been settled for a few seconds, but may still be flaky on the real hardware.
 
-The tests are currently being run on a 9001 machine for its real hardware routine checks, with occasional tests being run on a wider range of hardware.
+The tests are currently being run on a SCPH-9002 for its real hardware routine checks, with occasional tests being run on a wider range of hardware.
 
 The code is commented to explain what is being tested, and why. The tests are also written to be as self-contained as possible, so that they can be easily copied and modified to test other things.
 

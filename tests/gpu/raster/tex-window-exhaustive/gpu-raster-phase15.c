@@ -24,19 +24,19 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 15.
+// PS1 GPU rasterizer edge-behavior characterization suite: tex-window-exhaustive.
 //
-// Texture windowing exhaustive. Phase-4b + phase-9 verified the
+// Texture windowing exhaustive. texture-basic + texture-window-8-15 verified the
 // window formula across depths but covered only mask_u in {0x01,
-// 0x03, 0x07} × offset_u in {0, 0x01, 0x03}. Phase-15 expands the
+// 0x03, 0x07} x offset_u in {0, 0x01, 0x03}. This test expands the
 // parameter space to:
 //
 //   - Full mask range: 0x00 (identity), 0x07, 0x0F, 0x1F (max).
-//   - Combined mask_u × mask_v sweep with offset_u × offset_v.
+//   - Combined mask_u x mask_v sweep with offset_u x offset_v.
 //   - Offset > mask scenarios (offset bits beyond mask coverage).
 //   - Window applied to rect / quad in addition to triangle.
-//   - Window × semi-trans (window-filtered texel through ABR blend).
-//   - Window × bit-15-mask transparent texels (does transparency
+//   - Window x semi-trans (window-filtered texel through ABR blend).
+//   - Window x bit-15-mask transparent texels (does transparency
 //     fire on the filtered or unfiltered texel?).
 
 #include "common/hardware/dma.h"
@@ -62,7 +62,7 @@ CESTER_BODY(
 static int s_interruptsWereEnabled;
 
 // Custom 8-bit CLUT with bit-15 set on a single entry (CLUT8[0]).
-// Used by the window × transparency test - we want the WINDOWED
+// Used by the window x transparency test - we want the WINDOWED
 // sample to potentially hit CLUT8[0] (transparent) and characterize
 // what hardware does.
 static void uploadClut8MaskedAt0(void) {

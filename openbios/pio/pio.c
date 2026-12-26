@@ -29,6 +29,7 @@ SOFTWARE.
 #include <stdint.h>
 
 #include "common/psxlibc/string.h"
+#include "openbios/fileio/fileio.h"
 
 struct pioInfo {
     void (*vector)();
@@ -43,16 +44,24 @@ static const struct pioInfo *postHookInfo = (const struct pioInfo *)0x1f000000;
 extern const char _reset[];
 static int is_running_from_rom() { return _reset == (const char *)0xbfc00000; }
 
-static const char *const licenseText = "Licensed by Sony Computer Entertainment Inc.";
+// The text fills its 44 bytes of the header, so there is no terminator to count
+// on: the message of the cartridge starts right behind it. The retail kernels
+// do not look at the last character, the dot.
+static const char s_licenseText[] = "Licensed by Sony Computer Entertainment Inc";
+static int is_licensed(const struct pioInfo *info) {
+    return strncmp(info->signature, s_licenseText, sizeof(s_licenseText) - 1) == 0;
+}
 
 void runExp1PreHook() {
 #if !defined(OPENBIOS_BOARD_SYS573) && !defined(OPENBIOS_BOARD_ZN1) && !defined(OPENBIOS_BOARD_ZN2)
-    if (is_running_from_rom() && (strcmp(preHookInfo->signature, licenseText) == 0)) preHookInfo->vector();
+    if (is_running_from_rom() && is_licensed(preHookInfo)) preHookInfo->vector();
 #endif
 }
 
 void runExp1PostHook() {
 #if !defined(OPENBIOS_BOARD_SYS573) && !defined(OPENBIOS_BOARD_ZN1) && !defined(OPENBIOS_BOARD_ZN2)
-    if (is_running_from_rom() && (strcmp(postHookInfo->signature, licenseText) == 0)) postHookInfo->vector();
+    if (!is_running_from_rom() || !is_licensed(postHookInfo)) return;
+    psxprintf("PIO SHELL for PlayStation(tm)\n%s\n", postHookInfo->signature);
+    postHookInfo->vector();
 #endif
 }

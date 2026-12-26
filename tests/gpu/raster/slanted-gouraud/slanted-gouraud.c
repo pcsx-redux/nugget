@@ -28,7 +28,7 @@ SOFTWARE.
 // left edge and the top edge off-axis, so the per-row left-edge color
 // seed lands at a fractional x and the horizontal span delta both carry
 // truncated accumulators. That compounding is precisely what the
-// axis-aligned phase-7 gouraud suite cannot reach, and where a soft
+// axis-aligned gouraud-color gouraud suite cannot reach, and where a soft
 // renderer can drift by a single LSB on slanted gouraud fills.
 //
 // All probes target interior pixels or a covered (left) vertex; none

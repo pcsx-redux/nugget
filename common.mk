@@ -4,6 +4,9 @@ PREFIX ?= mipsel-none-elf
 FORMAT ?= elf32-littlemips
 
 ROOTDIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+ifneq ($(word 2,$(ROOTDIR)),)
+$(error nugget cannot build in a path with a space: $(ROOTDIR))
+endif
 
 CC  = $(PREFIX)-gcc
 CXX = $(PREFIX)-g++
@@ -144,12 +147,17 @@ ifneq ($(strip $(BINDIR)),)
 endif
 	$(AR) rcs $(BINDIR)lib$(TARGET).a $(OBJS)
 
+# -MP gives every header an empty rule, for when it is gone, but not the source
+# itself. This adds one, so that foo.c can become foo.cpp.
+SOURCE_CAN_GO = @echo $<: >> $(1)
+
 %.o: %.s
 	$(CC) $(ARCHFLAGS) $(ASFLAGS) -I$(ROOTDIR) -g -c -Wa,--MD,$(basename $@).dep -o $@ $<
+	$(call SOURCE_CAN_GO,$(basename $@).dep)
 
 # The source named in SRCS is the one an object is built from, even when
 # another file with the same basename sits next to it. The recipes are
-# make's built-in ones.
+# make's built-in ones, and the one for .S also writes the .dep.
 SRCS_C   := $(sort $(filter %.c,$(SRCS)))
 SRCS_CPP := $(sort $(filter %.cpp,$(SRCS)))
 SRCS_CC  := $(sort $(filter %.cc,$(SRCS)))
@@ -161,42 +169,59 @@ $(SRCS_C:.c=.o): %.o: %.c
 	$(COMPILE.c) $(OUTPUT_OPTION) $<
 $(SRCS_C:.c=.dep): %.dep: %.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -M -MP -MT $(addsuffix .o, $(basename $@)) -MT $@ -MF $@ $<
+	$(call SOURCE_CAN_GO,$@)
 endif
 ifneq ($(SRCS_CPP),)
 $(SRCS_CPP:.cpp=.o): %.o: %.cpp
 	$(COMPILE.cpp) $(OUTPUT_OPTION) $<
 $(SRCS_CPP:.cpp=.dep): %.dep: %.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -M -MP -MT $(addsuffix .o, $(basename $@)) -MT $@ -MF $@ $<
+	$(call SOURCE_CAN_GO,$@)
 endif
 ifneq ($(SRCS_CC),)
 $(SRCS_CC:.cc=.o): %.o: %.cc
 	$(COMPILE.cc) $(OUTPUT_OPTION) $<
 $(SRCS_CC:.cc=.dep): %.dep: %.cc
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -M -MP -MT $(addsuffix .o, $(basename $@)) -MT $@ -MF $@ $<
+	$(call SOURCE_CAN_GO,$@)
 endif
 ifneq ($(SRCS_S),)
 $(SRCS_S:.s=.o): %.o: %.s
 	$(CC) $(ARCHFLAGS) $(ASFLAGS) -I$(ROOTDIR) -g -c -Wa,--MD,$(basename $@).dep -o $@ $<
+	$(call SOURCE_CAN_GO,$(basename $@).dep)
 $(SRCS_S:.s=.dep): %.dep: %.s
-	touch $@
+	@echo $@: > $@
 endif
 ifneq ($(SRCS_SPP),)
 $(SRCS_SPP:.S=.o): %.o: %.S
-	$(COMPILE.S) $(OUTPUT_OPTION) $<
+	$(COMPILE.S) -MD -MP -MT $@ -MF $(basename $@).dep $(OUTPUT_OPTION) $<
+	$(call SOURCE_CAN_GO,$(basename $@).dep)
+$(SRCS_SPP:.S=.dep): %.dep: %.S
+	@echo $@: > $@
 endif
 
 %.dep: %.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -M -MP -MT $(addsuffix .o, $(basename $@)) -MT $@ -MF $@ $<
+	$(call SOURCE_CAN_GO,$@)
 
 %.dep: %.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -M -MP -MT $(addsuffix .o, $(basename $@)) -MT $@ -MF $@ $<
+	$(call SOURCE_CAN_GO,$@)
 
 %.dep: %.cc
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -M -MP -MT $(addsuffix .o, $(basename $@)) -MT $@ -MF $@ $<
+	$(call SOURCE_CAN_GO,$@)
 
-# Assembling the object fills this in with the files its source includes.
+# Assembling the object fills this in with the files its source includes. It
+# starts over: what an older source left in it could make it out of date forever.
 %.dep: %.s
-	touch $@
+	@echo $@: > $@
+
+%.dep: %.S
+	@echo $@: > $@
+
+# Not make's own rule, which would write foo.s over when it came from foo.S.
+%.s: %.S
 
 # An include that is gone, but still in an old .dep, only means a rebuild.
 %.inc: ;
@@ -205,24 +230,26 @@ DEPS := $(patsubst %.cpp, %.dep,$(filter %.cpp,$(SRCS)))
 DEPS += $(patsubst %.cc,  %.dep,$(filter %.cc,$(SRCS)))
 DEPS +=	$(patsubst %.c,   %.dep,$(filter %.c,$(SRCS)))
 DEPS += $(patsubst %.s,   %.dep,$(filter %.s,$(SRCS)))
+DEPS += $(patsubst %.S,   %.dep,$(filter %.S,$(SRCS)))
 
 # Each object depends on a file next to it holding the flags it was compiled
 # with, so a build with other DEFINES, BUILD or CPPFLAGS rebuilds it instead of
 # mixing objects from both. The file is per source, not per target, because two
 # targets can compile the same source with different flags. It is rewritten
-# only when the flags change, and is named .dep so the usual ignore patterns
-# cover it. Flags added after this file is included are not tracked. Reading a
-# file needs GNU make 4.2.
+# only when the flags change, or when foo.c became foo.cpp, which can be older
+# than the object, and is named .dep so the usual ignore patterns cover it. Flags
+# added after this file is included are not tracked. Reading a file needs GNU
+# make 4.2.
 FLAGS_STAMPS := $(addsuffix .flags.dep, $(basename $(SRCS)))
 ifeq ($(filter 3.% 4.0 4.0.% 4.1 4.1.%,$(MAKE_VERSION)),)
 FLAGS_NOW := CC=$(CC);CXX=$(CXX);ARCHFLAGS=$(ARCHFLAGS);TARGET_ARCH=$(TARGET_ARCH);CPPFLAGS=$(CPPFLAGS);CFLAGS=$(CFLAGS);CXXFLAGS=$(CXXFLAGS);ASFLAGS=$(ASFLAGS)
 define FLAGS_TRACK
-ifneq ($$(FLAGS_NOW),$$(file <$(1).flags.dep))
-$$(file >$(1).flags.dep,$$(FLAGS_NOW))
+ifneq ($(2);$$(FLAGS_NOW),$$(file <$(1).flags.dep))
+$$(file >$(1).flags.dep,$(2);$$(FLAGS_NOW))
 endif
 $(1).o $(1).dep: $(1).flags.dep
 endef
-$(foreach b,$(basename $(SRCS)),$(eval $(call FLAGS_TRACK,$(b))))
+$(foreach s,$(SRCS),$(eval $(call FLAGS_TRACK,$(basename $(s)),$(suffix $(s)))))
 endif
 
 dep: $(DEPS)
@@ -233,8 +260,13 @@ ifneq ($(CLEAN_AND_MORE),)
 $(OBJS): | clean
 endif
 
+# What TARGET is built into, whatever TYPE it was last built with. Nothing else:
+# the directory can hold another program, or a library that is not built here.
+NUGGET_OUTPUTS = $(BINDIR)lib$(TARGET).a $(addprefix $(BINDIR)$(TARGET).,$(sort elf map cpe ps-exe $(TYPE)))
+NUGGET_OUTPUTS += $(addprefix $(BINDIR)Overlay,$(OVERLAYSECTION))
+
 clean::
-	rm -f $(OBJS) $(BINDIR)*.a $(BINDIR)Overlay.* $(BINDIR)*.elf $(BINDIR)*.ps-exe $(BINDIR)*.map $(BINDIR)$(TARGET).cpe $(BINDIR)$(TARGET).$(TYPE) $(DEPS) $(if $(CLEAN_AND_MORE),,$(FLAGS_STAMPS) $(LINK_STAMP))
+	rm -f $(OBJS) $(NUGGET_OUTPUTS) $(DEPS) $(if $(CLEAN_AND_MORE),,$(FLAGS_STAMPS) $(LINK_STAMP))
 
 ifneq ($(MAKECMDGOALS), clean)
 ifneq ($(MAKECMDGOALS), deepclean)

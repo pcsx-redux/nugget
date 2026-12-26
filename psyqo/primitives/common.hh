@@ -125,7 +125,7 @@ namespace Prim {
  * and need no read of the primitive.
  */
 enum class Transparency { Auto, Opaque, SemiTransparent };
-}
+}  // namespace Prim
 
 namespace PrimPieces {
 

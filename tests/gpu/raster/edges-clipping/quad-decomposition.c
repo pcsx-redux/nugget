@@ -25,9 +25,8 @@ SOFTWARE.
 */
 
 // Quad decomposition suite. The PS1 GPU decomposes 4-vertex polygons
-// into two triangles internally; the audit at soft.cc:2493-2496 says
-// the soft renderer splits as (1,3,2) + (0,1,2). Hardware truth here
-// determines:
+// into two triangles internally, (v0,v1,v2) and (v1,v2,v3). This suite
+// checks:
 //   - Whether the diagonal seam pixel is drawn once, twice, or not at all.
 //   - Whether the second triangle's edge rule sees the seam edge as
 //     top-or-bottom (depends on winding).

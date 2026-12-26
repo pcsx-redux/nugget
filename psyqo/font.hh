@@ -46,7 +46,7 @@ class Font;
  * @brief The Font drawing class.
  *
  * @details This class is used to draw text to the screen. It is a template class that takes a number of fragments as
- * a template parameter. The number of fragments determines how many times a chainprint can be called. If not using
+ * a template parameter. It has to be at least twice the number of chainprint calls per frame. If not using
  * chainprint, then the number of fragments is irrelevant, and should be set to 1. The font is expected to be uploaded
  * to VRAM before use. It is expected to be a 4bpp texture, 256 pixels wide. While the location and size are
  * user-defined, it is the user's responsibility to ensure that the font properly fits in a texture page. It should be
@@ -55,7 +55,8 @@ class Font;
  * various print methods.
  *
  * Declare an object of type `Font<N>`, where N is that number of fragments. `chainprint` takes them in turn, and
- * nothing checks that the GPU is done with the one it takes, so N has to cover the texts of two frames. A fragment
+ * nothing checks that the GPU is done with the one it takes. The chain of a frame is sent while the next frame is
+ * prepared, so with a smaller N, chainprint writes over a text that is being sent. A fragment
  * holds 48 characters, not counting the spaces: the rest of a longer text is not drawn.
  */
 class FontBase {
@@ -114,8 +115,8 @@ class FontBase {
      * method.
      * @param gpu The GPU object.
      * @param location The location of the font in VRAM. x has to be a multiple of 64. The first eight
-     * texels of the first glyph, which are two pixels of the VRAM, also hold the palette which the print methods change.
-     * This is why the space has to be the first one.
+     * texels of the first glyph, which are two pixels of the VRAM, also hold the palette which the print methods
+     * change. This is why the space has to be the first one.
      * @param glyphSize The size of each glyph in the font, in texels.
      */
     void initialize(GPU& gpu, Vertex location, Vertex glyphSize);
@@ -126,7 +127,8 @@ class FontBase {
      * @details These methods immediately print text to the screen. They are meant to be used when not using
      * DMA chaining. When using DMA chaining, you should use the `chainprint` method family instead. When
      * a callback is provided, it will be called when the text has been printed, while the method will return
-     * immediately. See the `GPU` class for more details on DMA callbacks.
+     * immediately. See the `GPU` class for more details on DMA callbacks: with `DMA::FROM_ISR`, it may capture two
+     * words at most.
      *
      * A newline has no effect on the position: it is drawn as a question mark, like the other characters which are
      * not in the font.
@@ -159,7 +161,8 @@ class FontBase {
      *
      * @details These methods use the DMA chaining system to print text to the screen. They are meant to be used when
      * constructing a frame using DMA chaining. When not using DMA chaining, you should use the `print` method family
-     * instead. See the `GPU` class for more details on DMA chaining.
+     * instead. See the `GPU` class for more details on DMA chaining. Each call takes one of the fragments of the font,
+     * which needs two of them per call in a frame.
      */
     void chainprint(GPU& gpu, eastl::string_view text, Vertex pos, Color color);
     void chainprint(GPU& gpu, const char* text, Vertex pos, Color color);
@@ -200,7 +203,7 @@ class FontBase {
  *
  * @details The methods are those of `FontBase`.
  *
- * @tparam N The number of fragments, 16 by default. Each one takes 800 bytes.
+ * @tparam N The number of fragments, 16 by default: two per chainprint call in a frame. Each one takes 800 bytes.
  */
 template <size_t N>
 class Font : public FontBase {

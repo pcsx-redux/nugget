@@ -50,6 +50,9 @@ jobs:
       - name: Link settings
         run: tools/build-checks/link-settings/check.sh
 
+      - name: A project of its own
+        run: tools/build-checks/own-project/check.sh
+
       - name: OpenBIOS options
         run: tools/build-checks/openbios-options/check.sh
 
@@ -137,6 +140,9 @@ jobs:
         run: |
           curl -fsSL https://xmake.io/shget.text | bash
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: xmake project of its own
+        run: tools/build-checks/xmake/check.sh
 
       - name: xmake targets
         # Each directory is built on its own, the way its README says to.

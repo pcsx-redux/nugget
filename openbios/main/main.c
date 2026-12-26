@@ -174,6 +174,7 @@ static __attribute__((noreturn)) void fatal(int code) {
 
 #ifndef OPENBIOS_BOOT_MODE_NO_CDROM
 static char s_binaryPath[128];
+#define MAX_BINARY_PATH (sizeof(s_binaryPath) - 1)
 
 // The SYSTEM.CNF parser in the retail BIOS is hopelessly and
 // irrevocably buggy. These bugs will not be reproduced here,
@@ -203,6 +204,7 @@ static void findWordItem(const char *systemCnf, void *item_, const char *name) {
         if (c == '=') break;
         if (!isspace(c)) return;
     }
+    if (!c) return;
 
     uint32_t value = 0;
     int started = 0;
@@ -247,6 +249,7 @@ static void findStringItem(const char *systemCnf, char *const binaryPath, char *
         if (c == '=') break;
         if (!isspace(c)) return;
     }
+    if (!c) return;
 
     int parseArg = 0;
     char *binPtr = binaryPath;
@@ -257,6 +260,13 @@ static void findStringItem(const char *systemCnf, char *const binaryPath, char *
         started = 1;
         if ((parseArg = (c == '\t') || (c == ' '))) break;
         if ((c == '\r') || (c == '\n') || (c == 0)) break;
+        // Too long to be kept. Half a path is another file's, so there is no path
+        // then, which fails like a file that is not there. The retail kernel
+        // writes over its tables' sizes and crashes.
+        if ((binPtr - binaryPath) == MAX_BINARY_PATH) {
+            binPtr = binaryPath;
+            break;
+        }
         *binPtr++ = c;
     }
     *binPtr = 0;
@@ -398,7 +408,7 @@ void gameMainThunk(struct psxExeHeader *binaryInfo, int argc, char **argv) {
         "ctc2 %4, $30\n"
         :
         : "r"(0x01400000), "r"(0x00f00000), "r"(0x400), "r"(0x155), "r"(0x100));
-    exec(binaryInfo, argc, argv);
+    bootExec(binaryInfo, argc, argv);
 }
 
 extern struct BuildId __build_id, __build_id_end;
@@ -433,16 +443,19 @@ static void loadConfiguration(const char *systemCnfPath, const char *binaryPath)
     } else {
         psxprintf("setup file    : %s\n", systemCnfPath);
         SETJMPFATAL(0x38f);
-        int sysCnfSize = syscall_read(fd, g_readBuffer, 2048);
-        if (sysCnfSize == 0) {
-            s_configuration = g_defaultConfiguration;
-            strcpy(s_binaryPath, binaryPath);
-        } else {
-            g_readBuffer[sysCnfSize] = 0;
-            syscall_close(fd);
-            SETJMPFATAL(0x390);
-            loadSystemCnf(g_readBuffer, &s_configuration, s_binaryPath);
+        int sysCnfSize = syscall_read(fd, g_readBuffer, READ_BUFFER_SIZE);
+        // An empty file is an error to read. As in the retail kernel, it names no
+        // file to boot, and PSX.EXE does not take its place.
+        if (sysCnfSize < 0) sysCnfSize = 0;
+        // A word that the end of the buffer may have cut in half is left out.
+        if ((sysCnfSize == READ_BUFFER_SIZE) && (getFileFromHandle(fd)->length > READ_BUFFER_SIZE)) {
+            do sysCnfSize--;
+            while (sysCnfSize && g_readBuffer[sysCnfSize] && !isspace(g_readBuffer[sysCnfSize]));
         }
+        g_readBuffer[sysCnfSize] = 0;
+        syscall_close(fd);
+        SETJMPFATAL(0x390);
+        loadSystemCnf(g_readBuffer, &s_configuration, s_binaryPath);
     }
 }
 #endif
@@ -494,8 +507,8 @@ static void boot(char *systemCnfPath, char *binaryPath, int warm) {
             static const char *const hex = "0123456789abcdef";
             for (int i = 0; i < count; i++) {
                 uint8_t c = buildId[i];
-                buildIDstring[i * 2 + 0] = hex[c & 0xf];
-                buildIDstring[i * 2 + 1] = hex[(c >> 4) & 0xf];
+                buildIDstring[i * 2 + 0] = hex[(c >> 4) & 0xf];
+                buildIDstring[i * 2 + 1] = hex[c & 0xf];
             }
             buildIDstring[count * 2] = 0;
         }
@@ -550,7 +563,8 @@ static void boot(char *systemCnfPath, char *binaryPath, int warm) {
     initCDRom();
     SETJMPFATAL(0x399);
     // See the note about hooks in main().
-    runExp1PostHook();
+    // As on the retail kernels: not on a warm boot.
+    if (!warm) runExp1PostHook();
     psxprintf("\nBOOTSTRAP LOADER\n");
     if (warm) {
         strcpy(s_binaryPath, binaryPath);

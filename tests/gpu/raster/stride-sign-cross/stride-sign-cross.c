@@ -24,15 +24,15 @@ SOFTWARE.
 
 */
 
-// Phase-19 stride-sign + cross-axis sweep. Six triangles, identical
-// 10x10 screen footprint to phase-18. Probes are the same five
+// Stride-sign + cross-axis sweep. Six triangles, identical
+// 10x10 screen footprint to stride-sweep. Probes are the same five
 // screen positions across all families.
 
 // clang-format off
 
 CESTER_BODY(
 
-// ---- T_NEG_U_K05: dU/dx = -0.5 (mirror of phase-18's K=5) -------------
+// ---- T_NEG_U_K05: dU/dx = -0.5 (mirror of stride-sweep's K=5) -------------
 //   A=(5,5)/(5,0)  B=(15,5)/(0,0)  C=(5,15)/(5,5)
 //   u(x,y) = 7.5 - 0.5*x   v(x,y) = 0.5*y - 2.5
 static void drawT_NEG_U_K05(void) {

@@ -118,9 +118,8 @@ static void rasterDrawTriH(void) {
 }
 
 // Triangle I: xmax==xmin single-pixel span at top. (0,0),(2,1),(0,2), WHITE.
-// This is the audit's soft.cc:2547/2593 critical case: the top row of this
-// triangle has the right-edge xmax equal to xmin (single-pixel span). Soft
-// renderer fast path keeps the pixel; slow path drops it.
+// The top row of this triangle has the right-edge xmax equal to xmin, a
+// single-pixel span. Hardware drops it.
 static void rasterDrawTriI(void) {
     rasterReset();
     rasterClearTestRegion(0, 0, 8, 8);
@@ -403,7 +402,7 @@ CESTER_TEST(triH_collinear_vert_pixel_0_10, gpu_raster_phase1,
 )
 
 // --------------------------------------------------------------------------
-// Triangle I: xmax==xmin top row - CRITICAL audit case (soft.cc:2547/2593)
+// Triangle I: xmax==xmin top row - single-pixel span
 // --------------------------------------------------------------------------
 
 CESTER_TEST(triI_xmax_eq_xmin_pixel_0_0, gpu_raster_phase1,

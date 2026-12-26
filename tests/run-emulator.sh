@@ -219,19 +219,22 @@ for s in edges-clipping line-endpoints-mask-bit edge-walker-stress texture-basic
 done
 # Booted from its disc by the kernel, see run_one. The disc's SYSTEM.CNF, and
 # what the program has to find: EvCBs, TCBs, stack top, stack pointer, a0,
-# arguments. The kernel's own stack pointer is not fixed.
-while read -r variant events threads stack sp argc args; do
-    TESTS+=("cd-boot-$variant;bios/cd-boot/cd-boot;interpreter dynarec;^cd-boot: events $events threads $threads \(safe\) stack $stack sp $sp a0 $argc a1 0 args \[$args\]$;-fastboot -exec dofile('tests/bios/cd-conformance/make-disc.lua')('$variant')")
+# the bits set in any of s1 to s7, arguments. The kernel's own stack pointer is
+# not fixed, and after LoadExec s1 to s7 are the calling program's business.
+while read -r variant events threads stack sp argc saved args; do
+    TESTS+=("cd-boot-$variant;bios/cd-boot/cd-boot;interpreter dynarec;^cd-boot: events $events threads $threads \(safe\) stack $stack sp $sp a0 $argc a1 0 s1-s7 $saved args \[$args\]$;-fastboot -exec dofile('tests/bios/cd-conformance/make-disc.lua')('$variant')")
 done <<'END'
-full 12 5 801ffe00 801ffe00 1
-none 10 4 801fff00 801fff00 1
-args 12 5 801ffe00 801ffe00 1 one two
-loadexec 12 5 801ffe00 801fff00 1 loadexec
-event 12 4 00000000 801f[0-9a-f]{4} 1
-tcb 10 5 00000000 801f[0-9a-f]{4} 1
-boot 10 4 00000000 801f[0-9a-f]{4} 1
-blank 10 4 00000000 801f[0-9a-f]{4} 1
-junk 10 4 00000000 801f[0-9a-f]{4} 1
+full 12 5 801ffe00 801ffe00 1 0
+none 10 4 801fff00 801fff00 1 0
+args 12 5 801ffe00 801ffe00 1 0 one two
+loadexec 12 5 801ffe00 801fff00 1 [0-9a-f]+ loadexec
+event 12 4 00000000 801f[0-9a-f]{4} 1 0
+tcb 10 5 00000000 801f[0-9a-f]{4} 1 0
+boot 10 4 00000000 801f[0-9a-f]{4} 1 0
+blank 10 4 00000000 801f[0-9a-f]{4} 1 0
+junk 10 4 00000000 801f[0-9a-f]{4} 1 0
+long 10 5 801ffe00 801ffe00 1 0
+noequal 10 5 801ffe00 801ffe00 1 0
 END
 PROBE='^SUMMARY name=[^ ]+ passed=[1-9][0-9]* failed=0'
 # These two exit 0 with one bank and with two, so each run also names the bank
@@ -250,9 +253,9 @@ done
 
 # ps-exe|reason
 SKIPS=(
-    "dma/rates/dma-rates|hardware timings, and MDEC and SPU pacing of DMA blocks, which the emulator does not model"
+    "dma/rates/dma-rates|hardware timings, and MDEC pacing of DMA blocks, which the emulator does not model"
     "gpu/abort-drawing/gpu-abort-drawing|the emulator draws each primitive at once, so a reset has nothing to cut short"
-    "dma/arbitration/dma-arbitration|the emulator runs each DMA to its end at once: no DPCR priorities, no 1F8010F8h"
+    "dma/arbitration/dma-arbitration|the emulator runs each DMA to its end at once: no DPCR priorities"
     "mdec/bsdec/bsdec|hardware rig: needs a captured bs-in.bin staged beside it"
     "cpu/bcc-bits/bcc-bits|hardware probe: the emulator does not model bus timing, prints timings, no verdict"
     "cpu/bus-timing/bus-timing|hardware timings to within 4 cycles, which the emulator does not reproduce"
@@ -277,7 +280,7 @@ SKIPS=(
     "gpu/dma-ring/gpu-dma-ring|emulator gap: a GPU linked list used as a ring needs GPU timing and back-pressure; Redux ends the loop at once (every assert is hardware-only)"
     "psyqo/report-fixture/report-fixture|fails on purpose: fixture for the psyqo snitch report, run by the pcsx-redux gtests"
     "psyqo/irq-cop2/irqcop2|takeover probe: psyqo owns the kernel, results over polled SIO1, spins at the end; run by hand on hardware"
-    "psyqo/irq-cost/irqcost|takeover probe: psyqo owns the kernel, prints VBlank interrupt costs over polled SIO1, no verdict"
+    "psyqo/irq-cost/irqcost|takeover probe: psyqo owns the kernel, prints VBlank interrupt costs over polled SIO1"
     "cpu/mult-timing/mult-timing|hardware probe: the emulator does not model multiply latency, prints timings, no verdict"
     "gte/timing/gte-timing|hardware probe: prints GTE command timings, no verdict"
     "pocketstation/memmap/pocketstation-memmap|needs a PocketStation in a card slot (every assert is hardware-only)"
@@ -309,18 +312,18 @@ SKIPS=(
     "tooling/stack-bounds-trip/stack-bounds-trip|expects exit 251, run by the pcsx-redux gtests"
     "tooling/stack-bounds-heap/stack-bounds-heap|expects exit 251, run by the pcsx-redux gtests"
     "tooling/profiler/profiler|fixture for the call-path profiler, checks nothing itself; run by the pcsx-redux gtests"
-    "sio/sio1-rx/sio1-rx|needs a host that speaks the monitor protocol on SIO1, and the emulator sends in no time and keeps CTRL bit 7 at factor 0"
+    "sio/sio1-rx/sio1-rx|needs a host that speaks the monitor protocol on SIO1"
     "bus/dev0-stores/dev0-stores|store-load-order with one more timing case, for a console with nothing in the expansion port"
-    "sio/memcard-slot2/memcard-slot2|the memcard test built for slot 2, for the farm console whose test card is there"
-    "bios/memcard-bios-slot2/memcard-bios-slot2|the memcard-bios test built for slot 2, for the farm console whose test card is there"
-    "bios/memcard-files-slot2/memcard-files-slot2|the memcard-files test built for slot 2, for the farm console whose test card is there"
+    "sio/memcard-slot2/memcard-slot2|the memcard test built for slot 2: needs a memory card in slot 2"
+    "bios/memcard-bios-slot2/memcard-bios-slot2|the memcard-bios test built for slot 2: needs a memory card in slot 2"
+    "bios/memcard-files-slot2/memcard-files-slot2|the memcard-files test built for slot 2: needs a memory card in slot 2"
     "bios/format-no-card/format-no-card|needs slot 2 empty, and the emulator has a card in it"
-    "bios/card-conformance-slot2/card-conformance-slot2|the card-conformance test built for slot 2, for the farm console whose test card is there"
+    "bios/card-conformance-slot2/card-conformance-slot2|the card-conformance test built for slot 2: needs a memory card in slot 2"
     "bios/rom-speed/rom-speed|measures the console's ROM and waits for a DUART that is not there; the emulator does neither"
-    "sio/card-commands-slot2/card-commands-slot2|the card-commands test built for slot 2, for the farm console whose test card is there"
-    "sio/pad-config-port2/pad-config-port2|the pad-config test built for port 2, for the farm console whose DualShock 2 is there"
+    "sio/card-commands-slot2/card-commands-slot2|the card-commands test built for slot 2: needs a memory card in slot 2"
+    "sio/pad-config-port2/pad-config-port2|the pad-config test built for port 2: needs a DualShock 2 on port 2"
     "sio/ds2-buttons/ds2-buttons|needs a DualShock 2 on port 2"
-    "sio/memcard-pad-slot2/memcard-pad-slot2|the memcard-pad test built for slot 2, for the farm console whose test card is there"
+    "sio/memcard-pad-slot2/memcard-pad-slot2|the memcard-pad test built for slot 2: needs a memory card in slot 2"
     "tooling/pcdrv-net/pcdrv-net|needs a TCP echo peer on 127.0.0.1:37373, which no CI job sets up"
     "tooling/report-scratchpad/report-scratchpad|checks nothing unless PCSX_TEST_REPORT_DIR is set, run by the pcsx-redux gtests with it set"
     "tooling/pcdrv-args/pcdrv-args|needs -guestarg arguments, run by the pcsx-redux gtests"

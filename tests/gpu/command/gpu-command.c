@@ -33,8 +33,8 @@ SOFTWARE.
 // bit reflections of the draw-mode/mask env commands.
 //
 // GPUSTAT (0x1F801814 read) mirrors the last draw-mode / mask setting
-// (psx-spx "GP0(E1h) Draw Mode setting", docs/graphicsprocessingunitgpu.md:
-// 379-396, and "GP0(E6h) Mask Bit Setting":465-466):
+// (psx-spx "GP0(E1h) Draw Mode setting" and "GP0(E6h) Mask Bit
+// Setting", docs/ps1/gpu):
 //   GP0(E1h) bits 0-3  Texture page X base   -> GPUSTAT.0-3
 //            bit  4    Texture page Y base 1  -> GPUSTAT.4
 //            bits 5-6  Semi-transparency mode -> GPUSTAT.5-6

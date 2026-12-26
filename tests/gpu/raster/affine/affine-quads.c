@@ -24,7 +24,7 @@ SOFTWARE.
 
 */
 
-// Phase-17 affine UV-mapping quad suite. Five 4-vertex flat-textured
+// Affine UV-mapping quad suite. Five 4-vertex flat-textured
 // quads spanning the parameter space:
 //
 //   Q1 axis-aligned 1:1 baseline
@@ -39,7 +39,7 @@ SOFTWARE.
 // diverges from a (1,3,2)+(0,1,2) decomposition output in ways
 // hardware doesn't, that's evidence to retire the 4-vert sweep
 // entirely. Q4 in particular probes the diagonal-seam class where
-// phase-8's QFD finding showed a single seam-gap pixel.
+// quad-flat's QFD finding showed a single seam-gap pixel.
 
 // clang-format off
 
@@ -105,7 +105,7 @@ static void drawAQ_TRAPEZOID(void) {
 // ---- Q4 AQ_SKEW_NP -------------------------------------------------------
 // v0=(5,5)/(0,0)  v1=(20,8)/(12,0)  v2=(8,22)/(0,12)  v3=(25,18)/(12,12)
 // Every edge non-axis-aligned. Diagonal seam between (v1, v2) bisects
-// interior. Phase-8 QFD found one seam-gap pixel on a parallelogram;
+// interior. quad-flat QFD found one seam-gap pixel on a parallelogram;
 // arbitrary skew may surface more.
 
 static void drawAQ_SKEW_NP(void) {

@@ -68,6 +68,36 @@ for script in cpe ps-exe xmake; do
     done
 done
 
+# Data in sections no script names is loaded, and only what has no data in the
+# file is cleared. The exe is whole sectors, as many as its header says.
+for script in cpe ps-exe xmake; do
+    build SRCS=sections.c LDSCRIPT=../../../$script.ld TYPE=ps-exe
+    bss=$(symbol linksettings.elf __bss_start)
+    end=$(symbol linksettings.elf __bss_end)
+    for s in in_mydata in_mybss in_named; do
+        [ $((0x$(symbol linksettings.elf $s))) -lt $((0x$bss)) ] || fail "$script.ld: $s is initialized, and in the bss"
+    done
+    nobits=$((0x$(symbol linksettings.elf in_nobits)))
+    [ $nobits -ge $((0x$bss)) ] && [ $nobits -lt $((0x$end)) ] || fail "$script.ld: in_nobits has no data, and is not in the bss"
+done
+build SRCS=sections.c TYPE=ps-exe
+size=$(od -An -tu4 -j28 -N4 linksettings.ps-exe)
+[ $(wc -c < linksettings.ps-exe) -eq $((size + 2048)) ] || fail "the header says $size bytes, and the exe has $(wc -c < linksettings.ps-exe)"
+[ $((size % 2048)) -eq 0 ] || fail "the exe is not whole sectors"
+
+# What the program asks for the stack is there, or it does not link. The bss
+# leaves a bit less than 96 KB.
+for script in cpe ps-exe xmake; do
+    link="SRCS=sections.c LDSCRIPT=../../../$script.ld DEFINES=BIG=0x1d8000"
+    build $link LDFLAGS_Release="-Os -Wl,--defsym=__stack_reserve=0x10000"
+    if make $link LDFLAGS_Release="-Os -Wl,--defsym=__stack_reserve=0x20000" all > build.log 2>&1; then
+        fail "$script.ld: less is left than __stack_reserve, and it links"
+    elif ! grep -q __stack_reserve build.log; then
+        fail "$script.ld: the error does not name __stack_reserve"
+        cat build.log
+    fi
+done
+
 build TYPE=library BINDIR=out/
 [ -f out/liblinksettings.a ] || fail "BINDIR has no library in it"
 build
@@ -79,9 +109,9 @@ settled BINDIR=out/
 
 make BINDIR=out/ clean > /dev/null 2>&1
 rmdir out || fail "make clean leaves files in BINDIR"
-for args in TARGET=one "TARGET=two TYPE=ps-exe" TYPE=ps-exe TARGET=linksettings SRCS=extra.c; do make $args clean > /dev/null 2>&1; done
+for args in TARGET=one "TARGET=two TYPE=ps-exe" TYPE=ps-exe TARGET=linksettings SRCS=extra.c SRCS=sections.c; do make $args clean > /dev/null 2>&1; done
 rm -f own.ld *.log
-left=$(ls | grep -vx -e Makefile -e main.c -e extra.c -e check.sh)
+left=$(ls | grep -vx -e Makefile -e main.c -e extra.c -e sections.c -e check.sh)
 [ -z "$left" ] || fail "make clean leaves" $left
 
 [ $status -eq 0 ] && echo "link-settings: OK"

@@ -26,14 +26,13 @@ SOFTWARE.
 
 // Does modplayer lose the tail of its sample upload?
 //
-// modplayer/modplayer.c's loadInternal() returns from SPUUploadInstruments
-// once DMA CHCR busy clears, then resets 24 voices, does a few assignments
-// and a memset of s_channelData, and only then SPUUnMute() writes
-// SPUCNT = 0xc000, which leaves transfer mode. On hardware the last ~50-60
-// bytes of an SPU RAM write are still draining when CHCR clears, and
-// leaving transfer mode before the drain is done loses them. This test runs
-// that exact sequence (modplayer-seq.c, compiled as C with the same flags as
-// modplayer.c) and reads the block back.
+// On hardware the last ~50-60 bytes of an SPU RAM write are still draining
+// when DMA CHCR busy clears, and leaving transfer mode before the drain is
+// done loses them. A loader is exposed if it waits for CHCR only, then resets
+// 24 voices, does a few assignments and a memset, and writes SPUCNT = 0xc000.
+// This test runs that sequence (modplayer-seq.c, compiled as C with the same
+// flags as modplayer.c) and reads the block back. modplayer itself uploads
+// with spuUploadRAM, which also waits for SPUSTAT bit 7.
 //
 // The sentinel layout and readback are tests/spu/upload-tail's: the block is
 // written into a window pre-filled with a filler byte by a write known to
@@ -43,8 +42,8 @@ SOFTWARE.
 //
 // Arms:
 //   CONTROL     SPUInit, upload, SPUCNT = 0xc000 at once: must lose bytes
-//   MODPLAYER   modplayer's sequence verbatim, untimed
-//   MODPLAYER_T modplayer's sequence plus a root counter 2 read after the
+//   MODPLAYER   the sequence above, untimed
+//   MODPLAYER_T the sequence above plus a root counter 2 read after the
 //               CHCR wait and one before the SPUCNT write
 //   REF         SPUInit, upload, 20000-iteration spin, SPUCNT = 0xc000
 //

@@ -40,6 +40,12 @@ property pointing to the file to be included in the archive, and an optional
 compress the files using the UCL-NRV2E algorithm and write the resulting archive
 to a specified output file.
 
+A file is at most 2097151 bytes, and at most 1023 sectors as it is stored. One
+with "stream": true is instead written as it is, whatever its size, as a stream
+(method 3 below), to be read from the disc sector by sector. It has to be made of
+sectors of 2048 bytes, which is all an archive in a file can hold. A movie with
+XA audio is not: PCSX-Redux's authoring tool puts those in an archive.
+
 Using PCSX-Redux as a CLI tool, one can run the script as follows:
 
 ./PCSX-Redux -cli -dofile mkarchive.lua -exec "mkarchive('index.json', 'output.arc') PCSX.quit()"
@@ -322,6 +328,23 @@ function mkarchive(index, out)
 
         index[k].decompressedSize = file:size()
         index[k].offset = out:wTell() / 2048
+        if v.stream then
+            if file:size() % 2048 ~= 0 then
+                error('mkarchive: ' .. path .. ' is ' .. tonumber(file:size()) ..
+                    ' bytes, and a stream has to be a multiple of 2048')
+            end
+            index[k].padding = 0
+            index[k].compressedSize = 0
+            index[k].compressionMethod = 3
+            out:writeMoveSlice(file:readToSlice(file:size()))
+            print('', index[k].decompressedSize, 'stream')
+            file:close()
+            goto continue
+        end
+        if file:size() > 0x1fffff then
+            error('mkarchive: ' .. path .. ' is ' .. tonumber(file:size()) ..
+                ' bytes, more than the 2097151 of a file in an archive, unless it is a stream')
+        end
         local srcData = file:readToSlice(file:size())
         local compressedData = PCSX.Misc.uclPack(srcData)
         local compressedSize = #compressedData
@@ -336,16 +359,16 @@ function mkarchive(index, out)
             -- which needs more would overwrite its compressed data before reading it, so it is stored as it is.
             if margin >= 256 * 16 then
                 compress = false
-                if index[k].decompressedSize > 1023 * 2048 then
-                    error('mkarchive: ' .. path .. ' needs a decompression margin of ' .. margin ..
-                        ' bytes, more than the archive header holds, and is too large to be stored uncompressed')
-                end
                 print('', 'stored uncompressed: decompression margin of ' .. margin .. ' bytes')
             elseif margin > maxMargin then
                 maxMargin = margin
             end
         end
         if not compress then
+            if index[k].decompressedSize > 1023 * 2048 then
+                error('mkarchive: ' .. path .. ' is ' .. tonumber(index[k].decompressedSize) ..
+                    ' bytes, more than the 2095104 of a file which cannot be stored compressed')
+            end
             compressedSize = index[k].decompressedSize
             local padding = compressedSize % 2048
             out:writeMoveSlice(srcData)
@@ -370,6 +393,7 @@ function mkarchive(index, out)
         index[k].compressedSize = compressedSize
 
         file:close()
+        ::continue::
     end
 
     local totalSize = out:wTell() / 2048
@@ -403,6 +427,7 @@ function mkarchive(index, out)
             bit.lshift(decompressedSize, 0),
             bit.lshift(padding, 21)
         )
+        if compressionMethod == 3 then low = tonumber(v.decompressedSize) / 2048 end
         local high = bit.bor(
             bit.lshift(offset, 0),
             bit.lshift(compressedSize, 19),

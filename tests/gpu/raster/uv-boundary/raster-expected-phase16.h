@@ -26,32 +26,16 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-16 expected values. Off-page U values land in undefined VRAM
-// regions outside the fixture pages; hardware truth gets captured on
-// first run. The captured values tell us whether hardware wraps mod
-// page-width or extends into adjacent VRAM.
+// Expected values. U past the uploaded fixtures reads whatever VRAM
+// is at that address; the values are from a console.
 
 #include "raster-helpers.h"
 #include "texture-fixtures.h"
 
-// 8-bit: page width = 128 in texel coords. Above 127 is off-page
-// per psx-spx documentation.
-//
-// HARDWARE FINDING (verified 2026-05-16): U does NOT wrap at the
-// documented page boundary. Hardware reads linearly into adjacent
-// VRAM. With the full TEX8 fixture spanning u=0..255 (128 VRAM
-// pixels wide starting at x=576), u=128 reads VRAM (640, 0) which
-// is just past the 8-bit page extent but still produces a defined
-// byte value (overlap with the TEX15 fixture's data).
-//
-// Values captured below are the byte content at the sampled VRAM
-// position, looked up through CLUT8. They confirm hardware does
-// not apply any modular wrap on U at the texpage boundary.
-//
-// psx-spx note worth filing: the "wrap within the page" claim
-// doesn't match hardware. The behaviour is "read whatever VRAM
-// byte the linear U offset addresses."
-#define UV8_U128_V0  0x03e0u  /* reads beyond 128-texel page */
+// 8-bit: a texpage is 256 texels, 128 VRAM pixels wide. u=128..255 read the
+// right half of the page, at VRAM x=640..703. The TEX15 fixture is uploaded
+// there, and the values are its bytes looked up in CLUT8.
+#define UV8_U128_V0  0x03e0u  /* VRAM x=640 */
 #define UV8_U200_V0  0x0364u
 #define UV8_U255_V0  0x0c7cu
 // Row 255 is past the TEX8 upload; the test writes this index there.
@@ -66,8 +50,7 @@ SOFTWARE.
 #define UV15_U128_V0 UV15_PROBE_TEXEL
 #define UV15_U255_V0 UV15_PROBE_TEXEL
 
-// 4-bit: page width = 256. Outside the 16-texel fixture pattern
-// (u > 15) but still within page: u=16 is pixel 516 nibble 0, u=255
+// 4-bit: outside the 16-texel fixture pattern (u > 15): u=16 is pixel 516 nibble 0, u=255
 // is pixel 575 nibble 3. The test writes these indices there.
 #define UV4_U16_PROBE_INDEX  5u
 #define UV4_U255_PROBE_INDEX 9u

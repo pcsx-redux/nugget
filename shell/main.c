@@ -325,7 +325,10 @@ static void render() {
     int hull = s_hull;
     if (hull) {
         unsigned counter = s_hullFrame++;
+        // It fades out in two thirds of a second. On the last frame p can be past
+        // the end, which would wrap the colors around.
         unsigned p = counter * 256 * 3 / (2 * s_FPS);
+        if (p > 256) p = 256;
         union Color c = lerpC(s_fg, s_bg, p);
         struct GPULineCommand cmd = {
             .shading = S_FLAT,
@@ -348,7 +351,7 @@ static void render() {
         }
         sendGPUVertex(&ve[0]);
         GPU_DATA = 0x50005000;
-        if (counter >= 40) s_hull = 0;
+        if (p == 256) s_hull = 0;
     }
 
     unsigned faces[6];
@@ -422,12 +425,20 @@ int main() {
         int isSuccess = isCDSuccess();
         static int wasError = 0;
         static int wasSuccess = 0;
+        // Leaving a mood is one thing and entering the next another: both can
+        // happen in the same frame.
+        if (!isError && wasError) {
+            wasError = 0;
+            spuScheduleIdle();
+            startLerp(LERP_TO_IDLE);
+        }
         if (isError && !wasError) {
             wasError = 1;
             spuScheduleError();
             startLerp(LERP_TO_ERROR);
             pcsx_message("Invalid disc inserted, or no disc.\nUse File->Open ISO to insert a valid PlayStation disc.");
-        } else if (isSuccess && !wasSuccess) {
+        }
+        if (isSuccess && !wasSuccess) {
             wasSuccess = 1;
             if (!isCDAudio()) {
                 ramsyscall_printf("*** Data is acceptable, booting now. ***\n");
@@ -435,10 +446,6 @@ int main() {
             } else {
                 // todo: play audio cd
             }
-        } else if (!isError && wasError) {
-            wasError = 0;
-            spuScheduleIdle();
-            startLerp(LERP_TO_IDLE);
         }
         waitVSync(1, idle);
         flip(0, s_bg);

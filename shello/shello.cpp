@@ -220,6 +220,7 @@ class MainScene final : public psyqo::Scene {
 
     void initLerps();
     void startLerp(LerpId id);
+    void cancelBoot();
     void applyLerps();
     void calculateFrame();
     void facesSort(unsigned *faces, int count);
@@ -529,7 +530,10 @@ void MainScene::render() {
     int hull = m_hull;
     if (hull) {
         unsigned counter = m_hullFrame++;
+        // It fades out in two thirds of a second. On the last frame p can be past
+        // the end, which would wrap the colours around.
         unsigned p = counter * 256 * 3 / (2 * fps);
+        if (p > 256) p = 256;
         psyqo::Color c = lerp(m_fg, m_bg, p);
         Fixed s = lerp(Fixed(1.0), Fixed(1.75), fixedRaw(int32_t(counter * ONE_I * 3 / (2 * fps))));
         Matrix3D m;
@@ -553,7 +557,7 @@ void MainScene::render() {
             lf.primitive.pointB = ve[(i + 1) % hull];
             ot.insert(lf, 25 - i);
         }
-        if (counter >= 40) m_hull = 0;
+        if (p == 256) m_hull = 0;
     }
 
     unsigned faces[6];
@@ -617,6 +621,17 @@ void MainScene::renderFailure() {
 #endif
 }
 
+// Back to the cube that turns slowly, from anywhere in the boot sequence.
+void MainScene::cancelBoot() {
+    m_scheduleBoot = 0;
+    m_bootFrames = 0;
+    m_xRotAccel = m_yRotAccel = m_zRotAccel = fixedRaw(0);
+    m_scale = fixedRaw(ONE_I);
+    initLerps();
+    startLerp(LERP_TO_IDLE);
+    g_shell.m_sound.scheduleIdle();
+}
+
 void MainScene::frame() {
     unsigned fps = g_shell.m_fps;
 
@@ -633,6 +648,10 @@ void MainScene::frame() {
         } else if (bootFrames == (int)(fps * 2)) {
             startLerp(LERP_TO_BLACK);
         } else if (bootFrames == (int)(fps * 4)) {
+            // All this took long enough to change discs.
+            g_shell.m_checker.confirm();
+        } else if (g_shell.m_checker.isConfirmed() || (bootFrames == (int)(fps * 6))) {
+            // Without any answer from the drive too: the BIOS resets it.
             g_shell.requestBoot();  // does not return
         }
     }
@@ -642,19 +661,27 @@ void MainScene::frame() {
 
     bool isError = g_shell.m_checker.isError();
     bool isSuccess = g_shell.m_checker.isSuccess();
+    // Leaving a mood is one thing and entering the next another: both can happen
+    // in the same frame.
+    if (!isError && m_wasError) {
+        m_wasError = false;
+        g_shell.m_sound.scheduleIdle();
+        startLerp(LERP_TO_IDLE);
+    }
+    if (!isSuccess && m_wasSuccess) {
+        m_wasSuccess = false;
+        cancelBoot();
+    }
     if (isError && !m_wasError) {
         m_wasError = true;
         g_shell.m_sound.scheduleError();
         startLerp(LERP_TO_ERROR);
         pcsx_message(
             "This disc can't be started, or there is no disc.\nUse File->Open ISO to insert a valid PlayStation disc.");
-    } else if (isSuccess && !m_wasSuccess) {
+    }
+    if (isSuccess && !m_wasSuccess) {
         m_wasSuccess = true;
         m_scheduleBoot = 1;
-    } else if (!isError && m_wasError) {
-        m_wasError = false;
-        g_shell.m_sound.scheduleIdle();
-        startLerp(LERP_TO_IDLE);
     }
 
     // The intro spin has the screen to itself. The last message stays while its

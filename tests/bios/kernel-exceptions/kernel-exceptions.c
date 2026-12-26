@@ -60,6 +60,8 @@ void trapInterrupt(void);
 void trapThread(void);
 void otherThread(void);
 void hookEntry(void);
+int keepStackPointer(void);
+void storeArguments(int, int, int, int);
 extern uint32_t trapBreakAt[];
 extern uint32_t trapOverflowAt[];
 extern uint32_t trapReservedAt[];
@@ -68,6 +70,7 @@ extern uint32_t trapLoadAt[];
 extern uint32_t trapStoreAt[];
 extern uint32_t trapAfter[34];
 extern uint32_t hookRegisters[32];
+extern uint32_t elementStackPointer;
 volatile uint32_t g_go;
 volatile uint32_t g_otherThread;
 volatile uint32_t g_mainThread;
@@ -381,6 +384,55 @@ CESTER_TEST(system_calls_leave_the_chains, test_instance,
     removeElements();
     IMASK = mask;
     cester_assert_true(order);
+)
+
+// Address 0 has a copy of the exception vector, and Fade to Black reads
+// the bytes of its second word through a null pointer: they are the address of
+// the kernel's handler. That is C80h, and C50h on an SCPH-1000, so the byte at 5
+// is 0Ch in both. The four places for a program's own
+// code are 70h behind it.
+CESTER_TEST(exception_vector_bytes, test_instance,
+    uint32_t saved[8];
+    uint8_t bytes[16];
+    enterCriticalSection();
+    for (int i = 0; i < 4; i++) {
+        saved[i] = *(volatile uint32_t *)(0xa0000000 + i * 4);
+        saved[4 + i] = *vectorWord(i);
+    }
+    C0(0x07, 0);
+    for (int i = 0; i < 16; i++) bytes[i] = *(volatile uint8_t *)(0xa0000000 + i);
+    for (int i = 0; i < 4; i++) {
+        *(volatile uint32_t *)(0xa0000000 + i * 4) = saved[i];
+        *vectorWord(i) = saved[4 + i];
+    }
+    A0(0x44, 0);
+    uint32_t handler = ((volatile uint32_t *)B0(0x56, 0))[6];
+    leaveCriticalSection();
+    handler &= 0x1fffffff;
+    cester_assert_true((handler == 0xc80) || (handler == 0xc50));
+    static const uint8_t expected[16] = {0, 0, 0x1a, 0x3c, 0, 0x0c, 0x5a, 0x27, 8, 0, 0x40, 3, 0, 0, 0, 0};
+    for (int i = 0; i < 16; i++) cester_assert_uint_eq(i == 4 ? handler & 0xff : expected[i], bytes[i]);
+)
+
+// The functions of an element may store their arguments where the caller has to
+// leave room for them, as unoptimized code does. Nothing of the kernel's is
+// there: rand's seed is what it was. The structure that B(18h) gives back has a
+// stack pointer one word under the one of the elements.
+CESTER_TEST(elements_may_store_their_arguments, test_instance,
+    static struct Chained element;
+    uint32_t structure[12];
+    element.verifier = keepStackPointer;
+    element.handler = storeArguments;
+    uint32_t * original = (uint32_t *)B0(0x18, 0);
+    for (int i = 0; i < 12; i++) structure[i] = original[i];
+    C0(0x02, 0, &element);
+    A0(0x30, 0x1234);
+    enterCriticalSection();
+    int number = A0(0x2f, 0);
+    C0(0x03, 0, &element);
+    leaveCriticalSection();
+    cester_assert_int_eq(19915, number);
+    cester_assert_uint_eq(elementStackPointer - 4, structure[1]);
 )
 
 // The hook gets the registers of its buffer, 1 in v0, and interrupts off.

@@ -44,8 +44,8 @@ SOFTWARE.
 //   7: dx > 0, dy < 0, |dy| > |dx| (steep up-right)
 //   8: dx > 0, dy < 0, |dx| > |dy| (shallow up-right)
 //
-// Phase-2 already covered octant 1 (lineShallow) and the D45/DN45 axis
-// boundaries. Phase-10 fills 2-8 plus polylines / gouraud / semi-trans.
+// line-endpoints-mask-bit already covered octant 1 (lineShallow) and the D45/DN45 axis
+// boundaries. This test fills 2-8 plus polylines / gouraud / semi-trans.
 
 // clang-format off
 

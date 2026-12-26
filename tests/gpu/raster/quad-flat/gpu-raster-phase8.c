@@ -24,29 +24,20 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 8.
+// PS1 GPU rasterizer edge-behavior characterization suite: quad-flat.
 //
-// 4-vertex flat textured quad oracle. The audit flagged finding #8:
-// soft.cc's 4-vertex flat-textured pair sampler uses `posY + difY` at
-// the terminal odd-pixel sample (drawPoly4TEx4 / drawPoly4TEx8_S sites
-// soft.cc:3117 / 3162 / 3249 / 3294), while the 3-vertex sibling
-// `drawPoly3TEx4` (soft.cc:2580-2582) uses `posY` at the same site.
-// One of those two paths is wrong against hardware. Phase-8 captures
-// hardware truth for both odd-width and even-width row terminal pixels
-// at all three depths so the refactor can converge to the right rule.
+// 4-vertex flat textured quads, with the values from a console, including
+// the terminal pixels of odd-width and even-width rows at all three depths.
 //
 // Categories:
 //   QFA[4|8|15]  Axis-aligned rectangular quad, UV matching screen 1:1.
 //                Baseline correctness across depths.
 //   QFD[4|8|15]  Skewed quad (parallelogram). Tests the per-row UV
-//                interpolation across non-rectangular shapes - the
-//                soft renderer's setupSectionsFlatTextured4 path.
+//                interpolation across non-rectangular shapes.
 //   QFO[4|8|15]  Odd-width row terminal probes. Quad widths chosen so
 //                row pixel-count is odd; the terminal sampler fires
 //                and reveals what V the hardware reads at that pixel.
-//   QFS[4|8]     Semi-trans variants (GP0(0x2E)). Ensures the
-//                drawPoly4TEx*_S paths are also covered, not just the
-//                opaque path.
+//   QFS[4|8]     Semi-trans variants (GP0(0x2E)).
 //   QFDeg        Degenerate quad with v3 coincident on v2. Verifies
 //                the 4-vert math collapses cleanly to triangle output.
 

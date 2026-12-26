@@ -190,7 +190,8 @@ void psyqo::AdvancedPad::pollBus() {
         configurePort(port);
 
         uint8_t *padData = reinterpret_cast<uint8_t *>(&m_padData[port * 4].packed[0]);
-        __builtin_memset(padData, 0xff, sizeof(m_padData[0]));
+        // All four entries: the last answer may have been that of a multitap.
+        __builtin_memset(padData, 0xff, 4 * sizeof(m_padData[0]));
 
         for (unsigned ticks = 0, maxTicks = 5; ticks < maxTicks; ticks++) {
             if (portDevType[port] == PadType::Multitap) {
@@ -206,8 +207,9 @@ void psyqo::AdvancedPad::pollBus() {
                 if (dataIn == 0x5a || dataIn == 0x00) {  // Verify idhi byte
                     // To-do: Implement config mode
                     // If the LED was previously forced off, as is the case with xloader, the pad will return 0x00 for
-                    // idhi. The pad will reset after a few seconds of no activity, but we can't wait that long. For
-                    // now, we can just ignore this and treat it as a normal pad
+                    // idhi. Pads that take config commands do this once their Analog button is pushed after one. The
+                    // pad will reset after a few seconds of no activity, but we can't wait that long. For now, we can
+                    // just ignore this and treat it as a normal pad
 
                     // Set number of half-words to read
                     maxTicks = portDevType[port] & 0x0f;
@@ -242,8 +244,8 @@ void psyqo::AdvancedPad::pollBus() {
                     case 12:  // Pad B
                     case 20:  // Pad C
                     case 28:  // Pad D
-                        // 0 = connected
-                        padData[(padDataWidth * padIndex) + 0] = dataIn != 0x5a;
+                        // 0 = connected, 0x00 being a pad that was configured, as above
+                        padData[(padDataWidth * padIndex) + 0] = (dataIn != 0x5a) && (dataIn != 0x00);
                         break;
 
                     case 3:   // Pad A idlo
@@ -268,8 +270,7 @@ void psyqo::AdvancedPad::pollBus() {
                         }
                         break;
 
-                    case 2:
-                        padData[0] = dataIn != 0x5a;
+                    case 2:  // Set above
                         break;
 
                     default:

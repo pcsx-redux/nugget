@@ -24,11 +24,11 @@ SOFTWARE.
 
 */
 
-// Phase-17 affine UV-mapping triangle suite. Eight triangles spanning
+// Affine UV-mapping triangle suite. Eight triangles spanning
 // the parameter space: UV-vs-screen rotation, scale ratios, and
 // stress geometries (narrow-tall, flat-wide).
 //
-// All draws use the phase-17 TEX17 signature texture (texpage cell
+// All draws use the TEX17 signature texture (texpage cell
 // TX=11, 32x32 15-bit direct). Texel(u, v) encodes (u, v) uniquely in
 // (red, green) channels so probe failures decode directly into the
 // (u, v) the rasterizer actually sampled.

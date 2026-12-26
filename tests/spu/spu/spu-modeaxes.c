@@ -2,12 +2,9 @@
 // Exercise the two compile-time mode axes of the synthesis loop: the noise
 // sample source, and the frequency-modulation source/target pair.
 //
-// There are NO hardware goldens for either configuration. Nothing else in this
-// suite has ever driven noise or FM, which is exactly why the census has zero
-// power over those paths - a sweep of ~40 PSF tracks across six commercial
-// games measured both flags as never once set. So these tests PRINT their raw
-// voice-1 capture instead of asserting against a golden, and two builds are
-// differenced against each other offline.
+// There are NO hardware goldens for either configuration. So these tests PRINT
+// their raw voice-1 capture instead of asserting against a golden, and two
+// builds are differenced against each other offline.
 //
 // A capture printed here is emulator output, not a hardware measurement. It is
 // good for "build A agrees with build B" and for nothing else; do not promote

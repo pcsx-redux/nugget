@@ -40,10 +40,6 @@ SOFTWARE.
  * and raw-textured polygons are not, and no rectangle is, modulated or not.
  */
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
 #include <stdint.h>
 
 #include "../../common/gpu-readback.h"

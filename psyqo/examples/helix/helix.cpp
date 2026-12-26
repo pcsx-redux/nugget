@@ -170,6 +170,9 @@ void HelixScene::start(StartReason reason) {
     // 42 items over 14 spokes is exactly three turns, so the list wrap lands on a
     // lap boundary and the join between turns does not slip round.
     config.itemsPerTurn = 14;
+    // The items get bigger as they come towards the camera. Stopping after four
+    // keeps the helix out of the top and bottom of the screen, where the text goes.
+    config.nearSpan = 4;
     m_selector.setup(c_itemCount, config);
     m_selector.setOnEvent([this](psyqo::HelixSelector::Event e) { onEvent(e); });
     // Auto-repeat, the way the tetris example does it: one long-lived periodic
@@ -281,8 +284,8 @@ void HelixScene::frame() {
     marker.pointC = c.right;
     helix.gpu().sendPrimitive(marker);
 
-    helix.m_font.print(helix.gpu(), m_text, {{.x = 128, .y = 112}}, {{.r = 255, .g = 255, .b = 255}});
-    helix.m_font.printf(helix.gpu(), {{.x = 8, .y = 8}}, {{.r = 160, .g = 160, .b = 180}}, "sel %d  vis %d  act %d%s",
+    helix.m_font.print(helix.gpu(), m_text, {{.x = 96, .y = 208}}, {{.r = 255, .g = 255, .b = 255}});
+    helix.m_font.printf(helix.gpu(), {{.x = 16, .y = 16}}, {{.r = 160, .g = 160, .b = 180}}, "sel %d  vis %d  act %d%s",
                         selected, count, m_activations, m_submitted ? "  SUBMITTED" : "");
 }
 

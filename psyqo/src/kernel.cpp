@@ -282,6 +282,8 @@ auto& getInitializers() {
 }
 }  // namespace
 
+volatile bool psyqo::Kernel::Internal::s_inDMACallback = false;
+
 void psyqo::Kernel::Internal::addInitializer(eastl::function<void(Application&)>&& lambda) {
     getInitializers().push_back(eastl::move(lambda));
 }
@@ -292,11 +294,13 @@ void dmaIRQOnce();
 // rising edge. A channel finishing after DICR is read keeps bit 31 high through
 // the ack of the others, so loop until it drops.
 void dmaIRQ() {
+    psyqo::Kernel::Internal::s_inDMACallback = true;
     psyqo::Hardware::CPU::IReg.clear(psyqo::Hardware::CPU::IRQ::DMA);
     for (unsigned pass = 0; pass < 16; pass++) {
         if ((uint32_t(psyqo::Hardware::CPU::DICR) & 0x80000000) == 0) break;
         dmaIRQOnce();
     }
+    psyqo::Kernel::Internal::s_inDMACallback = false;
 }
 
 void dmaIRQOnce() {
@@ -411,12 +415,13 @@ eastl::fixed_ring_buffer<eastl::function<void()>, 32> s_callbacks(32);
 
 void psyqo::Kernel::queueCallback(eastl::function<void()>&& lambda) {
     fastEnterCriticalSection();
-    s_flag = 1;
-    s_callbacks.push_back(eastl::move(lambda));
+    queueCallbackFromISR(eastl::move(lambda));
     fastLeaveCriticalSection();
 }
 
 void psyqo::Kernel::queueCallbackFromISR(eastl::function<void()>&& lambda) {
+    // A full ring buffer would drop its oldest entry.
+    Kernel::assert(!s_callbacks.full(), "queueCallback: more than 32 callbacks waiting");
     s_callbacks.push_back() = eastl::move(lambda);
     s_flag = 1;
     eastl::atomic_signal_fence(eastl::memory_order_release);

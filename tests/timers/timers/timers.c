@@ -298,7 +298,7 @@ CESTER_TEST(timerC0GateMode0PauseDuringHblank, timer_tests,
     cester_assert_cmp((int)gated, <, (int)free_val);
 )
 
-/* Gate mode 1: reset at Hblank.
+/* Gate mode 1: reset at the end of Hblank.
  * Counter keeps resetting, should show small values. */
 CESTER_TEST(timerC0GateMode1ResetAtHblank, timer_tests,
     COUNTERS[0].target = 0xFFFF;
@@ -310,7 +310,7 @@ CESTER_TEST(timerC0GateMode1ResetAtHblank, timer_tests,
     cester_assert_cmp((int)val, <, 0x2000);
 )
 
-/* Gate mode 2: reset at Hblank + pause outside.
+/* Gate mode 2: reset at the end of Hblank + pause outside.
  * Counter only runs during Hblank and resets each time. */
 CESTER_TEST(timerC0GateMode2ResetPauseOutside, timer_tests,
     COUNTERS[0].target = 0xFFFF;
@@ -319,8 +319,8 @@ CESTER_TEST(timerC0GateMode2ResetPauseOutside, timer_tests,
     uint16_t val = COUNTERS[0].value;
 
     /* Should be small - only counts during Hblank period itself.
-     * Hblank is ~200 sysclocks per scanline, so over many scanlines
-     * this accumulates but stays much smaller than free run (~45000). */
+     * Each Hblank counts from 0 again, so this stays much smaller than
+     * a free run. */
     cester_assert_cmp((int)val, <, 0x2000);
 )
 
@@ -344,13 +344,11 @@ CESTER_TEST(timerC0GateMode3FreeAfterHblank, timer_tests,
 )
 
 /* =================================================================
- * PE2 scenario: Timer 2, sysclock/8, count to target, IRQ repeat.
- * This is the exact configuration that triggers the PE2 jitter hack
- * in the emulator (JITTER_FLAGS = Rc2OneEighthClock | RcIrqRegenerate | RcCountToTarget).
+ * Timer 2, sysclock/8, count to target, IRQ repeat. Parasite Eve II
+ * times its loading with this timer, in mode 248h and target FFFFh.
  * Verify counter value is proportional to elapsed time.
  * ================================================================= */
 CESTER_TEST(timerPE2Scenario, timer_tests,
-    /* Set up Timer 2 exactly as PE2 does */
     COUNTERS[2].target = 0x1000;
     COUNTERS[2].mode = TM_CLK_DIV8 | TM_IRQ_REPEAT | TM_RESET_TARGET | TM_IRQ_TARGET;
 
@@ -358,10 +356,7 @@ CESTER_TEST(timerPE2Scenario, timer_tests,
     BUSY_WAIT(50000);
     uint16_t count = COUNTERS[2].value;
 
-    /* Counter should be running and have a reasonable value.
-     * At sysclock/8, 5000 loop iterations at ~4 cycles each = ~20000 cycles,
-     * divided by 8 = ~2500 counts. Allow wide tolerance since loop timing
-     * varies with compiler optimization and cache state. */
+    /* Counter should be running and have a reasonable value. */
     cester_assert_cmp((int)count, >, 100);
     cester_assert_cmp((int)count, <, 0x1000);  /* Should not have wrapped past target */
 )
@@ -456,7 +451,7 @@ CESTER_TEST(timerDotclock256NTSC, timer_tests,
     cester_assert_cmp(dpl, >=, 341 - 1); cester_assert_cmp(dpl, <=, 341 + 1);
 )
 
-/* 256px PAL: 3406/10 = 340.6 -> 340 */
+/* 256px PAL: 3405/10 = 340.5 -> 340 */
 CESTER_TEST(timerDotclock256PAL, timer_tests,
     struct DisplayModeConfig cfg = { HR_256, VR_240, VM_PAL, CD_15BITS, VI_OFF, HRE_NORMAL };
     setDisplayMode(&cfg);
@@ -478,7 +473,7 @@ CESTER_TEST(timerDotclock320NTSC, timer_tests,
     cester_assert_cmp(dpl, >=, 426 - 1); cester_assert_cmp(dpl, <=, 426 + 1);
 )
 
-/* 320px PAL: 3406/8 = 425.75 -> 426 (only mode that rounds up) */
+/* 320px PAL: 3405/8 = 425.6 -> 426 (only mode that rounds up) */
 CESTER_TEST(timerDotclock320PAL, timer_tests,
     struct DisplayModeConfig cfg = { HR_320, VR_240, VM_PAL, CD_15BITS, VI_OFF, HRE_NORMAL };
     setDisplayMode(&cfg);
@@ -500,7 +495,7 @@ CESTER_TEST(timerDotclock512NTSC, timer_tests,
     cester_assert_cmp(dpl, >=, 682 - 1); cester_assert_cmp(dpl, <=, 682 + 1);
 )
 
-/* 512px PAL: 3406/5 = 681.2 -> 681 */
+/* 512px PAL: 3405/5 = 681 */
 CESTER_TEST(timerDotclock512PAL, timer_tests,
     struct DisplayModeConfig cfg = { HR_512, VR_240, VM_PAL, CD_15BITS, VI_OFF, HRE_NORMAL };
     setDisplayMode(&cfg);
@@ -522,7 +517,7 @@ CESTER_TEST(timerDotclock640NTSC, timer_tests,
     cester_assert_cmp(dpl, >=, 853 - 1); cester_assert_cmp(dpl, <=, 853 + 1);
 )
 
-/* 640px PAL: 3406/4 = 851.5 -> 851 */
+/* 640px PAL: 3405/4 = 851.25 -> 851 */
 CESTER_TEST(timerDotclock640PAL, timer_tests,
     struct DisplayModeConfig cfg = { HR_640, VR_240, VM_PAL, CD_15BITS, VI_OFF, HRE_NORMAL };
     setDisplayMode(&cfg);
@@ -544,7 +539,7 @@ CESTER_TEST(timerDotclock368NTSC, timer_tests,
     cester_assert_cmp(dpl, >=, 487 - 1); cester_assert_cmp(dpl, <=, 487 + 1);
 )
 
-/* 368px PAL: 3406/7 = 486.57 -> 486 */
+/* 368px PAL: 3405/7 = 486.4 -> 486 */
 CESTER_TEST(timerDotclock368PAL, timer_tests,
     struct DisplayModeConfig cfg = { HR_256, VR_240, VM_PAL, CD_15BITS, VI_OFF, HRE_368 };
     setDisplayMode(&cfg);
