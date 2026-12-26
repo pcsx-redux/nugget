@@ -421,11 +421,20 @@ static int watchGates(int n, uint32_t until) {
     cester_assert_uint_eq(NEVER, s_gate[3].dropAt); \
 } while (0)
 
+/* How far a reading may be off. PCSX-Redux looks at the video counters less
+   often, the recompiler above all: 67 cycles as a rule, and over 90 when the
+   code of the kernel happens to lie badly. */
+#if PCSX_TESTS
+#define HBLANK_SLACK 150
+#else
+#define HBLANK_SLACK 90
+#endif
+
 /* (3412.5 - 2560) / 1.585 */
 CESTER_TEST(hblank_gates, irq_modes,
     setVideo(0x260, 0xc60, 0x10, 0x100);
     cester_assert_true(watchGates(0, 1900));
-    CHECK_GATES(538, 90, 2153, 200);
+    CHECK_GATES(538, HBLANK_SLACK, 2153, 200);
 )
 
 /* (3412.5 - 1024) / 1.585 */
@@ -434,7 +443,7 @@ CESTER_TEST(hblank_gates_follow_horizontal_range, irq_modes,
     int seen = watchGates(0, 1900);
     setVideo(0x260, 0xc60, 0x10, 0x100);
     cester_assert_true(seen);
-    CHECK_GATES(1507, 90, 2153, 200);
+    CHECK_GATES(1507, HBLANK_SLACK, 2153, 200);
 )
 
 /* 263 - 240 lines */

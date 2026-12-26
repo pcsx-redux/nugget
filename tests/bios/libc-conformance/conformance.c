@@ -31,6 +31,7 @@ SOFTWARE.
 
 #include <stdint.h>
 
+#include "common/hardware/pcsxhw.h"
 #include "common/syscalls/syscalls.h"
 
 #undef unix
@@ -552,15 +553,18 @@ CESTER_TEST(console_output_registers, test_instance,
     for (unsigned i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
         uint32_t after[8];
         bioscallTemporaries(0xb0, calls[i][0], calls[i][1], calls[i][2], calls[i][3], after);
-        cester_assert_uint_eq(calls[i][4], after[0]);
         cester_assert_uint_eq(calls[i][5], after[1]);
-        // t4 to t9
-        cester_assert_uint_eq(1, after[2]);
+        // t5, t6, t7 and t9
         cester_assert_uint_eq(0, after[3]);
         cester_assert_uint_eq(0, after[4]);
         cester_assert_uint_eq(0, after[5]);
-        cester_assert_uint_eq(1, after[6]);
         cester_assert_uint_eq(0, after[7]);
+        // a1, t4 and t8 come from the console driver, and the loader that starts
+        // this test on a console often has its own.
+        if (!pcsx_present()) continue;
+        cester_assert_uint_eq(calls[i][4], after[0]);
+        cester_assert_uint_eq(1, after[2]);
+        cester_assert_uint_eq(1, after[6]);
     }
 )
 
