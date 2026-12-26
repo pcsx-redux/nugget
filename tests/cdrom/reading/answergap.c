@@ -38,6 +38,7 @@ struct AnswerGaps {
     int answers;
     int sectors;
     int close;
+    int failed;
     uint32_t shortest;
 };
 
@@ -64,7 +65,7 @@ static void gapAck() {
 }
 
 static struct AnswerGaps answerGaps(uint32_t hold) {
-    struct AnswerGaps ret = {0, 0, 0, 0xffffffff};
+    struct AnswerGaps ret = {0, 0, 0, 1, 0xffffffff};
     static const uint8_t mode = 0x80;
     uint8_t response[16];
     if (!resetCDRom()) return ret;
@@ -75,6 +76,7 @@ static struct AnswerGaps answerGaps(uint32_t hold) {
     ackCDRomCause();
     readResponse(response);
     if (!setLoc(0, 0x12, 0)) return ret;
+    ret.failed = 0;
     COUNTERS[2].mode = 0x0200;
     CDROM_REG0 = 0;
     CDROM_REG1 = CDL_READN;
@@ -88,7 +90,10 @@ static struct AnswerGaps answerGaps(uint32_t hold) {
         int cause = gapPoll(&sector);
         gapAck();
         readResponse(response);
-        if (!cause || (cause == 5)) break;
+        if (!cause || (cause == 5)) {
+            ret.failed = 1;
+            break;
+        }
         if (cause != 1) continue;
         gapWait(3000 + (i % 24) * 150);
         CDROM_REG0 = 0;
@@ -100,12 +105,15 @@ static struct AnswerGaps answerGaps(uint32_t hold) {
         readResponse(response);
         if (cause == 1) {
             // The sector was faster. The answer comes next.
-            gapPoll(&next);
+            cause = gapPoll(&next);
             gapAck();
             readResponse(response);
-            continue;
+            if (cause == 3) continue;
         }
-        if (cause != 3) break;
+        if (cause != 3) {
+            ret.failed = 1;
+            break;
+        }
         ret.answers++;
         cause = gapPoll(&next);
         gapAck();
@@ -132,10 +140,12 @@ CESTER_TEST(sectorBehindAnAnswer, test_instances,
     struct AnswerGaps fast = answerGaps(0);
     struct AnswerGaps slow = answerGaps(1600);
     ramsyscall_printf("Sector behind an answer: at once %d of %d, %d close, shortest %dus; after 1.6ms %d of %d, %d close, shortest %dus\n", fast.sectors, fast.answers, fast.close, fast.shortest, slow.sectors, slow.answers, slow.close, slow.shortest);
+    cester_assert_int_eq(0, fast.failed);
     cester_assert_int_eq(fast.answers, fast.sectors);
     cester_assert_int_gt(fast.sectors, 40);
     cester_assert_int_gt(fast.close, 0);
     cester_assert_uint_ge(fast.shortest, 440);
+    cester_assert_int_eq(0, slow.failed);
     cester_assert_int_eq(slow.answers, slow.sectors);
     cester_assert_int_gt(slow.sectors, 40);
     cester_assert_int_gt(slow.close, 0);
