@@ -33,10 +33,12 @@ SOFTWARE.
  * to the first INT1, and from there to the second one.
  * PAUSE: ReadN, Pause after n sectors, INT3 to INT2 of the Pause.
  *
- * The head rests for a pseudo-random 10 to 160 ms before every command, more
- * than a turn of the disc near the hub, so the samples see the disc at every angle. Every
- * sample is printed, in microseconds; a sample that ended in another cause is
- * printed as e and the cause, a missing answer as -. Needs the test disc.
+ * The head rests for a pseudo-random 10 to 160 ms before every SeekP and before
+ * the ReadN of READ, more than a turn of the disc near the hub, so these samples
+ * see the disc at every angle. PAUSE has no rest: it always comes right after a
+ * sector. Every sample is printed, in microseconds; a sample whose acknowledge
+ * or answer was another cause is printed as e and the cause, a missing one as -.
+ * Needs the test disc.
  * Takes under five minutes. Probe only: no verdict, exits 0.
  */
 
@@ -106,11 +108,12 @@ static void send(uint8_t cmd, const uint8_t *params, unsigned count) {
     CDROM_REG1_UC = cmd;
 }
 
-// The acknowledge of the command just sent. Sectors still on their way are skipped.
-static int acknowledged(uint32_t *at) {
+// The cause that acknowledges the command just sent, 3 if all is well, 0 if none
+// came. Sectors still on their way are skipped.
+static uint8_t acknowledge(uint32_t *at) {
     for (unsigned i = 0; i < 8; i++) {
         uint8_t c = nextCause(ANSWER_TIMEOUT, at);
-        if (c != 1) return c == 3;
+        if (c != 1) return c;
     }
     return 0;
 }
@@ -118,15 +121,15 @@ static int acknowledged(uint32_t *at) {
 static uint8_t bcd(unsigned v) { return ((v / 10) << 4) | (v % 10); }
 
 // `at` counts from 00:00:00.
-static int setLoc(uint32_t at) {
+static uint8_t setLoc(uint32_t at) {
     uint8_t msf[3] = {bcd(at / 4500), bcd(at / 75 % 60), bcd(at % 75)};
     send(CDL_SETLOC, msf, 3);
-    return acknowledged(0);
+    return acknowledge(0);
 }
 
-static int setMode(uint8_t mode) {
+static uint8_t setMode(uint8_t mode) {
     send(CDL_SETMODE, &mode, 1);
-    return acknowledged(0);
+    return acknowledge(0);
 }
 
 static uint8_t completeCause(uint32_t timeout, uint32_t *at) {
@@ -146,10 +149,10 @@ static void rest(void) { waitTicks((10u + rnd() % 150u) * TICKS_PER_MS); }
 static Sample seekP(uint32_t to) {
     Sample s = {0, 0};
     uint32_t t0, t1;
-    if (!setLoc(to)) return s;
+    if ((s.cause = setLoc(to)) != 3) return s;
     rest();
     send(CDL_SEEKP, 0, 0);
-    if (!acknowledged(&t0)) return s;
+    if ((s.cause = acknowledge(&t0)) != 3) return s;
     s.cause = completeCause(SEEK_TIMEOUT, &t1);
     s.ticks = t1 - t0;
     return s;
@@ -159,14 +162,14 @@ static Sample pauseNow(void) {
     Sample s = {0, 0};
     uint32_t t0, t1;
     send(CDL_PAUSE, 0, 0);
-    if (!acknowledged(&t0)) return s;
+    if ((s.cause = acknowledge(&t0)) != 3) return s;
     s.cause = completeCause(SEEK_TIMEOUT, &t1);
     s.ticks = t1 - t0;
     return s;
 }
 
 static void print(const Sample *s, uint8_t wanted) {
-    if (s->cause == wanted)
+    if (s->cause == wanted && s->ticks)
         ramsyscall_printf(" %u", toUs(s->ticks));
     else if (s->cause)
         ramsyscall_printf(" e%u", s->cause);
@@ -210,10 +213,10 @@ static void readArms(int speed) {
                 uint32_t t0, t1 = 0, t2 = 0;
                 first[i].cause = second[i].cause = 0;
                 seekP(places[p]);
-                if (!setLoc(places[p] + c_distances[d])) continue;
+                if ((first[i].cause = setLoc(places[p] + c_distances[d])) != 3) continue;
                 rest();
                 send(CDL_READN, 0, 0);
-                if (!acknowledged(&t0)) continue;
+                if ((first[i].cause = acknowledge(&t0)) != 3) continue;
                 first[i].cause = nextCause(SEEK_TIMEOUT, &t1);
                 first[i].ticks = t1 - t0;
                 if (first[i].cause != 1) continue;
@@ -237,11 +240,11 @@ static void pauseArms(int speed) {
             Sample s[NSAMPLES];
             for (unsigned i = 0; i < NSAMPLES; i++) {
                 unsigned got = 0;
-                s[i].cause = 0;
-                if (!setLoc(places[p])) continue;
+                s[i].ticks = 0;
+                if ((s[i].cause = setLoc(places[p])) != 3) continue;
                 send(CDL_READN, 0, 0);
-                if (!acknowledged(0)) continue;
-                while (got < counts[n] && nextCause(SEEK_TIMEOUT, 0) == 1) got++;
+                if ((s[i].cause = acknowledge(0)) != 3) continue;
+                while (got < counts[n] && (s[i].cause = nextCause(SEEK_TIMEOUT, 0)) == 1) got++;
                 Sample r = pauseNow();
                 if (got == counts[n]) s[i] = r;
             }
@@ -265,7 +268,7 @@ int main(void) {
     CDROM_REG3_UC = 0x1f;
     ramsyscall_printf("CDSEEK-START\n");
     send(CDL_INIT, 0, 0);
-    acknowledged(0);
+    acknowledge(0);
     completeCause(SEEK_TIMEOUT, 0);
     for (int speed = 1; speed <= 2; speed++) {
         setMode(speed == 2 ? 0x80 : 0x00);
@@ -277,7 +280,7 @@ int main(void) {
         seekArms(speed);
     }
     send(CDL_INIT, 0, 0);
-    acknowledged(0);
+    acknowledge(0);
     completeCause(SEEK_TIMEOUT, 0);
     ramsyscall_printf("CDSEEK-DONE\n");
     __asm__ volatile("mtc0 %0, $12; nop; nop" : : "r"(sr));
