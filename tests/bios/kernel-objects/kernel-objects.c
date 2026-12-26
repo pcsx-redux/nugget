@@ -89,6 +89,16 @@ CESTER_TEST(state_at_start, test_instance,
     cester_assert_uint_eq(0, s_zeroAtStart[3]);
 )
 
+// All but the SCPH-1000 have "System ROM Version" there, and the letter of the
+// region 32 bytes on. Striker Pro 2000 (USA) looks for the S.
+CESTER_TEST(rom_version_text, test_instance,
+    static const char expected[] = "System ROM Version ";
+    const volatile char *text = (const volatile char *)0xbfc7ff32;
+    if (hasGetSystemInfo()) {
+        for (unsigned i = 0; i < sizeof(expected) - 1; i++) cester_assert_int_eq(expected[i], text[i]);
+    }
+)
+
 CESTER_TEST(table_of_tables, test_instance,
     uint32_t ev = 0;
     uint32_t th = 0;
