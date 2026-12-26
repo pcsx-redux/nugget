@@ -194,6 +194,7 @@ static void middle(int what, int d) {
 // only the reset itself can flush. Nothing else writes GP0(E1h) here.
 static uint16_t s_page0[3];
 static unsigned s_page0BadFirst;
+static unsigned s_page0Other;
 static void runPage0(int what) {
     static uint16_t px[64 * 64];
     fill(0, OLD);
@@ -224,6 +225,7 @@ static void runPage0(int what) {
         fresh += px[i] == NEW;
     }
     s_page0[what] = stale;
+    s_page0Other += 64 * 64 - stale - fresh;
     ramsyscall_printf("RESULT page 0, 4bpp, %s: stale=%d fresh=%d of 4096 badFirst=%u\n",
                       what == 0 ? "nothing" : what == 1 ? "GP1(00h)" : "GP1(01h)", stale, fresh, s_page0BadFirst);
 }
@@ -308,6 +310,9 @@ CESTER_TEST(everyCaseRan, cachekeys,
     cester_assert_uint_eq(0, g_gpuTimeouts);
     cester_assert_uint_eq(2 * s_cases, g_gpuReads);
     cester_assert_uint_eq(0, s_badFirst);
+    // Every pixel of a second draw is the old or the new color, and a cache entry is all one or the other.
+    cester_assert_uint_eq(0, s_mixed);
+    cester_assert_uint_eq(0, s_page0Other);
     cester_assert_uint_eq(0x14800000, s_resetStat & ~0x2000);
 )
 
@@ -315,6 +320,9 @@ CESTER_TEST(flushedTexelsAreNew, cachekeys,
     for (int d = 0; d < 3; d++) {
         cester_assert_uint_eq(0, s_stale[d][d][CLEAR][SAME]);
         cester_assert_uint_eq(0, s_stale[d][d][FAR_COPY][SAME]);
+        // Both of these select another texture page. ALIAS isn't run at 4bpp, where U can't reach that far.
+        if (d != D4) cester_assert_uint_eq(0, s_stale[d][d][NOTHING][ALIAS]);
+        cester_assert_uint_eq(0, s_stale[d][d][NOTHING][ELSEWHERE]);
     }
 )
 
