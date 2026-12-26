@@ -73,10 +73,11 @@ CESTER_BODY(
 
 enum { TEXELS, CLUT, KINDS };
 enum { BY_UPLOAD, BY_FILL, BY_COPY, BY_RECT, ROUTES };
-enum { NOTHING, GP0_01, GP1_01, GP1_01_CUT, FAR_UPLOAD, FAR_FILL, FAR_COPY, FAR_READ, FAR_RECT, AFTERS };
+enum { NOTHING, GP0_01, GP1_01, GP1_01_CUT, GP1_00, ATTRIBUTES, FAR_UPLOAD, FAR_FILL, FAR_COPY, FAR_READ, FAR_RECT, AFTERS };
 static const char *const s_kinds[KINDS] = {"texels", "clut"};
 static const char *const s_routes[ROUTES] = {"A0h-upload", "02h-fill", "80h-copy", "60h-rect"};
-static const char *const s_afters[AFTERS] = {"nothing", "GP0(01h)", "GP1(01h)", "cut-GP1(01h)", "far-A0h",
+static const char *const s_afters[AFTERS] = {"nothing", "GP0(01h)", "GP1(01h)", "cut-GP1(01h)", "GP1(00h)", "E1h-E6h",
+                                             "far-A0h",
                                              "far-02h", "far-80h", "far-C0h", "far-60h"};
 
 // 'S' stale, 'F' fresh, '?' neither.
@@ -135,6 +136,18 @@ static void after(int what, uint16_t *px) {
             GPU_DATA = gpuXY(FAR_X, FAR_Y);
             GPU_STATUS = 0x01000000;
             GPU_DATA = gpuXY(16, 2);
+            break;
+        case GP1_00:
+            gpuBasicSetup();
+            break;
+        case ATTRIBUTES:
+            // What gpuBasicSetup() sends, without the reset.
+            GPU_DATA = 0xe3000000;
+            GPU_DATA = 0xe4000000 | 1023 | (511 << 10);
+            GPU_DATA = 0xe5000000;
+            GPU_DATA = 0xe2000000;
+            GPU_DATA = 0xe6000000;
+            GPU_DATA = 0xe1000400;
             break;
         case FAR_RECT:
             change(BY_RECT, FAR_X, FAR_Y, 2);
@@ -436,12 +449,12 @@ CESTER_TEST(transfersFlushTexels, cacheflush,
     }
 )
 
-// The CLUT cache is flushed by GP0(01h) and by none of the others, not even by
-// an upload over the CLUT itself or by GP1(01h).
-CESTER_MAYBE_TEST(onlyClearCacheFlushesTheClut, cacheflush,
+// The CLUT cache is flushed by GP0(01h) and GP1(00h), and by none of the others,
+// not even by an upload over the CLUT itself or by GP1(01h).
+CESTER_MAYBE_TEST(clearCacheAndResetFlushTheClut, cacheflush,
     for (int r = 0; r < ROUTES; r++) {
         for (int a = 0; a < AFTERS; a++) {
-            cester_assert_char_eq((a == GP0_01 ? 'F' : 'S'), s_second[CLUT][r][a]);
+            cester_assert_char_eq((a == GP0_01 || a == GP1_00 ? 'F' : 'S'), s_second[CLUT][r][a]);
         }
     }
 )

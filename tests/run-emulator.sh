@@ -79,6 +79,8 @@ TESTS=(
     "gpu-dfe-modes;gpu/dfe-modes/gpu-dfe-modes;interpreter dynarec;$CESTER;"
     "gpu-fill-width;gpu/fill-width/gpu-fill-width;interpreter dynarec;$CESTER;"
     "gpu-cache-flush;gpu/cache-flush/gpu-cache-flush;interpreter dynarec;$CESTER;"
+    "gpu-cache-keys;gpu/cache-keys/gpu-cache-keys;interpreter dynarec;$CESTER;"
+    "gpu-clut-load;gpu/clut-load/gpu-clut-load;interpreter dynarec;$CESTER;"
     "gpu-rect-flip;gpu/rect-flip/gpu-rect-flip;interpreter dynarec;$CESTER;"
     "gpu-texpage-open-bus;gpu/texpage-open-bus/gpu-texpage-open-bus;interpreter dynarec;$CESTER;"
     "gpu-dma-done;gpu/dma-done/gpu-dma-done;interpreter dynarec;$CESTER;"
