@@ -439,6 +439,7 @@ CESTER_TEST(elements_may_store_their_arguments, test_instance,
 
 // gp is the kernel's own in the functions of an element, not the program's. City
 // of Lost Children (Spain) has an event function that uses it without setting it.
+// The kernels with their handler at C50h, up to ROM version 2.0, have F440h.
 CESTER_TEST(elements_get_the_gp_of_the_kernel, test_instance,
     static struct Chained element;
     element.verifier = keepGlobalPointer;
@@ -448,7 +449,8 @@ CESTER_TEST(elements_get_the_gp_of_the_kernel, test_instance,
     enterCriticalSection();
     C0(0x03, 0, &element);
     leaveCriticalSection();
-    cester_assert_uint_eq(0xf450, elementGlobalPointer);
+    uint32_t handler = ((volatile uint32_t *)B0(0x56, 0))[6] & 0x1fffffff;
+    cester_assert_uint_eq(handler == 0xc50 ? 0xf440 : 0xf450, elementGlobalPointer);
 )
 
 // The hook gets the registers of its buffer, 1 in v0, and interrupts off.
