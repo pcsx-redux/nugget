@@ -106,8 +106,16 @@ static __attribute__((section(".ramtext"))) void heapInit(struct Heap *heap, voi
     *heap->base = 0;
 }
 
-static __attribute__((section(".ramtext"))) void *heapMalloc(struct Heap *heap, size_t size) {
+// What the retail malloc leaves in these registers, see libcheap.s.
+struct HeapRegisters {
+    uint32_t v1, a0, a1, a2, a3;
+};
+
+static __attribute__((section(".ramtext"))) void *heapMalloc(struct Heap *heap, size_t size,
+                                                             struct HeapRegisters *regs) {
     size = (size + 3) & ~3;
+    regs->v1 = 0;
+    regs->a0 = size;
     if (!heap->base) return NULL;
     int empty = !heap->top;
     if (empty) {
@@ -142,14 +150,20 @@ static __attribute__((section(".ramtext"))) void *heapMalloc(struct Heap *heap, 
             }
             uint32_t words = added / 4;
             if ((top >= heap->limit) || (words >= (uint32_t)(heap->limit - top))) {
+                regs->a0 = (uint32_t)(top + 1);
+                regs->a1 = size < heap->size ? size : heap->size;
+                regs->v1 = size < heap->size ? heap->size : size;
                 if (empty) {
                     heap->base++;
                     return NULL;
                 }
                 heap->rover = lastFree ? lastFree : block;
+                if (!lastFree) regs->v1 = (uint32_t)FAILED_IN_USE;
                 return lastFree ? NULL : FAILED_IN_USE;
             }
             *top = added | FREE_BIT;
+            if (size) regs->a1 = size < heap->size ? size : heap->size;
+            regs->a2 = added;
             top += 1 + words;
             *top = END_OF_BLOCKS;
             heap->top = top;
@@ -162,6 +176,8 @@ static __attribute__((section(".ramtext"))) void *heapMalloc(struct Heap *heap, 
             if (available > size) block[1 + size / 4] = (available - size - 4) | FREE_BIT;
             *block = size;
             heap->rover = block;
+            regs->v1 = 1;
+            regs->a0 = header;
             return block + 1;
         }
         uint32_t *next = nextBlock(block, header);
@@ -188,7 +204,8 @@ static __attribute__((section(".ramtext"))) void heapFree(void *ptr) {
 }
 
 static __attribute__((section(".ramtext"))) void *heapRealloc(struct Heap *heap, void *ptr, size_t size) {
-    if (!ptr) return heapMalloc(heap, size);
+    struct HeapRegisters unused;
+    if (!ptr) return heapMalloc(heap, size, &unused);
     if (size == 0) {
         heapFree(ptr);
         return NULL;
@@ -225,7 +242,7 @@ static __attribute__((section(".ramtext"))) void *heapRealloc(struct Heap *heap,
         return ptr;
     }
 
-    uint8_t *moved = heapMalloc(heap, size);
+    uint8_t *moved = heapMalloc(heap, size, &unused);
     // The retail kernel only checks for 0: it copies the block to address -1,
     // and crashes.
     if (!moved || (moved == FAILED_IN_USE)) return NULL;
@@ -236,14 +253,18 @@ static __attribute__((section(".ramtext"))) void *heapRealloc(struct Heap *heap,
     return moved;
 }
 
-__attribute__((section(".ramtext"))) void *user_malloc(size_t size) { return heapMalloc(&s_userHeap, size); }
-__attribute__((section(".ramtext"))) void user_free(void *ptr) { heapFree(ptr); }
+__attribute__((section(".ramtext"))) void *userMalloc(size_t size, struct HeapRegisters *regs) {
+    return heapMalloc(&s_userHeap, size, regs);
+}
 __attribute__((section(".ramtext"))) void *user_realloc(void *ptr, size_t size) {
     return heapRealloc(&s_userHeap, ptr, size);
 }
-__attribute__((section(".ramtext"))) void user_initheap(void *base, size_t size) { heapInit(&s_userHeap, base, size); }
+__attribute__((section(".ramtext"))) void userInitHeap(void *base, size_t size) { heapInit(&s_userHeap, base, size); }
 
-__attribute__((section(".ramtext"))) void *kern_malloc(size_t size) { return heapMalloc(&s_kernHeap, size); }
+__attribute__((section(".ramtext"))) void *kern_malloc(size_t size) {
+    struct HeapRegisters unused;
+    return heapMalloc(&s_kernHeap, size, &unused);
+}
 __attribute__((section(".ramtext"))) void kern_free(void *ptr) { heapFree(ptr); }
 __attribute__((section(".ramtext"))) void *kern_realloc(void *ptr, size_t size) {
     return heapRealloc(&s_kernHeap, ptr, size);

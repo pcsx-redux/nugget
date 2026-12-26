@@ -53,6 +53,7 @@ SOFTWARE.
 
 CESTER_BODY(
 uint32_t bioscall(uint32_t table, uint32_t index, ...);
+void bioscallRegisters(uint32_t index, uint32_t registers[6]);
 
 #define TRIALS 24
 #define CALLS 40
@@ -165,6 +166,30 @@ CESTER_TEST(tinyHeaps, test_instance,
         }
     }
     cester_assert_uint_eq(0xeb024ef5, s_hash);
+)
+
+// What InitHeap, malloc and free leave in the registers. International Moto X
+// (Europe) calls a function without setting the v1 it uses as a size, right
+// after malloc, and so gives it the 1 malloc has left.
+CESTER_TEST(registers, test_instance,
+    const uint32_t memory = (uint32_t)s_memory;
+    // The function, a0, a1, then v0, v1, a0, a1, a2 after the call. Before it v0
+    // is 0x4444, v1 0x5555, a2 0x2222 and a3 0x3333.
+    const uint32_t calls[][8] = {
+        {0x39, memory, 256, 0x4444, 0x5555, memory, 256, 0x2222},
+        {0x33, 20, 0x1111, memory + 4, 1, 21, 20, 20},
+        {0x33, 7, 0x1111, memory + 28, 1, 9, 8, 8},
+        {0x34, memory + 4, 0x1111, 0x4444, 0x5555, memory + 4, 0x1111, 0x2222},
+        {0x33, 8, 0x1111, memory + 4, 1, 21, 0x1111, 0x2222},
+        {0x33, 0, 0x1111, memory + 16, 1, 9, 0x1111, 0x2222},
+        {0x33, 1000, 0x1111, 0xffffffff, 0xffffffff, memory + 40, 256, 0x2222},
+    };
+    for (unsigned i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
+        uint32_t registers[6] = {0x4444, 0x5555, calls[i][1], calls[i][2], 0x2222, 0x3333};
+        bioscallRegisters(calls[i][0], registers);
+        for (unsigned j = 0; j < 5; j++) cester_assert_uint_eq(calls[i][3 + j], registers[j]);
+        cester_assert_uint_eq(0x3333, registers[5]);
+    }
 )
 
 // A malloc that does not fit in an empty heap makes the heap one word shorter.
