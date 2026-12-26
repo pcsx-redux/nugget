@@ -156,7 +156,7 @@ CESTER_TEST(cdrom_ignores_the_size, device_size,
 )
 
 // The control: 16 bytes for DEV0 instead of 512K.
-CESTER_MAYBE_TEST(dev0_gives_a_bus_error_past_the_size, device_size,
+CESTER_TEST(dev0_gives_a_bus_error_past_the_size, device_size,
     unsigned usual = loadErrors(0xbf001000);
     R32(DEV0) = withSize(s_old[0], 4);
     unsigned inside = loadErrors(0xbf000000);

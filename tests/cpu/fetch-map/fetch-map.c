@@ -135,7 +135,7 @@ CESTER_MAYBE_TEST(registers, fetch_map,
 )
 
 // Loads from the scratchpad work through KUSEG and KSEG0. Fetches don't.
-CESTER_MAYBE_TEST(scratchpad, fetch_map,
+CESTER_TEST(scratchpad, fetch_map,
     put(0x1f800000);
     put(0x1f8003f8);
     cester_assert_uint_eq(OP_JR(RA), *(volatile uint32_t *)0x1f800000);

@@ -429,7 +429,7 @@ CESTER_TEST(hblank_gates, irq_modes,
 )
 
 /* (3412.5 - 1024) / 1.585 */
-CESTER_MAYBE_TEST(hblank_gates_follow_horizontal_range, irq_modes,
+CESTER_TEST(hblank_gates_follow_horizontal_range, irq_modes,
     setVideo(0x400, 0x800, 0x10, 0x100);
     int seen = watchGates(0, 1900);
     setVideo(0x260, 0xc60, 0x10, 0x100);

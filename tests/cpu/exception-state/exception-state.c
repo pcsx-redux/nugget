@@ -278,7 +278,7 @@ CESTER_TEST(branch_taken_bit, exception_state,
 
 // When the fetch itself faults there is no opcode, and CE is from the last one
 // that ran, the one in the slot of the jump. BD is clear.
-CESTER_MAYBE_TEST(fetch_fault_cause_ce, exception_state,
+CESTER_TEST(fetch_fault_cause_ce, exception_state,
     for (unsigned mode = 0; mode < MODES; mode++) for (unsigned kind = 0; kind < 3; kind++)
     for (unsigned slot = 0; slot < 4; slot++) for (unsigned before = 1; before < 4; before++) {
         uint32_t seg = modeSeg(mode);
@@ -348,7 +348,7 @@ CESTER_MAYBE_TEST(dbe_in_delay_slot, exception_state,
 
 // Jumping to the scratchpad is a bus error on the first fetch, through both of
 // its addresses and with SR.SwC set as well. The same words run from RAM.
-CESTER_MAYBE_TEST(scratchpad_not_executable, exception_state,
+CESTER_TEST(scratchpad_not_executable, exception_state,
     volatile uint32_t * spad = (volatile uint32_t *)0x1f800000u;
     static const uint32_t body[3] = {OP_ADDIU(V0, 0, 7), OP_JR(RA), OP_NOP};
     uint32_t saved[3];
@@ -478,7 +478,7 @@ CESTER_MAYBE_TEST(cu2_change_delay, exception_state,
 
 // There is no TLB: its opcodes are reserved instructions, whether or not CU0
 // is set. rfe, encoded next to them, is not.
-CESTER_MAYBE_TEST(tlb_opcodes_reserved, exception_state,
+CESTER_TEST(tlb_opcodes_reserved, exception_state,
     static const uint32_t ops[5] = {0x42000001u, 0x42000002u, 0x42000006u, 0x42000008u, 0x42000010u};
     for (unsigned arm = 0; arm < 10; arm++) {
         begin();
@@ -496,7 +496,7 @@ CESTER_MAYBE_TEST(tlb_opcodes_reserved, exception_state,
 
 // jr and jalr to an address that is not word aligned complete, delay slot and
 // link included; the address error is on the target's fetch.
-CESTER_MAYBE_TEST(misaligned_jump_target, exception_state,
+CESTER_TEST(misaligned_jump_target, exception_state,
     for (unsigned s = 0; s < 2; s++) for (unsigned arm = 0; arm < 8; arm++) {
         begin();
         uint32_t target = at(s_segs[s], 12) + (arm & 3);
@@ -521,7 +521,7 @@ CESTER_MAYBE_TEST(misaligned_jump_target, exception_state,
 
 // With a branch in the slot of a jump to an address that can't be fetched, the
 // failed fetch is the delay slot of that branch: BD is set, EPC is the branch.
-CESTER_MAYBE_TEST(branch_in_slot_of_bad_jump, exception_state,
+CESTER_TEST(branch_in_slot_of_bad_jump, exception_state,
     static const uint32_t targets[2] = {0x1f800000u, BAD_ADDR};
     static const uint32_t branches[3] = {OP_BEQ(0, 0, 4), OP_BNE(0, 0, 4), OP_JR(A1)};
     for (unsigned mode = 0; mode < MODES; mode++) for (unsigned arm = 0; arm < 9; arm++) {
@@ -549,7 +549,7 @@ CESTER_MAYBE_TEST(branch_in_slot_of_bad_jump, exception_state,
 
 // Code that runs past the end of the 8 MB RAM window, here from the last mirror of
 // 2 MB, faults on 800000h. When that is a delay slot, BD is set and EPC is the branch.
-CESTER_MAYBE_TEST(end_of_ram, exception_state,
+CESTER_TEST(end_of_ram, exception_state,
     static const uint32_t last[4] = {OP_NOP, OP_LW(V0, 0, A1), OP_BEQ(0, 0, 4), OP_BNE(0, 0, 4)};
     volatile uint32_t * const word = (volatile uint32_t *)0xa07ffffcu;
     uint32_t saved = *word;

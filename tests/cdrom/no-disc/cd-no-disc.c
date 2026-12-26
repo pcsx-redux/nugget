@@ -34,12 +34,6 @@ SOFTWARE.
 #define PCSX_TESTS 0
 #endif
 
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include "common/hardware/cdrom.h"
 #include "common/syscalls/syscalls.h"
 
@@ -126,7 +120,7 @@ CESTER_AFTER_ALL(cd_no_disc,
 
 // The refusal comes before the parameters are looked at: a Setloc or a GetTD
 // with a value that is not BCD, and a SetSession 0, get it as well.
-CESTER_MAYBE_TEST(disc_commands_are_refused, cd_no_disc,
+CESTER_TEST(disc_commands_are_refused, cd_no_disc,
     static const struct NdCommand commands[] = {
         {"Setloc", CDL_SETLOC, 3, {0, 2, 0}}, {"Setloc 60h seconds", CDL_SETLOC, 3, {0, 0x60, 0}},
         {"Play", CDL_PLAY, 0, {0}}, {"Play track 1", CDL_PLAY, 1, {1}}, {"Forward", CDL_FORWARD, 0, {0}},
@@ -157,7 +151,7 @@ CESTER_MAYBE_TEST(disc_commands_are_refused, cd_no_disc,
 )
 
 // A wrong number of parameters and an unknown opcode are noticed before that.
-CESTER_MAYBE_TEST(wrong_commands_get_their_usual_error, cd_no_disc,
+CESTER_TEST(wrong_commands_get_their_usual_error, cd_no_disc,
     static const struct NdCommand commands[] = {
         {"Setloc, 1 parameter", CDL_SETLOC, 1, {0}}, {"GetTD, none", CDL_GETTD, 0, {0}},
         {"Mute, 1 parameter", CDL_MUTE, 1, {0}}, {"SeekL, 1 parameter", CDL_SEEKL, 1, {0}},
@@ -174,7 +168,7 @@ CESTER_MAYBE_TEST(wrong_commands_get_their_usual_error, cd_no_disc,
     }
 )
 
-CESTER_MAYBE_TEST(setmode_and_getparam_work, cd_no_disc,
+CESTER_TEST(setmode_and_getparam_work, cd_no_disc,
     static const uint8_t mode = 0x20;
     static const uint8_t none = 0;
     if (!ndUsable()) return;
@@ -191,17 +185,17 @@ CESTER_MAYBE_TEST(setmode_and_getparam_work, cd_no_disc,
     cester_assert_int_eq(3, cause);
 )
 
-CESTER_MAYBE_TEST(init_completes_at_once, cd_no_disc,
+CESTER_TEST(init_completes_at_once, cd_no_disc,
     if (!ndUsable()) return;
     ndCompletes(CDL_INIT);
 )
 
-CESTER_MAYBE_TEST(readtoc_completes_at_once, cd_no_disc,
+CESTER_TEST(readtoc_completes_at_once, cd_no_disc,
     if (!ndUsable()) return;
     ndCompletes(CDL_READTOC);
 )
 
-CESTER_MAYBE_TEST(getid, cd_no_disc,
+CESTER_TEST(getid, cd_no_disc,
     if (!ndUsable()) return;
     int cause = cdpCommand(CDL_GETID, 0, 0);
     if (s_ndStat & 0x10) {

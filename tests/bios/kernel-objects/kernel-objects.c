@@ -62,7 +62,7 @@ SOFTWARE.
 // First, so that it sees memory as the program was handed it. Word 0 starts as
 // a copy of the vector too, see cd_init_overwrites_address_0. What the BIOS
 // shell or a loader left behind (events, interrupt masks) is only printed.
-CESTER_MAYBE_TEST(state_at_start, test_instance,
+CESTER_TEST(state_at_start, test_instance,
     copyWords(s_zeroAtStart, (void *)0x80000000, 16);
     LOG("KOBJ start\n");
     LOG("  word 0: %08x %08x %08x %08x\n", s_zeroAtStart[0], s_zeroAtStart[1], s_zeroAtStart[2], s_zeroAtStart[3]);
