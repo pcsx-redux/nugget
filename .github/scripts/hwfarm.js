@@ -251,6 +251,7 @@ const SKIPS = [
     'cpu/bcc-bits/bcc-bits|probe: prints timings, no verdict',
     'cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints timings, no verdict',
     'cdrom/cd-seek-time/cd-seek-time|probe: needs the disc from cdrom/common/create-test-iso.lua, prints timings, no verdict',
+    'cdrom/cd-setmode-reading/cd-setmode-reading|probe: needs the disc from cdrom/common/create-test-iso.lua, prints what arrives after a command during a read, no verdict',
     'cdrom/edc-probe/edc-probe|probe: needs the bad-sector disc, prints what the drive does, no verdict',
     'psyqo/cdrom/cdrom|needs its own disc',
     'cdrom/str-player/str-player|needs its own disc',
