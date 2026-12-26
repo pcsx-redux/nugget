@@ -187,6 +187,8 @@ static void twoPrimitives(int w, int semi, int between) {
     int last = -1;
     for (int r = 0; r < TWO_REPS; r++) {
         gpuUpload(TEX_X, Y0, W, 1, 0, 0x0001);
+        // So that a sprite that is never drawn shows.
+        gpuUpload(TEX_X + W, Y0, W, 1, 0, 0x7c00);
         GPU_DATA = 0xe1000400 | (2 << 7) | (1 << 5) | (TEX_X / 64);
         GPU_DATA = 0x01000000;
         gpuWaitIdle();
@@ -206,6 +208,8 @@ static void twoPrimitives(int w, int semi, int between) {
             if (s_out[i] == 0x0001) {
                 stale++;
                 if (i > last) last = i;
+            } else if (s_out[i] != (semi ? 0x03e1 : 0x03e0)) {
+                s_strange++;
             }
         }
         runs += stale != 0;
