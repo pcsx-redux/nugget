@@ -205,6 +205,12 @@ void *psxbzeroA0(void *ptr, int n);
 const void *psxmemchr(const void *s, int c, int n);
 void psxqsort(char *base, int nmemb, size_t size, int (*compar)(const char *, const char *));
 
+// The console output functions with the retail registers after them. Defined in
+// fileio/consoleregs.s.
+int user_write(int fd, const void *buffer, int size);
+void user_putchar(int c);
+void user_puts(const char *text);
+
 // clang-format off
 
 static const void *romA0table[0xc0] = {
@@ -274,9 +280,9 @@ void *B0table[0x60] = {
     unimplementedThunk, unimplementedThunk, unimplementedThunk, unimplementedThunk, // 28
     unimplementedThunk, unimplementedThunk, unimplementedThunk, unimplementedThunk, // 2c
     unimplementedThunk, unimplementedThunk, psxopen, psxlseek, // 30
-    psxread, psxwrite, psxclose, psxioctl, // 34
+    psxread, user_write, psxclose, psxioctl, // 34
     psxexit, isFileConsole, psxgetc, psxputc, // 38
-    psxgetchar, psxputchar, psxgets, psxputs, // 3c
+    psxgetchar, user_putchar, psxgets, user_puts, // 3c
     psxchdir, format, firstFile, nextFile, // 40
     psxrename, psxerase, undelete, addDevice, // 44
     removeDevice, printInstalledDevices, initCard, startCard, // 48
