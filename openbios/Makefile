@@ -17,6 +17,7 @@ cdrom/filesystem.c \
 cdrom/helpers.c \
 cdrom/statemachine.c \
 charset/sjis.c \
+fileio/consoleregs.s \
 fileio/filesystem.c \
 fileio/misc.c \
 fileio/printf.s \

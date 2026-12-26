@@ -46,6 +46,7 @@ SOFTWARE.
 CESTER_BODY(
 uint32_t bioscall(uint32_t table, uint32_t index, ...);
 void bioscallRegisters(uint32_t index, uint32_t *registers);
+uint32_t bioscallTemporaries(uint32_t table, uint32_t index, ...);
 static int g_qcmpCount;
 static int intCmp(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
 static int neverEqualCmp(const void *a, const void *b) { g_qcmpCount++; return (*(const int *)a >> 8) > (*(const int *)b >> 8) ? 1 : -1; }
@@ -534,6 +535,33 @@ CESTER_TEST(calloc_fail_returns_null_without_touching_low_ram, test_instance,
     if (irqs) leaveCriticalSection();
     cester_assert_ptr_equal(r, NULL);
     cester_assert_uint_eq(after, saved[32]);
+)
+
+// What the console output functions leave in the registers. Big Strike Bowling
+// (USA) uses t5 without setting it, as an index, after a write to the console.
+CESTER_TEST(console_output_registers, test_instance,
+    static const char text[] = "text\n";
+    // The function, a0, a1, a2, then a1 and a2 after the call.
+    const uint32_t calls[][6] = {
+        {0x35, 1, (uint32_t)text, 5, 2, 5},
+        {0x35, 1, (uint32_t)text, 1, 2, 1},
+        {0x3d, 'x', 0, 0, 2, 1},
+        {0x3d, '\n', 0, 0, 2, 1},
+        {0x3f, (uint32_t)text, 0, 0, 2, 1},
+    };
+    for (unsigned i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
+        uint32_t after[8];
+        bioscallTemporaries(0xb0, calls[i][0], calls[i][1], calls[i][2], calls[i][3], after);
+        cester_assert_uint_eq(calls[i][4], after[0]);
+        cester_assert_uint_eq(calls[i][5], after[1]);
+        // t4 to t9
+        cester_assert_uint_eq(1, after[2]);
+        cester_assert_uint_eq(0, after[3]);
+        cester_assert_uint_eq(0, after[4]);
+        cester_assert_uint_eq(0, after[5]);
+        cester_assert_uint_eq(1, after[6]);
+        cester_assert_uint_eq(0, after[7]);
+    }
 )
 
 CESTER_TEST(no_function_entries_return_zero, test_instance,
