@@ -126,7 +126,8 @@ void psyqo::AdvancedPad::updateAnalog(uint8_t port, bool multitap, const uint8_t
     // Commands reach the pads of a multitap only when it was told to answer as a single pad next.
     const bool ready = !multitap || m_multitapReleased[port];
     bool needed = false;
-    for (unsigned slot = 0; slot < (multitap ? 4 : 1); slot++) {
+    // All four slots, even without a multitap: its pads are gone when it was unplugged.
+    for (unsigned slot = 0; slot < 4; slot++) {
         const unsigned padIndex = port * 4 + slot;
         const auto before = m_analogState[padIndex];
         const auto state = updateAnalogState(padIndex, idHi[slot]);
