@@ -57,12 +57,18 @@ SOFTWARE.
 // loses its tail on silicon and shows the readback can see a loss, stop is
 // the caller-side variant. Each case runs three times and prints its loss.
 //
+// Last, synchronous transfers of 16 to 128 bytes, each followed at once by
+// another one of 16 bytes. The SPU can be done with such a short one before
+// its status shows it, so they are timed too, in scanlines.
+//
 // Exit codes: 0 pass, 1 timeout, 2 out of order or wrong context, 3 data
 // mismatch, 4 the readback control failed, so the data check means nothing,
-// 5 back to back data loss, 6 the back to back readback control failed.
+// 5 back to back data loss, 6 the back to back readback control failed,
+// 7 a short transfer took too long.
 
 #include <stdint.h>
 
+#include "common/hardware/counters.h"
 #include "common/hardware/dma.h"
 #include "common/hardware/hwregs.h"
 #include "common/hardware/pcsxhw.h"
@@ -101,6 +107,10 @@ constexpr uint32_t kB2BBase = 0x10000;
 constexpr uint32_t kB2BStride = 0x2400;
 constexpr uint32_t kB2BDummy = 0x70000;
 constexpr unsigned kB2BReps = 3;
+constexpr uint32_t kShortMax = 128;
+constexpr unsigned kShortReps = 16;
+// They take 1 or 2 scanlines, and 800 when a wait runs into its bound.
+constexpr unsigned kShortLines = 20;
 constexpr uint8_t b2bPattern(unsigned seed, unsigned i) { return uint8_t(pattern(seed, i) ^ (i >> 8)); }
 
 alignas(4) uint8_t s_b2bSource[kB2BMax];
@@ -108,6 +118,7 @@ alignas(4) uint8_t s_b2bFill[kB2BMax + kB2BSlack];
 alignas(4) uint8_t s_b2bReadback[kB2BMax + kB2BSlack];
 alignas(4) uint8_t s_b2bDummy[64];
 unsigned s_b2bResult = 0;
+unsigned s_shortResult = 0;
 
 alignas(4) uint8_t s_chunks[kStages][kChunk];
 alignas(4) uint8_t s_control[kChunk];
@@ -221,6 +232,7 @@ class TestScene final : public psyqo::Scene {
     static bool checkOrder(unsigned count);
     static unsigned compare(const char *name, uint32_t offset, uint32_t size, unsigned seed);
     static unsigned backToBack();
+    static unsigned shortTransfers();
 };
 
 SpuDmaTest app;
@@ -264,6 +276,7 @@ void TestScene::start(StartReason) {
     // handler between CHCR going idle and the next access, which is long
     // enough for the tail to land and hides any loss.
     s_b2bResult = backToBack();
+    s_shortResult = shortTransfers();
 
     // Background and control first, synchronously, before the completion
     // interrupt is armed.
@@ -391,6 +404,49 @@ unsigned TestScene::backToBack() {
     return 0;
 }
 
+// One read of the counter can return a wrong value.
+static uint16_t currentLine() {
+    uint16_t line = COUNTERS[1].value, again;
+    while ((again = COUNTERS[1].value) != line) line = again;
+    return line;
+}
+
+// Prints one SPUSHORT line per size: the bytes lost, and the scanlines of the
+// fastest and the slowest of its transfers. dmaWrite waits for the mode in the
+// status first, so all of them start soon after the end of a sample.
+// Returns 0, 5 or 7, as the exit codes.
+unsigned TestScene::shortTransfers() {
+    bool lossy = false, slow = false;
+    for (uint32_t size = 16; size <= kShortMax; size += 16) {
+        unsigned lost = 0, low = 0xffff, high = 0;
+        for (unsigned rep = 0; rep < kShortReps; rep++) {
+            const unsigned seed = size + rep;
+            for (uint32_t i = 0; i < size; i++) s_b2bSource[i] = b2bPattern(seed, i);
+            for (uint32_t i = 0; i < kShortMax + kB2BSlack; i++) s_b2bFill[i] = uint8_t(~b2bPattern(seed, i));
+            syncTransfer(kB2BBase, s_b2bFill, kShortMax + kB2BSlack, false);
+
+            const uint16_t before = currentLine();
+            psyqo::SPU::dmaWrite(kB2BBase, s_b2bSource, size);
+            const uint16_t lines = currentLine() - before;
+            psyqo::SPU::dmaWrite(kB2BDummy, s_b2bDummy, 16);
+            if (lines < low) low = lines;
+            if (lines > high) high = lines;
+
+            for (uint32_t i = 0; i < kShortMax + kB2BSlack; i++) s_b2bReadback[i] = 0;
+            syncTransfer(kB2BBase, s_b2bReadback, kShortMax + kB2BSlack, true);
+            for (uint32_t i = 0; i < kShortMax + kB2BGuard; i++) {
+                const uint8_t want = i < size ? b2bPattern(seed, i) : uint8_t(~b2bPattern(seed, i));
+                if (s_b2bReadback[i] != want) lost++;
+            }
+        }
+        ramsyscall_printf("SPUSHORT size=%d lost=%d lines=%d..%d\n", (int)size, lost, low, high);
+        if (lost) lossy = true;
+        if (high > kShortLines) slow = true;
+    }
+    if (lossy) return 5;
+    return slow ? 7 : 0;
+}
+
 void TestScene::frame() {
     unsigned count = s_count;
     if (count < kStages) {
@@ -432,9 +488,14 @@ void TestScene::frame() {
         ramsyscall_printf("BACK TO BACK READBACK CONTROL FAILED\n");
         finish(6);
     }
-    if (s_b2bResult == 5) {
+    if (s_b2bResult == 5 || s_shortResult == 5) {
         ramsyscall_printf("BACK TO BACK DATA LOSS\n");
         finish(5);
+    }
+
+    if (s_shortResult == 7) {
+        ramsyscall_printf("SHORT TRANSFERS TOO SLOW\n");
+        finish(7);
     }
 
     ramsyscall_printf("All SPU DMA checks passed\n");
