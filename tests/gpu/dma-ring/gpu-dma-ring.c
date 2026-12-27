@@ -39,21 +39,10 @@ SOFTWARE.
  *
  * On a v0 and a v2 console the channel is expected to stay busy with MADR
  * moving, the CPU to keep running, and the exit to complete with the DMA
- * channel 2 flag raised and no DMA error. The asserts on that are
- * hardware-only under PCSX_TESTS: Redux ends a looping list at once.
+ * channel 2 flag raised and no DMA error.
  */
 
 #include <stdint.h>
-
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
 
 #include "common/hardware/hwregs.h"
 #include "common/syscalls/syscalls.h"
@@ -241,38 +230,38 @@ CESTER_AFTER_ALL(gpudmaring,
     if (s_interruptsWereEnabled) leaveCriticalSection();
 )
 
-CESTER_MAYBE_TEST(ringStaysBusy, gpudmaring,
+CESTER_TEST(ringStaysBusy, gpudmaring,
     cester_assert_int_eq(1, allBusy(&s_high));
     cester_assert_int_eq(1, allBusy(&s_mid));
 )
 
-CESTER_MAYBE_TEST(dmaLapsTheRing, gpudmaring,
+CESTER_TEST(dmaLapsTheRing, gpudmaring,
     // An SCPH-1001 consumed about 5 slots per field and an SCPH-1000 about 2,
     // so ten fields wrap the ring three times or once.
     cester_assert_uint_ge(totalLaps(&s_high), 1);
     cester_assert_uint_ge(totalLaps(&s_mid), 1);
 )
 
-CESTER_MAYBE_TEST(cpuKeepsProducing, gpudmaring,
+CESTER_TEST(cpuKeepsProducing, gpudmaring,
     cester_assert_uint_gt(minWritten(&s_high), 0);
     cester_assert_uint_gt(minWritten(&s_mid), 0);
 )
 
-CESTER_MAYBE_TEST(noDmaErrorWhileLooping, gpudmaring,
+CESTER_TEST(noDmaErrorWhileLooping, gpudmaring,
     for (int v = 0; v <= VBLANKS; v++) {
         cester_assert_uint_eq(0, (s_high.dicr[v] & 0x00008000));
         cester_assert_uint_eq(0, (s_mid.dicr[v] & 0x00008000));
     }
 )
 
-CESTER_MAYBE_TEST(exitByTerminatorCompletes, gpudmaring,
+CESTER_TEST(exitByTerminatorCompletes, gpudmaring,
     cester_assert_uint_eq(0, (s_high.exitChcr & 0x01000000));
     cester_assert_uint_eq(0, (s_mid.exitChcr & 0x01000000));
     cester_assert_uint_eq(0x00ffffff, (s_high.exitMadr & 0x00ffffff));
     cester_assert_uint_eq(0x00ffffff, (s_mid.exitMadr & 0x00ffffff));
 )
 
-CESTER_MAYBE_TEST(exitRaisesTheChannelFlag, gpudmaring,
+CESTER_TEST(exitRaisesTheChannelFlag, gpudmaring,
     cester_assert_uint_ne(0, (s_high.exitDicr & 0x04000000));
     cester_assert_uint_ne(0, (s_mid.exitDicr & 0x04000000));
     cester_assert_uint_eq(0, (s_high.exitDicr & 0x00008000));
