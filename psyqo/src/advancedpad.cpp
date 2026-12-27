@@ -90,11 +90,13 @@ psyqo::AdvancedPad::AnalogState psyqo::AdvancedPad::updateAnalogState(unsigned p
         case PadType::ConfigMode:
             // It answers with its sticks in this mode, and this is only for a few polls.
             data.padType = PadType::AnalogPad;
-            state = state == AnalogState::Enter ? AnalogState::Set : AnalogState::Leave;
+            state = m_defaultToAnalog && state == AnalogState::Enter ? AnalogState::Set : AnalogState::Leave;
             break;
         case PadType::DigitalPad:
+            // Digital after `Set` is a pad that reset itself, as it is still in configuration mode otherwise.
             if (m_defaultToAnalog && (state == AnalogState::Requested ||
-                                      (untouched && (state == AnalogState::Absent || state == AnalogState::Analog)))) {
+                                      (untouched && (state == AnalogState::Absent || state == AnalogState::Set ||
+                                                     state == AnalogState::Analog)))) {
                 state = AnalogState::Enter;
             } else {
                 // This is also where a pad without configuration mode gets to after `Enter`.
