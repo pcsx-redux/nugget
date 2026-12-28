@@ -26,4 +26,6 @@ SOFTWARE.
 
 #pragma once
 
+#include <stdint.h>
+
 static void __inline__ flushWriteQueue() { *((volatile uint8_t *)0xbfc00000); }

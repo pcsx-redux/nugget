@@ -28,6 +28,7 @@ SOFTWARE.
 
 #include <stdint.h>
 
+#include "common/hardware/hwregs.h"
 #include "common/hardware/irq.h"
 
 struct SIOPort {
