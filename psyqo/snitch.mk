@@ -20,7 +20,7 @@ $(SNITCHDIR)libsnitch.a: FORCE
 # The suite's name in the report, from TARGET.
 $(TARGET)-suite-name.o: $(SNITCHDIR)suite-name.c
 ifneq ($(dir $(TARGET)),./)
-	mkdir -p $(dir $@)
+	$(MKDIR_P) $(dir $@)
 endif
 	$(CC) $(ARCHFLAGS) -DSNITCH_SUITE=$(TARGET) -c -o $@ $<
 
