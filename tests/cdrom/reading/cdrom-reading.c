@@ -32,4 +32,5 @@ SOFTWARE.
 #include "seekread.c"
 #include "dmatiming.c"
 #include "answergap.c"
+#include "pickup.c"
 // clang-format on
