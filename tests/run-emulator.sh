@@ -190,6 +190,8 @@ TESTS=(
     "psyqo-spukeys;psyqo/spukeys/spukeys;interpreter dynarec;^All SPU key-on checks passed;"
     "rumble;sio/rumble/rumble;interpreter dynarec;$CESTER;-exec dofile('tests/sio/rumble/setup.lua')"
     "pad-config;sio/pad-config/pad-config;interpreter dynarec;$CESTER;-exec dofile('tests/sio/rumble/setup.lua')"
+    "pad-analog;sio/pad-analog/pad-analog;interpreter dynarec;^pad-analog: all [0-9]+ checks passed;-exec dofile('tests/sio/rumble/setup.lua')"
+    "pad-analog-multitap;sio/pad-analog/pad-analog;interpreter dynarec;^pad-analog: all [0-9]+ checks passed;-exec dofile('tests/sio/pad-analog/setup-multitap.lua')"
     "card-commands;sio/card-commands/card-commands;interpreter dynarec;$CESTER;"
     "card-write;sio/card-write/card-write;interpreter dynarec;$CESTER;"
     "multitap-blocks;sio/multitap-blocks/multitap-blocks;interpreter dynarec;$CESTER;-exec dofile('tests/sio/multitap-blocks/setup.lua')"

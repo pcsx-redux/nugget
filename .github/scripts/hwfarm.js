@@ -232,6 +232,7 @@ const TESTS = [
     // By controller: an SCPH-110, a DualShock 2, and a multitap.
     'rumble;sio/rumble/rumble;pad1-scph110',
     'pad-config;sio/pad-config/pad-config;pad1-scph110',
+    'pad-analog;sio/pad-analog/pad-analog;pad1-scph110',
     'pad-config-port2;sio/pad-config-port2/pad-config-port2;pad2-ds2',
     'ds2-buttons;sio/ds2-buttons/ds2-buttons;pad2-ds2',
     'multitap-blocks;sio/multitap-blocks/multitap-blocks;tap1-memcard-b',

@@ -134,6 +134,29 @@ class AdvancedPad {
     void setPollingMode(PollingMode mode) { m_portsToProbeByVSync = mode == PollingMode::Normal ? 1 : 2; }
 
     /**
+     * @brief Makes the pads default to analog mode.
+     *
+     * @details A DualShock starts in digital mode, and its sticks do nothing
+     * until its Analog button is pushed. After this call, each pad is switched
+     * to analog mode once: the ones that are connected now, and any other when
+     * it gets connected. Nothing is sent to the pads if this is never called.
+     * It can be called at any time, before or after `initialize`.
+     *
+     * The player can still use the Analog button, and the pad then stays in the
+     * mode they chose until it is unplugged. A pad resets itself to digital mode
+     * when it isn't polled for a few seconds, during a long load for example. It
+     * is switched again then, unless the player had chosen digital mode.
+     *
+     * The switch takes a few polls, so a pad is still seen in digital mode for
+     * some frames after it was connected: check `hasAnalog` when reading the
+     * sticks, and not only once. Pads without a software switch stay as they are.
+     *
+     * @param enabled Whether to do this. `false` only stops it for the pads that
+     * weren't switched yet, and doesn't put the others back in digital mode.
+     */
+    void defaultToAnalog(bool enabled = true);
+
+    /**
      * @brief Sets the event callback function.
      *
      * @details The event callback will be called for each pad-related event,
@@ -286,11 +309,25 @@ class AdvancedPad {
 #endif
     };
 
+    // Where defaultToAnalog is with a pad.
+    enum class AnalogState : uint8_t {
+        Requested,  // To be switched, whatever its state.
+        Absent,     // To be switched when it gets connected.
+        Enter,      // Got the command to enter configuration mode.
+        Set,        // Got the command to go to analog mode.
+        Leave,      // Got the command to leave configuration mode.
+        Digital,    // Done, and it was last seen in digital mode.
+        Analog,     // Done, and it was last seen in analog mode.
+    };
+
+    AnalogState updateAnalogState(unsigned padIndex, uint8_t idHi);
+    void updateAnalog(uint8_t port, bool multitap, const uint8_t (&idHi)[4]);
+    unsigned sendCommand(uint8_t port, const uint8_t (&command)[5]);
     void configurePort(uint8_t port);
 
     void flushRxBuffer();
     uint8_t outputDefault(unsigned ticks);
-    uint8_t outputMultitap(unsigned ticks);
+    uint8_t outputMultitap(unsigned ticks, bool requestAll);
     void processChanges(Pad pad);
     void readPad();
     void pollBus();
@@ -316,6 +353,11 @@ class AdvancedPad {
     };
     uint8_t m_portToProbe = 0;
     uint8_t m_portsToProbeByVSync = 0;
+    bool m_defaultToAnalog = false;
+    bool m_analogUsed = false;
+    // Set when the multitap of a port was told to answer as a single pad next.
+    bool m_multitapReleased[2] = {false, false};
+    AnalogState m_analogState[8] = {};
 };
 
 /**
