@@ -1143,7 +1143,7 @@ CESTER_TEST(forced_list, dma_edges,
 // The rate depends on DEV5 and COM_DELAY together. With bit 29 of DEV5 set
 // (DMA timing override) both COM_DELAY values here give the same rate. Chopped into one word and 16
 // cycles for the CPU, a word takes about 21 cycles more.
-CESTER_MAYBE_TEST(cd_rate, dma_edges,
+CESTER_TEST(cd_rate, dma_edges,
     static const struct { uint32_t dev5, com, chcr, rate10; } arms[] = {
         { 0x00020843u, 0x00031125u, 0x11000000u, 244 }, /* set by the BIOS on boot */
         { 0x00020943u, 0x00031125u, 0x11000000u, 404 },
