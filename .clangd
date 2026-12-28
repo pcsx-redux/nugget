@@ -100,12 +100,6 @@ If:
 Diagnostics:
   Suppress: [asm_unknown_register_name]
 ---
-# Built like this for the console too.
-If:
-  PathMatch: tests/(sio/(pad-analog|memcard.*)|gte/math-bench)/.*
-CompileFlags:
-  Add: [-DPCSX_TESTS=1]
----
 # Many tests are one program made of several .c files, which its main one includes. Opened on its
 # own, such a part gets the main file first, with all the other parts. Only a build checks their order.
 If: {PathMatch: 'tests/cdrom/common/cester-hw[.]c'}
