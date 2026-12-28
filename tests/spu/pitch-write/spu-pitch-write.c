@@ -52,10 +52,6 @@ SOFTWARE.
 
 CESTER_BODY(
     static uint16_t s_data[SAMPLE_BLOCKS * 8] __attribute__((aligned(4)));
-    static uint16_t now() { return (uint16_t)COUNTERS[2].value; }
-    // In units of 8 cycles, 96 of them to a sample.
-    static void until(uint16_t origin, unsigned ticks) { while ((uint16_t)(now() - origin) < ticks); }
-    static void samples(unsigned n) { while (n--) until(now(), 96); }
 
     // Both voices start together at a pitch of almost 4 and are set to 1 `ticks` into a sample. How many
     // ticks later than voice 1 voice 15 comes to the end of the sample, or -9999 when something does not happen.
@@ -71,21 +67,21 @@ CESTER_BODY(
         }
         s_timeouts = 0;
         const uint16_t start = edge();
-        until(start, 40);
+        until_tick(start, 40);
         SPU_KEY_ON_LOW = 0x8002;
-        until(start, 96 * 40 + ticks);
+        until_tick(start, 96 * 40 + ticks);
         SPU_VOICES[1].sampleRate = 0x1000;
         SPU_VOICES[15].sampleRate = 0x1000;
         uint16_t end[2] = {0, 0};
-        const uint16_t from = now();
-        while (((!end[0]) || (!end[1])) && ((uint16_t)(now() - from) < 60000)) {
+        const uint16_t from = CLOCK;
+        while (((!end[0]) || (!end[1])) && ((uint16_t)(CLOCK - from) < 60000)) {
             const uint16_t endx = ENDX_LOW;
-            const uint16_t t = (now() - start) | 1;
+            const uint16_t t = (CLOCK - start) | 1;
             if ((!end[0]) && (endx & 0x0002)) end[0] = t;
             if ((!end[1]) && (endx & 0x8000)) end[1] = t;
         }
         SPU_KEY_OFF_LOW = 0x8002;
-        samples(16);
+        wait_samples(16);
         if (s_timeouts || (!end[0]) || (!end[1])) return -9999;
         return (int16_t)(end[1] - end[0]);
     }
@@ -107,7 +103,7 @@ CESTER_BEFORE_ALL(pitch_write_tests,
     for (int i = 0; i < 24; i++) SPU_VOICES[i].adsrHi = 0;
     SPU_KEY_OFF_LOW = 0xffff;
     SPU_KEY_OFF_HIGH = 0xffff;
-    samples(100);
+    wait_samples(100);
     for (int i = 0; i < SAMPLE_BLOCKS; i++) s_data[i * 8] = i == (SAMPLE_BLOCKS - 1) ? 0x0300 : 0;
     s_data[0] = 0x0400;
     spu_dma_write(SAMPLE, s_data, sizeof(s_data));

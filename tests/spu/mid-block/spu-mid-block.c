@@ -134,21 +134,19 @@ static int mismatches(unsigned start, unsigned repeat) {
     return bad;
 }
 
-static void until(uint16_t origin, unsigned ticks) { while ((uint16_t)(CLOCK - origin) < ticks); }
-
 // Samples from a key-on to the interrupt for an address, in units of 1/96, -1 if it does not come.
 static int interruptAfter(unsigned start, unsigned repeat, unsigned address) {
     SPU_CTRL = 0xc000;
     setVoice();
     SPU_VOICES[1].sampleStartAddr = PARKED >> 3;
     SPU_KEY_ON_LOW = 1 << 1;
-    until(CLOCK, 9600);
+    until_tick(CLOCK, 9600);
     SPU_VOICES[1].sampleStartAddr = start;
     SPU_IRQ_ADDR = address;
     const uint16_t begin = edge();
-    until(begin, 96 * 8 + 48);
+    until_tick(begin, 96 * 8 + 48);
     SPU_CTRL = 0xc040;
-    until(begin, 96 * 10 + 48);
+    until_tick(begin, 96 * 10 + 48);
     SPU_KEY_ON_LOW = 1 << 1;
     unsigned at = 0;
     int written = 0;

@@ -67,6 +67,14 @@ static __attribute__((unused)) uint16_t edge(void) {
     return time;
 }
 
+// Waits on root counter 2 with mode 0200h, in units of 8 cycles, 96 of them to a sample.
+static __attribute__((unused)) void until_tick(uint16_t origin, unsigned ticks) {
+    while ((uint16_t)(CLOCK - origin) < ticks);
+}
+static __attribute__((unused)) void wait_samples(unsigned count) {
+    while (count--) until_tick(CLOCK, 96);
+}
+
 // Reads `bytes` of sound RAM, a multiple of 64, by DMA.
 static __attribute__((unused)) void spu_dma_read(uint32_t address, void *buffer, uint32_t bytes) {
     const uint16_t tsa = address >> 3;
@@ -111,6 +119,48 @@ static __attribute__((unused)) void spu_park_voices(uint32_t address) {
     SPU_KEY_OFF_LOW = 0xffff;
     SPU_KEY_OFF_HIGH = 0xffff;
     lines(72);
+}
+
+// Silent, with `voice` ready to play a constant from a block at `sample` into a reverb unit that runs as a tape: with
+// all other volumes 0, [mLSAME] gets the left input unchanged, one halfword for each 22.05kHz step from `base` on, a
+// value for SPU_REVERB_ADDR. Everything else is written just ahead of it. `sends` is for the reverb send bits.
+static __attribute__((unused)) void spu_start_tape(int voice, unsigned pitch, uint16_t sends, uint32_t sample,
+                                                   uint16_t base) {
+    static uint16_t block[32] __attribute__((aligned(4)));
+    volatile uint16_t *registers = (volatile uint16_t *)SPU_REVERB;
+    DPCR |= 0x000b0000;
+    SPU_CTRL = 0xc000;
+    SPU_VOL_MAIN_LEFT = 0;
+    SPU_VOL_MAIN_RIGHT = 0;
+    SPU_REVERB_LEFT = 0;
+    SPU_REVERB_RIGHT = 0;
+    SPU_PITCH_MOD_LOW = 0;
+    SPU_PITCH_MOD_HIGH = 0;
+    SPU_NOISE_EN_LOW = 0;
+    SPU_NOISE_EN_HIGH = 0;
+    SPU_REVERB_EN_LOW = sends;
+    SPU_REVERB_EN_HIGH = 0;
+    SPU_RAM_DTC = 4;
+    SPU_KEY_OFF_LOW = 0xffff;
+    SPU_KEY_OFF_HIGH = 0xffff;
+    for (int i = 0; i < 24; i++) SPU_VOICES[i].sampleRate = 0;
+    for (int i = 0; i < 32; i++) block[i] = (i & 7) ? 0x4444 : 0x0701;
+    spu_dma_write(sample, block, sizeof(block));
+    for (int i = 0; i < 32; i++) registers[i] = i < 10 || i >= 30 ? 0 : 1;
+    registers[2] = 0x7fff;   // vIIR
+    registers[10] = 0;       // mLSAME
+    registers[30] = 0x7fff;  // vLIN
+    SPU_VOICES[voice].volumeLeft = 0x3fff;
+    SPU_VOICES[voice].volumeRight = 0x3fff;
+    SPU_VOICES[voice].sampleRate = pitch;
+    SPU_VOICES[voice].sampleStartAddr = sample >> 3;
+    SPU_VOICES[voice].sampleRepeatAddr = sample >> 3;
+    SPU_VOICES[voice].adsrLo = 0x000f;
+    SPU_VOICES[voice].adsrHi = 0x0000;
+    lines(1500);
+    SPU_REVERB_ADDR = base;
+    SPU_CTRL = 0xc080;
+    lines(6000);
 }
 
 // Xorshift. The state must not be 0.

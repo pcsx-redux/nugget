@@ -60,44 +60,10 @@ SOFTWARE.
 CESTER_BODY(
 static int16_t s_tape[TAPE] __attribute__((aligned(4)));
 static int16_t s_capture[CAPTURE_SIZE] __attribute__((aligned(4)));
-static uint16_t s_block[32] __attribute__((aligned(4)));
 
 // Voice 1 plays into an erased, running tape.
 static void setup(unsigned pitch) {
-    volatile uint16_t *registers = (volatile uint16_t *)SPU_REVERB;
-    DPCR |= 0x000b0000;
-    SPU_CTRL = 0xc000;
-    SPU_VOL_MAIN_LEFT = 0;
-    SPU_VOL_MAIN_RIGHT = 0;
-    SPU_REVERB_LEFT = 0;
-    SPU_REVERB_RIGHT = 0;
-    SPU_PITCH_MOD_LOW = 0;
-    SPU_PITCH_MOD_HIGH = 0;
-    SPU_NOISE_EN_LOW = 0;
-    SPU_NOISE_EN_HIGH = 0;
-    SPU_REVERB_EN_LOW = 2;
-    SPU_REVERB_EN_HIGH = 0;
-    SPU_RAM_DTC = 4;
-    SPU_KEY_OFF_LOW = 0xffff;
-    SPU_KEY_OFF_HIGH = 0xffff;
-    for (int i = 0; i < 24; i++) SPU_VOICES[i].sampleRate = 0;
-    for (int i = 0; i < 32; i++) s_block[i] = (i & 7) ? 0x4444 : 0x0701;
-    spu_dma_write(SAMPLE, s_block, sizeof(s_block));
-    for (int i = 0; i < 32; i++) registers[i] = i < 10 || i >= 30 ? 0 : 1;
-    registers[2] = 0x7fff;  // vIIR
-    registers[10] = 0;      // mLSAME
-    registers[30] = 0x7fff; // vLIN
-    SPU_VOICES[1].volumeLeft = 0x3fff;
-    SPU_VOICES[1].volumeRight = 0x3fff;
-    SPU_VOICES[1].sampleRate = pitch;
-    SPU_VOICES[1].sampleStartAddr = SAMPLE >> 3;
-    SPU_VOICES[1].sampleRepeatAddr = SAMPLE >> 3;
-    SPU_VOICES[1].adsrLo = 0x000f;
-    SPU_VOICES[1].adsrHi = 0x0000;
-    lines(1500);
-    SPU_REVERB_ADDR = BASE;
-    SPU_CTRL = 0xc080;
-    lines(6000);
+    spu_start_tape(1, pitch, 2, SAMPLE, BASE);
     SPU_KEY_ON_LOW = 2;
     lines(600);
 }

@@ -63,27 +63,23 @@ CESTER_BODY(
     enum Write { EON, VOLUME, ADSR, MUTE, PITCH, OFF };
     static int16_t s_tape[2][TAPE_LENGTH] __attribute__((aligned(4)));
     static uint16_t s_blocks[64] __attribute__((aligned(4)));
-    static uint16_t now() { return (uint16_t)COUNTERS[2].value; }
-    // In units of 8 cycles, 96 of them to a sample.
-    static void until(uint16_t origin, unsigned ticks) { while ((uint16_t)(now() - origin) < ticks); }
-    static void samples(unsigned n) { while (n--) until(now(), 96); }
 
     static void readTape(uint32_t from, int16_t *to) {
         SPU_CTRL = SPU_CTRL & ~0x30;
-        samples(4);
+        wait_samples(4);
         SPU_RAM_DTA = from >> 3;
-        samples(2);
+        wait_samples(2);
         SPU_CTRL = (SPU_CTRL & ~0x30) | 0x30;
-        samples(4);
+        wait_samples(4);
         HW_U32(0x1f801014) = (HW_U32(0x1f801014) & 0xf0ffffff) | 0x22000000;
         DMA_BARRIER();
         DMA_CTRL[DMA_SPU].MADR = (uint32_t)to & 0x1fffffff;
         DMA_CTRL[DMA_SPU].BCR = ((TAPE_LENGTH * 2 / 64) << 16) | 0x10;
         DMA_CTRL[DMA_SPU].CHCR = 0x01000200;
         for (int i = 0; (i < 0x100000) && (DMA_CTRL[DMA_SPU].CHCR & 0x01000000); i++);
-        samples(4);
+        wait_samples(4);
         SPU_CTRL = SPU_CTRL & ~0x30;
-        samples(4);
+        wait_samples(4);
         DMA_BARRIER();
     }
 
@@ -122,16 +118,16 @@ CESTER_BODY(
             SPU_KEY_ON_LOW = both;
             SPU_KEY_ON_HIGH = both >> 16;
         }
-        samples(100);
+        wait_samples(100);
         const uint16_t start = edge();
-        until(start, 96 * 4 + 48);
+        until_tick(start, 96 * 4 + 48);
         SPU_REVERB_ADDR = 0xfc00;
-        until(start, 96 * 10 + 48);
+        until_tick(start, 96 * 10 + 48);
         if (what == PITCH) {
             SPU_KEY_ON_LOW = both;
             SPU_KEY_ON_HIGH = both >> 16;
         }
-        until(start, 96 * 300 + ticks);
+        until_tick(start, 96 * 300 + ticks);
         switch (what) {
             case EON:
                 SPU_REVERB_EN_LOW = both;
@@ -144,10 +140,10 @@ CESTER_BODY(
             case PITCH: l[2] = 0; r[2] = 0; break;
         }
         // Two waits: a single one for 680 samples is so close to a turn of the counter that it can miss its end.
-        until(start, 96 * 400);
-        samples(480);
+        until_tick(start, 96 * 400);
+        wait_samples(480);
         SPU_CTRL = 0xc000;
-        samples(8);
+        wait_samples(8);
         readTape(TAPE_LEFT, s_tape[0]);
         readTape(TAPE_RIGHT, s_tape[1]);
         for (int side = 0; side < 2; side++) {
@@ -156,7 +152,7 @@ CESTER_BODY(
         }
         SPU_KEY_OFF_LOW = both;
         SPU_KEY_OFF_HIGH = both >> 16;
-        samples(8);
+        wait_samples(8);
     }
 
     // At 72 ticks all voices have had their turn, and the bit has been looked at. Between there and the same
@@ -230,7 +226,7 @@ CESTER_BEFORE_ALL(voice_turns_tests,
     for (int i = 0; i < 24; i++) SPU_VOICES[i].adsrHi = 0;
     SPU_KEY_OFF_LOW = 0xffff;
     SPU_KEY_OFF_HIGH = 0xffff;
-    samples(100);
+    wait_samples(100);
     // A block of one level, and four with a slow saw.
     for (int i = 0; i < 64; i++) s_blocks[i] = 0;
     s_blocks[0] = 0x0700;
@@ -328,14 +324,14 @@ CESTER_TEST(keyOnWhileOffUntilTheTurn, voice_turns_tests,
         while (high - low > 1) {
             const int middle = (low + high) / 2;
             const uint16_t start = edge();
-            until(start, 96 * 10);
+            until_tick(start, 96 * 10);
             SPU_CTRL = 0x4000;
-            until(start, 96 * 20 + 48);
+            until_tick(start, 96 * 20 + 48);
             SPU_KEY_ON_LOW = bit;
             SPU_KEY_ON_HIGH = bit >> 16;
-            until(start, 96 * 20 + 60 + middle);
+            until_tick(start, 96 * 20 + 60 + middle);
             SPU_CTRL = 0xc000;
-            until(start, 96 * 60);
+            until_tick(start, 96 * 60);
             if (SPU_VOICES[voices[i]].currentVolume != 0) {
                 low = middle;
             } else {
@@ -369,9 +365,9 @@ CESTER_TEST(currentVolumeFollowsAtTheTurn, voice_turns_tests,
             const int middle = (low + high) / 2;
             *volume = 0;
             const uint16_t start = edge();
-            until(start, 96 * 10 + 20);
+            until_tick(start, 96 * 10 + 20);
             *volume = 0x1234;
-            until(start, 96 * 10 + middle);
+            until_tick(start, 96 * 10 + middle);
             if (*current != 0) {
                 high = middle;
             } else {
@@ -403,12 +399,12 @@ CESTER_TEST(sweepGoesOnFromTheLevelBefore, voice_turns_tests,
         for (int apart = 0; apart < 2; apart++) {
             *volume = 0x1000;
             const uint16_t start = edge();
-            until(start, 96 * 10 + i * 4);
+            until_tick(start, 96 * 10 + i * 4);
             *volume = 0;
-            if (apart) until(start, 96 * 11 + i * 4 + 8);
+            if (apart) until_tick(start, 96 * 11 + i * 4 + 8);
             // Up by 7 in every sample.
             *volume = 0x802c;
-            until(start, 96 * 20 + 48);
+            until_tick(start, 96 * 20 + 48);
             const unsigned level = *current;
             if (!apart && (level > 0x2000) && (level < 0x2100)) before++;
             if (apart && (level < 0x100)) written++;
