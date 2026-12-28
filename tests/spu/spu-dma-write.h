@@ -32,6 +32,10 @@ SOFTWARE.
 #include "common/hardware/hwregs.h"
 #include "common/hardware/spu.h"
 
+// The compiler does not see that a DMA reads and writes memory. Buffers are up to date in RAM before
+// this, and are loaded again after it.
+#define DMA_BARRIER() __asm__ volatile("" : : : "memory")
+
 // DMA an upload into sound RAM and return once it has landed.
 //
 // When CHCR goes idle the SPU is still writing its FIFO into RAM: putting
@@ -49,6 +53,7 @@ static void spu_dma_write(uint32_t spuByteAddr, const void *src, uint32_t bytes)
     for (int i = 0; i < 0xF01 && (SPU_STATUS & 0x30) != 0x0020; i++);
     HW_U32(0x1f801014) = (HW_U32(0x1f801014) & 0xf0ffffff) | 0x20000000;
     uint32_t blocks = (bytes >> 6) + ((bytes & 0x3f) ? 1 : 0);
+    DMA_BARRIER();
     DMA_CTRL[DMA_SPU].MADR = (uint32_t)src & 0x1fffffff;
     DMA_CTRL[DMA_SPU].BCR = (blocks << 16) | 0x10;
     DMA_CTRL[DMA_SPU].CHCR = 0x01000201;
@@ -57,4 +62,5 @@ static void spu_dma_write(uint32_t spuByteAddr, const void *src, uint32_t bytes)
     for (volatile int i = 0; i < 100; i++);
     SPU_CTRL = (SPU_CTRL & ~0x0030);
     for (volatile int i = 0; i < 60; i++);
+    DMA_BARRIER();
 }

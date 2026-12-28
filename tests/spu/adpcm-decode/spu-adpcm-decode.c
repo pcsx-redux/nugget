@@ -28,7 +28,7 @@ SOFTWARE.
 // the voice 1 capture ring at pitch 1000h.
 //
 // Each case plays 16 blocks of pseudo random nibbles and compares the ring with
-// the decoder written out below, followed by the four gaussian taps at index 0
+// the decoder in spu-voice-model.h, followed by the four gaussian taps at index 0
 // and the envelope. Any rounding difference in the filter feeds back and grows,
 // so one wrong bit fails a case on hundreds of samples.
 //
@@ -49,6 +49,8 @@ SOFTWARE.
 #define EXIT_FAILURE 1
 #include "exotic/cester.h"
 
+#include "../spu-voice-model.h"
+
 #define UPLOAD_ADDR 0x1080u
 #define BLOCKS 18
 #define SAMPLES (BLOCKS * 28)
@@ -61,66 +63,9 @@ static int16_t s_capture[512] __attribute__((aligned(4)));
 static int16_t s_decoded[SAMPLES];
 static uint32_t s_random;
 
-static uint8_t nextRandom(void) {
-    s_random ^= s_random << 13;
-    s_random ^= s_random >> 17;
-    s_random ^= s_random << 5;
-    return s_random >> 11;
-}
+static uint8_t nextRandom(void) { return spu_random(&s_random) >> 11; }
 
-static int clamp16(int v) { return v < -32768 ? -32768 : v > 32767 ? 32767 : v; }
-
-// What the hardware computes. Each feedback term keeps one bit more than the
-// result, the sum is halved, and the history holds the clamped sample. Filters
-// 5 to 15 have no feedback. Shifts 13 to 15 leave -128 or 0.
-static void decode(const uint8_t *data) {
-    static const int8_t kFilters[5][2] = {{0, 0}, {60, 0}, {115, -52}, {98, -55}, {122, -60}};
-    int old = 0;
-    int older = 0;
-    int out = 0;
-    for (int b = 0; b < BLOCKS; b++, data += 16) {
-        const int filter = data[0] >> 4;
-        const int shift = data[0] & 15;
-        const int f0 = filter < 5 ? kFilters[filter][0] : 0;
-        const int f1 = filter < 5 ? kFilters[filter][1] : 0;
-        for (int i = 0; i < 28; i++) {
-            const int nibble = (data[2 + i / 2] >> ((i & 1) * 4)) & 15;
-            const int16_t t = nibble << 12;
-            const int s = shift < 13 ? t >> shift : t < 0 ? -128 : 0;
-            const int v = clamp16(s + (((old * f0 >> 5) + (older * f1 >> 5)) >> 1));
-            older = old;
-            old = v;
-            s_decoded[out++] = v;
-        }
-    }
-}
-
-static int expected(int n, int envelope) {
-    const int s = (s_decoded[n - 3] * 0x12c7 >> 14) + (s_decoded[n - 2] * 0x59b3 >> 14) +
-                  (s_decoded[n - 1] * 0x1307 >> 14) + (-s_decoded[n] >> 14);
-    return (s >> 1) * envelope >> 15;
-}
-
-static void readRing(uint32_t addr, int16_t *dst) {
-    const uint16_t tsa = addr >> 3;
-    SPU_RAM_DTA = tsa;
-    for (int i = 0; i < 0xF01 && SPU_RAM_DTA != tsa; i++);
-    SPU_CTRL = (SPU_CTRL & ~0x0030) | 0x0030;
-    for (int i = 0; i < 0xF01 && (SPU_STATUS & 0x0030) != 0x0030; i++);
-    HW_U32(0x1f801014) = (HW_U32(0x1f801014) & 0xf0ffffff) | 0x22000000;
-    DMA_CTRL[DMA_SPU].MADR = (uint32_t)dst & 0x1fffffff;
-    DMA_CTRL[DMA_SPU].BCR = (8 << 16) | 0x10;
-    DMA_CTRL[DMA_SPU].CHCR = 0x01000200;
-    for (int i = 0; i < 0x100000 && (DMA_CTRL[DMA_SPU].CHCR & 0x01000000) != 0; i++);
-    SPU_CTRL = SPU_CTRL & ~0x0030;
-}
-
-static int waitHalf(int half) {
-    for (int i = 0; i < 4000000; i++) {
-        if (((SPU_STATUS >> 11) & 1) == half) return 1;
-    }
-    return 0;
-}
+static int expected(int n, int envelope) { return spu_gauss0(&s_decoded[n]) * envelope >> 15; }
 
 // Plays the 16 headers, each on a block of random nibbles, after a silent block.
 // Returns how many samples of the capture differ from the decoder above, or -1
@@ -147,7 +92,7 @@ static int play(const char *name, const uint8_t headers[16], uint32_t seed) {
         s_data[b * 16 + 1] = b == BLOCKS - 1 ? 7 : 0;
         for (int i = 2; i < 16; i++) s_data[b * 16 + i] = silent ? 0 : nextRandom();
     }
-    decode(s_data);
+    spu_adpcm_decode(s_data, BLOCKS, 0, 0, s_decoded);
     spu_dma_write(UPLOAD_ADDR, s_data, sizeof(s_data));
 
     SPU_VOICES[1].sampleRate = 0x1000;
@@ -158,13 +103,13 @@ static int play(const char *name, const uint8_t headers[16], uint32_t seed) {
     SPU_VOICES[1].volumeRight = 0;
     // Key on at the start of the ring, then read each half while the other one
     // is being written.
-    int ran = waitHalf(1) && waitHalf(0);
+    int ran = spu_wait_half(1) && spu_wait_half(0);
     SPU_KEY_ON_LOW = 1 << 1;
-    ran = ran && waitHalf(1);
+    ran = ran && spu_wait_half(1);
     const int envelope = SPU_VOICES[1].currentVolume;
-    readRing(0x0800, &s_capture[0]);
-    ran = ran && waitHalf(0);
-    readRing(0x0a00, &s_capture[256]);
+    spu_read_ring(0x0800, &s_capture[0]);
+    ran = ran && spu_wait_half(0);
+    spu_read_ring(0x0a00, &s_capture[256]);
     SPU_KEY_OFF_LOW = 1 << 1;
 
     // The voice starts a few samples into the ring, how many depends on the boot.
