@@ -201,6 +201,9 @@ SECTIONS {
         __bss_end = .;
     } > kseg0
 
+    ASSERT(!DEFINED(__openbios_reserve_code_cave) || (g_exceptionStack & 0x1fffffff) <= 0x79f8,
+           "The low end of the exception stack has to cover 0x79f8-0x7c00")
+
     __heap_start = .;
 
     __end = .;
