@@ -201,5 +201,6 @@ CESTER_TEST(pickupAfterALateAcknowledge, test_instances,
         cester_assert_int_eq(us == 14000 ? 2 : 1, p.next);
         if (gap < shortest) shortest = gap;
     }
+    // 392us is the shortest of 94 on one console, so a bit less passes too.
     cester_assert_uint_ge(shortest, 350);
 )
