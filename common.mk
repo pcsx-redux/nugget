@@ -11,6 +11,9 @@ endif
 CC  = $(PREFIX)-gcc
 CXX = $(PREFIX)-g++
 AR  = $(PREFIX)-gcc-ar
+# Without an sh in PATH, make on Windows runs recipes in cmd.exe, whose own mkdir
+# has no -p. The toolchain comes with a mkdir.exe.
+MKDIR_P = $(if $(filter Windows_NT,$(OS)),mkdir.exe,mkdir) -p
 
 TYPE ?= cpe
 LDSCRIPT ?= $(ROOTDIR)$(TYPE).ld
@@ -133,17 +136,17 @@ endif
 
 $(BINDIR)$(TARGET).elf: $(OBJS) $(LIBRARIES) $(EXTRA_DEPS) $(wildcard $(LDSCRIPTS)) $(LINK_STAMP)
 ifneq ($(strip $(BINDIR)),)
-	mkdir -p $(BINDIR)
+	$(MKDIR_P) $(BINDIR)
 endif
 # TARGET can hold a directory, as in build/foo, which a fresh clone does not have.
 ifneq ($(dir $(TARGET)),./)
-	mkdir -p $(dir $@)
+	$(MKDIR_P) $(dir $@)
 endif
 	$(CC) -g -o $(BINDIR)$(TARGET).elf $(OBJS) $(LDFLAGS) $(LIBRARIES)
 
 $(BINDIR)lib$(TARGET).a: $(OBJS) $(EXTRA_DEPS)
 ifneq ($(strip $(BINDIR)),)
-	mkdir -p $(BINDIR)
+	$(MKDIR_P) $(BINDIR)
 endif
 	$(AR) rcs $(BINDIR)lib$(TARGET).a $(OBJS)
 
