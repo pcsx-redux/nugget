@@ -1,0 +1,25 @@
+name: clangd
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  clangd:
+    uses: pcsx-redux/.github/.github/workflows/clangd.yml@ea7cba985619df65124ee88fbfb2695c6a4136a6
+    with:
+      mips: true
+      # third_party has its own ways; Psy-Q's headers are not in here; the build generates what
+      # backgrounds includes; the rest are headers for one place in one file.
+      ignore: "^(third_party/\
+        |examples/cube/|psyq/alloc-tracker/.*[.]c$|psyq/examples/\
+        |psyqo/examples/backgrounds/backgrounds[.]cpp$\
+        |(psyqo/internal/gpu/configuration[.]hh|monitor/kernel[.]h|tests/gte/latency-cached/cells[.]h|tests/libc/lz4/lz4gen[.]h)$)"

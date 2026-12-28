@@ -24,6 +24,8 @@ SOFTWARE.
 
 */
 
+#include "psyqo/primitives/common.hh"
+
 // These are the color presets for the torus demo. They are stored in a
 // separate file to keep the main source file clean, but the fact this is
 // a header file is an implementation detail and isn't reusable.
