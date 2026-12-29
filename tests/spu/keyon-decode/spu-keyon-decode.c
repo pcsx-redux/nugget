@@ -33,6 +33,11 @@ SOFTWARE.
 // The ADPCM filter history is not cleared. The voice decodes 12 samples at a
 // time, counted from its key-on, and the next key-on finds the last two samples
 // of such a group.
+//
+// These 12 are also the size of the ring that the voice decodes into. A key-on sets
+// the voice's place in it back to the beginning, but not while SPUCNT bit 15 is 0.
+// Then the note is ahead or behind, and the next key-on may find a group earlier or
+// later (SCPH-1000, 1001, 5501, 7001).
 
 #include <stdint.h>
 
@@ -190,6 +195,51 @@ static int lastPlayed(void) {
     }
     return found;
 }
+
+// Three notes: the old one, the same again from a key-on with SPUCNT bit 15 at 0 or at 1, and the new one. The
+// second one is silent, because the bit is 0 for a while after its key-on as well. `delay` is for the key-on of the
+// first, `wait` for the third. Returns 0 if it did not run.
+static int playThree(int off, int delay, int wait) {
+    SPU_KEY_OFF_LOW = 0xffff;
+    for (volatile int i = 0; i < 100000; i++);
+    setVoice(OLD_ADDR, 0x1000);
+    SPU_KEY_OFF_LOW = 0;
+    int ran = spu_wait_half(1) && spu_wait_half(0);
+    for (volatile int i = 0; i < delay; i++);
+    SPU_KEY_ON_LOW = 1 << 1;
+    ran = ran && spu_wait_half(1);
+    SPU_CTRL = 0x4000;
+    for (volatile int i = 0; i < 1000; i++);
+    if (!off) SPU_CTRL = 0xc000;
+    for (volatile int i = 0; i < 1000; i++);
+    SPU_KEY_ON_LOW = 1 << 1;
+    for (volatile int i = 0; i < 1000; i++);
+    SPU_CTRL = 0x4000;
+    for (volatile int i = 0; i < 1000; i++);
+    SPU_CTRL = 0xc000;
+    ran = ran && spu_wait_half(0);
+    setVoice(NEW_ADDR, 0x1000);
+    for (volatile int i = 0; i < wait; i++);
+    SPU_KEY_ON_LOW = 1 << 1;
+    ran = ran && spu_wait_half(1);
+    spu_read_ring(0x0800, s_capture);
+    SPU_KEY_OFF_LOW = 1 << 1;
+    s_onset = 0;
+    while (s_onset < 96 && s_capture[s_onset] == 0) s_onset++;
+    return ran && s_onset > 0 && s_onset < 96;
+}
+
+// Where the second note was when the third began, or -1 if that is not clear.
+static int findHistory(void) {
+    int found = -1;
+    for (int k = 1; k < OLD_BLOCKS * 28; k++) {
+        spu_adpcm_decode(s_newData, 1, s_old[k], s_old[k - 1], s_new);
+        if (mismatches(1) != 0) continue;
+        if (found >= 0) return -1;
+        found = k;
+    }
+    return found;
+}
 )
 
 CESTER_TEST(readout_leads_the_envelope_by_two_samples, spu_keyon_decode,
@@ -259,4 +309,29 @@ CESTER_TEST(history_runs_on_from_the_repeat_address, spu_keyon_decode,
         // Well past the end of the note.
         cester_assert_int_ge(found, 300);
     }
+)
+
+// The first note is at another place in the ring each time. That makes a difference with the bit at 0 only.
+CESTER_TEST(a_key_on_while_off_keeps_the_place_in_the_ring, spu_keyon_decode,
+    reset();
+    uploadOld();
+    uploadNew(0x4c, 1);
+    int moved = 0;
+    for (int wait = 300; wait < 900; wait += 150) {
+        int usual = 0;
+        for (int rep = 0; rep < 15; rep++) {
+            const int off = rep >= 3;
+            const int ran = playThree(off, rep * 55, wait);
+            const int found = findHistory();
+            ramsyscall_printf("OBS spu-keyon-decode wait=%d off=%d onset=%d found=%d\n", wait, off, s_onset, found);
+            cester_assert_int_ne(0, ran);
+            cester_assert_int_eq(11, found % 12);
+            if (rep == 0) usual = found;
+            const int by = found - usual;
+            cester_assert_int_ne(0, by == 0 || (off && (by == 12 || by == -12)));
+            moved += by != 0;
+        }
+    }
+    // 12 to 14 of the 48 on the consoles.
+    cester_assert_int_ge(moved, 6);
 )
