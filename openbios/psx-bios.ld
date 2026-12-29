@@ -190,11 +190,19 @@ SECTIONS {
         *(.sbss .sbss.* .gnu.linkonce.sb.*)
         *(.scommon)
         *(.dynbss)
+        /* The memory card variables come last, so that the low end of the
+           exception stack, hardly ever used, covers 0x79f8-0x7c00. Pitfall 3D
+           (France) has a stack of its own there, free in the retail kernels,
+           for a program that it starts from its first one. */
+        *(EXCLUDE_FILE(*backupunit.o) .bss EXCLUDE_FILE(*backupunit.o) .bss.*)
         *(.bss .bss.* .gnu.linkonce.b.*)
         *(COMMON)
         . = ALIGN(4);
         __bss_end = .;
     } > kseg0
+
+    ASSERT(!DEFINED(__openbios_reserve_code_cave) || (g_exceptionStack & 0x1fffffff) <= 0x79f8,
+           "The low end of the exception stack has to cover 0x79f8-0x7c00")
 
     __heap_start = .;
 

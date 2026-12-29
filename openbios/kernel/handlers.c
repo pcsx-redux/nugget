@@ -123,10 +123,10 @@ static void installExceptionHandler() {
 
 #define EXCEPTION_STACK_SIZE 0x800
 
-static uint32_t s_exceptionStack[EXCEPTION_STACK_SIZE] __attribute__((aligned(8)));
+uint32_t g_exceptionStack[EXCEPTION_STACK_SIZE] __attribute__((aligned(8)));
 // The functions of an element may store their four arguments in their caller's
 // frame, at the stack pointer and up.
-#define EXCEPTION_STACK_TOP (s_exceptionStack + EXCEPTION_STACK_SIZE - 4)
+#define EXCEPTION_STACK_TOP (g_exceptionStack + EXCEPTION_STACK_SIZE - 4)
 void *g_exceptionStackPtr = EXCEPTION_STACK_TOP;
 
 struct JmpBuf *g_exceptionJmpBufPtr = NULL;
