@@ -34,12 +34,19 @@ SOFTWARE.
 CESTER_BODY(
 #define TIMING_SECTORS 32
 
-struct SectorTiming { uint32_t dev5; uint32_t com; };
+struct SectorTiming { uint32_t dev5; uint32_t com; uint32_t chcr; uint32_t least; uint32_t most; };
 static const struct SectorTiming s_sectorTimings[] = {
-    {0x00020943, 0x0000132c},  // The BIOS's own reads. 68 cycles per word.
-    {0x00020943, 0x00001323},  // PSYQo. 32 cycles per word.
-    {0x00020843, 0x00031125},  // What the BIOS sets at boot. 24 cycles per word.
+    {0x00020943, 0x0000132c, 0x11000000, 39000, 41000},  // The BIOS's own reads. 68 cycles per word.
+    {0x00020943, 0x00001323, 0x11000000, 18000, 19500},  // PSYQo. 32 cycles per word.
+    {0x00020843, 0x00031125, 0x11000000, 13500, 15000},  // What the BIOS sets at boot. 24 cycles per word.
+    // Chopped: one word at a time, and 16 or 64 cycles for the CPU after it. The first one is what Sony's
+    // CdGetSector2 does. Its bus setting takes 12 cycles per word in one go, but then every sector comes out
+    // damaged on a SCPH-7001, and in chunks of eight words too.
+    {0x21020843, 0x00001325, 0x11400100, 18800, 20500},
+    {0x00020943, 0x00001323, 0x11400100, 29000, 31500},
+    {0x21020843, 0x00001325, 0x11600100, 46500, 49000},
 };
+#define TIMINGS (sizeof(s_sectorTimings) / sizeof(s_sectorTimings[0]))
 static uint32_t s_edcTable[256];
 static uint32_t s_wholeSector[585];
 
@@ -74,7 +81,7 @@ static struct TimedRead timedRead(const struct SectorTiming * timing, uint8_t mo
         DMA_CTRL[DMA_CDROM].BCR = 585 | 0x10000;
         COUNTERS[2].mode = 0;
         COUNTERS[2].value = 0;
-        DMA_CTRL[DMA_CDROM].CHCR = 0x11000000;
+        DMA_CTRL[DMA_CDROM].CHCR = timing->chcr;
         while ((DMA_CTRL[DMA_CDROM].CHCR & 0x01000000) != 0);
         uint32_t cycles = COUNTERS[2].value & 0xffff;
         SBUS_DEV5_CTRL = dev5;
@@ -111,35 +118,29 @@ static struct TimedRead timedRead(const struct SectorTiming * timing, uint8_t mo
 )
 
 CESTER_TEST(dmaTimingsKeepTheData, test_instances,
-    struct TimedRead reads[2][3];
+    struct TimedRead reads[2][TIMINGS];
     for (unsigned i = 0; i < 256; i++) {
         uint32_t edc = i;
         for (int bit = 0; bit < 8; bit++) edc = (edc >> 1) ^ ((edc & 1) ? 0xd8018001 : 0);
         s_edcTable[i] = edc;
     }
     for (int fast = 0; fast < 2; fast++) {
-        for (int i = 0; i < 3; i++) {
+        for (unsigned i = 0; i < TIMINGS; i++) {
             struct TimedRead * r = &reads[fast][i];
             *r = timedRead(&s_sectorTimings[i], fast ? 0xa0 : 0x20);
-            ramsyscall_printf("DEV5=%08x COM=%08x speed %d: %d sectors, %d bad, %d without EDC, %d out of order, %d to %d cycles for 585 words\n", s_sectorTimings[i].dev5, s_sectorTimings[i].com, fast + 1, r->sectors, r->bad, r->empty, r->address, r->shortest, r->longest);
+            ramsyscall_printf("DEV5=%08x COM=%08x CHCR=%08x speed %d: %d sectors, %d bad, %d without EDC, %d out of order, %d to %d cycles for 585 words\n", s_sectorTimings[i].dev5, s_sectorTimings[i].com, s_sectorTimings[i].chcr, fast + 1, r->sectors, r->bad, r->empty, r->address, r->shortest, r->longest);
         }
     }
     for (int fast = 0; fast < 2; fast++) {
-        for (int i = 0; i < 3; i++) {
+        for (unsigned i = 0; i < TIMINGS; i++) {
             cester_assert_int_eq(TIMING_SECTORS, reads[fast][i].sectors);
             cester_assert_int_eq(0, reads[fast][i].bad);
             cester_assert_int_eq(0, reads[fast][i].address);
             cester_assert_int_lt(reads[fast][i].empty, 24);
             cester_assert_int_eq(reads[fast][0].empty, reads[fast][i].empty);
+            // SCPH-7001: 39940, 18740, 14280, 19530, 29930 and 47600 cycles.
+            cester_assert_uint_ge(reads[fast][i].shortest, s_sectorTimings[i].least);
+            cester_assert_uint_lt(reads[fast][i].longest, s_sectorTimings[i].most);
         }
-#if !PCSX_TESTS
-        // SCPH-7001: 39940, 18740 and 14270 cycles.
-        cester_assert_uint_ge(reads[fast][0].shortest, 39000);
-        cester_assert_uint_lt(reads[fast][0].longest, 41000);
-        cester_assert_uint_ge(reads[fast][1].shortest, 18000);
-        cester_assert_uint_lt(reads[fast][1].longest, 19500);
-        cester_assert_uint_ge(reads[fast][2].shortest, 13500);
-        cester_assert_uint_lt(reads[fast][2].longest, 15000);
-#endif
     }
 )
