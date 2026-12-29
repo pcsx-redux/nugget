@@ -26,8 +26,8 @@ SOFTWARE.
 
 // In every sample the SPU goes through the voices one after the other, voice 0 first, 24 cycles each, and a
 // voice takes its registers when its turn comes. So a write in the middle of that counts in this sample for the
-// voices still to come, and in the next one for the others. SPUCNT bit 15 is looked at in every voice's turn too, bit 14
-// once, after the last voice.
+// voices still to come, and in the next one for the others. SPUCNT bit 15 is looked at in every voice's turn too, bit
+// 14 once, after the last voice.
 //
 // One voice plays a level on the left, another one on the right, both into the reverb unit only, whose work area
 // then holds the unit's input like a tape. A step from one level to another in the input is on the tape at
@@ -46,10 +46,9 @@ SOFTWARE.
 #define CESTER_NO_TIME
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
-#include "exotic/cester.h"
-
 #include "../spu-dma-write.h"
 #include "../spu-test-util.h"
+#include "exotic/cester.h"
 
 #define LEVEL 0x2000u
 #define RAMP 0x2010u

@@ -44,9 +44,8 @@ SOFTWARE.
 #define CESTER_NO_TIME
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
-#include "exotic/cester.h"
-
 #include "../spu-test-util.h"
+#include "exotic/cester.h"
 
 #define REGION 64
 #define AREA (40 * REGION)
