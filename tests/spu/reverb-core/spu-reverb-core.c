@@ -45,11 +45,10 @@ SOFTWARE.
 #define CESTER_NO_TIME
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
-#include "exotic/cester.h"
-
 #include "../spu-dma-write.h"
 #include "../spu-test-util.h"
 #include "../spu-voice-model.h"
+#include "exotic/cester.h"
 
 // 32 regions, up to the end of RAM.
 #define REGION 1024

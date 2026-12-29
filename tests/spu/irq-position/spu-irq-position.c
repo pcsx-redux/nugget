@@ -31,9 +31,9 @@ SOFTWARE.
 
 #include <stdint.h>
 
-#include "common/hardware/spu.h"
 #include "common/hardware/dma.h"
 #include "common/hardware/hwregs.h"
+#include "common/hardware/spu.h"
 #include "common/syscalls/syscalls.h"
 
 #undef unix
@@ -41,10 +41,9 @@ SOFTWARE.
 #define CESTER_NO_TIME
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
-#include "exotic/cester.h"
-
 #include "../spu-dma-write.h"
 #include "../spu-test-util.h"
+#include "exotic/cester.h"
 
 #define SAMPLE 0x2000u
 #define PARKED 0x3000u

@@ -42,10 +42,9 @@ SOFTWARE.
 #define CESTER_NO_TIME
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
-#include "exotic/cester.h"
-
 #include "../spu-dma-write.h"
 #include "../spu-voice-model.h"
+#include "exotic/cester.h"
 
 #define ADDR 0x2000u
 #define BLOCKS 16

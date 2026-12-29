@@ -47,9 +47,8 @@ SOFTWARE.
 #define CESTER_NO_TIME
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
-#include "exotic/cester.h"
-
 #include "../spu-voice-model.h"
+#include "exotic/cester.h"
 
 #define UPLOAD_ADDR 0x1080u
 #define BLOCKS 18

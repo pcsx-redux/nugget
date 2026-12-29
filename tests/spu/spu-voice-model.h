@@ -112,8 +112,8 @@ static __attribute__((unused)) int spu_gauss(const int16_t *newest, int index) {
 
 // The interpolation at pitch counter fraction 0. `newest` points at the newest of the four.
 static int spu_gauss0(const int16_t *newest) {
-    const int s = (newest[-3] * 0x12c7 >> 14) + (newest[-2] * 0x59b3 >> 14) + (newest[-1] * 0x1307 >> 14) +
-                  (-newest[0] >> 14);
+    const int s =
+        (newest[-3] * 0x12c7 >> 14) + (newest[-2] * 0x59b3 >> 14) + (newest[-1] * 0x1307 >> 14) + (-newest[0] >> 14);
     return s >> 1;
 }
 

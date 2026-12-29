@@ -40,9 +40,8 @@ SOFTWARE.
 #define CESTER_NO_TIME
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
-#include "exotic/cester.h"
-
 #include "../spu-dma-write.h"
+#include "exotic/cester.h"
 
 #define SAMPLE 0x20000u
 #define ENVX1 0x1f801c1cu
