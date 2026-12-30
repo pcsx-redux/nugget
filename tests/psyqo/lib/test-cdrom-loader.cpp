@@ -277,6 +277,18 @@ TEST_CASE("CDRomLoader gives an empty buffer for a file larger than the heap", "
     CHECK(size == 5);
 }
 
+TEST_CASE("CDRomLoader does not read into a buffer whose allocation failed", "[cdrom-loader]") {
+    Disc d;
+    Buffer<uint8_t> tooLarge(8 * 1024 * 1024);
+    REQUIRE(tooLarge.data() == nullptr);
+    d.loader.setBuffer(eastl::move(tooLarge));
+    bool read = false;
+    d.loader.readFile("A.TXT;1", d.parser, [&](Buffer<uint8_t>&& data) {
+        read = data.data() && (data.size() == 5) && (__builtin_memcmp(data.data(), "hello", 5) == 0);
+    });
+    CHECK(read);
+}
+
 TEST_CASE("CDRomLoader leaves alone what is behind a buffer that is too small", "[cdrom-loader]") {
     Disc d;
     alignas(4) static uint8_t memory[8192];

@@ -37,6 +37,8 @@ namespace psyqo::paths {
 // external cannot grow.
 template <typename T>
 bool makeRoom(Buffer<T>& buffer, uint32_t size) {
+    // One whose allocation failed still has the size that was asked for.
+    if (!buffer.data()) buffer.clear();
     if (buffer.size() >= size) return true;
     if (buffer.isExternal()) return false;
     buffer.clear();
