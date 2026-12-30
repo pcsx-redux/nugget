@@ -438,22 +438,27 @@ audioTrack = Support.File.open('test-t2.bin', 'TRUNCATE')
 for i = 1, 75 * 5 do
     audioTrack:write(b)
 end
+audioTrack:close()
 audioTrack = Support.File.open('test-t3.bin', 'TRUNCATE')
 for i = 1, 75 * 5 + 15 do
     audioTrack:write(b)
 end
+audioTrack:close()
 audioTrack = Support.File.open('test-t4.bin', 'TRUNCATE')
 for i = 1, 75 * 5 + 15 do
     audioTrack:write(b)
 end
+audioTrack:close()
 audioTrack = Support.File.open('test-t5.bin', 'TRUNCATE')
 for i = 1, 75 * 5 + 15 do
     audioTrack:write(b)
 end
+audioTrack:close()
 audioTrack = Support.File.open('test-t6.bin', 'TRUNCATE')
 for i = 1, 75 * 5 + 15 do
     audioTrack:write(b)
 end
+audioTrack:close()
 
 local cue = Support.File.open('test.cue', 'TRUNCATE')
 cue:write [[
@@ -485,9 +490,11 @@ for i = 7, 25 do
     for j = 1, 75 * 5 + 15 do
         audioTrack:write(b)
     end
+    audioTrack:close()
     cue:write(string.format('FILE "test-t%d.bin" BINARY\n', i))
     cue:write(string.format('  TRACK %02d AUDIO\n', i))
     cue:write '    INDEX 01 00:02:00\n'
 end
+cue:close()
 
 PCSX.quit()
