@@ -8,7 +8,9 @@
 //
 // Run from the repository root, after `make -C tests all` (no PCSX_TESTS: the
 // hardware runs every case, including the ones gated off for the emulator).
-// HWTEST_TOKEN has to be set. With names, only those suites are submitted.
+// HWTEST_TOKEN has to be set. With names, only those suites are submitted, and
+// the exit code is 1 when they did not all pass. A name that is not in TESTS
+// submits nothing and exits 2. Without names the verdict is in the results file.
 //
 // The farm is a post-merge lane, never a gate. All six consoles share one
 // runner, and on its incident paths (heartbeat_timeout, lease_timeout,
@@ -28,7 +30,16 @@ const CLI = ['-y', '@consoledev/hwtest@0.1.0'];
 const REVISION = 'SCPH-5501';
 const RUN_SECONDS = 300;
 const TOTAL_SECONDS = 3600;
-const POLL_MS = 10000;
+const POLL_MS = Number(process.env.HWFARM_POLL_MS || 10000);
+// A submit that the farm's server or the way to it lost is sent again, under
+// the same idempotency key. After this many tests in a row without a ticket
+// the farm is down, and the rest is not tried.
+const SUBMIT_ATTEMPTS = 3;
+const GIVE_UP_AFTER = 5;
+// The workflow stops the job after 120 minutes, and what is not written by then
+// is lost. A lost submit takes two minutes, so submitting has a limit of its own.
+const SUBMIT_MS = Number(process.env.HWFARM_SUBMIT_MS || 50 * 60 * 1000);
+const RUN_MS = Number(process.env.HWFARM_RUN_MS || 105 * 60 * 1000);
 
 // name;ps-exe under tests/[;feature]. Each one ends on the exit break from
 // tests/runtime/runtime.c, which the farm reads back as the verdict. A feature
@@ -40,6 +51,9 @@ const TESTS = [
     'kernel-heap;bios/kernel-heap/kernel-heap',
     'kernel-setconf;bios/kernel-setconf/kernel-setconf',
     'kernel-files;bios/kernel-files/kernel-files',
+    'kernel-calls;bios/kernel-calls/kernel-calls',
+    'kernel-exceptions;bios/kernel-exceptions/kernel-exceptions',
+    'cd-conformance;bios/cd-conformance/cd-conformance',
     'tty-circ;bios/tty-circ/tty-circ',
     'libc-conformance;bios/libc-conformance/libc-conformance',
     'kernel-lib;bios/kernel-lib/kernel-lib',
@@ -48,19 +62,30 @@ const TESTS = [
     'cpu;cpu/cpu/cpu',
     'crt0-cop2;cpu/crt0-cop2/crt0-cop2',
     'exception-state;cpu/exception-state/exception-state',
+    'opcodes;cpu/opcodes/opcodes',
+    'gte-gpl-overflow;gte/gpl-overflow/gte-gpl-overflow',
+    'gte-unused-commands;gte/unused-commands/gte-unused-commands',
+    'memctrl-map;bus/memctrl-map/memctrl-map',
     'dma;dma/dma/dma',
     'dma-rewrite2;dma/rewrite2/dma-rewrite2',
     'dma-ram-edge;dma/ram-edge/dma-ram-edge',
     'dma-edges;dma/edges/edges',
+    'dma-rates;dma/rates/dma-rates',
+    'dma-arbitration;dma/arbitration/dma-arbitration',
     'gpu-command;gpu/command/gpu-command',
     'gpu-async-stress;gpu/async-stress/gpu-async-stress',
+    'gpu-abort-drawing;gpu/abort-drawing/gpu-abort-drawing',
     'gpu-dfe-480i;gpu/dfe-480i/gpu-dfe-480i',
     'gpu-dfe-modes;gpu/dfe-modes/gpu-dfe-modes',
     'gpu-fill-width;gpu/fill-width/gpu-fill-width',
     'gpu-cache-flush;gpu/cache-flush/gpu-cache-flush',
+    'gpu-texture-feedback;gpu/texture-feedback/gpu-texture-feedback',
+    'gpu-cache-keys;gpu/cache-keys/gpu-cache-keys',
+    'gpu-clut-load;gpu/clut-load/gpu-clut-load',
     'gpu-rect-flip;gpu/rect-flip/gpu-rect-flip',
     'gpu-texpage-open-bus;gpu/texpage-open-bus/gpu-texpage-open-bus',
     'gpu-dma-done;gpu/dma-done/gpu-dma-done',
+    'gpu-dma-rates;gpu/dma-rates/gpu-dma-rates',
     'gpu-dma-huge-block;gpu/dma-huge-block/gpu-dma-huge-block',
     'gpu-attribute-order;gpu/attribute-order/gpu-attribute-order',
     'gpu-attribute-order-poly;gpu/attribute-order-poly/gpu-attribute-order-poly',
@@ -68,6 +93,9 @@ const TESTS = [
     'gpu-gpustat-mirror;gpu/gpustat-mirror/gpu-gpustat-mirror',
     'gpu-display-limits;gpu/display-limits/gpu-display-limits',
     'gpu-gp1-query;gpu/gp1-query/gpu-gp1-query',
+    'gpu-gp1-details;gpu/gp1-details/gpu-gp1-details',
+    'gpu-timing-modes;gpu/timing-modes/gpu-timing-modes',
+    'gpu-subdivision;gpu/subdivision/gpu-subdivision',
     'gpu-port-width;gpu/port-width/gpu-port-width',
     'gpu-ready-bits;gpu/ready-bits/gpu-ready-bits',
     'gpu-color-depth;gpu/color-depth/gpu-color-depth',
@@ -82,6 +110,7 @@ const TESTS = [
     'device-size;bus/device-size/device-size',
     'istat-bits;cpu/istat-bits/istat-bits',
     'partial-writes;bus/partial-writes/partial-writes',
+    'narrow-loads;bus/narrow-loads/narrow-loads',
     'store-load-order;bus/store-load-order/store-load-order',
     'fetch-store-order;bus/fetch-store-order/fetch-store-order',
     'cop0-data-break;cpu/cop0-data-break/cop0-data-break',
@@ -99,6 +128,7 @@ const TESTS = [
     'gpu-vram-move;gpu/vram-move/gpu-vram-move',
     'gte;gte/gte/gte',
     'gte-latency;gte/latency/gte-latency',
+    'gte-latency-cached;gte/latency-cached/gte-latency-cached',
     'gte-latency-color;gte/latency-color/gte-latency-color',
     'gte-latency-dpc;gte/latency-dpc/gte-latency-dpc',
     'gte-latency-lzcs;gte/latency-lzcs/gte-latency-lzcs',
@@ -108,13 +138,18 @@ const TESTS = [
     'gte-latency-perspective;gte/latency-perspective/gte-latency-perspective',
     'gte-latency-singles;gte/latency-singles/gte-latency-singles',
     'gte-read-delay;gte/read-delay/gte-read-delay',
+    'gte-store-delay-branch;gte/store-delay-branch/gte-store-delay-branch',
+    'gte-store-results;gte/store-results/gte-store-results',
     'gte-write-to-use;gte/write-to-use/gte-write-to-use',
+    'fetch-map;cpu/fetch-map/fetch-map',
     'icache;cpu/icache/icache',
     'io-map;cpu/io-map/io-map',
     'irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot',
     'isc-const;cpu/isc-const/isc-const',
+    'load-delay;cpu/load-delay/load-delay',
     'store-ahead;cpu/store-ahead/store-ahead',
     'libc;libc/libc/libc',
+    'libc-alloc;libc/alloc/libc-alloc',
     'lwl-cases;cpu/lwl-cases/lwl-cases',
     'load-timings;bus/load-timings/load-timings',
     'bus-timing;cpu/bus-timing/bus-timing',
@@ -124,6 +159,7 @@ const TESTS = [
     'memops-unroll;libc/memops-unroll/memops-unroll',
     'memset;libc/memset/memset',
     'modplayer-state;spu/modplayer-state/modplayer-state',
+    'psmplayer-state;spu/psmplayer-state/psmplayer-state',
     'spdplayer-state;spu/spdplayer-state/spdplayer-state',
     'spu-upload-exact;spu/upload-exact/spu-upload-exact',
     'write-order;bus/write-order/write-order',
@@ -145,12 +181,32 @@ const TESTS = [
     'spu-endmute;spu/endmute/spu-endmute',
     'spu-endredirect;spu/endredirect/spu-endredirect',
     'spu-endx;spu/endx/spu-endx',
+    'spu-envx-write;spu/envx-write/spu-envx-write',
     'spu-flag07;spu/flag07/spu-flag07',
+    'spu-irq-position;spu/irq-position/spu-irq-position',
     'spu-irqrefire;spu/irqrefire/spu-irqrefire',
+    'spu-key-timing;spu/key-timing/spu-key-timing',
+    'spu-keyon-decode;spu/keyon-decode/spu-keyon-decode',
     'spu-konlatch;spu/konlatch/spu-konlatch',
+    'spu-mute;spu/mute/spu-mute',
+    'spu-off;spu/spu-off/spu-off',
     'spu-offvoice;spu/offvoice/spu-offvoice',
+    'spu-pitch-mod;spu/pitch-mod/spu-pitch-mod',
+    'spu-read-ahead;spu/read-ahead/spu-read-ahead',
+    'spu-register-width;spu/register-width/spu-register-width',
+    'spu-sweep-steps;spu/sweep-steps/spu-sweep-steps',
+    'spu-reverb-address;spu/reverb-address/spu-reverb-address',
+    'spu-reverb-core;spu/reverb-core/spu-reverb-core',
+    'spu-reverb-send;spu/reverb-send/spu-reverb-send',
+    'spu-silent-pitch;spu/silent-pitch/spu-silent-pitch',
+    'spu-transfer;spu/transfer/spu-transfer',
+    'spu-pitch-write;spu/pitch-write/spu-pitch-write',
+    'spu-voice-turns;spu/voice-turns/spu-voice-turns',
+    'spu-mid-block;spu/mid-block/spu-mid-block',
+    'spu-reverb-turns;spu/reverb-turns/spu-reverb-turns',
     'spu-revirq;spu/revirq/spu-revirq',
     'spu-volsweep;spu/volsweep/spu-volsweep',
+    'shello-cards;bios/shello-cards/shello-cards',
     'shello-bootline;bios/shello-bootline/shello-bootline',
     'shell-480i-wait;bios/shell-480i-wait/shell-480i-wait',
     'sio-reset;sio/reset/sio-reset',
@@ -158,14 +214,18 @@ const TESTS = [
     'sio0-txen-latch;sio/txen-latch/sio0-txen-latch',
     'setmem;bios/setmem/setmem',
     'pad-timeout;bios/pad-timeout/pad-timeout',
+    'ack-wait;bios/ack-wait/ack-wait',
     'cd-host-ports;cdrom/host-ports/cd-host-ports',
     'cd-command-overlap;cdrom/command-overlap/cd-command-overlap',
+    'cd-no-disc;cdrom/no-disc/cd-no-disc',
     'cd-decoder-regs;cdrom/decoder-regs/cd-decoder-regs',
     'cop0-write-keeps-registers;cpu/cop0-write-keeps-registers/cop0-write-keeps-registers',
     'str-player-alloc;cdrom/str-player-alloc/str-player-alloc',
     'timers;timers/timers/timers',
     'timers-irq-modes;timers/irq-modes/timers-irq-modes',
     'sio1-ack;sio/sio1-ack/sio1-ack',
+    // The farm runner answers its PCinit request, which is where the bytes come from.
+    'sio1-rx;sio/sio1-rx/sio1-rx',
     // Each card test writes to the card in one fixed slot, and most erase it, so
     // it only runs on a console whose card in that slot is a test card. Another console's slot 1
     // holds a PocketStation.
@@ -174,6 +234,9 @@ const TESTS = [
     'memcard-bios;bios/memcard-bios/memcard-bios;memcard-slot1',
     'memcard-bios-slot2;bios/memcard-bios-slot2/memcard-bios-slot2;memcard-slot2',
     'memcard-files-slot2;bios/memcard-files-slot2/memcard-files-slot2;memcard-slot2',
+    // The other slot has to be empty.
+    'card-conformance;bios/card-conformance/card-conformance;memcard-slot1',
+    'card-conformance-slot2;bios/card-conformance-slot2/card-conformance-slot2;memcard-slot2',
     // It needs slot 2 empty, and fails without calling format when something
     // answers there. The feature keeps it off the consoles with a card in slot 2.
     'format-no-card;bios/format-no-card/format-no-card;memcard-slot1',
@@ -188,25 +251,36 @@ const TESTS = [
     // By controller: an SCPH-110, a DualShock 2, and a multitap.
     'rumble;sio/rumble/rumble;pad1-scph110',
     'pad-config;sio/pad-config/pad-config;pad1-scph110',
+    'pad-analog;sio/pad-analog/pad-analog;pad1-scph110',
     'pad-config-port2;sio/pad-config-port2/pad-config-port2;pad2-ds2',
+    'ds2-buttons;sio/ds2-buttons/ds2-buttons;pad2-ds2',
     'multitap-blocks;sio/multitap-blocks/multitap-blocks;tap1-memcard-b',
 ];
 for (const s of ['edges-clipping', 'line-endpoints-mask-bit', 'edge-walker-stress', 'texture-basic', 'cross-primitive-mask',
                  'edge-walker-precision', 'gouraud-color', 'quad-flat', 'texture-window-8-15', 'lines', 'dither', 'abr-matrix',
                  'tex-rect', 'cull-thresholds', 'tex-window-exhaustive', 'uv-boundary', 'affine', 'stride-sweep',
                  'stride-sign-cross', 'row-walk-drift', 'uv-overflow', 'slanted-gouraud', 'cull-disambiguation',
-                 'dither-semi', 'dither-classes', 'tex-depth-3', 'semi-gate'])
+                 'dither-semi', 'dither-classes', 'tex-depth-3', 'semi-gate', 'narrow-area'])
     TESTS.push(`gpu-raster-${s};gpu/raster/${s}/gpu-raster-${s}`);
 
 // ps-exe|reason. As in run-emulator.sh, a ps-exe in neither list fails the
 // run, so a new test cannot be left out by accident.
 const SKIPS = [
     'bios/memcard-files/memcard-files|writes to the card in slot 1; the farm runs the slot 2 build',
+    'bios/card-conformance-no-writes/card-conformance-no-writes|for a console whose slots are not known; card-conformance has the same cases and more',
+    'bios/pad-empty-port/pad-empty-port|the emulator logs the accesses to SIO0, so it only runs there',
+    'bios/card-write-error/card-write-error|a save state makes the card report the write error, so it only runs in the emulator',
     'mdec/bsdec/bsdec|needs a captured bs-in.bin staged beside it',
     'cpu/bcc-bits/bcc-bits|probe: prints timings, no verdict',
     'cdrom/cd-cmd-latency/cd-cmd-latency|probe: prints timings, no verdict',
+    'cdrom/cd-seek-time/cd-seek-time|probe: needs the disc from cdrom/common/create-test-iso.lua, prints timings, no verdict',
+    'cdrom/cd-setmode-reading/cd-setmode-reading|probe: needs the disc from cdrom/common/create-test-iso.lua, prints what arrives after a command during a read, no verdict',
+    'cdrom/cd-sector-overlap/cd-sector-overlap|probe: needs the disc from cdrom/common/create-test-iso.lua or a game disc, prints which sector the data port gives when the next one arrives, no verdict',
     'cdrom/edc-probe/edc-probe|probe: needs the bad-sector disc, prints what the drive does, no verdict',
     'psyqo/cdrom/cdrom|needs its own disc',
+    'cdrom/str-player/str-player|needs its own disc',
+    'cdrom/archive/archive|needs its own disc',
+    'bios/cd-boot/cd-boot|needs to be booted from its own discs',
     'cdrom/commands/cdrom-commands|needs the disc from cdrom/common/create-test-iso.lua',
     'cdrom/reading/cdrom-reading|needs the disc from cdrom/common/create-test-iso.lua',
     'cdrom/playback/cdrom-playback|needs the disc from cdrom/common/create-test-iso.lua',
@@ -244,6 +318,7 @@ const SKIPS = [
     'tooling/pcdrv-net-off/pcdrv-net-off|needs a pcdrv host, checks the emulator with -pcdrvnet off',
     'tooling/pcdrv-args/pcdrv-args|needs a pcdrv host serving args://',
     'psyqo/report-fixture/report-fixture|fails on purpose: fixture for the psyqo report, checked by the pcsx-redux gtests',
+    'bus/dev0-stores/dev0-stores|stores to the expansion port, so it needs a console with nothing in it, and the pinned ones have a cartridge',
     'bus/delay-size-autoinc/delay-size-autoinc|probe: prints what Delay/Size bit 13 does to split accesses, no verdict',
     'cpu/bcc-narrow/bcc-narrow|probe: prints BCC narrow-read results, no verdict',
     'cpu/bcc-store/bcc-store|probe: prints where each BCC/IsC store goes, no verdict',
@@ -273,12 +348,15 @@ const SKIPS = [
     'psyqo/cdrom-status/cdrom-status|opens and closes the lid from the emulator (setup.lua)',
     'tooling/profiler/profiler|fixture for the emulator call-path profiler, checks nothing itself, no hardware verdict',
 ];
-for (const d of ['bank-probe', 'clut-y-fold', 'display-area-y', 'drawing-area-y', 'drawing-offset-y', 'fast-fill-h-quirk', 'fast-fill-y',
-                 'gp1-09-matrix', 'primitives-cross', 'transfer-h-quirk', 'vram-blit-y', 'vram-transfers-y']) {
+for (const d of ['display-area-y', 'fast-fill-h-quirk', 'fast-fill-y', 'gp1-09-matrix']) {
     SKIPS.push(`gpu/2mb-vram/${d}/${d}|probe for 2MB-VRAM hardware: loops forever, no verdict`);
 }
-for (const d of ['gate-flip-queued', 'texpage-upper', 'transfer-wrap-y']) {
+for (const d of ['drawing-area-y', 'drawing-offset-y', 'gate-flip-queued', 'primitives-cross', 'texpage-upper',
+                 'transfer-h-quirk', 'transfer-wrap-y', 'vram-blit-y', 'vram-transfers-y']) {
     SKIPS.push(`gpu/2mb-vram/${d}/${d}|needs 2MB-VRAM hardware, the pinned consoles have 1MB`);
+}
+for (const d of ['bank-probe', 'clut-y-fold']) {
+    SKIPS.push(`gpu/2mb-vram/${d}/${d}|only reports whether there is a second VRAM bank, and the pinned consoles have 1MB`);
 }
 
 // Ticket failure codes that say nothing about the program. The lower-case
@@ -348,11 +426,12 @@ function summarize(results) {
     const infra = count('infra');
     const passed = count('pass').length;
     const names = (list) => list.map((r) => r.name).join(' ');
+    const lost = infra.length ? `, ${infra.length} without a result` : '';
     let state = 'success';
     let description = `${passed}/${results.length} passed on ${REVISION}`;
     if (fails.length) {
         state = 'failure';
-        description = `${fails.length} failed: ${names(fails)}`;
+        description = `${fails.length} failed${lost}: ${names(fails)}`;
     } else if (infra.length) {
         state = 'error';
         // Count each distinct cause: one stuck ticket must not label the rest.
@@ -373,12 +452,36 @@ function summarize(results) {
 }
 
 function hwtest(args) {
-    const out = execFileSync('npx', [...CLI, ...args, '--json'], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'inherit'],
-        maxBuffer: 64 * 1024 * 1024,
-    });
-    return JSON.parse(out);
+    try {
+        return JSON.parse(execFileSync('npx', [...CLI, ...args, '--json'], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            maxBuffer: 64 * 1024 * 1024,
+            timeout: 150 * 1000,
+        }));
+    } catch (e) {
+        if (e.stderr) process.stderr.write(e.stderr);
+        // "error: <code>: <message>" is an answer. "error: fetch failed" is none.
+        const code = /^error: (\w+):/m.exec(e.stderr || '');
+        e.code = code ? code[1] : 'no answer';
+        throw e;
+    }
+}
+
+// Whether the same request would end the same way again.
+function isRefusal(code) {
+    return /^(auth_|forbidden|invalid|unknown_|http_4|E[A-Z]+$)/.test(code);
+}
+
+async function submit(args, deadline) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return hwtest(args);
+        } catch (e) {
+            if (attempt === SUBMIT_ATTEMPTS || isRefusal(e.code) || Date.now() > deadline) throw e;
+            await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+        }
+    }
 }
 
 function listed(root) {
@@ -419,6 +522,12 @@ async function run(argv) {
         if (argv[i] === '--out') out = argv[++i];
         else only.push(argv[i]);
     }
+    const names = new Set(TESTS.map((t) => t.split(';')[0]));
+    const unknown = only.filter((name) => !names.has(name));
+    if (unknown.length) {
+        console.error(`not in TESTS: ${unknown.join(' ')}`);
+        process.exit(2);
+    }
     const problems = only.length ? [] : listed('tests');
     problems.forEach((p) => console.log(p));
     if (problems.length) {
@@ -441,14 +550,21 @@ async function run(argv) {
     };
     const key = `${process.env.GITHUB_SHA || 'local'}-${process.env.GITHUB_RUN_ID || Date.now()}-${process.env.GITHUB_RUN_ATTEMPT || 1}`;
 
+    const start = Date.now();
     const results = [];
+    let without = 0;
     for (const [name, exe, feature] of tests) {
+        if (without >= GIVE_UP_AFTER || Date.now() > start + SUBMIT_MS) {
+            results.push({ name, kind: 'infra', state: 'error', detail: 'not submitted' });
+            continue;
+        }
         const args = ['submit', '--exe', `tests/${exe}.ps-exe`, '--manifest', jobFile(feature), '--pool', 'ps1',
                       '--exclude-feature', 'flaky', '--priority', 'CI', '--run-seconds', String(RUN_SECONDS),
                       '--total-seconds', String(TOTAL_SECONDS), '--idempotency-key', `${key}-${name}`];
         console.log(`hwtest ${args.join(' ')}`);
         try {
-            const submitted = hwtest(args);
+            const submitted = await submit(args, start + SUBMIT_MS);
+            without = 0;
             const required = ((submitted.jobSpec || {}).capabilityRequest || {}).requiredFeatures || [];
             if (feature && !required.includes(feature)) {
                 // Not graded as the test's result: it may be running on the wrong console.
@@ -459,16 +575,22 @@ async function run(argv) {
             results.push({ name, ticketId: submitted.ticket.ticketId });
             console.log(`${name}: ${submitted.ticket.ticketId}${feature ? ` (${feature})` : ''}`);
         } catch (e) {
-            results.push({ name, kind: 'infra', state: 'error', detail: `submit failed: ${e.message.split('\n')[0]}` });
+            without++;
+            results.push({ name, kind: 'infra', state: 'error', detail: `submit failed (${e.code})` });
         }
     }
 
     // The ticket is the durable handle, not the client: poll its state until
     // terminal. TOTAL_SECONDS bounds it on the farm side (queue_timeout); the
     // extra margin here covers the coordinator's own reaping.
-    const deadline = Date.now() + (TOTAL_SECONDS + 600) * 1000;
+    const deadline = Math.min(Date.now() + (TOTAL_SECONDS + 600) * 1000, start + RUN_MS);
     for (const r of results) {
         if (!r.ticketId || r.kind) continue;
+        // Out of time: one look at each ticket, as long as the farm answers.
+        if (Date.now() > start + RUN_MS * 1.08) {
+            Object.assign(r, { kind: 'infra', state: 'error', detail: 'out of time' });
+            continue;
+        }
         let ticket;
         for (;;) {
             try {
@@ -503,9 +625,62 @@ async function run(argv) {
     const summary = summarize(results);
     fs.writeFileSync(out, JSON.stringify({ summary, results }, null, 2));
     console.log(`\n${summary.state}: ${summary.description}`);
+    // The nightly job runs without names and reads the results file; a
+    // nonzero exit there would fail its step.
+    if (only.length && summary.state !== 'success') process.exitCode = 1;
 }
 
-module.exports = { classify, summarize, listed, refusal, TESTS, SKIPS, REVISION };
+const OUTAGE_TITLE = 'hwfarm nightly: no full result';
+
+// Whether tests had no result, from the status of a run: summarize() above.
+function isPartial({ state, description }) {
+    return state === 'error' || /^\d+ failed, \d+ without a result/.test(description);
+}
+
+// A status reaches nobody, so the second night in a row with tests without a
+// result opens an issue, each night after that comments on it, and a night with
+// all results closes it. Called for main only, with the summary of this run.
+async function reportOutage({ github, context, summary }) {
+    const repo = context.repo;
+    const nights = [{ url: runUrl(context, context.runId), sha: context.sha, ...summary }];
+    if (isPartial(summary)) {
+        const runs = await github.rest.actions.listWorkflowRuns({ ...repo, workflow_id: 'hwfarm.yml', branch: 'main',
+            status: 'completed', per_page: 20 });
+        for (const past of runs.data.workflow_runs) {
+            if (past.id === context.runId) continue;
+            const url = runUrl(context, past.id);
+            const statuses = await github.rest.repos.listCommitStatusesForRef({ ...repo, ref: past.head_sha, per_page: 100 });
+            // The newest is first. A run that found a result already there has none.
+            const status = statuses.data.find((s) => s.context === 'hwfarm/ps1' && s.target_url === url && s.state !== 'pending');
+            if (!status) continue;
+            if (!isPartial(status)) break;
+            nights.push({ url, sha: past.head_sha, state: status.state, description: status.description });
+        }
+    }
+    const open = await github.rest.issues.listForRepo({ ...repo, state: 'open', creator: 'github-actions[bot]', per_page: 100 });
+    const issue = open.data.find((i) => i.title === OUTAGE_TITLE);
+    const line = (n) => `- [${n.sha.slice(0, 12)}](${n.url}): ${n.description}`;
+    if (!isPartial(summary)) {
+        if (!issue) return 'nothing';
+        await github.rest.issues.createComment({ ...repo, issue_number: issue.number, body: `Every test has a result again.\n\n${line(nights[0])}` });
+        await github.rest.issues.update({ ...repo, issue_number: issue.number, state: 'closed' });
+        return 'closed';
+    }
+    if (issue) {
+        await github.rest.issues.createComment({ ...repo, issue_number: issue.number, body: line(nights[0]) });
+        return 'commented';
+    }
+    if (nights.length < 2) return 'first night';
+    await github.rest.issues.create({ ...repo, title: OUTAGE_TITLE,
+        body: `The last ${nights.length} runs of the hardware farm did not give a result for every test:\n\n${nights.map(line).join('\n')}` });
+    return 'opened';
+}
+
+function runUrl(context, id) {
+    return `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${id}`;
+}
+
+module.exports = { classify, summarize, listed, refusal, reportOutage, TESTS, SKIPS, REVISION };
 
 if (require.main === module) {
     const [cmd, ...rest] = process.argv.slice(2);

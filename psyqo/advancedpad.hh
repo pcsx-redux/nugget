@@ -44,8 +44,17 @@ namespace psyqo {
 
 class AdvancedPad {
   public:
+    /**
+     * @brief The pads: 1 and 2 are the controller ports, a to d the slots of a
+     * multitap.
+     *
+     * @details A pad plugged directly in a port is `Pad1a` or `Pad2a`.
+     */
     enum class Pad : unsigned { Pad1a, Pad1b, Pad1c, Pad1d, Pad2a, Pad2b, Pad2c, Pad2d };
 
+    /**
+     * @brief The buttons of a pad.
+     */
     enum Button {
         Select = 0,
         L3 = 1,
@@ -65,26 +74,38 @@ class AdvancedPad {
         Square = 15,
     };
 
+    /**
+     * @brief The types of controllers, as `getPadType` returns them.
+     */
     enum PadType : uint8_t {
-        Mouse = 0x12,           // (two button mouse)
-        NegCon = 0x23,          // (steering twist/wheel/paddle)
-        KonamiLightgun = 0x31,  // (IRQ10-type)
-        DigitalPad = 0x41,      // (or analog pad/stick in digital mode; LED=Off)
-        AnalogStick = 0x53,     // (or analog pad in "flight mode"; LED=Green)
-        NamcoLightGun = 0x63,   // (Cinch-type)
-        AnalogPad = 0x73,       // (in normal analog mode; LED=Red)
-        Multitap = 0x80,        // (multiplayer adaptor) (when activated)
-        JogCon = 0xe3,          // (steering dial)
-        FishingCon = 0xe5,      // (fishing rod)
-        ConfigMode = 0xf3,      // (when in config mode; see rumble command 43h)
-        None = 0xff             // (no controller connected, pins floating High-Z)
+        Mouse = 0x12,           ///< Two button mouse.
+        NegCon = 0x23,          ///< Steering twist/wheel/paddle.
+        KonamiLightgun = 0x31,  ///< IRQ10-type.
+        DigitalPad = 0x41,      ///< Or analog pad/stick in digital mode; LED=Off.
+        AnalogStick = 0x53,     ///< Or analog pad in "flight mode"; LED=Green.
+        NamcoLightGun = 0x63,   ///< Cinch-type.
+        AnalogPad = 0x73,       ///< In normal analog mode; LED=Red.
+        Multitap = 0x80,        ///< Multiplayer adaptor, when activated.
+        JogCon = 0xe3,          ///< Steering dial.
+        FishingCon = 0xe5,      ///< Fishing rod.
+        ConfigMode = 0xf3,      ///< When in config mode; see rumble command 43h.
+        None = 0xff             ///< No controller connected, pins floating High-Z.
     };
 
+    /**
+     * @brief What the event callback receives.
+     */
     struct Event {
         enum { PadConnected, PadDisconnected, ButtonPressed, ButtonReleased } type;
-        Pad pad;
-        Button button;
+        Pad pad;        ///< The pad it is about.
+        Button button;  ///< Only set for `ButtonPressed` and `ButtonReleased`.
     };
+
+    /**
+     * @brief How many ports are polled per frame: one with `Normal`, both with
+     * `Fast`.
+     */
+    enum class PollingMode { Normal, Fast };
 
     /**
      * @brief Initializes the pads.
@@ -94,12 +115,11 @@ class AdvancedPad {
      * The `mode` parameter can be used to indicate whether the ports
      * should be polled one at a time, or both at once. The default is
      * `PollingMode::Normal`, which will poll one port per frame. The
-     * `PollingMode::Fast` mode will poll all ports at once each frame,
+     * `PollingMode::Fast` mode will poll both ports each frame,
      * which can reduce input lag, but will also increase the CPU usage.
      *
      * @param mode The polling mode to use.
      */
-    enum class PollingMode { Normal, Fast };
     void initialize(PollingMode mode = PollingMode::Normal);
 
     /**
@@ -112,6 +132,29 @@ class AdvancedPad {
      * @param mode The polling mode to use.
      */
     void setPollingMode(PollingMode mode) { m_portsToProbeByVSync = mode == PollingMode::Normal ? 1 : 2; }
+
+    /**
+     * @brief Makes the pads default to analog mode.
+     *
+     * @details A DualShock starts in digital mode, and its sticks do nothing
+     * until its Analog button is pushed. After this call, each pad is switched
+     * to analog mode once: the ones that are connected now, and any other when
+     * it gets connected. Nothing is sent to the pads if this is never called.
+     * It can be called at any time, before or after `initialize`.
+     *
+     * The player can still use the Analog button, and the pad then stays in the
+     * mode they chose until it is unplugged. A pad resets itself to digital mode
+     * when it isn't polled for a few seconds, during a long load for example. It
+     * is switched again then, unless the player had chosen digital mode.
+     *
+     * The switch takes a few polls, so a pad is still seen in digital mode for
+     * some frames after it was connected: check `hasAnalog` when reading the
+     * sticks, and not only once. Pads without a software switch stay as they are.
+     *
+     * @param enabled Whether to do this. `false` only stops it for the pads that
+     * weren't switched yet, and doesn't put the others back in digital mode.
+     */
+    void defaultToAnalog(bool enabled = true);
 
     /**
      * @brief Sets the event callback function.
@@ -167,7 +210,8 @@ class AdvancedPad {
      * index 1: For analog pads: RightJoyY (00h=Up, 80h=Center, FFh=Down), mouse: Y-axis
      * index 2: For analog pads: LeftJoyX (00h=Left, 80h=Center, FFh=Right)
      * index 3: For analog pads: LeftJoyY (00h=Up, 80h=Center, FFh=Down)
-     * indices 4 to 7: further device-specific samples, 0 on devices that do not report them
+     * indices 4 to 7: further device-specific samples.
+     * What the device does not report reads as FFh.
      *
      * @param pad The pad to query.
      * @param index The index of the Analog Input(adc#).
@@ -184,7 +228,7 @@ class AdvancedPad {
      *
      * @details A low level call which returns the halfword value for the requested index of the given pad index.
      * It is recommended to use the higher level functions instead.
-     * index 0: pad type << 8 | connected(0 = connected, ffh = disconnected)
+     * index 0: pad type << 8 | connected(0 = connected, anything else = disconnected)
      * index 1: button state
      * index 2: analog input 1 << 8 | analog input 0
      * index 3: analog input 3 << 8 | analog input 2
@@ -199,6 +243,14 @@ class AdvancedPad {
     uint16_t getHalfword(Pad pad, unsigned int index) const { return m_padData[toUnderlying(pad)].packed[index % 4]; }
 
     /**
+     * @brief Returns the number of bus polls completed so far.
+     *
+     * @details A poll can be deferred while a memory card transfer holds the
+     * bus; this count only moves when the pad data was actually refreshed.
+     */
+    uint32_t pollCount() const { return m_pollCount; }
+
+    /**
      * @brief Returns the type of the pad.
      *
      * @details Known pad types are defined in the PadType enum, returns 0xff if no pad is connected.
@@ -208,18 +260,13 @@ class AdvancedPad {
      * @param pad The pad to query.
      * @return The type of the pad.
      */
-    /**
-     * @brief Returns the number of bus polls completed so far.
-     *
-     * @details A poll can be deferred while a memory card transfer holds the
-     * bus; this count only moves when the pad data was actually refreshed.
-     */
-    uint32_t pollCount() const { return m_pollCount; }
-
     uint8_t getPadType(Pad pad) const { return m_padData[toUnderlying(pad)].padType; }
 
     /**
      * @brief Checks if the specified pad can do analog.
+     *
+     * @details This is about the current mode: a pad with sticks which is in
+     * digital mode cannot. Types that are not known count as analog.
      *
      * @param pad The pad to query.
      * @return true if the pad can do analog, false otherwise.
@@ -262,11 +309,25 @@ class AdvancedPad {
 #endif
     };
 
+    // Where defaultToAnalog is with a pad.
+    enum class AnalogState : uint8_t {
+        Requested,  // To be switched, whatever its state.
+        Absent,     // To be switched when it gets connected.
+        Enter,      // Got the command to enter configuration mode.
+        Set,        // Got the command to go to analog mode.
+        Leave,      // Got the command to leave configuration mode.
+        Digital,    // Done, and it was last seen in digital mode.
+        Analog,     // Done, and it was last seen in analog mode.
+    };
+
+    AnalogState updateAnalogState(unsigned padIndex, uint8_t idHi);
+    void updateAnalog(uint8_t port, bool multitap, const uint8_t (&idHi)[4]);
+    unsigned sendCommand(uint8_t port, const uint8_t (&command)[5]);
     void configurePort(uint8_t port);
 
     void flushRxBuffer();
     uint8_t outputDefault(unsigned ticks);
-    uint8_t outputMultitap(unsigned ticks);
+    uint8_t outputMultitap(unsigned ticks, bool requestAll);
     void processChanges(Pad pad);
     void readPad();
     void pollBus();
@@ -292,9 +353,16 @@ class AdvancedPad {
     };
     uint8_t m_portToProbe = 0;
     uint8_t m_portsToProbeByVSync = 0;
+    bool m_defaultToAnalog = false;
+    bool m_analogUsed = false;
+    // Set when the multitap of a port was told to answer as a single pad next.
+    bool m_multitapReleased[2] = {false, false};
+    AnalogState m_analogState[8] = {};
 };
 
-// prefix increment operator
+/**
+ * @brief Moves to the next pad. `Pad1a` follows `Pad2d`.
+ */
 inline psyqo::AdvancedPad::Pad& operator++(psyqo::AdvancedPad::Pad& pad) {
     return pad = static_cast<psyqo::AdvancedPad::Pad>((toUnderlying(pad) + 1) & 7);
 }
@@ -306,7 +374,9 @@ inline psyqo::AdvancedPad::Pad operator++(psyqo::AdvancedPad::Pad& pad, int) {
     return copy;
 }
 
-// prefix decrement operator
+/**
+ * @brief Moves to the previous pad. `Pad2d` comes before `Pad1a`.
+ */
 inline psyqo::AdvancedPad::Pad& operator--(psyqo::AdvancedPad::Pad& pad) {
     return pad = static_cast<psyqo::AdvancedPad::Pad>((toUnderlying(pad) - 1) & 7);
 }

@@ -65,6 +65,7 @@ int __attribute__((section(".ramtext"))) setSIO0AutoAck(int value) {
 }
 
 void busyloop(int count);
+int waitForAck();
 
 /* A lot of the code in the readPad function is horrifyingly nonsensical.
    There's constructs that I can hypothetically reproduce in plain-C,
@@ -95,8 +96,10 @@ static void __attribute__((section(".ramtext"))) padAbort(int pad) {
     uint8_t* padBuffer = *padBufferPtr;
     padBuffer[0] = 0xff;
 
-    if (s_disable_slotChangeOnAbort) {
-        SIOS[0].ctrl = SIO_CTRL_DTR | (pad ? SIO_CTRL_PORTSEL : 0x0000);
+    // The retail kernel selects the other port for a moment. Some games patch
+    // that out.
+    if (!s_disable_slotChangeOnAbort) {
+        SIOS[0].ctrl = SIO_CTRL_DTR | (pad ? 0x0000 : SIO_CTRL_PORTSEL);
         busyloop(10);
     }
     SIOS[0].ctrl = 0;
@@ -124,12 +127,9 @@ static uint32_t __attribute__((section(".ramtext"))) readPad(int pad) {
     SIOS[0].fifo;  // throw away
     busyloop(40);
 
-    int cyclesWaited = 0;
-    while (!(IREG & IRQ_CONTROLLER)) {
-        if (cyclesWaited++ > 0x50) {
-            padAbort(pad);
-            return 0xffff;  // is this return actually a int16_t maybe?
-        }
+    if (!waitForAck()) {
+        padAbort(pad);
+        return 0xffff;  // is this return actually a int16_t maybe?
     }
 
     SIOS[0].fifo = 0x42;
@@ -143,12 +143,9 @@ static uint32_t __attribute__((section(".ramtext"))) readPad(int pad) {
     fifoBytes &= 0x0f;
     if (!fifoBytes) fifoBytes = 0x10;
 
-    cyclesWaited = 0;
-    while (!(IREG & IRQ_CONTROLLER)) {
-        if (cyclesWaited++ > 0x50) {
-            padAbort(pad);
-            return 0xffff;
-        }
+    if (!waitForAck()) {
+        padAbort(pad);
+        return 0xffff;
     }
 
     SIOS[0].fifo = 0;
@@ -165,12 +162,9 @@ static uint32_t __attribute__((section(".ramtext"))) readPad(int pad) {
     }
 
     while (fifoBytes--) {
-        cyclesWaited = 0;
-        while (!(IREG & IRQ_CONTROLLER)) {
-            if (cyclesWaited++ > 0x50) {
-                padAbort(pad);
-                return 0xffff;
-            }
+        if (!waitForAck()) {
+            padAbort(pad);
+            return 0xffff;
         }
 
         // Test is reversed in retail, resulting in reading pointer 0x0001 + 2 * n
@@ -180,7 +174,6 @@ static uint32_t __attribute__((section(".ramtext"))) readPad(int pad) {
         SIOS[0].ctrl |= SIO_CTRL_ERRRES;
         IREG = ~IRQ_CONTROLLER;
 
-        cyclesWaited = 0;
         while (!(SIOS[0].stat & SIO_STAT_RXRDY)) {
             if (!(IREG & IRQ_CONTROLLER)) continue;
             while (!(SIOS[0].stat & SIO_STAT_RXRDY));
@@ -190,12 +183,9 @@ static uint32_t __attribute__((section(".ramtext"))) readPad(int pad) {
 
         padBuffer[2] = SIOS[0].fifo;
 
-        cyclesWaited = 0;
-        while (!(IREG & IRQ_CONTROLLER)) {
-            if (cyclesWaited++ > 0x50) {
-                padAbort(pad);
-                return 0xffff;
-            }
+        if (!waitForAck()) {
+            padAbort(pad);
+            return 0xffff;
         }
 
         // Test is reversed in retail, resulting in reading pointer 0x0002 + 2 * n
@@ -225,7 +215,7 @@ uint8_t g_mcFlags[2];
 int g_mcOperation;
 struct HandlerInfo g_mcHandlerInfo;
 static int s_mcInitializedAlready = 0;
-int g_skipErrorOnNewCard;
+uint8_t g_skipErrorOnNewCard;
 int g_mcFastTrackActive = 0;
 uint8_t* g_mcFastTrackOperationPtr = NULL;
 uint8_t* g_mcFastTrackBuffer = NULL;
@@ -271,8 +261,8 @@ static void __attribute__((section(".ramtext"))) mcHandler(int v) {
             sysDeqIntRP(1, &g_mcHandlerInfo);
             IREG = ~IRQ_CONTROLLER;
             IMASK &= ~IRQ_CONTROLLER;
+            mcEndNewCard(g_mcPortFlipping);
             if (g_mcGotError) break;
-            g_skipErrorOnNewCard = 0;
             g_mcFlags[g_mcPortFlipping] = 1;
             g_mcLastPort = g_mcPortFlipping;
             syscall_buLowLevelOpCompleted();
@@ -281,8 +271,8 @@ static void __attribute__((section(".ramtext"))) mcHandler(int v) {
         default:
             g_mcActionInProgress = 0;
             SIOS[0].ctrl = 0;
+            mcEndNewCard(g_mcPortFlipping);
             if (!g_mcGotError) {
-                g_skipErrorOnNewCard = 0;
                 g_mcFlags[g_mcPortFlipping] = 0x21;
                 g_mcLastPort = g_mcPortFlipping;
                 syscall_buLowLevelOpError1();
@@ -310,7 +300,7 @@ static void __attribute__((section(".ramtext"))) firstStageCardAction() {
         IREG = ~IRQ_CONTROLLER;
         IMASK &= ~IRQ_CONTROLLER;
         SIOS[0].ctrl = 0;
-        g_skipErrorOnNewCard = 0;
+        mcEndNewCard(g_mcPortFlipping);
         g_mcFlags[g_mcPortFlipping] = 0x11;
         g_mcLastPort = g_mcPortFlipping;
         syscall_buLowLevelOpError2();
@@ -401,6 +391,7 @@ int __attribute__((section(".ramtext"))) startPad() {
     setSIO0AutoAck(1);
     setTimerAutoAck(3, 0);
     leaveCriticalSection();
+    return 1;
 }
 
 void __attribute__((section(".ramtext"))) stopPad() {
@@ -460,7 +451,10 @@ int __attribute__((section(".ramtext"))) stopCard() {
     return 1;
 }
 
-void mcAllowNewCard() { g_skipErrorOnNewCard = 1; }
+// This is for the next command, and there is no telling which slot that is for.
+// But it is not for a slot with a command in progress, where it would hide that
+// the write before failed, or that this is another card now.
+void mcAllowNewCard() { g_skipErrorOnNewCard = (g_mcFlags[0] & 1) | ((g_mcFlags[1] & 1) << 1); }
 
 int mcReadSector(int deviceId, int sector, uint8_t* buffer) {
     int port = deviceId < 0 ? deviceId + 15 : deviceId;
@@ -469,7 +463,7 @@ int mcReadSector(int deviceId, int sector, uint8_t* buffer) {
     if ((g_mcFlags[port] & 1) == 0) return 0;
     if ((sector < 0) || (sector > 0x400)) return 0;
 
-    g_mcOperation = 0;
+    // Not g_mcOperation: the other slot can be in the middle of a transfer.
     g_mcDeviceId[port] = deviceId;
     g_mcUserBuffers[port] = buffer;
     g_mcHandlers[port] = mcReadHandler;
@@ -486,7 +480,6 @@ int mcWriteSector(int deviceId, int sector, uint8_t* buffer) {
     if ((g_mcFlags[port] & 1) == 0) return 0;
     if ((sector < 0) || (sector > 0x400)) return 0;
 
-    g_mcOperation = 0;
     g_mcDeviceId[port] = deviceId;
     g_mcUserBuffers[port] = buffer;
     g_mcHandlers[port] = mcWriteHandler;
@@ -502,12 +495,11 @@ int cardInfoInternal(int deviceId) {
 
     if ((g_mcFlags[port] & 1) == 0) return 0;
 
-    g_mcOperation = 0;
     g_mcDeviceId[port] = deviceId;
     g_mcUserBuffers[port] = NULL;
     g_mcHandlers[port] = mcInfoHandler;
     g_mcSector[port] = 0;
-    g_mcFlags[port] = 0;
+    g_mcFlags[port] = 8;
 
     return 1;
 }

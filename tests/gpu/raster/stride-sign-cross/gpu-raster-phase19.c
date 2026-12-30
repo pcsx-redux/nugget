@@ -24,11 +24,11 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 19.
+// PS1 GPU rasterizer edge-behavior characterization suite: stride-sign-cross.
 //
-// Affine UV stride-sign + cross-axis diagnostic. Phase-18 confirmed
+// Affine UV stride-sign + cross-axis diagnostic. stride-sweep confirmed
 // the +0x8000 half-LSB bias is uniform across per-axis stride
-// magnitude when the stride is positive and axis-aligned. Phase-19
+// magnitude when the stride is positive and axis-aligned. This test
 // asks two follow-up questions hardware needs to answer before the
 // rasterizer fix can be designed:
 //
@@ -37,7 +37,7 @@ SOFTWARE.
 //   Q2. Does the bias apply per-axis independently when stride is
 //       CROSS-AXIS (rotated UV, dU/dy != 0 or dV/dx != 0)?
 //
-// Six triangle families, identical 10x10 screen footprint to phase-18
+// Six triangle families, identical 10x10 screen footprint to stride-sweep
 // so the same probe positions (vertex, top-near, left-near, interior,
 // top-far) re-use the bias-axis discrimination:
 //
@@ -48,7 +48,7 @@ SOFTWARE.
 //   T_CROSS_45_K05: 45-degree UV rotation, mild
 //   T_CROSS_90_K16: 90-degree UV rotation, stretched (dU/dy = dV/dx = 1.6)
 //
-// Each probed at 5 fixed screen positions (same as phase-18). 30
+// Each probed at 5 fixed screen positions (same as stride-sweep). 30
 // tests total. All probes inside the triangle for every family.
 // Probe predictions seeded under "uniform +0x8000 bias, independent
 // per axis" - hardware run validates or surfaces deviations.

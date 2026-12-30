@@ -24,10 +24,10 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 9.
+// PS1 GPU rasterizer edge-behavior characterization suite: texture-window-8-15.
 //
 // Texture window (GP0(E2)) coverage at 8-bit and 15-bit depths.
-// Phase-4b already verified the formula on the 4-bit CLUT path; this
+// texture-basic already verified the formula on the 4-bit CLUT path; this
 // is mechanical fill-in for the other two depths.
 //
 // Sampling formula (psx-spx):

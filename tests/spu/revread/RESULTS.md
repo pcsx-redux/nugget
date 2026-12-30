@@ -1,4 +1,4 @@
-# spu-revread results
+# revread results
 
 SCPH-1001, 2026-10-07, I2S tap on the final mix (BCLK/DATO/LRCK at 16 MHz), one
 capture window per arm. Left is the louder channel (vLOUT 0x4000, vROUT 0x2000).
@@ -17,6 +17,5 @@ not written: the pattern is unchanged 7 seconds later, and with these
 coefficients a write stores zero, which would clear it within one pass (186 ms).
 Once bit 7 is set the output drops to zero.
 
-Redux at 4f0956d8: silent in ARM1A/ARM1B. With grumpycoders/pcsx-redux#2239
-applied it plays the pattern at the same level (L RMS 3957), normalized
+PCSX-Redux with grumpycoders/pcsx-redux#2239 plays the pattern at the same level (L RMS 3957), normalized
 correlation 0.962 against silicon; about half the samples match exactly.

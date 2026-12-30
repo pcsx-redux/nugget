@@ -26,7 +26,7 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-12 expected ABR blend values. Predictions below use the
+// Expected ABR blend values. Predictions below use the
 // documented psx-spx 8-bit-space formulas:
 //   ABR=0: out8 = (B8 + F8) / 2
 //   ABR=1: out8 = min(B8 + F8, 255)
@@ -35,8 +35,6 @@ SOFTWARE.
 // out5 = out8 >> 3. B8 = B5 << 3 (re-expanded from 5-bit). F8 = F5
 // << 3 (the command-color is sent at 5-bit-boundary alignment by
 // cmdR5() so F8 = F5 * 8 exactly).
-//
-// All placeholders HW_TODO; first hardware run captures truth.
 
 #include "raster-helpers.h"
 
@@ -131,10 +129,8 @@ SOFTWARE.
 //   ABR=3: 128 + 32/4 = 136 -> R5=17.
 // G-channel: B_G=0, F_G=27*8=216.
 //   ABR=0: (0+216)/2 = 108 -> G5=13. Output bits: 13<<5 = 0x01A0.
-//   Hmm, but B=16 in our pre-fill is R-only (G8=0, B8=0). So the G/B
-//   channels start at 0. The texture brings G=27 and B=0 into the
-//   mix. Predict each channel separately and compose. This gets
-//   complex; HW_TODO placeholders + capture truth.
+//   The pre-fill is R-only, so G and B of the background are 0. Each channel
+//   is computed on its own.
 // ============================================================================
 
 // HARDWARE FINDING (verified 2026-05-16): the texel's bit-15 mask is

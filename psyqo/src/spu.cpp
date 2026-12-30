@@ -92,10 +92,12 @@ void psyqo::SPU::dmaWrite(const uint32_t spuAddress, const void* ramAddress, con
     Kernel::waitForStatus<uint32_t>(1 << 24, 0 << 24, &DMA_CTRL[DMA_SPU].CHCR);
     // CHCR clears before the SPU has written the tail of the transfer into
     // sound RAM, and leaving write mode before then drops the tail. SPUSTAT
-    // bit 7 rises once the tail has landed, but a short transfer can finish
-    // before the bit from the previous one has dropped, so wait for it to go
-    // low, then high. Both waits are bounded: emulators may never set it.
-    for (unsigned i = 0; i < 65536 && (SPU_STATUS & 0x0080) != 0; i++);
+    // bit 7 is low while data waits to be written, but it only changes at the
+    // end of a sample, every 768 cycles, so give it time to go low first. It
+    // never does for a transfer that is over before that: one of 16 bytes
+    // takes a quarter of a sample. 64 reads take a little over two samples. The second
+    // wait is bounded as emulators may never set the bit.
+    for (unsigned i = 0; i < 64 && (SPU_STATUS & 0x0080) != 0; i++);
     for (unsigned i = 0; i < 65536 && (SPU_STATUS & 0x0080) == 0; i++);
     SPU_CTRL &= ~(0b11 << 4);
 }
@@ -223,7 +225,7 @@ void psyqo::SPU::initialize() {
     SPU_VOL_EXT_RIGHT = 0;
     SPU_RAM_DTC = 4;
 
-    SPU_CTRL = 1 << 15 | 1 << 14 | 1 << 6;
+    SPU_CTRL = 1 << 15 | 1 << 14;
 
     dmaWrite(DUMMY_SAMPLE_POSITION, &DUMMY_SAMPLE, sizeof(DUMMY_SAMPLE));
 

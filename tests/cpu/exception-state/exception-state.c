@@ -232,9 +232,53 @@ CESTER_MAYBE_TEST(other_cause_ce, exception_state,
     cester_assert_uint_eq(0, s_bad);
 )
 
+// Cause.BT says whether the branch that owns the slot was taken, as it was when
+// the branch ran: a link, or a load that lands in the slot, doesn't count. A
+// branch can sit in the slot of another one, taken or not, and then the slot
+// is its own.
+CESTER_TEST(branch_taken_bit, exception_state,
+    enum { LINK = 1, LOAD = 2 };
+    static const struct { uint32_t branch, second; unsigned want, how; } arms[] = {
+        {OP_BEQ(0, 0, 6), 0, 0xc, 0}, {OP_BNE(0, 0, 6), 0, 0x8, 0},
+        {OP_J, 0, 0xc, 0}, {OP_JR(A1), 0, 0xc, 0},
+        // bltzal and bgezal of ra, which is 1 before the link
+        {OP_I(1, RA, 16, 6), 0, 0x8, LINK}, {OP_I(1, RA, 17, 6), 0, 0xc, LINK},
+        // t0 is 0, with a load of 1 on its way
+        {OP_BEQ(T0, 0, 6), 0, 0xc, LOAD}, {OP_BNE(T0, 0, 6), 0, 0x8, LOAD},
+        // bc0f and bc0t: the condition of cop0 reads as false
+        {0x41000006u, 0, 0xc, 0}, {0x41010006u, 0, 0x8, 0},
+        {OP_BEQ(0, 0, 6), OP_BEQ(0, 0, 4), 0xc, 0}, {OP_BEQ(0, 0, 6), OP_BNE(0, 0, 4), 0x8, 0},
+        {OP_BNE(0, 0, 6), OP_BEQ(0, 0, 4), 0xc, 0}, {OP_BNE(0, 0, 6), OP_BNE(0, 0, 4), 0x8, 0}};
+    s_data[0] = 1;
+    for (unsigned s = 0; s < 2; s++) for (unsigned arm = 0; arm < sizeof(arms) / sizeof(arms[0]); arm++) {
+        uint32_t seg = s_segs[s];
+        begin();
+        s_before.bd = !(arms[arm].want & 4);
+        s_trap.t0 = 0;
+        s_trap.in[0] = (uint32_t)s_data;
+        s_trap.in[1] = at(seg, 12);
+        nops(3);
+        op(arms[arm].how == LINK ? OP_ADDIU(RA, 0, 1) : OP_NOP);
+        op(arms[arm].how == LOAD ? OP_LW(T0, 0, A0) : OP_NOP);
+        // word 5, with its slot at 6 and its target at 12
+        op(arms[arm].branch == OP_J ? OP_J | ((at(seg, 12) >> 2) & 0x3ffffff) : arms[arm].branch);
+        op(arms[arm].second ? arms[arm].second : OP_SYSCALL);
+        op(OP_SYSCALL);
+        nops(4);
+        op(OP_SYSCALL);
+        nops(8);
+        ret();
+        run(seg);
+        expect("exc", arm, seg, SYS, exc());
+        expect("EPC", arm, seg, at(seg, arms[arm].second ? 6 : 5), s_trap.epc);
+        expect("BD, BT, CE", arm, seg, arms[arm].want, causeTop());
+    }
+    cester_assert_uint_eq(0, s_bad);
+)
+
 // When the fetch itself faults there is no opcode, and CE is from the last one
 // that ran, the one in the slot of the jump. BD is clear.
-CESTER_MAYBE_TEST(fetch_fault_cause_ce, exception_state,
+CESTER_TEST(fetch_fault_cause_ce, exception_state,
     for (unsigned mode = 0; mode < MODES; mode++) for (unsigned kind = 0; kind < 3; kind++)
     for (unsigned slot = 0; slot < 4; slot++) for (unsigned before = 1; before < 4; before++) {
         uint32_t seg = modeSeg(mode);
@@ -304,7 +348,7 @@ CESTER_MAYBE_TEST(dbe_in_delay_slot, exception_state,
 
 // Jumping to the scratchpad is a bus error on the first fetch, through both of
 // its addresses and with SR.SwC set as well. The same words run from RAM.
-CESTER_MAYBE_TEST(scratchpad_not_executable, exception_state,
+CESTER_TEST(scratchpad_not_executable, exception_state,
     volatile uint32_t * spad = (volatile uint32_t *)0x1f800000u;
     static const uint32_t body[3] = {OP_ADDIU(V0, 0, 7), OP_JR(RA), OP_NOP};
     uint32_t saved[3];
@@ -434,7 +478,7 @@ CESTER_MAYBE_TEST(cu2_change_delay, exception_state,
 
 // There is no TLB: its opcodes are reserved instructions, whether or not CU0
 // is set. rfe, encoded next to them, is not.
-CESTER_MAYBE_TEST(tlb_opcodes_reserved, exception_state,
+CESTER_TEST(tlb_opcodes_reserved, exception_state,
     static const uint32_t ops[5] = {0x42000001u, 0x42000002u, 0x42000006u, 0x42000008u, 0x42000010u};
     for (unsigned arm = 0; arm < 10; arm++) {
         begin();
@@ -452,7 +496,7 @@ CESTER_MAYBE_TEST(tlb_opcodes_reserved, exception_state,
 
 // jr and jalr to an address that is not word aligned complete, delay slot and
 // link included; the address error is on the target's fetch.
-CESTER_MAYBE_TEST(misaligned_jump_target, exception_state,
+CESTER_TEST(misaligned_jump_target, exception_state,
     for (unsigned s = 0; s < 2; s++) for (unsigned arm = 0; arm < 8; arm++) {
         begin();
         uint32_t target = at(s_segs[s], 12) + (arm & 3);
@@ -472,6 +516,64 @@ CESTER_MAYBE_TEST(misaligned_jump_target, exception_state,
         expect("BadVaddr", arm, s_segs[s], target, s_trap.badv);
         expect("BD", arm, s_segs[s], 0, s_trap.cause >> 31);
     }
+    cester_assert_uint_eq(0, s_bad);
+)
+
+// With a branch in the slot of a jump to an address that can't be fetched, the
+// failed fetch is the delay slot of that branch: BD is set, EPC is the branch.
+CESTER_TEST(branch_in_slot_of_bad_jump, exception_state,
+    static const uint32_t targets[2] = {0x1f800000u, BAD_ADDR};
+    static const uint32_t branches[3] = {OP_BEQ(0, 0, 4), OP_BNE(0, 0, 4), OP_JR(A1)};
+    for (unsigned mode = 0; mode < MODES; mode++) for (unsigned arm = 0; arm < 9; arm++) {
+        uint32_t seg = modeSeg(mode);
+        uint32_t id = (arm << 4) | mode;
+        begin();
+        s_before.bd = 0;
+        uint32_t target = arm / 3 == 2 ? at(seg, 20) + 2 : targets[arm / 3];
+        s_trap.in[0] = target;
+        s_trap.in[1] = at(seg, 28);
+        nops(4);
+        op(OP_JR(A0));
+        op(branches[arm % 3]);
+        while (s_n < 32) op(OP_ADDIU(V1, V1, 1));
+        ret();
+        runMode(mode);
+        ramsyscall_printf("  bad jump %x mode %d: exc %x EPC %08x (branch %08x) Cause %08x BadVaddr %08x\n", target, mode, exc(), s_trap.epc, at(seg, 5), s_trap.cause, s_trap.badv);
+        expect("exc", id, seg, arm / 3 == 2 ? ADEL : IBE, exc());
+        expect("EPC", id, seg, at(seg, 5), s_trap.epc);
+        expect("BD, BT", id, seg, arm % 3 == 1 ? 2 : 3, s_trap.cause >> 30);
+        expect("BadVaddr", id, seg, arm / 3 == 2 ? target : BADV_BEFORE, s_trap.badv);
+    }
+    cester_assert_uint_eq(0, s_bad);
+)
+
+// Code that runs past the end of the 8 MB RAM window, here from the last mirror of
+// 2 MB, faults on 800000h. When that is a delay slot, BD is set and EPC is the branch.
+CESTER_TEST(end_of_ram, exception_state,
+    static const uint32_t last[4] = {OP_NOP, OP_LW(V0, 0, A1), OP_BEQ(0, 0, 4), OP_BNE(0, 0, 4)};
+    volatile uint32_t * const word = (volatile uint32_t *)0xa07ffffcu;
+    uint32_t saved = *word;
+    s_data[0] = NEW;
+    for (unsigned s = 0; s < 2; s++) for (unsigned arm = 0; arm < 4; arm++) {
+        uint32_t target = s_segs[s] | 0x7ffffcu;
+        *word = last[arm];
+        begin();
+        s_before.bd = arm < 2;
+        s_trap.in[0] = target;
+        s_trap.in[1] = (uint32_t)s_data;
+        nops(4);
+        op(OP_JR(A0));
+        op(OP_ADDIU(V0, 0, 5));
+        nops(4);
+        ret();
+        run(s_segs[s]);
+        expect("exc", arm, s_segs[s], IBE, exc());
+        expect("EPC", arm, s_segs[s], arm < 2 ? target + 4 : target, s_trap.epc);
+        expect("BD, BT", arm, s_segs[s], arm < 2 ? 0 : arm == 2 ? 3 : 2, s_trap.cause >> 30);
+        expect("v0", arm, s_segs[s], arm == 1 ? NEW : 5, s_trap.regs[V0]);
+        expect("BadVaddr", arm, s_segs[s], BADV_BEFORE, s_trap.badv);
+    }
+    *word = saved;
     cester_assert_uint_eq(0, s_bad);
 )
 

@@ -113,8 +113,12 @@ class StrStreamAction : public CDRomDevice::Action<StrStreamState> {
         Kernel::assert(device->isIdle(), "StrPlayer: the CD-ROM device is busy");
         m_player = player;
         m_rawLba = 0xfffffff0;
+        m_reading = false;
+        m_error = false;
         registerMe(device);
-        setCallback([player](bool success) { player->cdDone(success); });
+        setCallback([this](bool success) {
+            if (m_player) m_player->cdDone(success);
+        });
         setState(StrStreamState::SETLOC);
         eastl::atomic_signal_fence(eastl::memory_order_release);
         MSF msf(lba + 150);
@@ -123,10 +127,20 @@ class StrStreamAction : public CDRomDevice::Action<StrStreamState> {
         Hardware::CDRom::Command.send(Hardware::CDRom::CDL::SETLOC, bcd[0], bcd[1], bcd[2]);
     }
     // Called from the main loop. The interrupt handler can also decide to pause,
-    // so the state is checked and changed with interrupts off.
-    void requestPause() {
+    // so the state is checked and changed with interrupts off. The drive can
+    // refuse to pause while it seeks to the first sector: before that one is in, the
+    // interrupt handler pauses when it comes, unless told not to wait for it.
+    void requestPause(bool wait) {
         Kernel::fastEnterCriticalSection();
-        if (getState() == StrStreamState::STREAMING) pauseFromISR();
+        if (streaming() && (m_reading || !wait)) pauseFromISR();
+        Kernel::fastLeaveCriticalSection();
+    }
+    // The player stops waiting for the drive. Whatever still comes in only serves to
+    // bring the drive to a stop, and never reaches the player.
+    void abandon() {
+        Kernel::fastEnterCriticalSection();
+        m_player = nullptr;
+        if (streaming()) pauseFromISR();
         Kernel::fastLeaveCriticalSection();
     }
     void pauseFromISR() {
@@ -134,10 +148,13 @@ class StrStreamAction : public CDRomDevice::Action<StrStreamState> {
         Hardware::CDRom::Command.send(Hardware::CDRom::CDL::PAUSE);
     }
     bool dataReady(const CDRomDevice::Response &) override {
-        if (getState() != StrStreamState::STREAMING) {
+        m_reading = true;
+        const bool streaming = getState() == StrStreamState::STREAMING;
+        if (!streaming || stopping()) {
             Hardware::CDRom::Ctrl.throwAway();
             Hardware::CDRom::DataRequest = 0;
             Hardware::CDRom::InterruptControl.throwAway();
+            if (streaming) pauseFromISR();
             return false;
         }
         // The sector cannot be pulled while the MDEC output DMA is moving: on
@@ -193,17 +210,26 @@ class StrStreamAction : public CDRomDevice::Action<StrStreamState> {
         if (lba + 1 >= m_player->m_end) pauseFromISR();
         eastl::atomic_signal_fence(eastl::memory_order_release);
     }
+    // This ends the action, but the state stays until the callback ran.
+    void error(const CDRomDevice::Response &) override { m_error = true; }
     bool complete(const CDRomDevice::Response &) override {
         if (getState() != StrStreamState::PAUSE_ACK) return false;
         setSuccess(true);
         return true;
     }
     bool acknowledge(const CDRomDevice::Response &) override {
-        const StrPlayer::Options &o = m_player->m_options;
+        if (stopping() && getState() < StrStreamState::READS) {
+            // Nothing is being read yet, so there is nothing to pause.
+            setSuccess(true);
+            return true;
+        }
+        // Null only in the states that do not use it.
+        const StrPlayer *player = m_player;
         switch (getState()) {
             case StrStreamState::SETLOC: {
                 // The movie's speed, whole sectors minus sync so the MSF and the
                 // subheader are visible, and XA-ADPCM to the SPU when wanted.
+                const StrPlayer::Options &o = player->m_options;
                 uint8_t mode = 0x20;
                 if (o.doubleSpeed) mode |= 0x80;
                 if (o.audio) mode |= 0x40;
@@ -213,9 +239,10 @@ class StrStreamAction : public CDRomDevice::Action<StrStreamState> {
                 break;
             }
             case StrStreamState::SETMODE:
-                if (o.audio && o.xaFilter) {
+                if (player->m_options.audio && player->m_options.xaFilter) {
                     setState(StrStreamState::SETFILTER);
-                    Hardware::CDRom::Command.send(Hardware::CDRom::CDL::SETFILTER, o.xaFile, o.xaChannel);
+                    Hardware::CDRom::Command.send(Hardware::CDRom::CDL::SETFILTER, player->m_options.xaFile,
+                                                  player->m_options.xaChannel);
                     break;
                 }
                 [[fallthrough]];
@@ -241,9 +268,14 @@ class StrStreamAction : public CDRomDevice::Action<StrStreamState> {
 
   private:
     static constexpr uint32_t c_lbaReach = 64;
-    StrPlayer *m_player = nullptr;
+    // Nobody would take the answer to a command sent after an error.
+    bool streaming() const { return getState() == StrStreamState::STREAMING && !m_error; }
+    bool stopping() const { return !m_player || m_player->m_stopping; }
+    StrPlayer *m_player = nullptr;  // null once it stopped waiting for the drive
     uint32_t m_rawLba = 0;
     bool m_pending = false;
+    bool m_reading = false;  // the first sector came in
+    bool m_error = false;    // the drive answered with an error
 };
 
 }  // namespace psyqo::paths
@@ -324,6 +356,8 @@ bool psyqo::paths::StrPlayer::play(uint32_t lba, uint32_t sectors, const Options
     m_skipFrame = 0xffffffff;
     m_haveRl = m_haveDecoded = m_failed = false;
     m_retries = 0;
+    m_retryLba = lba;
+    m_pauseForced = false;
 
     for (unsigned i = 0; i < 32; i++) {
         s_quantWords[i] = c_quant[(i * 4) & 63] | (c_quant[(i * 4 + 1) & 63] << 8) | (c_quant[(i * 4 + 2) & 63] << 16) |
@@ -422,13 +456,16 @@ void psyqo::paths::StrPlayer::cdDone(bool success) {
         m_stats.readErrors++;
         // A read error in the middle of the movie is retried from where the
         // stream got to; the frame it broke is dropped by the reassembly. One at
-        // the very end is just the drive running off the file.
+        // the very end is just the drive running off the file. Errors a second or
+        // more of movie apart are counted afresh.
+        if (int32_t(m_lastLba - m_retryLba) >= 150) m_retries = 0;
         if ((m_status == Status::PLAYING) && !m_stopping && (m_lastLba + 8 < m_end) && (m_retries < 3)) {
             m_retries++;
+            m_retryLba = m_lastLba;
             s_streamAction.start(&m_cdrom, this, m_lastLba + 1);
             return;
         }
-        if (m_lastLba + 8 < m_end && !m_stopping) m_failed = true;
+        if (cutShort() && !m_stopping) m_failed = true;
     }
     m_cdRunning = false;
 }
@@ -694,13 +731,32 @@ psyqo::paths::StrPlayer::Status psyqo::paths::StrPlayer::frame() {
 }
 
 // If no sector has come in for a few seconds, the drive ran off the end of the
-// file onto something that raises no interrupt (audio sectors, or nothing).
+// file onto something that raises no interrupt (audio sectors, or nothing), or it
+// stopped answering. It gets as long again to pause; after that nothing waits for it.
 void psyqo::paths::StrPlayer::checkStall() {
     if (!m_cdRunning) return;
-    if (m_stopping) return;
-    if (m_gpu.getLiveFrameCount() - m_lastSectorFrame < 3 * m_gpu.getRefreshRate()) return;
+    // Read first: the interrupt handler can move it past an older frame count.
+    const uint32_t last = m_lastSectorFrame;
+    eastl::atomic_signal_fence(eastl::memory_order_acquire);
+    if (m_gpu.getLiveFrameCount() - last < 3 * m_gpu.getRefreshRate()) return;
+    if (m_pauseForced) {
+        s_streamAction.abandon();
+        m_failed = true;
+        m_cdRunning = false;
+        return;
+    }
+    if (cutShort()) m_failed = true;
+    m_pauseForced = true;
+    requestStop(false);
+}
+
+// From here on the interrupt handler takes no more sectors, so m_lastSectorFrame is
+// when the drive was asked to stop.
+void psyqo::paths::StrPlayer::requestStop(bool wait) {
     m_stopping = true;
-    s_streamAction.requestPause();
+    eastl::atomic_signal_fence(eastl::memory_order_seq_cst);
+    m_lastSectorFrame = m_gpu.getLiveFrameCount();
+    s_streamAction.requestPause(wait);
 }
 
 // Stops the MDEC mid-frame and waits for the VRAM upload in flight, which reads
@@ -722,10 +778,10 @@ void psyqo::paths::StrPlayer::abortDecode() {
 
 void psyqo::paths::StrPlayer::stop() {
     if (m_status != Status::PLAYING) return;
-    m_stopping = true;
-    s_streamAction.requestPause();
+    requestStop(true);
     while (m_cdRunning) {
         Kernel::Internal::pumpCallbacks();
+        checkStall();
         eastl::atomic_signal_fence(eastl::memory_order_acquire);
     }
     if (m_decoding) abortDecode();

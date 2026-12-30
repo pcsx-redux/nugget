@@ -45,8 +45,12 @@ SOFTWARE.
 #include "psyqo/primitives/misc.hh"
 #include "psyqo/shared.hh"
 
-// The vsync counter. The VBlank interrupt increments it: the takeover exception handler
-// (vector.s) directly, the BIOS event through GPU.
+/**
+ * @brief The vsync counter. Use `GPU::getLiveFrameCount` to read it.
+ *
+ * @details The VBlank interrupt increments it: the takeover exception handler
+ * (vector.s) directly, the BIOS event through GPU.
+ */
 extern "C" uint32_t psyqoFrameCounter;
 
 namespace psyqo {
@@ -59,15 +63,47 @@ namespace timer_literals {
  * @details These operators can be used to specify time units suitable
  * for the GPU's `armTimer` and `armPeriodicTimer` methods. For example,
  * `gpu().armPeriodicTimer(1_s, callback)` will create a timer that
- * fires every second.
+ * fires every second. `armTimer` takes a point in time instead of a
+ * duration, so it needs `gpu().now() + 1_s`.
+ *
+ * They all return microseconds, in 32 bits: at most 4294 seconds. `_ns`
+ * drops what is less than a microsecond.
  */
 consteval uint32_t operator""_ns(unsigned long long int value) { return value / 1'000; }
+
+/**
+ * @brief A number of microseconds, in microseconds.
+ */
 consteval uint32_t operator""_us(unsigned long long int value) { return value; }
+
+/**
+ * @brief A number of milliseconds, in microseconds.
+ */
 consteval uint32_t operator""_ms(unsigned long long int value) { return value * 1'000; }
+
+/**
+ * @brief A number of seconds, in microseconds.
+ */
 consteval uint32_t operator""_s(unsigned long long int value) { return value * 1'000'000; }
+
+/**
+ * @brief A number of nanoseconds, in microseconds.
+ */
 consteval uint32_t operator""_ns(long double value) { return value / 1'000; }
+
+/**
+ * @brief A number of microseconds, in microseconds.
+ */
 consteval uint32_t operator""_us(long double value) { return value; }
+
+/**
+ * @brief A number of milliseconds, in microseconds.
+ */
 consteval uint32_t operator""_ms(long double value) { return value * 1'000; }
+
+/**
+ * @brief A number of seconds, in microseconds.
+ */
 consteval uint32_t operator""_s(long double value) { return value * 1'000'000; }
 
 }  // namespace timer_literals
@@ -83,27 +119,94 @@ consteval uint32_t operator""_s(long double value) { return value * 1'000'000; }
 class GPU {
     struct TimerAwaiter {
         TimerAwaiter(GPU &gpu, uint32_t deadline) : m_gpu(gpu), m_deadline(deadline) {}
-        ~TimerAwaiter() {}
+        // The coroutine can be destroyed while it waits.
+        ~TimerAwaiter() {
+            if (m_timer) m_gpu.cancelTimer(m_timer);
+        }
         constexpr bool await_ready() const { return false; }
         void await_suspend(std::coroutine_handle<> handle) {
-            m_gpu.armTimer(m_deadline, [handle](uint32_t) { handle.resume(); });
+            m_timer = m_gpu.armTimer(m_deadline, [this, handle](uint32_t) {
+                m_timer = 0;
+                handle.resume();
+            });
         }
         void await_resume() {}
         GPU &m_gpu;
-        uintptr_t m_deadline;
+        uint32_t m_deadline;
+        uintptr_t m_timer = 0;
     };
 
   public:
+    /**
+     * @brief The video mode and other settings, for `initialize`.
+     */
     struct Configuration;
+
+    /**
+     * @brief The width of the picture, in pixels.
+     */
     enum class Resolution { W256, W320, W368, W512, W640 };
+
+    /**
+     * @brief The video standard. `AUTO` picks it from the region letter of the
+     * BIOS.
+     */
     enum class VideoMode { AUTO, NTSC, PAL };
+
+    /**
+     * @brief The format of the pixels sent to the screen. The GPU only draws in
+     * 15 bits.
+     */
     enum class ColorMode { C15BITS, C24BITS };
+
+    /**
+     * @brief The number of lines of the picture: 240 progressive, 480
+     * interlaced.
+     *
+     * @details Progressive modes draw into two buffers in turn, at lines 0 and
+     * 256 of VRAM. Interlaced ones only have one buffer, at line 0.
+     */
     enum class Interlace { PROGRESSIVE, INTERLACED };
+
+    /**
+     * @brief Whether `initialize` clears the whole VRAM.
+     */
     enum class MiscSetting { CLEAR_VRAM, KEEP_VRAM };
+
+    /**
+     * @brief Sets the video mode, and starts what the rest of this class needs.
+     *
+     * @details To be called once, from `Application::prepare`. It starts root
+     * counter 1, which the timers and `now` rely on, the vsync counter, and the
+     * DMA channels, and turns the display on.
+     *
+     * @param config The settings. See `Configuration`.
+     */
     void initialize(const Configuration &config);
+
+    /**
+     * @brief Changes the video mode after `initialize`.
+     *
+     * @details This blocks until the transfer in progress, if any, and the
+     * drawing are finished. The GPU gets reset, but the contents of VRAM stay:
+     * `MiscSetting::CLEAR_VRAM` is ignored, so clear what needs to be.
+     *
+     * Until the next frame flip, the screen shows the buffer at line 0. When
+     * `getParity` is 0, this is also the one that is being drawn, so the
+     * rest of the frame is drawn in plain sight.
+     *
+     * @param config The new settings.
+     */
     void reinitialize(const Configuration &config);
 
-    static constexpr uint32_t US_PER_HBLANK = 64;
+    static constexpr uint32_t US_PER_HBLANK = 64;  ///< What the timers count for one scanline, in microseconds.
+
+    /**
+     * @brief The largest payload that goes out in a linked list DMA, in bytes.
+     *
+     * @details `chain` accepts larger fragments: the DMA interrupt handler
+     * sends them as normal DMA transfers.
+     */
     static constexpr unsigned c_chainThreshold = 56;
 
     /**
@@ -129,7 +232,7 @@ class GPU {
     unsigned getRefreshRate() const { return m_refreshRate; }
 
     /**
-     * @brief Returns the number of frames rendered by the GPU so far.
+     * @brief Returns the number of vsyncs until the last frame flip.
      *
      * @details This returns the internal frame counter being kept by the
      * GPU class. The 32 bits value will wrap around when it reaches 2^32
@@ -155,17 +258,20 @@ class GPU {
     }
 
     /**
-     * @brief Get the index of the current display buffer.
+     * @brief Get the index of the current drawing buffer.
      *
-     * @details This method will return the index of the current display buffer.
-     * The index will be either 0 or 1, and will be updated during the frame
+     * @details This method will return the index of the current drawing buffer,
+     * while the other one is on screen. The index will be either 0 or 1, and will be updated during the frame
      * flip operation. This is useful for double buffering: when designing an
      * application which uses double buffering, the application should keep
-     * two sets of data, one for each display buffer. The application should
+     * two sets of data, one for each buffer. The application should
      * then use the `getParity` method to determine which if its two sets
      * of data should be used for the current frame.
      *
-     * @return unsigned The index of the current display buffer, either 0 or 1.
+     * Interlaced modes only have one buffer, but the index still changes at
+     * every flip.
+     *
+     * @return unsigned The index of the current drawing buffer, either 0 or 1.
      */
     unsigned getParity() const { return m_parity; }
 
@@ -186,7 +292,7 @@ class GPU {
      * the specified color. This will be done in accordance to the current
      * drawing buffer settings.
      * @param ff The `FastFill` primitive to set.
-     * @param end The color to issue.
+     * @param bg The color to issue.
      */
     void getClear(Prim::FastFill &ff, Color bg = {{0, 0, 0}}) const;
 
@@ -199,7 +305,7 @@ class GPU {
      * drawing buffer settings, after a flip. This is useful for clearing the
      * buffer within a dma chain to be sent during the frame flip.
      * @param ff The `FastFill` primitive to set.
-     * @param end The color to issue.
+     * @param bg The color to issue.
      */
     void getNextClear(Prim::FastFill &ff, Color bg = {{0, 0, 0}}) const;
 
@@ -209,10 +315,13 @@ class GPU {
      * @details This method will immediately upload the specified set of
      * pixels to the VRAM, at the specified location and size. The GPU
      * cache will be flushed. It will block until completion of the upload.
+     * Timers and callbacks run in the meantime.
      * @param data The pixels to upload. Must be a contiguous array of
      * 16-bpp pixels, with the number of pixels being equal to the area
-     * specified by the `region` parameter.
-     * @param region The region in VRAM to upload the pixels to.
+     * specified by the `region` parameter. Must be 4 bytes aligned.
+     * @param region The region in VRAM to upload the pixels to. The number of
+     * pixels has to be even. An empty region does nothing. The bounds are not
+     * checked.
      */
     void uploadToVRAM(const uint16_t *data, Rect region);
 
@@ -226,16 +335,22 @@ class GPU {
      * callback will be called. If `dmaCallback` is set to `FROM_ISR`, the
      * callback will be called from the interrupt handler, and care must be
      * taken to properly synchronize variable changes. Please use the EASTL's
-     * `atomic_signal_fence` function for this purpose. If `dmaCallback`
+     * `atomic_signal_fence` function for this purpose. Such a callback may
+     * capture two words at most, see `DMA::DmaCallback`. If `dmaCallback`
      * is set to `FROM_MAIN_LOOP`, the callback will be called in the same
      * execution context as the main loop, and it is therefore safe to access
      * variables there. The callback will thus be called between calls to the
-     * current scene's `frame` method, or during `Kernel::pumpCallbacks()`.
+     * current scene's `frame` method, or during `GPU::pumpCallbacks()`.
      * Note that during the upload, no GPU operation should be performed.
+     * Starting a second transfer while the first one is running aborts.
      * @param data The pixels to upload. Must be a contiguous array of
      * 16-bpp pixels, with the number of pixels being equal to the area
-     * specified by the `region` parameter.
-     * @param region The region in VRAM to upload the pixels to.
+     * specified by the `region` parameter. Must be 4 bytes aligned, and stay
+     * valid until the callback is called.
+     * @param region The region in VRAM to upload the pixels to. The number of
+     * pixels has to be even. The bounds are not checked. With an empty region
+     * there is no transfer, and with `FROM_ISR` the callback is then called
+     * before this method returns, with interrupts disabled.
      * @param callback The callback to call upon completion.
      * @param dmaCallback `DMA::FROM_MAIN_LOOP` or `DMA::FROM_ISR`.
      */
@@ -257,6 +372,7 @@ class GPU {
      * @brief Sends a fragment to the GPU as a non-blocking call.
      *
      * @details See the non-blocking variant of `uploadToVRAM` for more information about asynchronous transfers.
+     * With `DMA::FROM_ISR`, the callback may capture two words at most.
      *
      * @param fragment The fragment to send to the GPU.
      * @param callback The callback to call upon completion.
@@ -271,6 +387,9 @@ class GPU {
 
     /**
      * @brief Immediately disables the scissoring of the VRAM.
+     *
+     * @details The drawing offset is also set to 0, so coordinates are those of
+     * the whole VRAM until the next `enableScissor`, or the next frame flip.
      */
     void disableScissor();
 
@@ -278,7 +397,8 @@ class GPU {
      * @brief Enables the scissoring of the VRAM.
      *
      * @details This method will enable the scissoring of the VRAM,
-     * and will clip the drawing to the currently active buffer.
+     * and will clip the drawing to the currently active buffer. The drawing
+     * offset is set to that buffer too. Every frame flip does this.
      */
     void enableScissor();
 
@@ -302,17 +422,25 @@ class GPU {
     void getNextScissor(Prim::Scissor &scissor);
 
     /**
-     * @brief Waits until the GPU is ready to send a command.
+     * @brief Waits until the GPU is ready to receive a command.
+     *
+     * @details Timers and callbacks run in the meantime, except in a DMA callback called from the interrupt handler.
      */
     void waitReady();
 
     /**
      * @brief Waits until the GPU's FIFO is ready to receive data.
+     *
+     * @details Timers and callbacks run in the meantime, except in a DMA callback called from the interrupt handler.
      */
     void waitFifo();
 
     /**
      * @brief Sends a raw 32 bits value to the Data register of the GPU.
+     *
+     * @details This does not wait: see `waitReady` and `waitFifo`.
+     *
+     * @param data The value to send.
      */
     static void sendRaw(uint32_t data) { Hardware::GPU::Data = data; }
 
@@ -371,7 +499,9 @@ class GPU {
      * @brief Chains an ordering table to the next DMA chain transfer.
      *
      * @details This method will chain an ordering table to the next DMA chain transfer. The ordering table
-     * table will be cleared automatically after the transfer is complete.
+     * will be cleared automatically after the transfer is complete, before the callback of `sendChain` is called.
+     * It can be filled again from then on. During the transfer, nothing may be inserted into it: with the transfer of
+     * the frame flip, which overlaps the next frame, this takes one table per value of `getParity`.
      *
      * @param table The ordering table to chain.
      */
@@ -398,6 +528,7 @@ class GPU {
      * @brief Immediately sends the current DMA chain
      *
      * @details This method will immediately send the current DMA chain to the GPU, and block until completion.
+     * Without anything chained, it does nothing. Timers and callbacks run in the meantime.
      */
     void sendChain();
 
@@ -405,6 +536,9 @@ class GPU {
      * @brief Initiates the transfer of the current DMA chain.
      *
      * @details See the non-blocking variant of `uploadToVRAM` for more information about asynchronous transfers.
+     * Without anything chained, there is no transfer. The callback is called from the main loop as usual, or, for
+     * `DMA::FROM_ISR`, before this method returns, with interrupts disabled. With `DMA::FROM_ISR`, the callback may
+     * capture two words at most.
      * @param callback The callback to call upon completion.
      * @param dmaCallback `DMA::FROM_MAIN_LOOP` or `DMA::FROM_ISR`.
      */
@@ -447,8 +581,8 @@ class GPU {
      * on root counter 1 set in hsync mode without any target value. The value will be updated
      * during the idle moments of the page flip, without relying on interrupts. The precision isn't
      * really good, as it assumes one scanline runs at 64us, but it should be good enough for most
-     * purposes. Creating a stopwatch out of it should show that it's running a bit too fast,
-     * approximately 1 second too fast every minute or so. Its monotonicity should be proper however.
+     * purposes. An NTSC scanline is about 63.6us, so in the NTSC video modes this clock is about 0.7% too
+     * fast, or 1 second every 2 minutes and a half. Its monotonicity should be proper however.
      *
      * The method `now()` should be reserved for interacting with timers. If longer span is required,
      * with more accuracy but less precision, for something that's not related with timers, then the
@@ -468,11 +602,15 @@ class GPU {
      * deadline. The deadline can be computed based on the return value of the `now()` method. It
      * is okay if the deadline rolls over their 32 bits span. Simply doing
      * `gpu().now() + DELAY_IN_MICROSECONDS` will still work, as long as the delay isn't greater
-     * than 30 minutes. Single-use timers will automatically be disabled upon being fired, and
-     * their id will no longer be valid. The returned id is guaranteed to be unique across active
-     * timers, but may collision with the id of timers that got canceled or got disabled on their own.
+     * than 30 minutes. A timer which the callback of another timer arms for the current time fires in
+     * the next `pumpCallbacks`. One whose deadline has already passed fires in the same one, so a
+     * callback that arms the next timer at its own deadline plus a period makes up for late frames.
+     * Single-use timers will automatically be disabled upon being fired, and their id will no longer
+     * be valid. The returned id is guaranteed to be unique across active timers, but may collide
+     * with the id of timers that got canceled or got disabled on their own.
      * @param deadline The deadline of the timer in microseconds.
-     * @param callback The callback function to be called when the timer expires.
+     * @param callback The callback function to be called when the timer expires. Its argument is the
+     * current time, as `now()` returns it.
      * @return The id of the created timer.
      */
     uintptr_t armTimer(uint32_t deadline, eastl::function<void(uint32_t)> &&callback);
@@ -485,7 +623,8 @@ class GPU {
      * suspended until the delay has passed. The delay is specified in microseconds, and
      * the timer literals can be used to specify the delay. The function can only be called
      * from within a coroutine, and is meant to be used with the `co_await` keyword.
-     * @param amount The amount of time to delay the coroutine in microseconds.
+     * Destroying the coroutine while it waits cancels the timer.
+     * @param microseconds The amount of time to delay the coroutine in microseconds.
      * @return TimerAwaiter The awaitable object to be used with the `co_await` keyword.
      */
     TimerAwaiter delay(uint32_t microseconds) { return {*this, now() + microseconds}; }
@@ -498,7 +637,8 @@ class GPU {
      * will first fire at `now() + period` microseconds, and then every `period` microseconds thereafter.
      * They will never be canceled automatically.
      * @param period The period of the timer in microseconds.
-     * @param callback The callback function to be called when the timer expires.
+     * @param callback The callback function to be called when the timer expires. Its argument is the
+     * current time, as `now()` returns it.
      * @return The id of the created timer.
      */
     uintptr_t armPeriodicTimer(uint32_t period, eastl::function<void(uint32_t)> &&callback);
@@ -511,11 +651,11 @@ class GPU {
      * false, the next deadline for the timer will be adjusted according to the difference
      * between the new period and the previous one. If the new period is shorter, and the
      * deadline goes in the past, the timer will fire as soon as possible. When the `reset`
-     * argument is true, the new deadline will simply be set to the new `period`.
+     * argument is true, the new deadline will be set to `now() + period`.
      * This method has no effect if the timer is not periodic.
      * @param id The id of the timer to change.
-     * @param period The new period of the timer.
-     * @param reset The timer's deadline will be adjusted to the new period if false.
+     * @param period The new period of the timer, in microseconds.
+     * @param reset Whether to count the new period from now, instead of adjusting the deadline.
      */
     void changeTimerPeriod(uintptr_t id, uint32_t period, bool reset = false);
 
@@ -583,6 +723,8 @@ class GPU {
     void scheduleOTC(uintptr_t *start, uint32_t count);
     void checkOTCAndTriggerCallback();
     void applyConfiguration(const Configuration &config);
+    uintptr_t numberTimer();
+    void pumpWhileWaiting();
     void prepareForTakeover();
 
     eastl::function<void(void)> m_dmaCallback = nullptr;
@@ -609,13 +751,19 @@ class GPU {
         bool cancelled = false;
         // How many calls to the callback of a periodic timer are under way.
         uint8_t running = 0;
+        // Counts the timers in the order they were armed.
+        uint32_t serial = 0;
     };
+    // New timers go to the end.
     eastl::fixed_list<Timer, 32> m_timers;
+    uint32_t m_nextTimerSerial = 0;
     struct ScheduledOTC {
         uintptr_t *start;
         uint32_t count;
     };
+    // The tables of the chain being built, and of the one being sent. Each sendChain() swaps them.
     eastl::fixed_list<ScheduledOTC, 32> m_OTCs[2];
+    unsigned m_OTCsIndex = 0;
     uintptr_t *m_chainNext = nullptr;
 
     uint16_t m_lastHSyncCounter = 0;

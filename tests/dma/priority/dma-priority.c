@@ -24,8 +24,9 @@ SOFTWARE.
 */
 
 /*
- * DPCR priority fields, and the tie-break sys/dmachannels.md describes as
- * "DMA0=Lowest, DMA6=Highest, CPU=higher than DMA6?".
+ * DPCR priority fields, and which channel goes first at equal priority. DMA6
+ * wins the ties here because of the order the rows run in: the channel served
+ * longest ago goes first. tests/dma/arbitration asserts that rule.
  *
  * Part 1, CPU against a transfer: DMA6 (OT clear, 4096 words, burst, and
  * chopped) or DMA2 (VRAM read, 1024 words, sync mode 1) is started, then the

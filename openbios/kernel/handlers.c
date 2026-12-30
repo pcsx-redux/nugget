@@ -81,28 +81,33 @@ void installKernelHandlers() {
 }
 
 void unimplemented(uint32_t table, uint32_t call, uint32_t ra) {
-    struct Registers *regs = &__globals.threads[0].registers;
+    struct Thread *thread = __globals.processes[0].thread;
+    // The dump is most useful when the kernel's memory is damaged, so this pointer may be, too.
+    uint32_t offset = (uint32_t)thread - (uint32_t)__globals.threads;
+    if ((offset >= __globals.threadBlockSize) || (offset % sizeof(struct Thread))) thread = __globals.threads;
+    struct Registers *regs = &thread->registers;
     uint32_t badv;
     asm("mfc0 %0, $8\nnop\n" : "=r"(badv));
-    psxprintf("=== Unimplemented %x:%x syscall from %p ===\r\n", table, call, ra);
-    psxprintf("epc = %p - status = %p - cause = %p - badv = %p\r\n", regs->returnPC, regs->SR, regs->Cause, badv);
-    psxprintf("r0 = %p - at = %p - v0 = %p - v1 = %p\r\n", regs->GPR.r[0], regs->GPR.r[1], regs->GPR.r[2],
-              regs->GPR.r[3]);
-    psxprintf("a0 = %p - a1 = %p - a2 = %p - a3 = %p\r\n", regs->GPR.r[4], regs->GPR.r[5], regs->GPR.r[6],
-              regs->GPR.r[7]);
-    psxprintf("t0 = %p - t1 = %p - t2 = %p - t3 = %p\r\n", regs->GPR.r[8], regs->GPR.r[9], regs->GPR.r[10],
-              regs->GPR.r[11]);
-    psxprintf("t4 = %p - t5 = %p - t6 = %p - t7 = %p\r\n", regs->GPR.r[12], regs->GPR.r[13], regs->GPR.r[14],
-              regs->GPR.r[15]);
-    psxprintf("s0 = %p - s1 = %p - s2 = %p - s3 = %p\r\n", regs->GPR.r[16], regs->GPR.r[17], regs->GPR.r[18],
-              regs->GPR.r[19]);
-    psxprintf("s4 = %p - s5 = %p - s6 = %p - s7 = %p\r\n", regs->GPR.r[20], regs->GPR.r[21], regs->GPR.r[22],
-              regs->GPR.r[23]);
-    psxprintf("t8 = %p - t9 = %p - k0 = %p - k1 = %p\r\n", regs->GPR.r[24], regs->GPR.r[25], regs->GPR.r[26],
-              regs->GPR.r[27]);
-    psxprintf("gp = %p - sp = %p - s8 = %p - ra = %p\r\n", regs->GPR.r[28], regs->GPR.r[29], regs->GPR.r[30],
-              regs->GPR.r[31]);
-    psxprintf("hi = %p - lo = %p\r\n", regs->GPR.r[32], regs->GPR.r[33]);
+    psxprintf("=== Unimplemented %x:%x syscall from 0x%08x ===\r\n", table, call, ra);
+    psxprintf("epc = 0x%08x - status = 0x%08x - cause = 0x%08x - badv = 0x%08x\r\n", regs->returnPC, regs->SR,
+              regs->Cause, badv);
+    psxprintf("r0 = 0x%08x - at = 0x%08x - v0 = 0x%08x - v1 = 0x%08x\r\n", regs->GPR.r[0], regs->GPR.r[1],
+              regs->GPR.r[2], regs->GPR.r[3]);
+    psxprintf("a0 = 0x%08x - a1 = 0x%08x - a2 = 0x%08x - a3 = 0x%08x\r\n", regs->GPR.r[4], regs->GPR.r[5],
+              regs->GPR.r[6], regs->GPR.r[7]);
+    psxprintf("t0 = 0x%08x - t1 = 0x%08x - t2 = 0x%08x - t3 = 0x%08x\r\n", regs->GPR.r[8], regs->GPR.r[9],
+              regs->GPR.r[10], regs->GPR.r[11]);
+    psxprintf("t4 = 0x%08x - t5 = 0x%08x - t6 = 0x%08x - t7 = 0x%08x\r\n", regs->GPR.r[12], regs->GPR.r[13],
+              regs->GPR.r[14], regs->GPR.r[15]);
+    psxprintf("s0 = 0x%08x - s1 = 0x%08x - s2 = 0x%08x - s3 = 0x%08x\r\n", regs->GPR.r[16], regs->GPR.r[17],
+              regs->GPR.r[18], regs->GPR.r[19]);
+    psxprintf("s4 = 0x%08x - s5 = 0x%08x - s6 = 0x%08x - s7 = 0x%08x\r\n", regs->GPR.r[20], regs->GPR.r[21],
+              regs->GPR.r[22], regs->GPR.r[23]);
+    psxprintf("t8 = 0x%08x - t9 = 0x%08x - k0 = 0x%08x - k1 = 0x%08x\r\n", regs->GPR.r[24], regs->GPR.r[25],
+              regs->GPR.r[26], regs->GPR.r[27]);
+    psxprintf("gp = 0x%08x - sp = 0x%08x - s8 = 0x%08x - ra = 0x%08x\r\n", regs->GPR.r[28], regs->GPR.r[29],
+              regs->GPR.r[30], regs->GPR.r[31]);
+    psxprintf("hi = 0x%08x - lo = 0x%08x\r\n", regs->GPR.r[32], regs->GPR.r[33]);
     psxprintf("=== halting ===\r\n");
     pcsx_debugbreak();
     while (1);
@@ -118,13 +123,17 @@ static void installExceptionHandler() {
 
 #define EXCEPTION_STACK_SIZE 0x800
 
-static uint32_t s_exceptionStack[EXCEPTION_STACK_SIZE];
-void *g_exceptionStackPtr = s_exceptionStack + EXCEPTION_STACK_SIZE;
+uint32_t g_exceptionStack[EXCEPTION_STACK_SIZE] __attribute__((aligned(8)));
+// The functions of an element may store their four arguments in their caller's
+// frame, at the stack pointer and up.
+#define EXCEPTION_STACK_TOP (g_exceptionStack + EXCEPTION_STACK_SIZE - 4)
+void *g_exceptionStackPtr = EXCEPTION_STACK_TOP;
 
 struct JmpBuf *g_exceptionJmpBufPtr = NULL;
 static struct JmpBuf defaultExceptionJmpBuf = {
     .ra = (uint32_t)returnFromException,
-    .sp = (uint32_t)s_exceptionStack + EXCEPTION_STACK_SIZE,
+    // One word lower, as in the retail kernel. B(18h) hands this out.
+    .sp = (uint32_t)(EXCEPTION_STACK_TOP - 1),
     .s8 = 0,
     .s0 = 0,
     .s1 = 0,
@@ -156,7 +165,10 @@ static void patchA0table() {
     *((uintptr_t *)(__ramA0table + 11)) |= 1;
 }
 
-static void clearFileError(struct File *file) { file->errno = PSXENOERR; }
+static int clearFileError(struct File *file) {
+    file->errno = PSXENOERR;
+    return 0;
+}
 
 static void *getB0table();
 static void *getC0table();
@@ -170,7 +182,7 @@ static __attribute__((section(".ramtext"))) void *wrapper_calloc(size_t nitems, 
 }
 
 // A0-table variants that reproduce the retail C library, kept apart from the
-// clean string.h/crt0 versions used elsewhere. Defined in libcmisc.c.
+// clean string.h/crt0 versions used elsewhere. Defined in libcmisc.c and libcstr.s.
 int psxatoi(const char *s);
 long psxatol(const char *s);
 unsigned long strtoul(const char *nptr, char **endptr, int base);
@@ -181,12 +193,23 @@ char *psxstrncat(char *dst, const char *src, int n);
 char *psxstrcpy(char *dst, const char *src);
 char *psxstrncpy(char *dst, const char *src, int n);
 int psxstrlen(const char *s);
+char *psxindex(const char *s, int c);
+char *psxrindex(const char *s, int c);
+int psxtoupper(int c);
+int psxtolower(int c);
 char *psxstrstr(const char *haystack, const char *needle);
 void *psxmemcpy(void *dst, const void *src, int n);
 void *psxmemmove(void *dst, const void *src, int n);
 void *psxmemset(void *ptr, int c, int n);
+void *psxbzeroA0(void *ptr, int n);
 const void *psxmemchr(const void *s, int c, int n);
 void psxqsort(char *base, int nmemb, size_t size, int (*compar)(const char *, const char *));
+
+// The console output functions with the retail registers after them. Defined in
+// fileio/consoleregs.s.
+int user_write(int fd, const void *buffer, int size);
+void user_putchar(int c);
+void user_puts(const char *text);
 
 // clang-format off
 
@@ -198,12 +221,12 @@ static const void *romA0table[0xc0] = {
     psxatoi, psxatol, psxatob, psxsetjmp, // 10
     psxlongjmp, psxstrcat, psxstrncat, psxstrcmp, // 14
     psxstrncmp, psxstrcpy, psxstrncpy, psxstrlen, // 18
-    strchr, strrchr, strchr, strrchr, // 1c
+    psxindex, psxrindex, psxindex, psxrindex, // 1c
     psxstrpbrk, psxstrspn, psxstrcspn, psxstrtok, // 20
     // toupper/tolower (and isspace) keep the clean ASCII behaviour for 0x80..0xFF;
     // retail returns garbage read from around a table there, which is not a contract.
-    psxstrstr, toupper, tolower, psxbcopy, // 24
-    psxbzero, psxbcmp, psxmemcpy, psxmemset, // 28
+    psxstrstr, psxtoupper, psxtolower, psxbcopy, // 24
+    psxbzeroA0, psxbcmp, psxmemcpy, psxmemset, // 28
     psxmemmove, psxbcmp, psxmemchr, psxrand, // 2c
     psxsrand, psxqsort, unimplementedThunk /*atof*/, user_malloc, // 30
     user_free, psxlsearch, psxbsearch, wrapper_calloc, // 34
@@ -233,10 +256,10 @@ static const void *romA0table[0xc0] = {
     getLastCDRomError, cdromInnerInit, addCDRomDevice, addMemoryCardDevice, // 94
     addConsoleDevice, addDummyConsoleDevice, unimplementedThunk, unimplementedThunk, // 98
     setConfiguration, getConfiguration, setCDRomIRQAutoAck, setMemSize, // 9c
-    unimplementedThunk, unimplementedThunk, enqueueCDRomHandlers, dequeueCDRomHandlers, // a0
-    unimplementedThunk, cdromBlockReading, cdromBlockGetStatus, buLowLevelOpCompleted, // a4
+    warmBoot, unimplementedThunk, enqueueCDRomHandlers, dequeueCDRomHandlers, // a0
+    cdromGetLBN, cdromBlockReading, cdromBlockGetStatus, buLowLevelOpCompleted, // a4
     buLowLevelOpError1, buLowLevelOpError2, buLowLevelOpError3, cardInfo, // a8
-    buReadTOC, buSetAutoFormat, unimplementedThunk, unimplementedThunk, // ac
+    buReadTOC, buSetAutoFormat, buLowLevelOpError4, cardWriteTest, // ac
     psxdummy, psxdummy, ioabortraw, psxdummy, // b0
     getSystemInfo, unimplementedThunk, unimplementedThunk, unimplementedThunk, // b4
     unimplementedThunk, unimplementedThunk, unimplementedThunk, unimplementedThunk, // b8
@@ -257,9 +280,9 @@ void *B0table[0x60] = {
     unimplementedThunk, unimplementedThunk, unimplementedThunk, unimplementedThunk, // 28
     unimplementedThunk, unimplementedThunk, unimplementedThunk, unimplementedThunk, // 2c
     unimplementedThunk, unimplementedThunk, psxopen, psxlseek, // 30
-    psxread, psxwrite, psxclose, psxioctl, // 34
+    psxread, user_write, psxclose, psxioctl, // 34
     psxexit, isFileConsole, psxgetc, psxputc, // 38
-    psxgetchar, psxputchar, psxgets, psxputs, // 3c
+    psxgetchar, user_putchar, psxgets, user_puts, // 3c
     psxchdir, format, firstFile, nextFile, // 40
     psxrename, psxerase, undelete, addDevice, // 44
     removeDevice, printInstalledDevices, initCard, startCard, // 48

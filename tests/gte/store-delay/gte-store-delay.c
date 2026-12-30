@@ -24,9 +24,8 @@ SOFTWARE.
 */
 
 /*
- * cpu/gte/geometrytransformationenginegte.md says GTE load and store
- * instructions have "a delay of 2 instructions, for any GTE commands or
- * operations accessing that register. Any? That's wrong!". Each arm writes
+ * A write to a GTE register by mtc2, ctc2 or lwc2 takes a moment to arrive,
+ * and a use that comes too soon sees the old value. Each arm writes
  * an OLD value to a GTE register (then 4 nops), writes a NEW value, runs N
  * nops (N = 0..4), then uses the register. The printed value says which one
  * the use saw. Interrupts are off and the code runs from the cache-warm

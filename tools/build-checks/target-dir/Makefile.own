@@ -1,0 +1,7 @@
+# A project that makes the directory itself.
+TARGET = out/a
+include Makefile
+
+out/a.elf: | out/
+out/:
+	mkdir out

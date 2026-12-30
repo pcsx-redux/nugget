@@ -59,6 +59,10 @@ static void hexdump(const void* data_, unsigned size) {
 
 static unsigned s_wait = 0;
 static unsigned s_retries = 0;
+// Discs, or tries at the same one, that turned out to be of no use, in a row.
+// A read that fails may well work the next time, so it takes a few of those.
+#define MAX_FAILURES 3
+static unsigned s_failures = 0;
 static uint8_t s_sector[2048];
 
 enum CdState {
@@ -100,8 +104,8 @@ void initCD() {
     s_state = CD_RESET;
 }
 
-int isCDError() { return s_state == CD_ERROR || s_retries >= 10; }
 int isCDSuccess() { return s_state == CD_SUCCESS_DATA || s_state == CD_SUCCESS_AUDIO; };
+int isCDError() { return !isCDSuccess() && ((s_retries >= 10) || (s_failures >= MAX_FAILURES)); }
 int isCDAudio() { return s_state == CD_SUCCESS_AUDIO; };
 
 static void startDmaOneSector() {
@@ -184,6 +188,7 @@ static void complete() {
                     s_sector[0], s_sector[1], s_sector[2], s_sector[3], s_sector[4], s_sector[5], s_sector[6],
                     s_sector[7]);
                 printf("**** invalid CD inserted - replace to continue ****\n");
+                s_failures = MAX_FAILURES;
                 s_state = CD_RESET;
                 s_wait = 1;
                 break;
@@ -215,6 +220,7 @@ static void complete() {
             if (!foundBoot) {
                 printf("(TS) cds::complete: root sector invalid. Restarting sequence\n");
                 printf("**** invalid CD inserted - replace to continue ****\n");
+                s_failures = MAX_FAILURES;
                 s_state = CD_RESET;
                 s_wait = 1;
             } else {
@@ -272,7 +278,9 @@ static void acknowledge() {
 
 static void end() {
     printf("(TS) cds::end() - state: %s\n", c_stateMsg[s_state]);
+    s_failures = MAX_FAILURES;
     s_state = CD_ERROR;
+    s_wait = 1;
 }
 
 static void discError() {
@@ -284,6 +292,7 @@ static void discError() {
     printf("(TS) cds::discError: error during %s, trying again.\n", c_stateMsg[s_state]);
     printf("**** no recognizable CD inserted ****\n");
     // todo: check audio
+    if (s_state >= CD_SETMODE) s_failures++;
     if (s_retries++ == 20) {
         printf("(TS) cds::discError: restarting from scratch.\n");
         s_state = CD_RESET;
@@ -340,6 +349,10 @@ void checkCD(unsigned fps) {
                 case CD_GETID:
                     CDROM_REG0 = 0;
                     CDROM_REG1 = CDL_GETID;
+                    break;
+                default:
+                    // Something went wrong in the middle of a sequence.
+                    initCD();
                     break;
             }
         }

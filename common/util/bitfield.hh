@@ -68,7 +68,12 @@ struct ComputeStorage {
 
 template <typename Target, typename... T>
 struct ComputeOffset {
-    static constexpr unsigned offset() { return recOffset<0, T...>(); }
+    static constexpr unsigned offset() {
+        static_assert((0 + ... + std::is_same_v<Target, T>) <= 1,
+                      "This element is more than once in its BitField, but it needs its own type to be found by. "
+                      "Derive a struct per element, such as: struct Visible : BitSpan<bool> {};");
+        return recOffset<0, T...>();
+    }
 
   private:
     template <unsigned index>
@@ -149,10 +154,26 @@ struct BitSpan {
  * actually varies depending on the alignment of the element. One element can only span a maximum
  * of 4 bytes. There is no limit on the number of elements that can be stored in the bit field.
  *
- * @tparam... T The types of the bit field elements. These need to be BitSpan types.
+ * An element is found by its type, so each one that is accessed needs its own. Two BitSpan with the
+ * same parameters are the same type, even through two typedefs, and `BitSpan<bool>` is
+ * `BitSpan<bool, 1>`. Only padding that nothing accesses can repeat a type. Derive from BitSpan to
+ * tell elements apart:
+ *
+ * @code
+ * struct Visible : BitSpan<bool> {};
+ * struct Solid : BitSpan<bool> {};
+ * typedef BitField<Visible, Solid> Flags;
+ * @endcode
+ *
+ * @tparam T The types of the bit field elements. These need to be BitSpan types.
  */
 template <typename... T>
 struct BitField {
+    /**
+     * @brief Returns the value of an element.
+     *
+     * @tparam Field The element, one of the types of the bit field.
+     */
     template <typename Field>
     constexpr Field::Type get() const {
         constexpr unsigned offset = BitFieldInternal::ComputeOffset<Field, T...>::offset();
@@ -160,6 +181,14 @@ struct BitField {
                        BitFieldInternal::SignedStorageType<(offset % 8) + Field::Width, typename Field::Underlying>>();
         return static_cast<Field::Type>(ret);
     }
+
+    /**
+     * @brief Changes the value of an element.
+     *
+     * @tparam Field The element, one of the types of the bit field.
+     * @param v_ The value. Bits past the width of the element are not checked
+     * for.
+     */
     template <typename Field>
     constexpr void set(Field::Type v_) {
         constexpr unsigned offset = BitFieldInternal::ComputeOffset<Field, T...>::offset();
@@ -167,6 +196,11 @@ struct BitField {
         set<offset, Field::Width,
             BitFieldInternal::SignedStorageType<(offset % 8) + Field::Width, typename Field::Underlying>>(v);
     }
+
+    /**
+     * @brief Sets all the elements to 0. The bit field has no constructor doing
+     * so.
+     */
     void clear() {
         for (unsigned i = 0; i < sizeof(storage); i++) {
             storage[i] = 0;

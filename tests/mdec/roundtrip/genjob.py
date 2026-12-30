@@ -1,16 +1,8 @@
 #!/usr/bin/env python3
 """Emit mdec-in.bin, the job file the MDEC roundtrip rig reads over pcdrv.
 
-The job used to be baked into the executable as a generated job.h. That started
-as a workaround for PCopen returning -1 on the farm while PCcreat succeeded, and
-THAT DIAGNOSIS WAS WRONG: PCDRV is complete and the protocol is fine; the
-runner-agent had no references to input_fileset, so assets attached with --asset
-were resolved, digest-pinned, shipped and then dropped. Fixed in the farm's
-f9d1c4f, and the read half has since been probed from a console.
-
-So the bake is gone and the guest binary no longer changes per arm: one build,
-one job file per arm, and selecting an arm stops dirtying the tree. The layout is
-documented at the top of mdec-roundtrip.c and the guest validates it.
+One build of the program, one job file per arm. The layout is documented at the
+top of mdec-roundtrip.c and the guest validates it.
 
 COEFFICIENTS ARE PER BLOCK. The six blocks are Cr, Cb, Y1, Y2, Y3, Y4 in that
 order; Cr and Cb are one low-resolution 8x8 each covering the whole macroblock,
@@ -32,7 +24,7 @@ STD = [0x5A82]*8 + [0x7D8A,0x6A6D,0x471C,0x18F8,0xE707,0xB8E3,0x9592,0x8275] \
 STD = [v - 0x10000 if v > 0x7fff else v for v in STD]
 
 # ---------------------------------------------------------------------------
-# SINGLE-TERM ARMS (2026-09-14). Arms S and Z each move three things at once,
+# SINGLE-TERM ARMS. Arms S and Z each move three things at once,
 # which is why neither localises anything. Each arm below moves ONE term, and
 # most are self-discriminating INSIDE one capture rather than against a control
 # run, so they answer without needing the emulator to be right about anything.
@@ -40,7 +32,8 @@ STD = [v - 0x10000 if v > 0x7fff else v for v in STD]
 # psx-spx rl_decode_block, the model under test:
 #     DC  val = signed10bit * qt[0]                      <- no q_scale, no /8, and
 #                                                           psx-spx marks it "(?)"
-#     AC  val = (signed10bit * qt[k] * q_scale + 4) / 8
+#     AC  val = (signed10bit * qt[k] * q_scale + 4) / 8  (a console cuts to quarters and makes
+#                                                         the result odd: ac_rounding in ../status)
 #     both  val = minmax(val, -400h, +3FFh)              <- signed 11 bits
 #     q_scale == 0: val = signed10bit * 2, no qt, no zigzag
 #
@@ -163,11 +156,9 @@ def build(arm):
         acs[2] = [(0, 400)]   # Y1, top-left quadrant:  raster 1, ONE axis at DC
         acs[3] = [(3, 400)]   # Y2, top-right quadrant: raster 9, NEITHER axis at DC
 
-    # YUV*: the colour matrix, which psx-spx prints and then disclaims - "Note: The
-    # exact fixed point resolution for yuv_to_rgb is unknown." Our two implementations
-    # disagree about it (tools/mdec uses /1000, src/core uses /1024) and NEITHER is
-    # measured, so this is the one part of the decode path where the emulator's copy
-    # is not the validated one either.
+    # YUV*: the colour matrix. psx-spx prints it and says the exact fixed point
+    # resolution of yuv_to_rgb is unknown. PCSX-Redux uses coefficients measured
+    # on a console (grumpycoders/pcsx-redux#2291).
     #
     # ⭐ EACH CAPTURE CARRIES ITS OWN LUMA CONTROL, so nothing has to model the IDCT
     # and there is no cross-run normalisation. psx-spx's colour step is
@@ -202,7 +193,7 @@ def build(arm):
         dc[2] = v                         # Y1: the luma control, same DC, same table
         acs = [[] for _ in range(6)]
 
-    # YUVR{P|N}nnn / YUVB{P|N}nnn (2026-10-11): the colour-matrix SWEEP, one chroma
+    # YUVR{P|N}nnn / YUVB{P|N}nnn: the colour-matrix SWEEP, one chroma
     # point per capture. The rig reads exactly one 16x16 macroblock (OUT_BYTES), and
     # Cr and Cb are one block each for the whole macroblock, so a flat-chroma capture
     # can only ever carry ONE (Cr, Cb) pair. The four luma quadrants are what one
@@ -238,7 +229,7 @@ def build(arm):
         # gives 153/153/154/166. D8 and DSAT2 already showed silicon taking the
         # LOW side of a .5 tie while the emulator's SCALER rounds up; this arm says
         # whether that is floor everywhere or a tie-break rule only.
-        # ANSWERED 2026-09-14: a tie-break rule only. Measured 153/153/154/165.
+        # ANSWERED: a tie-break rule only. Measured 153/153/154/165.
         quant, qscale = 1, 8
         dc = [0, 0, 200, 202, 206, 300]
         acs = [[]] * 6
@@ -314,7 +305,7 @@ def build(arm):
         # ZACC: val = (300*16*1 + 4)/8 = 600
         acs = [[], [], [(1, 300)], [(1, 300)], [(1, 300)], [(1, 300)]]
 
-    # ARB / ARB2 / CTRL (2026-10-07): does the silicon apply an ARBITRARY, non-
+    # ARB / ARB2 / CTRL: does the silicon apply an ARBITRARY, non-
     # orthogonal MDEC(3) matrix as a plain matrix multiply, or only behave for
     # tables that are scaled cosines? The halved arm B was the only custom table
     # ever run on a console, and a halved table is still orthogonal up to a gain,
@@ -403,7 +394,7 @@ YUVCR YUVCRN YUVCRBIG YUVCB YUVCBN YUVCBBIG
 if len(sys.argv) > 2 and sys.argv[1] == '--show':
     blob = open(sys.argv[2], 'rb').read()
     if blob[:4] != b'MDRC':
-        sys.exit(f'{sys.argv[2]}: no MDRC header, so this capture predates 2026-09-18 and '
+        sys.exit(f'{sys.argv[2]}: no MDRC header, so this capture '
                  'CANNOT say which machine produced it. It is not citable as a hardware\n'
                  'measurement, and re-running does not recover the old one - it replaces it.')
     ver, payload = struct.unpack_from('<HH', blob, 4)

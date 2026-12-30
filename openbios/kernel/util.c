@@ -26,4 +26,4 @@ SOFTWARE.
 
 #include "openbios/kernel/util.h"
 
-uint8_t g_readBuffer[2048];
+uint8_t g_readBuffer[READ_BUFFER_SIZE + 1] __attribute__((aligned(4)));

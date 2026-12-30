@@ -45,7 +45,7 @@ void psyqo::AdvancedPad::initialize(PollingMode mode) {
     SIO::Mode = 0xd;   // MUL1, 8bit, no parity, normal polarity
     SIO::Ctrl = 0;
 
-    SIO0Bus::setPollService([](void *pad) { static_cast<AdvancedPad *>(pad)->pollBus(); }, this);
+    SIO0Bus::setPollService([](void* pad) { static_cast<AdvancedPad*>(pad)->pollBus(); }, this);
 
     Kernel::Internal::addOnFrame([this]() {
         readPad();
@@ -61,6 +61,122 @@ void psyqo::AdvancedPad::initialize(PollingMode mode) {
         processChanges(Pad::Pad2c);
         processChanges(Pad::Pad2d);
     });
+}
+
+void psyqo::AdvancedPad::defaultToAnalog(bool enabled) {
+    m_defaultToAnalog = enabled;
+    if (!enabled) return;
+    m_analogUsed = true;
+    for (auto& state : m_analogState) {
+        // The pads in the middle of it have to get out of configuration mode first.
+        if (state == AnalogState::Enter || state == AnalogState::Set || state == AnalogState::Leave) continue;
+        state = AnalogState::Requested;
+    }
+}
+
+// Follows a pad from one poll to the next, and returns the state for the command to send to it.
+// Any other state than `Enter`, `Set` and `Leave` is for no command at all.
+psyqo::AdvancedPad::AnalogState psyqo::AdvancedPad::updateAnalogState(unsigned padIndex, uint8_t idHi) {
+    auto& state = m_analogState[padIndex];
+    auto& data = m_padData[padIndex];
+    if (data.connected != 0) {
+        if (state != AnalogState::Requested) state = AnalogState::Absent;
+        return state;
+    }
+    // Once a pad got configuration commands, 5Ah becomes 00h when its Analog button is pushed.
+    // It is 5Ah again after the pad was powered up, or reset itself for not being polled.
+    const bool untouched = idHi == 0x5a;
+    switch (data.padType) {
+        case PadType::ConfigMode:
+            // It answers with its sticks in this mode, and this is only for a few polls.
+            data.padType = PadType::AnalogPad;
+            state = m_defaultToAnalog && state == AnalogState::Enter ? AnalogState::Set : AnalogState::Leave;
+            break;
+        case PadType::DigitalPad:
+            // Digital after `Set` is a pad that reset itself, as it is still in configuration mode otherwise.
+            if (m_defaultToAnalog && (state == AnalogState::Requested ||
+                                      (untouched && (state == AnalogState::Absent || state == AnalogState::Set ||
+                                                     state == AnalogState::Analog)))) {
+                state = AnalogState::Enter;
+            } else {
+                // This is also where a pad without configuration mode gets to after `Enter`.
+                state = AnalogState::Digital;
+            }
+            break;
+        case PadType::AnalogPad:
+            // Even if it is in analog mode already: only a pad which got commands tells about its button.
+            if (m_defaultToAnalog && (state == AnalogState::Requested || (untouched && state == AnalogState::Absent))) {
+                state = AnalogState::Enter;
+            } else {
+                state = AnalogState::Analog;
+            }
+            break;
+        default:
+            // Not a pad with a digital mode.
+            state = AnalogState::Digital;
+            break;
+    }
+    return state;
+}
+
+// Sends one command of the switch to the pads of a port which need one. An SCPH-110 can miss what is sent
+// less than 0.4ms after the end of a previous access, so there is only one command per poll, after a wait.
+void psyqo::AdvancedPad::updateAnalog(uint8_t port, bool multitap, const uint8_t (&idHi)[4]) {
+    static constexpr unsigned wait = 12000;  // About 1ms.
+    // Commands reach the pads of a multitap only when it was told to answer as a single pad next.
+    const bool ready = !multitap || m_multitapReleased[port];
+    bool needed = false;
+    // All four slots, even without a multitap: its pads are gone when it was unplugged.
+    for (unsigned slot = 0; slot < 4; slot++) {
+        const unsigned padIndex = port * 4 + slot;
+        const auto before = m_analogState[padIndex];
+        const auto state = updateAnalogState(padIndex, idHi[slot]);
+        if (state != AnalogState::Enter && state != AnalogState::Set && state != AnalogState::Leave) continue;
+        if (!ready) {
+            needed = true;
+            m_analogState[padIndex] = before;
+            continue;
+        }
+        if (!needed) busyLoop(wait);
+        needed = true;
+        const uint8_t address = PadSelect + slot;
+        bool sent;
+        if (state == AnalogState::Enter) {
+            // A pad in digital mode only takes five bytes, and one without configuration mode only two.
+            sent = sendCommand(port, {address, ToggleConfigMode, 0x00, 0x01, 0x00}) != 0;
+        } else if (state == AnalogState::Set) {
+            // 1: analog mode, 2: the Analog button still works.
+            sent = sendCommand(port, {address, SetLED, 0x00, 0x01, 0x02}) == 8;
+        } else {
+            sent = sendCommand(port, {address, ToggleConfigMode, 0x00, 0x00, 0x00}) == 8;
+        }
+        // Try again at the next poll.
+        if (!sent) m_analogState[padIndex] = before;
+    }
+    if (!multitap) return;
+    if (!m_multitapReleased[port]) {
+        m_multitapReleased[port] = needed;
+        return;
+    }
+    m_multitapReleased[port] = false;
+    // Have the multitap answer the next poll with all of its pads again.
+    busyLoop(wait);
+    sendCommand(port, {PadSelect, ReadPad, 0x01, 0x00, 0x00});
+}
+
+// Sends a nine bytes command, stopping at the first one the pad doesn't acknowledge. Returns how many it did.
+unsigned psyqo::AdvancedPad::sendCommand(uint8_t port, const uint8_t (&command)[5]) {
+    configurePort(port);
+    unsigned acknowledged = 0;
+    while (true) {
+        transceive(acknowledged < sizeof(command) ? command[acknowledged] : 0);
+        // The last byte is never acknowledged.
+        if (acknowledged == 8 || !waitForAck()) break;
+        acknowledged++;
+        while (SIO::Stat & SIO::Status::STAT_ACK);  // Wait for ACK to return to high
+    }
+    SIO::Ctrl = 0;
+    return acknowledged;
 }
 
 void psyqo::AdvancedPad::configurePort(uint8_t port) {
@@ -92,13 +208,16 @@ uint8_t psyqo::AdvancedPad::outputDefault(unsigned ticks) {
     return dataOut;
 }
 
-uint8_t psyqo::AdvancedPad::outputMultitap(unsigned ticks) {
+uint8_t psyqo::AdvancedPad::outputMultitap(unsigned ticks, bool requestAll) {
     uint8_t dataOut = 0x00;
 
     switch (ticks) {
         case 0:  // Pad select
-        case 2:  // Buffered transfer
             dataOut = 0x01;
+            break;
+
+        case 2:  // Whether the next access is a buffered transfer
+            dataOut = requestAll;
             break;
 
         case 1:   // Initial read command
@@ -189,25 +308,31 @@ void psyqo::AdvancedPad::pollBus() {
     for (unsigned i = 0; i < portsToProbeByVSync; i++) {
         configurePort(port);
 
-        uint8_t *padData = reinterpret_cast<uint8_t *>(&m_padData[port * 4].packed[0]);
-        __builtin_memset(padData, 0xff, sizeof(m_padData[0]));
+        uint8_t* padData = reinterpret_cast<uint8_t*>(&m_padData[port * 4].packed[0]);
+        uint8_t idHi[4] = {0, 0, 0, 0};
+        const bool multitapReleased = m_multitapReleased[port];
+        // All four entries: the last answer may have been that of a multitap.
+        __builtin_memset(padData, 0xff, 4 * sizeof(m_padData[0]));
 
         for (unsigned ticks = 0, maxTicks = 5; ticks < maxTicks; ticks++) {
             if (portDevType[port] == PadType::Multitap) {
-                dataOut = outputMultitap(ticks);
+                dataOut = outputMultitap(ticks, !multitapReleased);
             } else {
                 dataOut = outputDefault(ticks);
             }
             dataIn = transceive(dataOut);
             // To-do: Check SIO status for errors, abort if necessary
 
+            if (ticks == 2) idHi[0] = dataIn;
+
             // Set port type and total number of half-words to read
             if (ticks == 2) {
                 if (dataIn == 0x5a || dataIn == 0x00) {  // Verify idhi byte
                     // To-do: Implement config mode
                     // If the LED was previously forced off, as is the case with xloader, the pad will return 0x00 for
-                    // idhi. The pad will reset after a few seconds of no activity, but we can't wait that long. For
-                    // now, we can just ignore this and treat it as a normal pad
+                    // idhi. Pads that take config commands do this once their Analog button is pushed after one. The
+                    // pad will reset after a few seconds of no activity, but we can't wait that long. For now, we can
+                    // just ignore this and treat it as a normal pad
 
                     // Set number of half-words to read
                     maxTicks = portDevType[port] & 0x0f;
@@ -242,8 +367,9 @@ void psyqo::AdvancedPad::pollBus() {
                     case 12:  // Pad B
                     case 20:  // Pad C
                     case 28:  // Pad D
-                        // 0 = connected
-                        padData[(padDataWidth * padIndex) + 0] = dataIn != 0x5a;
+                        idHi[padIndex] = dataIn;
+                        // 0 = connected, 0x00 being a pad that was configured, as above
+                        padData[(padDataWidth * padIndex) + 0] = (dataIn != 0x5a) && (dataIn != 0x00);
                         break;
 
                     case 3:   // Pad A idlo
@@ -268,8 +394,7 @@ void psyqo::AdvancedPad::pollBus() {
                         }
                         break;
 
-                    case 2:
-                        padData[0] = dataIn != 0x5a;
+                    case 2:  // Set above
                         break;
 
                     default:
@@ -294,6 +419,8 @@ void psyqo::AdvancedPad::pollBus() {
 
         // End transmission
         SIO::Ctrl = 0;
+
+        if (m_analogUsed) updateAnalog(port, portDevType[port] == PadType::Multitap, idHi);
         port ^= 1;
     }  // port loop
     m_portToProbe = port;

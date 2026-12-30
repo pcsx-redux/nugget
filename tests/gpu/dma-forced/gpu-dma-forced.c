@@ -53,10 +53,6 @@ SOFTWARE.
 // assert which words of a forced block land; the t_*, u_*, h_* and s* arms
 // assert how many words reached VRAM, with the v2 or the v0 count picked from that query.
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
 #include <stdint.h>
 
 #include "common/hardware/dma.h"
@@ -118,8 +114,6 @@ CESTER_TEST(p16, gpu_dma_forced, oneBlock(16, 1, "p16"); cester_assert_int_eq(16
 CESTER_BODY(
 static void forced(int n) {
     for (int off = 0; off < 4; off++) {
-        // PCSX-Redux keeps words 0, 2, 4... whatever their address.
-        if (PCSX_TESTS && !(off & 1)) continue;
         bufA = s_bufStore + off;
         char name[4];
         name[0] = 'f';

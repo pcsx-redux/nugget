@@ -36,6 +36,10 @@ SOFTWARE.
 #define R16(a) (*(volatile uint16_t*)(a))
 #define R32(a) (*(volatile uint32_t*)(a))
 
+/* MODE, CTRL and BAUD as written before the reset */
+#define SIO0_SETUP 0x003d, 0x1c01, 0x0088
+#define SIO1_SETUP 0x007e, 0x0c27, 0x0012
+
 struct Regs {
     uint32_t stat;
     uint16_t mode, ctrl, baud;
@@ -75,14 +79,17 @@ static void show(const char* tag, const struct Regs* r) {
     ramsyscall_printf("%s stat=%03x mode=%04x ctrl=%04x baud=%04x\n", tag, r->stat & 0x7ff, r->mode, r->ctrl, r->baud);
 }
 
-static int report(int p, const struct Result* r) {
+static int report(int p, const struct Result* r, uint16_t mode, uint16_t ctrl, uint16_t baud) {
     ramsyscall_printf("SIORST port %d\n", p);
     show("SIORST before", &r->before);
     show("SIORST after ", &r->after);
     show("SIORST rewrite", &r->rewrite);
+    /* The registers have to hold something for the reset to clear, and CTRL
+       has to take writes again after it. */
+    int ok = r->before.mode == mode && r->before.ctrl == ctrl && r->before.baud == baud;
     /* DSR/CTS (bits 7-8) are live inputs, left out of the check */
-    int ok = (r->after.stat & 0x27f) == 0x005 && r->after.mode == 0 && r->after.ctrl == 0 && r->after.baud == 0;
-    return ok && r->rewrite.mode == 0 && r->rewrite.baud == 0;
+    ok = ok && (r->after.stat & 0x27f) == 0x005 && r->after.mode == 0 && r->after.ctrl == 0 && r->after.baud == 0;
+    return ok && r->rewrite.mode == 0 && r->rewrite.ctrl == ctrl && r->rewrite.baud == 0;
 }
 
 int main(void) {
@@ -90,7 +97,7 @@ int main(void) {
     __asm__ volatile("mfc0 %0, $12" : "=r"(sr));
     __asm__ volatile("mtc0 %0, $12" ::"r"(sr & ~1u));
 
-    struct Result sio0 = measure(0xbf801040, 0x003d, 0x1c01, 0x0088);
+    struct Result sio0 = measure(0xbf801040, SIO0_SETUP);
     R16(0xbf80104a) = 0x40;
 
     struct Regs saved = grab(0xbf801050);
@@ -98,15 +105,15 @@ int main(void) {
     if (saved.ctrl & 1) {
         for (int i = 0; i < 100000 && !(R32(0xbf801054) & 4); i++);
     }
-    struct Result sio1 = measure(0xbf801050, 0x007e, 0x0c27, 0x0012);
+    struct Result sio1 = measure(0xbf801050, SIO1_SETUP);
     R16(0xbf80105a) = 0x40;
     setup(0xbf801050, saved.mode, saved.ctrl, saved.baud);
 
     R32(0xbf801070) = ~((1u << 7) | (1u << 8));
     __asm__ volatile("mtc0 %0, $12" ::"r"(sr));
 
-    int ok = report(0, &sio0);
-    ok = report(1, &sio1) && ok;
+    int ok = report(0, &sio0, SIO0_SETUP);
+    ok = report(1, &sio1, SIO1_SETUP) && ok;
     ramsyscall_printf(ok ? "SIORST-PASS\n" : "SIORST-FAIL\n");
     return ok ? 0 : 1;
 }

@@ -164,6 +164,9 @@ struct PolyLineBegin {
 };
 static_assert(sizeof(PolyLineBegin) == sizeof(uint32_t) * 2, "PolyLineBegin is not 2 words");
 
+/**
+ * @brief The word which ends a polyline started with `PolyLineBegin`.
+ */
 struct PolyLineEnd {
     const uint32_t endMarker = 0x50005000;
 };

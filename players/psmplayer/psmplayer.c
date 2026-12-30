@@ -120,7 +120,7 @@ struct VagAtr {
     uint16_t adsr1;  // SPU ADSR register (voice +0x08)
     uint16_t adsr2;  // SPU ADSR register (voice +0x0A)
     int16_t prog;
-    int16_t vag;  // VAG index (0-based, -1 = unused)
+    int16_t vag;  // VAG index in the size table (-1 = unused)
     int16_t reserved2[4];
 };
 
@@ -153,6 +153,18 @@ static uint16_t computePitch(uint8_t note, uint8_t center, int8_t shift, int16_t
     int diff = (int)note - (int)center;
     int octaves, semi;
 
+    // Take the whole semitones out of the fine tune (shift, in cents) and the
+    // pitch bend (in cents), which leaves -50 to 49 cents to interpolate.
+    int cents = (int)shift + (int)bendCents;
+    while (cents >= 50) {
+        cents -= 100;
+        diff++;
+    }
+    while (cents < -50) {
+        cents += 100;
+        diff--;
+    }
+
     // Floor division for negative diff
     if (diff >= 0) {
         octaves = diff / 12;
@@ -174,15 +186,13 @@ static uint16_t computePitch(uint8_t note, uint8_t center, int8_t shift, int16_t
     }
     // pitch is now the SPU pitch value (0x1000 = same frequency as center)
 
-    // Apply fine tune (shift, in cents) and pitch bend (in cents)
-    int totalCents = (int)shift + (int)bendCents;
-    if (totalCents != 0) {
-        // Approximate 2^(cents/1200) using linear interpolation.
+    if (cents != 0) {
+        // Keeps the product below in 32 bits, and is past the limit either way.
+        if (pitch > 0x7FFF) pitch = 0x7FFF;
+        // Approximate 2^(cents/1200) using linear interpolation, within a cent here.
         // ratio ~= 1 + cents * ln(2)/1200 ~= 1 + cents * 0.000578
         // In 16-bit fixed-point: multiply by (65536 + cents * 38) >> 16
-        int correction = 65536 + totalCents * 38;
-        if (correction < 0) correction = 0;
-        pitch = (pitch * (uint32_t)correction) >> 16;
+        pitch = (pitch * (uint32_t)(65536 + cents * 38)) >> 16;
     }
 
     if (pitch > 0x3FFF) pitch = 0x3FFF;
@@ -321,7 +331,8 @@ int PSM_PopNotify(struct PSM_Notify* out) {
 
 // Private state
 static const struct PsmEvent* s_events = NULL;
-static uint32_t s_loopEventIndex = 0;
+#define NO_LOOP_POINT 0xffffffff
+static uint32_t s_loopEventIndex = NO_LOOP_POINT;
 static uint32_t s_waitRemaining = 0;
 static int s_deltaConsumed = 0;  // armed the wait for the current event's deltaTick already
 static uint32_t s_tickRateFP = 0;
@@ -333,9 +344,12 @@ static unsigned s_numPrograms = 0;
 static unsigned s_numVags = 0;
 
 // VAG SPU RAM addresses (computed during bank load)
+// A standard VAB numbers its VAGs from 1 and has an empty size entry 0, while
+// midi2psm numbers them from 0 and leaves the entry after the last one empty.
+// Reading numVags + 1 entries covers both.
 #define MAX_VAGS 254
-static uint32_t s_vagAddrs[MAX_VAGS];  // SPU address in 8-byte units
-static uint32_t s_sampleEnd = 0;       // end of uploaded samples, rounded up to a DMA block
+static uint32_t s_vagAddrs[MAX_VAGS + 1];  // SPU address in 8-byte units
+static uint32_t s_sampleEnd = 0;           // end of uploaded samples, rounded up to a DMA block
 
 // Reverb state
 static uint32_t s_reverbMask = 0;
@@ -349,6 +363,22 @@ static uint32_t s_pendingKeyOff = 0;
 static void SPUUpload(uint32_t spuAddr, const uint8_t* data, uint32_t size) { spuUploadRAM(spuAddr, data, size); }
 
 static void SPUUnMute(void) { SPU_CTRL = 0xc000; }
+
+// Writes one of the key registers, but only the halves that have voices in them:
+// the program may have just keyed voices of its own in the other one.
+static void writeKeys(volatile uint16_t* reg, uint32_t voices) {
+    if (voices & 0xFFFF) reg[0] = voices & 0xFFFF;
+    if (voices >> 16) reg[1] = voices >> 16;
+}
+
+static uint32_t s_hblankStep, s_hblankFraction;  // Q16
+
+// Carries the fraction of an hblank from tick to tick, so the song keeps its tempo.
+static void advanceHblanks(void) {
+    s_hblankFraction += s_hblankStep;
+    PSM_hblanks = s_hblankFraction >> 16;
+    s_hblankFraction &= 0xffff;
+}
 
 static void updateHblanks(void) {
     uint32_t status = GPU_STATUS;
@@ -364,11 +394,24 @@ static void updateHblanks(void) {
     } else {
         hlinesPerSecond = 15734;
     }
-    if (s_tickRateFP > 0) {
-        PSM_hblanks = (hlinesPerSecond << 16) / s_tickRateFP;
-    } else {
-        PSM_hblanks = hlinesPerSecond / 50;
+    uint32_t rate = s_tickRateFP > 0 ? s_tickRateFP : 50 << 16;
+    uint32_t num = hlinesPerSecond << 16;
+    uint32_t whole = num / rate;
+    uint32_t rem = num % rate;
+    // Long division for the 16 fractional bits. rem < rate, so comparing
+    // rem against rate - rem doubles it without overflowing 32 bits.
+    uint32_t frac = 0;
+    for (unsigned i = 0; i < 16; i++) {
+        frac <<= 1;
+        if (rem >= rate - rem) {
+            rem -= rate - rem;
+            frac |= 1;
+        } else {
+            rem <<= 1;
+        }
     }
+    // Ticks of 65536 hblanks or more (rates under about 0.24 Hz) don't fit in Q16.
+    s_hblankStep = whole >= 0xffff ? 0xffff0000 : (whole << 16) | frac;
 }
 
 // ============================================================================
@@ -494,7 +537,7 @@ static void uploadVAGs(const uint16_t* vagOffsetTable, const uint8_t* vagBody) {
     uint32_t spuAddr = 0x1010;  // first usable address after capture buffers
     uint32_t bodyOffset = 0;
 
-    for (unsigned i = 0; i < s_numVags; i++) {
+    for (unsigned i = 0; i <= s_numVags; i++) {
         uint32_t vagSize = (uint32_t)vagOffsetTable[i] << 3;
         s_vagAddrs[i] = spuAddr >> 3;  // store in 8-byte units for SPU register
 
@@ -510,7 +553,7 @@ static void uploadVAGs(const uint16_t* vagOffsetTable, const uint8_t* vagBody) {
 // Compute VAG addresses without uploading (when samples are already in SPU RAM).
 static void computeVAGAddrs(const uint16_t* vagOffsetTable) {
     uint32_t spuAddr = 0x1010;
-    for (unsigned i = 0; i < s_numVags; i++) {
+    for (unsigned i = 0; i <= s_numVags; i++) {
         uint32_t vagSize = (uint32_t)vagOffsetTable[i] << 3;
         s_vagAddrs[i] = spuAddr >> 3;
         spuAddr += vagSize;
@@ -580,7 +623,7 @@ uint32_t PSM_LoadSong(const void* psmData, uint32_t psmSize) {
 
     // Reset playback state
     PSM_currentEvent = 0;
-    s_loopEventIndex = 0;
+    s_loopEventIndex = NO_LOOP_POINT;
     s_waitRemaining = 0;
     s_deltaConsumed = 0;
     s_globalTick = 0;
@@ -601,14 +644,23 @@ uint32_t PSM_LoadSong(const void* psmData, uint32_t psmSize) {
         s_channels[i].pitchBend = 0;
     }
 
-    // Reset voice state
+    // Reset voice state, and release the notes of a song that was still playing
+    uint32_t held = 0;
     for (int i = 0; i < MAX_VOICES; i++) {
+        if (s_voices[i].active) held |= 1u << i;
         s_voices[i].active = 0;
         s_voices[i].sustainHeld = 0;
+    }
+    if (held) {
+        writeKeys(&SPU_KEY_OFF_LOW, held);
+        // The first notes of the song may come right after.
+        spuWaitKeys();
     }
 
     // Calculate hblank timing
     updateHblanks();
+    s_hblankFraction = 0;
+    advanceHblanks();
 
     return PSM_eventCount;
 }
@@ -832,17 +884,13 @@ void PSM_Poll(void) {
     s_pendingKeyOn = 0;
     s_pendingKeyOff = 0;
     pollEvents();
-    if (s_pendingKeyOff) {
-        SPU_KEY_OFF_LOW = s_pendingKeyOff & 0xFFFF;
-        SPU_KEY_OFF_HIGH = s_pendingKeyOff >> 16;
-    }
-    if (s_pendingKeyOn) {
-        SPU_KEY_ON_LOW = s_pendingKeyOn & 0xFFFF;
-        SPU_KEY_ON_HIGH = s_pendingKeyOn >> 16;
-    }
+    advanceHblanks();
+    writeKeys(&SPU_KEY_OFF_LOW, s_pendingKeyOff);
+    writeKeys(&SPU_KEY_ON_LOW, s_pendingKeyOn);
 }
 
 static void pollEvents(void) {
+    int looped = 0;
     s_globalTick++;
 
     // Consume any remaining wait from previous tick
@@ -871,8 +919,14 @@ static void pollEvents(void) {
         PSM_currentEvent++;
         processEvent(ev);
 
-        // If we just hit END and looped, continue from the loop point
-        if (ev->type == PSM_END && PSM_playing) continue;
+        // If we just hit END and looped, continue from the loop point. Reaching
+        // END again without a wait means a loop that never waits: stop rather than spin.
+        if (ev->type == PSM_END) {
+            if (looped) PSM_playing = 0;
+            if (!PSM_playing) return;
+            looped = 1;
+            continue;
+        }
 
         // If LONG_WAIT added wait ticks, return
         if (s_waitRemaining > 0) {
@@ -895,4 +949,7 @@ void PSM_Silence(void) {
     PSM_playing = 0;
     s_events = NULL;
     s_waitRemaining = 0;
+    // The bank is still loaded, and the next PSM_LoadSong only needs that.
+    SPUUnMute();
+    if (s_sampleEnd != 0) setupReverb();
 }

@@ -48,10 +48,10 @@ void Pause::frame() {
     g_tetris.m_mainGame.render();
 
     // We also want to render the pause message in addition to the main game.
-    g_tetris.m_font.print(g_tetris.gpu(), "PAUSED", {{.x = 0, .y = 2 * 16}}, WHITE);
-    g_tetris.m_font.print(g_tetris.gpu(), "Press", {{.x = 0, .y = 4 * 16}}, WHITE);
-    g_tetris.m_font.print(g_tetris.gpu(), "Start", {{.x = 0, .y = 5 * 16}}, WHITE);
-    g_tetris.m_font.print(g_tetris.gpu(), "to unpause", {{.x = 0, .y = 6 * 16}}, WHITE);
+    g_tetris.m_font.print(g_tetris.gpu(), "PAUSED", {{.x = 16, .y = 4 * 16}}, WHITE);
+    g_tetris.m_font.print(g_tetris.gpu(), "Press", {{.x = 16, .y = 6 * 16}}, WHITE);
+    g_tetris.m_font.print(g_tetris.gpu(), "Start", {{.x = 16, .y = 7 * 16}}, WHITE);
+    g_tetris.m_font.print(g_tetris.gpu(), "to unpause", {{.x = 16, .y = 8 * 16}}, WHITE);
 
     // If the user has pressed the start button, we will pop the scene.
     if (m_unpause) {

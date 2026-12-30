@@ -41,6 +41,7 @@ SOFTWARE.
 #include "common/hardware/dma.h"
 #include "common/hardware/hwregs.h"
 #include "common/hardware/pcsxhw.h"
+#include "common/hardware/sio.h"
 #include "common/psxlibc/setjmp.h"
 #include "common/syscalls/syscalls.h"
 #include "psyqo/application.hh"
@@ -51,6 +52,11 @@ SOFTWARE.
 #include "psyqo/primitives/misc.hh"
 #include "psyqo/primitives/quads.hh"
 #include "psyqo/scene.hh"
+#ifdef SHELLO_EXTRAS
+#include "shello/cardscene.hh"
+#include "shello/pads.hh"
+#include "shello/playerscene.hh"
+#endif
 #include "shello/cdcheck.hh"
 #include "shello/fixedmath.hh"
 #include "shello/hull.hh"
@@ -214,6 +220,7 @@ class MainScene final : public psyqo::Scene {
 
     void initLerps();
     void startLerp(LerpId id);
+    void cancelBoot();
     void applyLerps();
     void calculateFrame();
     void facesSort(unsigned *faces, int count);
@@ -224,6 +231,11 @@ class MainScene final : public psyqo::Scene {
 
 Shell g_shell;
 MainScene g_mainScene;
+#ifdef SHELLO_EXTRAS
+Pads g_pads;
+CardScene g_cardScene(g_shell.m_text, g_pads, g_shell.m_checker);
+PlayerScene g_playerScene(g_shell.m_text, g_pads, g_shell.m_checker, g_shell.m_sound);
+#endif
 
 struct Message {
     const char *title;
@@ -290,11 +302,18 @@ void Shell::prepare() {
     gpu().initialize(config);
 
     m_checker.prepare(gpu());
+#ifdef SHELLO_EXTRAS
+    g_cardScene.prepare(gpu());
+    g_pads.prepare();
+#endif
     m_sound.init(gpu());
 }
 
 void Shell::createScene() {
     m_text.init(gpu());
+#ifdef SHELLO_EXTRAS
+    g_cardScene.init();
+#endif
     pushScene(&g_mainScene);
     m_checker.start();
 }
@@ -314,12 +333,15 @@ void Shell::requestBoot() {
     // leaves it on FIFO).
     DICR = DICR & 0x00bf0000;
     GPU_STATUS = 0x04000000;
+    // The pads and the memory cards: a reset, which also takes the interrupt away.
+    SIOS[0].ctrl = SIO_CTRL_IR;
     // psyqo turns on the emulator's kernel checker; the game must not inherit it.
     pcsx_checkKernel(0);
     syscall_longjmp(&m_exitJmpBuf, 1);
 }
 
 void MainScene::start(StartReason reason) {
+    if (reason == StartReason::Resume) return;
     m_quarterSecLerpSpeed = 4 * ONE_I / g_shell.m_fps;
     m_bg = m_fg = m_blackCol = c_black;
     initLerps();
@@ -508,7 +530,10 @@ void MainScene::render() {
     int hull = m_hull;
     if (hull) {
         unsigned counter = m_hullFrame++;
+        // It fades out in two thirds of a second. On the last frame p can be past
+        // the end, which would wrap the colours around.
         unsigned p = counter * 256 * 3 / (2 * fps);
+        if (p > 256) p = 256;
         psyqo::Color c = lerp(m_fg, m_bg, p);
         Fixed s = lerp(Fixed(1.0), Fixed(1.75), fixedRaw(int32_t(counter * ONE_I * 3 / (2 * fps))));
         Matrix3D m;
@@ -532,7 +557,7 @@ void MainScene::render() {
             lf.primitive.pointB = ve[(i + 1) % hull];
             ot.insert(lf, 25 - i);
         }
-        if (counter >= 40) m_hull = 0;
+        if (p == 256) m_hull = 0;
     }
 
     unsigned faces[6];
@@ -570,8 +595,8 @@ void MainScene::renderFailure() {
     const auto message = messageFor(m_failure);
     const auto color = lerp(m_bg, m_fg, m_layout * 256 / LAYOUT_TEXT);
     const auto title = lerp(m_bg, c_white, m_layout * 256 / LAYOUT_TEXT);
-    text.printCentred(message.title, 252, 4, title);
-    int y = 332;
+    text.printCentred(message.title, 236, 4, title);
+    int y = 308;
     for (auto line : message.lines) {
         if (line) text.printCentred(line, y, 2, color);
         y += 36;
@@ -582,12 +607,29 @@ void MainScene::renderFailure() {
         unsigned i = 0;
         for (; from[i] && (i < sizeof(path) - 1); i++) path[i] = from[i];
         path[i] = 0;
-        text.printCentred(path, 368, 2, title);
+        text.printCentred(path, 344, 2, title);
     }
     if ((m_failure != CDChecker::Failure::Drive) && (m_failure != CDChecker::Failure::LidOpen) &&
         (m_failure != CDChecker::Failure::NoDisc)) {
-        text.printCentred("Open the lid to change discs.", 420, 2, color);
+        text.printCentred("Open the lid to change discs.", 384, 2, color);
     }
+#ifdef SHELLO_EXTRAS
+    if (g_pads.connected()) {
+        const bool music = m_failure == CDChecker::Failure::Audio;
+        text.printCentred(music ? "X: play   START: memory cards" : "START: memory cards", 420, 2, color);
+    }
+#endif
+}
+
+// Back to the cube that turns slowly, from anywhere in the boot sequence.
+void MainScene::cancelBoot() {
+    m_scheduleBoot = 0;
+    m_bootFrames = 0;
+    m_xRotAccel = m_yRotAccel = m_zRotAccel = fixedRaw(0);
+    m_scale = fixedRaw(ONE_I);
+    initLerps();
+    startLerp(LERP_TO_IDLE);
+    g_shell.m_sound.scheduleIdle();
 }
 
 void MainScene::frame() {
@@ -606,6 +648,10 @@ void MainScene::frame() {
         } else if (bootFrames == (int)(fps * 2)) {
             startLerp(LERP_TO_BLACK);
         } else if (bootFrames == (int)(fps * 4)) {
+            // All this took long enough to change discs.
+            g_shell.m_checker.confirm();
+        } else if (g_shell.m_checker.isConfirmed() || (bootFrames == (int)(fps * 6))) {
+            // Without any answer from the drive too: the BIOS resets it.
             g_shell.requestBoot();  // does not return
         }
     }
@@ -615,19 +661,27 @@ void MainScene::frame() {
 
     bool isError = g_shell.m_checker.isError();
     bool isSuccess = g_shell.m_checker.isSuccess();
+    // Leaving a mood is one thing and entering the next another: both can happen
+    // in the same frame.
+    if (!isError && m_wasError) {
+        m_wasError = false;
+        g_shell.m_sound.scheduleIdle();
+        startLerp(LERP_TO_IDLE);
+    }
+    if (!isSuccess && m_wasSuccess) {
+        m_wasSuccess = false;
+        cancelBoot();
+    }
     if (isError && !m_wasError) {
         m_wasError = true;
         g_shell.m_sound.scheduleError();
         startLerp(LERP_TO_ERROR);
         pcsx_message(
             "This disc can't be started, or there is no disc.\nUse File->Open ISO to insert a valid PlayStation disc.");
-    } else if (isSuccess && !m_wasSuccess) {
+    }
+    if (isSuccess && !m_wasSuccess) {
         m_wasSuccess = true;
         m_scheduleBoot = 1;
-    } else if (!isError && m_wasError) {
-        m_wasError = false;
-        g_shell.m_sound.scheduleIdle();
-        startLerp(LERP_TO_IDLE);
     }
 
     // The intro spin has the screen to itself. The last message stays while its
@@ -640,6 +694,19 @@ void MainScene::frame() {
     }
 
     render();
+
+#ifdef SHELLO_EXTRAS
+    const auto pushed = g_pads.pushed();
+    if (isError && (m_layout != 0)) {
+        using Button = Pads::Button;
+        if (pushed & Pads::bit(Button::Start)) {
+            pushScene(&g_cardScene);
+        } else if ((m_failure == CDChecker::Failure::Audio) &&
+                   (pushed & (Pads::bit(Button::Cross) | Pads::bit(Button::Circle)))) {
+            pushScene(&g_playerScene);
+        }
+    }
+#endif
 }
 
 int main() {

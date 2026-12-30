@@ -46,6 +46,16 @@ SOFTWARE.
  * skipped when no vblank arrives in PAL mode, as on one SCPH-1001.
  */
 
+#ifndef PCSX_TESTS
+#define PCSX_TESTS 0
+#endif
+
+#if PCSX_TESTS
+#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
+#else
+#define CESTER_MAYBE_TEST CESTER_TEST
+#endif
+
 #include <stdint.h>
 
 #include "common/hardware/counters.h"
@@ -82,6 +92,12 @@ struct Field {
 static struct Field s_base[FIELDS], s_pal[FIELDS], s_y2f0[FIELDS], s_y1x20[FIELDS], s_i2[FIELDS], s_p[FIELDS];
 static struct Field s_ipLong[FIELDS], s_ipShort[FIELDS], s_pi[FIELDS];
 static uint32_t s_resetStat, s_preResetStat, s_resetStatNow;
+// Horizontal resolutions: 320, 368, 512 and 640 pixels, in NTSC and PAL 480i.
+static const uint32_t s_widths[4] = {1, 0x40, 2, 3};
+static struct Field s_wide[2][4][FIELDS];
+static struct Field s_held[2][2][FIELDS];
+static struct Field s_v480[FIELDS];
+static uint32_t s_v480Stat;
 static struct Field s_oddY[FIELDS], s_oddYi[FIELDS];
 static uint16_t s_vbl;
 static int s_interruptsWereEnabled;
@@ -104,7 +120,7 @@ static int waitVBlank(void) {
     uint16_t start = COUNTERS[1].value;
     uint32_t polls = 0;
     while (!(IREG & 1)) {
-        if ((uint16_t)(COUNTERS[1].value - start) > 1100) return 0;
+        if ((uint16_t)(COUNTERS[1].value - start) > 1100 && (uint16_t)(COUNTERS[1].value - start) > 1100) return 0;
         if (++polls > 4000000) return 0;
     }
     IREG = ~1u;
@@ -134,7 +150,8 @@ static void record(struct Field *fields, int n) {
                 s_vbl = COUNTERS[1].value;
                 break;
             }
-            if (l > 1100) return;
+            // Read again: a single read of the hblank counter can come out wrong.
+            if (l > 1100 && line() > 1100) return;
             uint32_t rise = s & ~prev, fall = prev & ~s;
             if ((rise | fall) & 0x80000000) {
                 p->b31Toggles++;
@@ -173,6 +190,19 @@ static void switchAt30(struct Field *fields, int longField, uint32_t mode) {
         if (!(GPU_STATUS & 0x80000000) == !longField) break;
     }
     GPU_STATUS = mode;
+    record(fields, FIELDS);
+}
+
+// 240p entered from the given field of 480i, two frames of it, then 480i again
+// at line 30, all with the display on or off.
+static void heldSwitch(struct Field *fields, int longField, int displayOff) {
+    static struct Field ignored[FIELDS];
+    switchAt30(ignored, longField, MODE_P);
+    GPU_STATUS = 0x03000000 | displayOff;
+    waitVBlank();
+    waitVBlank();
+    waitLine(30);
+    GPU_STATUS = MODE_I;
     record(fields, FIELDS);
 }
 
@@ -248,6 +278,13 @@ CESTER_BEFORE_ALL(gpustatTimeline,
     recordMode(s_y1x20, DISP_H, DISP_V(0x20, 0x100), MODE_I);
     recordMode(s_i2, DISP_H, DISP_V(0x10, 0x100), MODE_I2);
     recordMode(s_p, DISP_H, DISP_V(0x10, 0x100), MODE_P);
+    // 480 lines without the interlace bit.
+    recordMode(s_v480, DISP_H, DISP_V(0x10, 0x100), MODE_P | 4);
+    s_v480Stat = GPU_STATUS;
+    for (int i = 0; i < 4; i++) {
+        recordMode(s_wide[0][i], DISP_H, DISP_V(0x10, 0x100), MODE_I | s_widths[i]);
+        if (s_palRan) recordMode(s_wide[1][i], DISP_H_PAL, DISP_V(0x27, 0x125), MODE_PAL_I | s_widths[i]);
+    }
     switchAt30(s_ipShort, 0, MODE_P);
     switchAt30(s_ipLong, 1, MODE_P);
     // Bit 13 is frozen at 0 here; GP1(00h) sets it. A read straight after the write still
@@ -267,6 +304,7 @@ CESTER_BEFORE_ALL(gpustatTimeline,
     waitLine(30);
     GPU_STATUS = MODE_I;
     record(s_pi, FIELDS);
+    for (int i = 0; i < 4; i++) heldSwitch(s_held[i >> 1][i & 1], i & 1, i >> 1);
     // Display VRAM Y = 1 (GP1(05h)): outside the display range bit 31 reads Y's parity, and on
     // displayed 240-line lines the parity of Y + line.
     setup(DISP_H, DISP_V(0x10, 0x100), MODE_P);
@@ -284,9 +322,21 @@ CESTER_BEFORE_ALL(gpustatTimeline,
     print("y1x20", s_y1x20);
     print("i2", s_i2);
     print("p", s_p);
+    print("v480", s_v480);
+    ramsyscall_printf("v480 stat=%08x\n", s_v480Stat);
+    for (int i = 0; i < 4; i++) {
+        static const char *const names[2][4] = {{"ntsc320", "ntsc368", "ntsc512", "ntsc640"},
+                                                {"pal320", "pal368", "pal512", "pal640"}};
+        print(names[0][i], s_wide[0][i]);
+        if (s_palRan) print(names[1][i], s_wide[1][i]);
+    }
     print("ip-short", s_ipShort);
     print("ip-long", s_ipLong);
     print("pi", s_pi);
+    print("held-short-on", s_held[0][0]);
+    print("held-long-on", s_held[0][1]);
+    print("held-short-off", s_held[1][0]);
+    print("held-long-off", s_held[1][1]);
     print("oddy", s_oddY);
     print("oddy-i", s_oddYi);
     ramsyscall_printf("reset stat=%08x pre=%08x now=%08x v2=%d pal=%d\n", s_resetStat, s_preResetStat,
@@ -316,6 +366,57 @@ CESTER_TEST(y1MovesBit31, gpustatTimeline,
 
 CESTER_TEST(bit31PerLineIn240p, gpustatTimeline,
     for (int f = 0; f < FIELDS; f++) cester_assert_int_eq(0, checkPerLine(&s_p[f], 24));
+)
+
+// The horizontal resolution changes nothing. GPUSTAT bits 16-18 show that it was set.
+CESTER_TEST(sameAtEveryWidth, gpustatTimeline,
+    static const uint32_t bits[4] = {1 << 17, 1 << 16, 2 << 17, 3 << 17};
+    for (int i = 0; i < 4; i++) {
+        cester_assert_uint_eq(bits[i], (s_wide[0][i][1].firstStat & 0x70000));
+        cester_assert_int_eq(0, checkInterlaced(s_wide[0][i], FIELDS, 23, 6, isV2()));
+        cester_assert_int_eq(0, checkAlternates(s_wide[0][i], FIELDS, 263, 262));
+        if (!palRan()) continue;
+        cester_assert_uint_eq(bits[i], (s_wide[1][i][1].firstStat & 0x70000));
+        cester_assert_int_eq(0, checkInterlaced(s_wide[1][i], FIELDS, 59, 19, isV2()));
+        cester_assert_int_eq(0, checkAlternates(s_wide[1][i], FIELDS, 313, 312));
+    }
+)
+
+// GP1(08h).2 does not change the timing without the interlace bit: bit 31 toggles per line
+// and all fields are 263 lines, as in 240p.
+CESTER_TEST(tallModeNeedsInterlace, gpustatTimeline,
+    cester_assert_uint_eq(0x00080000, (s_v480Stat & 0x00480000));
+    for (int f = 0; f < FIELDS; f++) {
+        cester_assert_int_eq(0, checkPerLine(&s_v480[f], 24));
+        cester_assert_uint_eq(263, s_v480[f].lines);
+        cester_assert_uint_eq(263, s_p[f].lines);
+        cester_assert_uint_eq(NONE, s_v480[f].b13Rise);
+        cester_assert_uint_eq(NONE, s_v480[f].b13Fall);
+    }
+)
+
+// The first whole field after interlace is turned on again: 262 lines if it was
+// turned off while bit 31 read 1, 263 if not. The display on or off (bit 23)
+// does not matter.
+CESTER_TEST(nextFieldDependsOnTheHeldOne, gpustatTimeline,
+    for (int off = 0; off < 2; off++) {
+        for (int up = 0; up < 2; up++) {
+            const struct Field *p = s_held[off][up];
+            cester_assert_uint_eq((off ? 0x00800000 : 0), (p[1].firstStat & 0x00800000));
+            cester_assert_uint_eq(263, p[0].lines);
+
+            cester_assert_uint_eq((up ? 262 : 263), p[1].lines);
+            cester_assert_int_eq(0, checkInterlaced(&p[1], FIELDS - 1, 23, 6, isV2()));
+            cester_assert_int_eq(0, checkAlternates(&p[1], FIELDS - 1, 263, 262));
+        }
+    }
+)
+
+// In that case bit 31 already goes to 1 in the frame of the write.
+CESTER_MAYBE_TEST(heldFieldShowsAtOnce, gpustatTimeline,
+    for (int off = 0; off < 2; off++) {
+        for (int up = 0; up < 2; up++) cester_assert_int_eq(up, isLong(&s_held[off][up][0]));
+    }
 )
 
 CESTER_TEST(fieldLengthsAlternateNtsc, gpustatTimeline,

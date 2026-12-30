@@ -73,6 +73,12 @@ consteval Angle operator""_pi(long double angle) { return angle; }
 template <unsigned precisionBits = 12>
 class Trig {
   public:
+    /**
+     * @brief Computes the table.
+     *
+     * @details The table takes 513 32-bit numbers in the object. It is computed
+     * at run time, so an application only needs one, constructed once.
+     */
     Trig() { TrigInternals::generateTable(table, precisionBits); }
 
     /**

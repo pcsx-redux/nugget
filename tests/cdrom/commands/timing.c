@@ -239,3 +239,68 @@ CESTER_TEST(readNAfterStop, test_instance,
     cester_assert_uint_ge(readyTime, 1200000);
     cester_assert_uint_lt(readyTime, 4500000);
 )
+
+// The commands that move the head start the motor of a stopped drive.
+CESTER_MAYBE_TEST(seekAfterStop, test_instance,
+    static const uint8_t commands[] = {CDL_SEEKL, CDL_SEEKP};
+    for (unsigned i = 0; i < 2; i++) {
+        uint8_t cause1, stat1, cause2, stat2;
+        uint32_t ackTime, completeTime;
+        int setupOk = resetCDRom();
+        stopNopStat();  // Clears the shell-open bit.
+        if (setupOk) setupOk = stopCommand(CDL_STOP, &cause1, &stat1, &ackTime, &cause2, &stat2, &completeTime);
+        if (setupOk) setupOk = setLoc(0, 2, 0x16);
+        cester_assert_true(setupOk);
+        if (!setupOk) return;
+        int ok = stopCommand(commands[i], &cause1, &stat1, &ackTime, &cause2, &stat2, &completeTime);
+        ramsyscall_printf("Seek (%02x) after Stop: ack stat %02x, complete in %ius stat %02x\n", commands[i], stat1,
+                          completeTime, stat2);
+        cester_assert_true(ok);
+        cester_assert_uint_eq(3, cause1);
+        cester_assert_uint_eq(0x00, stat1);
+        cester_assert_uint_eq(2, cause2);
+        cester_assert_uint_eq(0x02, stat2);
+        // 1.5s to 2.1s.
+        cester_assert_uint_ge(completeTime, 1200000);
+        cester_assert_uint_lt(completeTime, 4500000);
+    }
+)
+
+// GetStat reads 00 until the motor is up to speed, 1.37s to 1.47s after the
+// command, then the seek bit, and the play bit 1.5s to 2s after the command.
+CESTER_MAYBE_TEST(playAfterStop, test_instance,
+    uint8_t cause1, stat1, cause2, stat2;
+    uint32_t ackTime, completeTime;
+    int setupOk = resetCDRom();
+    stopNopStat();
+    if (setupOk) setupOk = stopCommand(CDL_STOP, &cause1, &stat1, &ackTime, &cause2, &stat2, &completeTime);
+    if (setupOk) setupOk = setLoc(0, 2, 0x16);
+    cester_assert_true(setupOk);
+    if (!setupOk) return;
+
+    uint32_t t, motorTime = 0, seekTime = 0, playTime = 0;
+    uint8_t ackStat;
+    initializeTime();
+    CDROM_REG0 = 0;
+    CDROM_REG1 = CDL_PLAY;
+    uint8_t cause = timingNextCause(1000000, &t, &ackStat);
+    for (uint32_t next = 20000; (next < 5000000) && (playTime == 0); next += 5000) {
+        uint32_t now;
+        while ((now = updateTime()) < next);
+        uint8_t stat = stopNopStat();
+        if ((stat != 0x00) && (motorTime == 0)) motorTime = now;
+        if ((stat == 0x42) && (seekTime == 0)) seekTime = now;
+        if (stat == 0x82) playTime = now;
+    }
+    resetCDRom();
+    ramsyscall_printf("Play after Stop: ack stat %02x, motor on in %ius, seek in %ius, play in %ius\n", ackStat, motorTime,
+                      seekTime, playTime);
+    cester_assert_uint_eq(3, cause);
+    cester_assert_uint_eq(0x00, ackStat);
+    cester_assert_uint_ge(motorTime, 1200000);
+    cester_assert_uint_lt(motorTime, 1700000);
+    cester_assert_uint_ge(seekTime, motorTime);
+    cester_assert_uint_ge(playTime, seekTime);
+    cester_assert_uint_ge(playTime, 1400000);
+    cester_assert_uint_lt(playTime, 4500000);
+)

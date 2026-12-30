@@ -40,7 +40,7 @@ namespace Prim {
  * @details This primitive will draw a rectangle of arbitrary size.
  * The `position` member specifies the location within the screen where
  * the top left corner of the rectangle will be rendered. The `size` member
- * specifies the size of the rectangle. The color is specified by the
+ * specifies the size of the rectangle, up to 1023x511. The color is specified by the
  * constructor parameter, or the `setColor` method.
  */
 struct Rectangle {

@@ -114,16 +114,52 @@ CESTER_MAYBE_TEST(cdlSetSessionPastLast, test_instance,
     uint8_t size1 = size;
     uint8_t cause2 = sqWait(12000000, response, &size);
     uint32_t completeTime = updateTime();
+    uint8_t stat2 = response[0];
+    uint8_t error2 = response[1];
+    uint8_t size2 = size;
 
-    ramsyscall_printf("Setsession 9: ack cause %i, then cause %i, %i bytes %02x %02x in %ius\n", cause1, cause2, size,
-                      response[0], response[1], completeTime);
+    // The drive reports the error once more on its own, and an Init sent before
+    // that gets it in place of its INT2.
+    uint8_t cause3 = sqWait(5000000, response, &size);
+    uint32_t secondTime = updateTime() - completeTime;
+    uint8_t stat3 = response[0];
+    uint8_t error3 = response[1];
+
+    // From here GetID answers an error. Init, Stop, SeekL and ReadTOC do not
+    // change that, Reset does. The Nop clears the shell-open bit Reset sets.
+    sqSend(CDL_GETID, NULL, 0);
+    uint8_t cause4 = sqWait(1000000, response, &size);
+    uint8_t stat4 = response[0];
+    uint8_t error4 = response[1];
+    sqSend(CDL_RESET, NULL, 0);
+    uint8_t cause5 = sqWait(1000000, response, &size);
+    uint32_t start = updateTime();
+    while (updateTime() - start < 1000000);
+    sqSend(CDL_NOP, NULL, 0);
+    sqWait(1000000, response, &size);
+
+    ramsyscall_printf("Setsession 9: ack cause %i, then cause %i, %i bytes %02x %02x in %ius\n", cause1, cause2, size2,
+                      stat2, error2, completeTime);
+    ramsyscall_printf("Setsession 9: second cause %i, %02x %02x, %ius later; GetID cause %i, %02x %02x; Reset cause %i\n",
+                      cause3, stat3, error3, secondTime, cause4, stat4, error4, cause5);
     cester_assert_uint_eq(3, cause1);
     cester_assert_uint_eq(1, size1);
     cester_assert_uint_eq(2, stat1);
     cester_assert_uint_eq(5, cause2);
-    cester_assert_uint_eq(2, size);
+    cester_assert_uint_eq(2, size2);
     // SCPH-9002, two-session CD-R: error 0x20 in 4.0 s or 0x40 in 9.8 to 10.0 s, seek error set
     // in both. Setsession 3 on the same disc: 0x20 in 6.8 to 7.7 s.
-    cester_assert_uint_eq(6, response[0]);
+    cester_assert_uint_eq(6, stat2);
     cester_assert_uint_ge(completeTime, 3000000);
+    // The second one came 2.1 to 2.4 s after the first. The motor bit (2) was
+    // clear in one run and set in others.
+    cester_assert_uint_eq(5, cause3);
+    cester_assert_uint_eq(4, stat3 & ~2);
+    cester_assert_uint_eq(error2, error3);
+    cester_assert_uint_ge(secondTime, 1500000);
+    cester_assert_uint_lt(secondTime, 3500000);
+    cester_assert_uint_eq(5, cause4);
+    cester_assert_uint_eq(1, stat4 & ~2);
+    cester_assert_uint_eq(0x80, error4);
+    cester_assert_uint_eq(3, cause5);
 )

@@ -88,7 +88,8 @@ int transportRecvFrame(uint16_t *type, uint16_t *payload, uint16_t maxLen, uint1
 void transportRecvBegin(uint16_t *type, uint16_t *len);
 
 /* STOP while RUNNING (byte links; always 0 on ATCONS). Called from the
-   exception entry on an interrupt, never blocks when nothing was received.
+   exception entry on an interrupt, and before the checksum of STOPPED to drop
+   a STOP that crossed it. Never blocks when nothing was received.
    If a byte is waiting, everything the host sends is read and dropped until
    the line has been quiet for MONITOR_STOP_QUIET_SPINS polls. Returns 1 when
    a 0 was among it - a frame start, which is all a host sends a running

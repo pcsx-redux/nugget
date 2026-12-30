@@ -1,4 +1,4 @@
-# gpustat26 results
+# gpustat-cmd-ready results
 
 GPUSTAT read after each word, then polled up to 20000 times for bit 26.
 "low" = bit 26 did not come back within the cap, "set" = it did (poll count

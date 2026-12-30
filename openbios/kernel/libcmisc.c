@@ -41,11 +41,6 @@ int psxtodigit(int c) {
     return 9999999;
 }
 
-int psxabs(int j) {
-    if (j >= 0) return j;
-    return -j;
-}
-
 // The A0 number parser the retail kernel exposes: it accepts a leading '-'
 // only (never '+'), recognises the "0x", "0b" and "o" prefixes no matter what
 // base was asked for, falls back to base 10 for base 0 or an out-of-range
@@ -242,40 +237,11 @@ char *psxstrtok(char *str, const char *delim) {
     return token;
 }
 
-const void *psxbcopy(const void *src, void *dst, int n) {
-    if (!src) return NULL;
-    if (n < 0) return src;
-    memcpy(dst, src, n);
-    return src;
-}
-
 const void *psxbzero(void *ptr, int n) {
     if (!ptr || n <= 0) return NULL;
     memset(ptr, 0, n);
     return ptr;
 }
-
-// Retail memcmp/bcmp return the signed difference of the bytes one position
-// PAST the first mismatch, not of the mismatching bytes themselves, and 0 for
-// a NULL operand or a non-positive length (psx-spx
-// memory-fill-copy-compare-slow.md). Kept bug-for-bug.
-int psxbcmp(const void *s1_, const void *s2_, int n) {
-    if (!s1_ || !s2_) return 0;
-    const unsigned char *s1 = (const unsigned char *)s1_;
-    const unsigned char *s2 = (const unsigned char *)s2_;
-    for (int i = 0; i < n; i++) {
-        if (s1[i] != s2[i]) return (int)s1[i + 1] - (int)s2[i + 1];
-    }
-    return 0;
-}
-
-static uint32_t s_currentSeed;
-uint32_t psxrand() {
-    s_currentSeed = s_currentSeed * 1103515245 + 12345;
-    return (s_currentSeed >> 16) & 0x7fff;
-}
-
-void psxsrand(uint32_t seed) { s_currentSeed = seed; }
 
 const void *psxlsearch(const char *key, const char *base, int nmemb, size_t size,
                        int (*compar)(const char *, const char *)) {
@@ -305,136 +271,23 @@ const void *psxbsearch(const char *key, const char *base, int nmemb, size_t size
     return compar(p, key) == 0 ? p : NULL;
 }
 
-char *psxstrcat(char *dst, const char *src) {
-    if (!dst || !src) return NULL;
-    char *r = dst;
-    while (*dst) dst++;
-    while ((*dst++ = *src++))
-        ;
-    return r;
-}
-
-// strncat refuses NULL pointers, and a count of zero or less appends nothing.
-char *psxstrncat(char *dst, const char *src, int n) {
-    if (!dst || !src) return NULL;
-    char *r = dst;
-    while (*dst) dst++;
-    int i = 0;
-    for (; i < n && src[i]; i++) dst[i] = src[i];
-    dst[i] = 0;
-    return r;
-}
-
-// strcmp/strncmp compare bytes sign-extended (a high-bit byte is negative) and
-// return c1 - c2, as retail does. NULL handling: (NULL, s) is -1, (s, NULL)
-// is 1, (NULL, NULL) is 0.
-int psxstrcmp(const char *s1, const char *s2) {
-    if (!s1) return s2 ? -1 : 0;
-    if (!s2) return 1;
-    for (;;) {
-        int c1 = *(const signed char *)s1++;
-        int c2 = *(const signed char *)s2++;
-        if (c1 != c2) return c1 - c2;
-        if (c1 == 0) return 0;
-    }
-}
-
-int psxstrncmp(const char *s1, const char *s2, int n) {
-    if (!s1) return s2 ? -1 : 0;
-    if (!s2) return 1;
-    for (int i = 0; i < n; i++) {
-        int c1 = *(const signed char *)s1++;
-        int c2 = *(const signed char *)s2++;
-        if (c1 != c2) return c1 - c2;
-        if (c1 == 0) return 0;
-    }
-    return 0;
-}
-
-char *psxstrcpy(char *dst, const char *src) {
-    if (!dst || !src) return NULL;
-    char *r = dst;
-    while ((*dst++ = *src++))
-        ;
-    return r;
-}
-
-// strncpy takes a signed count: a negative count copies nothing (retail does
-// not wrap it to a huge unsigned length).
-char *psxstrncpy(char *dst, const char *src, int n) {
-    if (!dst || !src) return NULL;
-    char *r = dst;
-    int i = 0;
-    for (; i < n && src[i]; i++) dst[i] = src[i];
-    for (; i < n; i++) dst[i] = 0;
-    return r;
-}
-
-int psxstrlen(const char *s) {
-    if (!s) return 0;
-    int n = 0;
-    while (s[n]) n++;
-    return n;
-}
-
-// Retail strstr does not back up the haystack after a partial match, so it
-// cannot find "aab" in "aaab", and an empty needle yields NULL. Kept as
-// measured.
+// Retail strstr goes through the haystack once. The character that breaks a
+// partial match is not compared with the needle's first one, so it cannot find
+// "aab" in "aaab" nor "ab" in "aab". It notes where a match starts only when
+// there is more of the needle to come: a needle of one character gives the
+// haystack itself. An empty needle yields NULL. Kept as measured. Dexter's
+// Laboratory - Mandark's Lab (USA) reads its levels with it.
 char *psxstrstr(const char *haystack, const char *needle) {
     if (!haystack || !needle || !*needle) return NULL;
-    const char *h = haystack;
-    while (*h) {
-        const char *a = h, *b = needle;
-        while (*b && *a == *b) {
-            a++;
-            b++;
+    const char *start = haystack, *n = needle;
+    for (const char *h = haystack; *h; h++) {
+        if (*h != *n) {
+            n = needle;
+            continue;
         }
-        if (!*b) return (char *)h;
-        if (a == h) {
-            h++;
-        } else {
-            h = a;
-        }
-    }
-    return NULL;
-}
-
-// A0 memcpy/memset/memchr take a signed length and guard NULL, where the clean
-// crt0/string.h versions take size_t. memset returns NULL for a non-positive
-// length, memcpy returns the destination unchanged.
-void *psxmemcpy(void *dst_, const void *src_, int n) {
-    unsigned char *dst = (unsigned char *)dst_;
-    const unsigned char *src = (const unsigned char *)src_;
-    if (dst && n > 0) {
-        for (int i = 0; i < n; i++) dst[i] = src[i];
-    }
-    return dst_;
-}
-
-// When the destination starts inside the source, retail memmove copies
-// backwards, and copies one byte more than asked: len + 1 bytes. Forwards it is
-// memcpy.
-void *psxmemmove(void *dst_, const void *src_, int n) {
-    unsigned char *dst = (unsigned char *)dst_;
-    const unsigned char *src = (const unsigned char *)src_;
-    if (!dst || n <= 0 || dst <= src || dst >= src + n) return psxmemcpy(dst_, src_, n);
-    for (int i = n; i >= 0; i--) dst[i] = src[i];
-    return dst_;
-}
-
-void *psxmemset(void *ptr, int c, int n) {
-    if (!ptr || n <= 0) return NULL;
-    unsigned char *p = (unsigned char *)ptr;
-    for (int i = 0; i < n; i++) p[i] = (unsigned char)c;
-    return ptr;
-}
-
-const void *psxmemchr(const void *s_, int c, int n) {
-    if (!s_ || n <= 0) return NULL;
-    const unsigned char *s = (const unsigned char *)s_;
-    unsigned char ch = (unsigned char)c;
-    for (int i = 0; i < n; i++) {
-        if (s[i] == ch) return s + i;
+        if (!n[1]) return (char *)start;
+        if (n == needle) start = h;
+        n++;
     }
     return NULL;
 }
@@ -456,7 +309,9 @@ static void qsortRec(char *base, int lo, int hi, size_t size, int (*compar)(cons
     qsortSwap(base + (size_t)(lo + (hi - lo) / 2) * size, pivot, size);
     int i = lo, j = hi - 1;
     for (;;) {
-        while (compar(base + (size_t)i * size, pivot) < 0) i++;
+        // The bound matters when compar never says "equal": Blood Omen - Legacy of
+        // Kain (USA) has one that says "smaller" for the pivot itself.
+        while (compar(base + (size_t)i * size, pivot) < 0 && i <= j) i++;
         while (j > i && compar(base + (size_t)j * size, pivot) > 0) j--;
         if (i >= j) break;
         qsortSwap(base + (size_t)i * size, base + (size_t)j * size, size);

@@ -28,4 +28,6 @@ SOFTWARE.
 
 #include <stdint.h>
 
-extern uint8_t g_readBuffer[2048];
+// One sector, and a byte for the terminator of a text file.
+#define READ_BUFFER_SIZE 2048
+extern uint8_t g_readBuffer[READ_BUFFER_SIZE + 1];

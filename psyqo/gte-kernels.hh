@@ -42,12 +42,26 @@ namespace GTE {
  * interlocking nature of the GTE, and thus will not be able to add
  * the necessary hazard stalls. This means that the programmer must
  * be careful to add the necessary stalls themselves.
+ *
+ * In the formulas, `rt` is the rotation matrix, `tr` the translation vector,
+ * `ll` the light matrix, `lc` the light color matrix, `bk` the background
+ * color, and `fc` the far color. `v0` to `v2` are the input vectors, `sv` is IR1
+ * to IR3, `lv` is MAC1 to MAC3, `dp` is IR0, `opz` is MAC0, `rgb` is the RGB
+ * register, and `rgb0` to `rgb2`, `sxy0` to `sxy2`, and `sz0` to `sz3` are the
+ * color, the screen coordinate and the depth FIFOs.
+ *
+ * The functions named after a matrix and a vector, such as `rtv0tr`, are all
+ * `mvmva`, and take 8 cycles.
  */
 namespace Kernels {
 
-// Shift factor: Unsigned (no change) or Shifted (>> 12)
+/**
+ * @brief Shift factor: whether the results are shifted right by 12.
+ */
 enum SF : unsigned { Unshifted, Shifted };
-// Low limit: Unlimited (-2^15) or Limited (0)
+/**
+ * @brief Lower limit of IR1 to IR3: -32768, or 0 with `Limited`.
+ */
 enum LM : unsigned { Unlimited, Limited };
 
 // Issues a GTE command, and keeps the assembler from moving it into the delay
@@ -63,20 +77,26 @@ static inline void issueCommand() {
 
 // Coordinate and Perspective Transformation
 
-// RTPS - Perspective Transformation (single)
-//   pers(([rt]·[v0]) >> 12 + [tr]) -> sxy2
-//     15 cycles
+/**
+ * @brief RTPS - Perspective Transformation (single).
+ *
+ * - 15 cycles.
+ * - `pers(([rt]·[v0]) >> 12 + [tr]) -> sxy2`
+ */
 static inline void rtps() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0180001>();
 #endif
 }
 
-// RTPT - Perspective Transformation (triple)
-//   pers(([rt]·[v0]) >> 12 + [tr]) -> sxy0
-//   pers(([rt]·[v1]) >> 12 + [tr]) -> sxy1
-//   pers(([rt]·[v2]) >> 12 + [tr]) -> sxy2
-//     23 cycles
+/**
+ * @brief RTPT - Perspective Transformation (triple).
+ *
+ * - 23 cycles.
+ * - `pers(([rt]·[v0]) >> 12 + [tr]) -> sxy0`
+ * - `pers(([rt]·[v1]) >> 12 + [tr]) -> sxy1`
+ * - `pers(([rt]·[v2]) >> 12 + [tr]) -> sxy2`
+ */
 static inline void rtpt() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0280030>();
@@ -85,47 +105,62 @@ static inline void rtpt() {
 
 // Depth Queuing
 
-// DCPL - Depth Cue Color light
-//   (1 - dp)·[rgb·sv] + dp·[fc] -> rgb, lv, sv
-//     8 cycles
+/**
+ * @brief DCPL - Depth Cue Color light.
+ *
+ * - 8 cycles.
+ * - `(1 - dp)·[rgb·sv] + dp·[fc] -> rgb2, lv, sv`
+ */
 static inline void dpcl() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0680029>();
 #endif
 }
 
-// DPCS - Depth Cueing (single)
-//   (1 - dp)·[rgb] + dp·[fc] -> rgb, lv, sv
-//     8 cycles
+/**
+ * @brief DPCS - Depth Cueing (single).
+ *
+ * - 8 cycles.
+ * - `(1 - dp)·[rgb] + dp·[fc] -> rgb2, lv, sv`
+ */
 static inline void dpcs() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0780010>();
 #endif
 }
 
-// DPCT - Depth Cueing (triple)
-//   (1 - dp)·[rgb0] + dp·[fc] -> rgb0, lv, sv
-//   (1 - dp)·[rgb1] + dp·[fc] -> rgb1, lv, sv
-//   (1 - dp)·[rgb2] + dp·[fc] -> rgb2, lv, sv
-//     17 cycles
+/**
+ * @brief DPCT - Depth Cueing (triple).
+ *
+ * - 17 cycles.
+ * - `(1 - dp)·[rgb0] + dp·[fc] -> rgb0, lv, sv`
+ * - `(1 - dp)·[rgb1] + dp·[fc] -> rgb1, lv, sv`
+ * - `(1 - dp)·[rgb2] + dp·[fc] -> rgb2, lv, sv`
+ */
 static inline void dpct() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0f8002a>();
 #endif
 }
 
-// INTPL - Interpolation of a vector and far color
-//   (1 - dp)·[sv] + dp·[fc] -> rgb2, lv, sv
-//     8 cycles
+/**
+ * @brief INTPL - Interpolation of a vector and far color.
+ *
+ * - 8 cycles.
+ * - `(1 - dp)·[sv] + dp·[fc] -> rgb2, lv, sv`
+ */
 static inline void intpl() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0980011>();
 #endif
 }
 
-// Termwise Vector Square
-//   [sv.x² >> 12, sv.y² >> 12, sv.z² >> 12] -> lv, sv
-//     5 cycles
+/**
+ * @brief Termwise Vector Square.
+ *
+ * - 5 cycles.
+ * - `[sv.x² >> 12, sv.y² >> 12, sv.z² >> 12] -> lv, sv`
+ */
 template <SF sf = Shifted>
 static inline void sqr() {
 #ifndef PS1_PC_PORT
@@ -139,112 +174,139 @@ static inline void sqr() {
 
 // Light Source Calculations
 
-// NCS - Normal color (single)
-//   limit(([ll]·[v0]) >> 12) -> sv
-//   limit(([lc]·[sv]) >> 12) + [bk] -> rgb2
-//     14 cycles
+/**
+ * @brief NCS - Normal color (single).
+ *
+ * - 14 cycles.
+ * - `limit(([ll]·[v0]) >> 12) -> sv`
+ * - `limit(([lc]·[sv]) >> 12) + [bk] -> rgb2`
+ */
 static inline void ncs() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0c8041e>();
 #endif
 }
 
-// NCT - Normal color (triple)
-//   limit(([ll]·[v0]) >> 12) -> sv
-//   limit(([lc]·[sv]) >> 12) + [bk] -> rgb0
-//   limit(([ll]·[v1]) >> 12) -> sv
-//   limit(([lc]·[sv]) >> 12) + [bk] -> rgb1
-//   limit(([ll]·[v2]) >> 12) -> sv
-//   limit(([lc]·[sv]) >> 12) + [bk] -> rgb2
-//     30 cycles
+/**
+ * @brief NCT - Normal color (triple).
+ *
+ * - 30 cycles.
+ * - `limit(([ll]·[v0]) >> 12) -> sv`
+ * - `limit(([lc]·[sv]) >> 12) + [bk] -> rgb0`
+ * - `limit(([ll]·[v1]) >> 12) -> sv`
+ * - `limit(([lc]·[sv]) >> 12) + [bk] -> rgb1`
+ * - `limit(([ll]·[v2]) >> 12) -> sv`
+ * - `limit(([lc]·[sv]) >> 12) + [bk] -> rgb2`
+ */
 static inline void nct() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0d80420>();
 #endif
 }
 
-// NCDS - Normal color depth cue (single vector)
-//   limit(([ll]·[v0]) >> 12) -> sv
-//   limit(([lc]·[sv]) >> 12) + [bk] -> sv
-//   (1 - dp)·[rgb·sv] + dp·[fc] -> rgb2
-//     19 cycles
+/**
+ * @brief NCDS - Normal color depth cue (single vector).
+ *
+ * - 19 cycles.
+ * - `limit(([ll]·[v0]) >> 12) -> sv`
+ * - `limit(([lc]·[sv]) >> 12) + [bk] -> sv`
+ * - `(1 - dp)·[rgb·sv] + dp·[fc] -> rgb2`
+ */
 static inline void ncds() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0e80413>();
 #endif
 }
 
-// NCDT - Normal color depth cue (triple vectors)
-//   limit(([ll]·[v0]) >> 12) -> sv
-//   limit(([lc]·[sv]) >> 12) + [bk] -> sv
-//   (1 - dp)·[rgb·sv] + dp·[fc] -> rgb0
-//   limit(([ll]·[v1]) >> 12) -> sv
-//   limit(([lc]·[sv]) >> 12) + [bk] -> sv
-//   (1 - dp)·[rgb·sv] + dp·[fc] -> rgb1
-//   limit(([ll]·[v2]) >> 12) -> sv
-//   limit(([lc]·[sv]) >> 12) + [bk] -> sv
-//   (1 - dp)·[rgb·sv] + dp·[fc] -> rgb2
-//     44 cycles
+/**
+ * @brief NCDT - Normal color depth cue (triple vectors).
+ *
+ * - 44 cycles.
+ * - `limit(([ll]·[v0]) >> 12) -> sv`
+ * - `limit(([lc]·[sv]) >> 12) + [bk] -> sv`
+ * - `(1 - dp)·[rgb·sv] + dp·[fc] -> rgb0`
+ * - `limit(([ll]·[v1]) >> 12) -> sv`
+ * - `limit(([lc]·[sv]) >> 12) + [bk] -> sv`
+ * - `(1 - dp)·[rgb·sv] + dp·[fc] -> rgb1`
+ * - `limit(([ll]·[v2]) >> 12) -> sv`
+ * - `limit(([lc]·[sv]) >> 12) + [bk] -> sv`
+ * - `(1 - dp)·[rgb·sv] + dp·[fc] -> rgb2`
+ */
 static inline void ncdt() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0f80416>();
 #endif
 }
 
-// NCCS - Normal Color Color (single vector)
-//   limit(([ll]·[v0]) >> 12) -> sv
-//   limit(([lc]·[sv]) >> 12) + [bk] -> sv
-//   [rgb·sv] -> rgb2
-//     17 cycles
+/**
+ * @brief NCCS - Normal Color Color (single vector).
+ *
+ * - 17 cycles.
+ * - `limit(([ll]·[v0]) >> 12) -> sv`
+ * - `limit(([lc]·[sv]) >> 12) + [bk] -> sv`
+ * - `[rgb·sv] -> rgb2`
+ */
 static inline void nccs() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0108041b>();
 #endif
 }
 
-// NCCT - Normal Color Color (triple vector)
-//   limit(([ll]·[v0]) >> 12) -> sv
-//   limit(([lc]·[sv]) >> 12) + [bk] -> sv
-//   [rgb·sv] -> rgb0
-//   limit(([ll]·[v1]) >> 12) -> sv
-//   limit(([lc]·[sv]) >> 12) + [bk] -> sv
-//   [rgb·sv] -> rgb1
-//   limit(([ll]·[v2]) >> 12) -> sv
-//   limit(([lc]·[sv]) >> 12) + [bk] -> sv
-//   [rgb·sv] -> rgb2
-//     39 cycles
+/**
+ * @brief NCCT - Normal Color Color (triple vector).
+ *
+ * - 39 cycles.
+ * - `limit(([ll]·[v0]) >> 12) -> sv`
+ * - `limit(([lc]·[sv]) >> 12) + [bk] -> sv`
+ * - `[rgb·sv] -> rgb0`
+ * - `limit(([ll]·[v1]) >> 12) -> sv`
+ * - `limit(([lc]·[sv]) >> 12) + [bk] -> sv`
+ * - `[rgb·sv] -> rgb1`
+ * - `limit(([ll]·[v2]) >> 12) -> sv`
+ * - `limit(([lc]·[sv]) >> 12) + [bk] -> sv`
+ * - `[rgb·sv] -> rgb2`
+ */
 static inline void ncct() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0118043f>();
 #endif
 }
 
-// Color Depth Que
-//   limit(([lc]·[sv]) >> 12) + [bk] -> sv
-//   (1 - dp)·[rgb·sv] + dp·[fc] -> rgb2
-//     13 cycles
+/**
+ * @brief Color Depth Que.
+ *
+ * - 13 cycles.
+ * - `limit(([lc]·[sv]) >> 12) + [bk] -> sv`
+ * - `(1 - dp)·[rgb·sv] + dp·[fc] -> rgb2`
+ */
 static inline void cdp() {
 #ifndef PS1_PC_PORT
     issueCommand<0x01280414>();
 #endif
 }
 
-// Color Color
-//   limit(([lc]·[sv]) >> 12) + [bk] -> sv
-//   [rgb·sv] -> rgb2
-//     11 cycles
+/**
+ * @brief Color Color.
+ *
+ * - 11 cycles.
+ * - `limit(([lc]·[sv]) >> 12) + [bk] -> sv`
+ * - `[rgb·sv] -> rgb2`
+ */
 static inline void cc() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0138041c>();
 #endif
 }
 
-// NCLIP - Normal clipping
-//   sx0*sy1 + sx1*sy2 + sx2*sy0 - sx0*sy2 - sx1*sy0 - sx2*sy1 -> opz
-//   aka determinant of the matrix
-//     [sx1 - sx0, sy1 - sy0]
-//     [sx2 - sx0, sy2 - sy0]
-//     8 cycles
+/**
+ * @brief NCLIP - Normal clipping.
+ *
+ * - 8 cycles.
+ * - `sx0*sy1 + sx1*sy2 + sx2*sy0 - sx0*sy2 - sx1*sy0 - sx2*sy1 -> opz`
+ *
+ * This is the determinant of the matrix whose rows are
+ * `[sx1 - sx0, sy1 - sy0]` and `[sx2 - sx0, sy2 - sy0]`.
+ */
 static inline void nclip() {
 #ifndef PS1_PC_PORT
     issueCommand<0x01400006>();
@@ -253,29 +315,38 @@ static inline void nclip() {
 
 // Z Average
 
-// AVSZ3 - Average of three Z values (for Triangles)
-//   zsf3 * (sz1 + sz2 + sz3) -> otz
-//     5 cycles
+/**
+ * @brief AVSZ3 - Average of three Z values (for Triangles).
+ *
+ * - 5 cycles.
+ * - `zsf3 * (sz1 + sz2 + sz3) -> otz`
+ */
 static inline void avsz3() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0158002d>();
 #endif
 }
 
-// AVSZ4 - Average of four Z values (for Quads)
-//   zsf4 * (sz0 + sz1 + sz2 + sz3) -> otz
-//     6 cycles
+/**
+ * @brief AVSZ4 - Average of four Z values (for Quads).
+ *
+ * - 6 cycles.
+ * - `zsf4 * (sz0 + sz1 + sz2 + sz3) -> otz`
+ */
 static inline void avsz4() {
 #ifndef PS1_PC_PORT
     issueCommand<0x0168002e>();
 #endif
 }
 
-// Cross Product (improperly named Outer Product in Sony's lingo)
-//   rt.22 * ir3 - rt.33 * ir2 -> ir1
-//   rt.33 * ir1 - rt.11 * ir3 -> ir2
-//   rt.11 * ir2 - rt.22 * ir1 -> ir3
-//     6 cycles
+/**
+ * @brief Cross Product (improperly named Outer Product in Sony's lingo).
+ *
+ * - 6 cycles.
+ * - `rt.22 * ir3 - rt.33 * ir2 -> ir1`
+ * - `rt.33 * ir1 - rt.11 * ir3 -> ir2`
+ * - `rt.11 * ir2 - rt.22 * ir1 -> ir3`
+ */
 template <SF sf = Shifted>
 static inline void cp() {
 #ifndef PS1_PC_PORT
@@ -289,9 +360,12 @@ static inline void cp() {
 
 // General Interpolation
 
-// General purpose interpolation
-//   dp·[sv] -> lv, sv
-//     5 cycles
+/**
+ * @brief General purpose interpolation.
+ *
+ * - 5 cycles.
+ * - `dp·[sv] -> lv, sv`
+ */
 template <SF sf = Shifted>
 static inline void gpf() {
 #ifndef PS1_PC_PORT
@@ -303,9 +377,12 @@ static inline void gpf() {
 #endif
 }
 
-// General purpose interpolation with base
-//   [lv] + dp·[sv] -> lv, sv
-//     5 cycles
+/**
+ * @brief General purpose interpolation with base.
+ *
+ * - 5 cycles.
+ * - `[lv] + dp·[sv] -> lv, sv`
+ */
 template <SF sf = Shifted>
 static inline void gpl() {
 #ifndef PS1_PC_PORT
@@ -324,16 +401,36 @@ static inline void gpl() {
 // the original PS1 SDK documentation, but using the MVMVA operation
 // directly may actually be more readable.
 
-// Multiplication Matrix: Rotation, Light Source Direction, Light Source Color
+/**
+ * @brief Multiplication matrix: rotation, light source direction, light source
+ * color.
+ */
 enum class MX : unsigned { RT, LL, LC };
-// Multiplication Vector
+/**
+ * @brief Multiplication vector: V0, V1, V2, or IR1 to IR3.
+ */
 enum class MV : unsigned { V0, V1, V2, IR };
-// Translation Vector: Translation, Back Color, Far Color, Zero
-// The hardware does not add the far color properly: with FC, the result is only
-// the last two products of each row, so the same as with Zero and an x of 0.
+/**
+ * @brief Translation vector: translation, back color, far color, zero.
+ *
+ * @details The hardware does not add the far color properly: with `FC`, the
+ * result is only the last two products of each row, so the same as with `Zero`
+ * and an x of 0.
+ */
 enum class TV : unsigned { TR, BK, FC, Zero };
 
-// Multiply vector by matrix and add vector
+/**
+ * @brief Multiplies a vector by a matrix, and adds a vector.
+ *
+ * @details This takes 8 cycles.
+ * - `([mx]·[v]) >> 12 + [cv] -> lv, sv`
+ *
+ * @tparam mx The matrix.
+ * @tparam v The vector to multiply.
+ * @tparam cv The vector to add.
+ * @tparam sf Whether to shift the products right by 12.
+ * @tparam lm The lower limit of the result in IR1 to IR3.
+ */
 template <MX mx, MV v, TV cv = TV::Zero, SF sf = Shifted, LM lm = Unlimited>
 void mvmva() {
 #ifndef PS1_PC_PORT
@@ -344,111 +441,113 @@ void mvmva() {
 }
 
 // Coordinate Conversion, Light Source Calculations
-//   ([rt]·[v0]) >> 12 + [tr] -> lv, sv
+
+/** @brief `([rt]·[v0]) >> 12 + [tr] -> lv, sv` */
 static inline void rt() { mvmva<MX::RT, MV::V0, TV::TR>(); }
-//   limit(([ll]·[v0]) >> 12) -> lv, sv
+/** @brief `limit(([ll]·[v0]) >> 12) -> lv, sv` */
 static inline void ll() { mvmva<MX::LL, MV::V0, TV::Zero, SF::Shifted, LM::Limited>(); }
-//   limit(([lc]·[sv]) >> 12) + [bk] -> lv, sv
+/** @brief `limit(([lc]·[sv]) >> 12) + [bk] -> lv, sv` */
 static inline void lc() { mvmva<MX::LC, MV::IR, TV::BK, SF::Shifted, LM::Limited>(); }
-//   [rt]·[sv] -> lv
+/** @brief `[rt]·[sv] -> lv` */
 static inline void rtir_sf0() { mvmva<MX::RT, MV::IR, TV::Zero, SF::Unshifted>(); }
 
 // General Matrix Operations
-//   ([rt]·[v0]) >> 12 -> lv, sv
+
+/** @brief `([rt]·[v0]) >> 12 -> lv, sv` */
 static inline void rtv0() { mvmva<MX::RT, MV::V0, TV::Zero>(); }
-//   ([rt]·[v1]) >> 12 -> lv, sv
+/** @brief `([rt]·[v1]) >> 12 -> lv, sv` */
 static inline void rtv1() { mvmva<MX::RT, MV::V1, TV::Zero>(); }
-//   ([rt]·[v2]) >> 12 -> lv, sv
+/** @brief `([rt]·[v2]) >> 12 -> lv, sv` */
 static inline void rtv2() { mvmva<MX::RT, MV::V2, TV::Zero>(); }
-//   ([rt]·[sv]) >> 12 -> lv, sv
+/** @brief `([rt]·[sv]) >> 12 -> lv, sv` */
 static inline void rtir() { mvmva<MX::RT, MV::IR, TV::Zero>(); }
-//   ([rt]·[v0]) >> 12 + [tr] -> lv, sv
+/** @brief `([rt]·[v0]) >> 12 + [tr] -> lv, sv` */
 static inline void rtv0tr() { mvmva<MX::RT, MV::V0, TV::TR>(); }
-//   ([rt]·[v1]) >> 12 + [tr] -> lv, sv
+/** @brief `([rt]·[v1]) >> 12 + [tr] -> lv, sv` */
 static inline void rtv1tr() { mvmva<MX::RT, MV::V1, TV::TR>(); }
-//   ([rt]·[v2]) >> 12 + [tr] -> lv, sv
+/** @brief `([rt]·[v2]) >> 12 + [tr] -> lv, sv` */
 static inline void rtv2tr() { mvmva<MX::RT, MV::V2, TV::TR>(); }
-//   ([rt]·[sv]) >> 12 + [tr] -> lv, sv
+/** @brief `([rt]·[sv]) >> 12 + [tr] -> lv, sv` */
 static inline void rtirtr() { mvmva<MX::RT, MV::IR, TV::TR>(); }
-//   ([rt]·[v0]) >> 12 + [bk] -> lv, sv
+/** @brief `([rt]·[v0]) >> 12 + [bk] -> lv, sv` */
 static inline void rtv0bk() { mvmva<MX::RT, MV::V0, TV::BK>(); }
-//   ([rt]·[v1]) >> 12 + [bk] -> lv, sv
+/** @brief `([rt]·[v1]) >> 12 + [bk] -> lv, sv` */
 static inline void rtv1bk() { mvmva<MX::RT, MV::V1, TV::BK>(); }
-//   ([rt]·[v2]) >> 12 + [bk] -> lv, sv
+/** @brief `([rt]·[v2]) >> 12 + [bk] -> lv, sv` */
 static inline void rtv2bk() { mvmva<MX::RT, MV::V2, TV::BK>(); }
-//   ([rt]·[sv]) >> 12 + [bk] -> lv, sv
+/** @brief `([rt]·[sv]) >> 12 + [bk] -> lv, sv` */
 static inline void rtirbk() { mvmva<MX::RT, MV::IR, TV::BK>(); }
-//   ([rt]*[0, v0.y, v0.z]) >> 12 -> lv, sv, see TV
+/** @brief `([rt]*[0, v0.y, v0.z]) >> 12 -> lv, sv`, see `TV` */
 static inline void rtv0fc() { mvmva<MX::RT, MV::V0, TV::FC>(); }
-//   ([rt]*[0, v1.y, v1.z]) >> 12 -> lv, sv, see TV
+/** @brief `([rt]*[0, v1.y, v1.z]) >> 12 -> lv, sv`, see `TV` */
 static inline void rtv1fc() { mvmva<MX::RT, MV::V1, TV::FC>(); }
-//   ([rt]*[0, v2.y, v2.z]) >> 12 -> lv, sv, see TV
+/** @brief `([rt]*[0, v2.y, v2.z]) >> 12 -> lv, sv`, see `TV` */
 static inline void rtv2fc() { mvmva<MX::RT, MV::V2, TV::FC>(); }
-//   ([rt]*[0, sv.y, sv.z]) >> 12 -> lv, sv, see TV
+/** @brief `([rt]*[0, sv.y, sv.z]) >> 12 -> lv, sv`, see `TV` */
 static inline void rtirfc() { mvmva<MX::RT, MV::IR, TV::FC>(); }
-//   ([ll]·[v0]) >> 12 -> lv, sv
+/** @brief `([ll]·[v0]) >> 12 -> lv, sv` */
 static inline void llv0() { mvmva<MX::LL, MV::V0, TV::Zero>(); }
-//   ([ll]·[v1]) >> 12 -> lv, sv
+/** @brief `([ll]·[v1]) >> 12 -> lv, sv` */
 static inline void llv1() { mvmva<MX::LL, MV::V1, TV::Zero>(); }
-//   ([ll]·[v2]) >> 12 -> lv, sv
+/** @brief `([ll]·[v2]) >> 12 -> lv, sv` */
 static inline void llv2() { mvmva<MX::LL, MV::V2, TV::Zero>(); }
-//   ([ll]·[sv]) >> 12 -> lv, sv
+/** @brief `([ll]·[sv]) >> 12 -> lv, sv` */
 static inline void llir() { mvmva<MX::LL, MV::IR, TV::Zero>(); }
-//   ([ll]·[v0]) >> 12 + [tr] -> lv, sv
+/** @brief `([ll]·[v0]) >> 12 + [tr] -> lv, sv` */
 static inline void llv0tr() { mvmva<MX::LL, MV::V0, TV::TR>(); }
-//   ([ll]·[v1]) >> 12 + [tr] -> lv, sv
+/** @brief `([ll]·[v1]) >> 12 + [tr] -> lv, sv` */
 static inline void llv1tr() { mvmva<MX::LL, MV::V1, TV::TR>(); }
-//   ([ll]·[v2]) >> 12 + [tr] -> lv, sv
+/** @brief `([ll]·[v2]) >> 12 + [tr] -> lv, sv` */
 static inline void llv2tr() { mvmva<MX::LL, MV::V2, TV::TR>(); }
-//   ([ll]·[sv]) >> 12 + [tr] -> lv, sv
+/** @brief `([ll]·[sv]) >> 12 + [tr] -> lv, sv` */
 static inline void llirtr() { mvmva<MX::LL, MV::IR, TV::TR>(); }
-//   ([ll]·[v0]) >> 12 + [bk] -> lv, sv
+/** @brief `([ll]·[v0]) >> 12 + [bk] -> lv, sv` */
 static inline void llv0bk() { mvmva<MX::LL, MV::V0, TV::BK>(); }
-//   ([ll]·[v1]) >> 12 + [bk] -> lv, sv
+/** @brief `([ll]·[v1]) >> 12 + [bk] -> lv, sv` */
 static inline void llv1bk() { mvmva<MX::LL, MV::V1, TV::BK>(); }
-//   ([ll]·[v2]) >> 12 + [bk] -> lv, sv
+/** @brief `([ll]·[v2]) >> 12 + [bk] -> lv, sv` */
 static inline void llv2bk() { mvmva<MX::LL, MV::V2, TV::BK>(); }
-//   ([ll]·[sv]) >> 12 + [bk] -> lv, sv
+/** @brief `([ll]·[sv]) >> 12 + [bk] -> lv, sv` */
 static inline void llirbk() { mvmva<MX::LL, MV::IR, TV::BK>(); }
-//   ([ll]*[0, v0.y, v0.z]) >> 12 -> lv, sv, see TV
+/** @brief `([ll]*[0, v0.y, v0.z]) >> 12 -> lv, sv`, see `TV` */
 static inline void llv0fc() { mvmva<MX::LL, MV::V0, TV::FC>(); }
-//   ([ll]*[0, v1.y, v1.z]) >> 12 -> lv, sv, see TV
+/** @brief `([ll]*[0, v1.y, v1.z]) >> 12 -> lv, sv`, see `TV` */
 static inline void llv1fc() { mvmva<MX::LL, MV::V1, TV::FC>(); }
-//   ([ll]*[0, v2.y, v2.z]) >> 12 -> lv, sv, see TV
+/** @brief `([ll]*[0, v2.y, v2.z]) >> 12 -> lv, sv`, see `TV` */
 static inline void llv2fc() { mvmva<MX::LL, MV::V2, TV::FC>(); }
-//   ([ll]*[0, sv.y, sv.z]) >> 12 -> lv, sv, see TV
+/** @brief `([ll]*[0, sv.y, sv.z]) >> 12 -> lv, sv`, see `TV` */
 static inline void llirfc() { mvmva<MX::LL, MV::IR, TV::FC>(); }
-//   ([lc]·[v0]) >> 12 -> lv, sv
+/** @brief `([lc]·[v0]) >> 12 -> lv, sv` */
 static inline void lcv0() { mvmva<MX::LC, MV::V0, TV::Zero>(); }
-//   ([lc]·[v1]) >> 12 -> lv, sv
+/** @brief `([lc]·[v1]) >> 12 -> lv, sv` */
 static inline void lcv1() { mvmva<MX::LC, MV::V1, TV::Zero>(); }
-//   ([lc]·[v2]) >> 12 -> lv, sv
+/** @brief `([lc]·[v2]) >> 12 -> lv, sv` */
 static inline void lcv2() { mvmva<MX::LC, MV::V2, TV::Zero>(); }
-//   ([lc]·[sv]) >> 12 -> lv, sv
+/** @brief `([lc]·[sv]) >> 12 -> lv, sv` */
 static inline void lcir() { mvmva<MX::LC, MV::IR, TV::Zero>(); }
-//   ([lc]·[v0]) >> 12 + [tr] -> lv, sv
+/** @brief `([lc]·[v0]) >> 12 + [tr] -> lv, sv` */
 static inline void lcv0tr() { mvmva<MX::LC, MV::V0, TV::TR>(); }
-//   ([lc]·[v1]) >> 12 + [tr] -> lv, sv
+/** @brief `([lc]·[v1]) >> 12 + [tr] -> lv, sv` */
 static inline void lcv1tr() { mvmva<MX::LC, MV::V1, TV::TR>(); }
-//   ([lc]·[v2]) >> 12 + [tr] -> lv, sv
+/** @brief `([lc]·[v2]) >> 12 + [tr] -> lv, sv` */
 static inline void lcv2tr() { mvmva<MX::LC, MV::V2, TV::TR>(); }
-//   ([lc]·[sv]) >> 12 + [tr] -> lv, sv
+/** @brief `([lc]·[sv]) >> 12 + [tr] -> lv, sv` */
 static inline void lcirtr() { mvmva<MX::LC, MV::IR, TV::TR>(); }
-//   ([lc]·[v0]) >> 12 + [bk] -> lv, sv
+/** @brief `([lc]·[v0]) >> 12 + [bk] -> lv, sv` */
 static inline void lcv0bk() { mvmva<MX::LC, MV::V0, TV::BK>(); }
-//   ([lc]·[v1]) >> 12 + [bk] -> lv, sv
+/** @brief `([lc]·[v1]) >> 12 + [bk] -> lv, sv` */
 static inline void lcv1bk() { mvmva<MX::LC, MV::V1, TV::BK>(); }
-//   ([lc]·[v2]) >> 12 + [bk] -> lv, sv
+/** @brief `([lc]·[v2]) >> 12 + [bk] -> lv, sv` */
 static inline void lcv2bk() { mvmva<MX::LC, MV::V2, TV::BK>(); }
-//   ([lc]·[sv]) >> 12 + [bk] -> lv, sv
+/** @brief `([lc]·[sv]) >> 12 + [bk] -> lv, sv` */
 static inline void lcirbk() { mvmva<MX::LC, MV::IR, TV::BK>(); }
-//   ([lc]*[0, v0.y, v0.z]) >> 12 -> lv, sv, see TV
+/** @brief `([lc]*[0, v0.y, v0.z]) >> 12 -> lv, sv`, see `TV` */
 static inline void lcv0fc() { mvmva<MX::LC, MV::V0, TV::FC>(); }
-//   ([lc]*[0, v1.y, v1.z]) >> 12 -> lv, sv, see TV
+/** @brief `([lc]*[0, v1.y, v1.z]) >> 12 -> lv, sv`, see `TV` */
 static inline void lcv1fc() { mvmva<MX::LC, MV::V1, TV::FC>(); }
-//   ([lc]*[0, v2.y, v2.z]) >> 12 -> lv, sv, see TV
+/** @brief `([lc]*[0, v2.y, v2.z]) >> 12 -> lv, sv`, see `TV` */
 static inline void lcv2fc() { mvmva<MX::LC, MV::V2, TV::FC>(); }
-//   ([lc]*[0, sv.y, sv.z]) >> 12 -> lv, sv, see TV
+/** @brief `([lc]*[0, sv.y, sv.z]) >> 12 -> lv, sv`, see `TV` */
 static inline void lcirfc() { mvmva<MX::LC, MV::IR, TV::FC>(); }
 
 }  // namespace Kernels

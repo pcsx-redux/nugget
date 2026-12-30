@@ -259,9 +259,10 @@ void MainGame::render() {
     auto& gpu = g_tetris.gpu();
     gpu.clear();
     g_tetris.m_playfield.render(gpu);
+    g_tetris.m_font.print(gpu, "Score", {{.x = 16, .y = 16}}, WHITE);
     // Note this call will always update its fragment at all
     // times, which is wasteful. This API might change in the future.
-    g_tetris.m_font.printf(gpu, {{.x = 0, .y = 0}}, WHITE, "Score: %i", m_score);
+    g_tetris.m_font.printf(gpu, {{.x = 16, .y = 32}}, WHITE, "%i", m_score);
 }
 
 void MainGame::frame() {

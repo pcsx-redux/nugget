@@ -29,11 +29,11 @@ SOFTWARE.
 // this suite probes is what happens INSIDE the rasterizer when its
 // per-row right-edge step accumulates 16.16 truncation across rows.
 //
-// soft.cc's `setupSectionsFlat3` (and family) sets:
+// A rasterizer that steps the right edge in 16.16 fixed-point has:
 //
-//   m_deltaRightX = ((v2->x - v1->x) << 16) / height;
+//   delta = ((v2->x - v1->x) << 16) / height;
 //
-// at 16.16 fixed-point. When (v2.x - v1.x) doesn't divide height
+// When (v2.x - v1.x) doesn't divide height
 // cleanly, the division truncates - and the truncation accumulates
 // per row. At rows where the *true* rightX is exactly an integer,
 // the accumulated truncation determines whether the next-row's edge
@@ -43,10 +43,7 @@ SOFTWARE.
 //
 // This suite probes configurations where the integer-rightX boundary
 // hits multiple rows, plus integer-shifted variants of the same
-// shape, to characterize hardware's actual rounding behavior. The
-// refactor's fix (whether Bresenham-style integer accumulation or
-// extended fixed-point) needs this oracle to verify correct
-// convergence.
+// shape, to check the rounding of the hardware.
 //
 // Naming: EWP<n> = Edge-Walker Precision configuration n.
 
@@ -69,12 +66,12 @@ static void drawEWP1(void) {
     rasterFlushPrimitive();
 }
 
-// EWP2: SF1 shape (0, 0)-(3, 0)-(0, 9), already tested in phase-3 but
+// EWP2: SF1 shape (0, 0)-(3, 0)-(0, 9), already tested in edge-walker-stress but
 // re-probed here at MORE rows for edge-walker characterization. Slope
 // 1/3. Integer-rightX rows: y=0 (3.0), y=3 (2.0), y=6 (1.0), y=9 (0).
 // We expect: at y=2, right=2.333, xmax=1, x=0,1 drawn, x=2 sentinel.
 //            at y=3, right=2.0,   xmax=0, x=0 drawn, x=1,2 sentinel.
-// (Already confirmed in phase-3 but with no x=2 y=3 boundary probe.)
+// (Already confirmed in edge-walker-stress but with no x=2 y=3 boundary probe.)
 static void drawEWP2(void) {
     rasterReset();
     rasterClearTestRegion(0, 0, 8, 16);
@@ -86,7 +83,7 @@ static void drawEWP2(void) {
 // (1, 0)-(4, 0)-(1, 9). Tests whether the shifted triangle has
 // identical relative coverage. Edge-walker math should be position-
 // independent for integer offsets (the absolute screen position
-// doesn't enter the slope calc), so phase-3's EWP2 rules should
+// doesn't enter the slope calc), so edge-walker-stress's EWP2 rules should
 // translate to (1..3, 0..8) here.
 static void drawEWP3(void) {
     rasterReset();
@@ -111,7 +108,7 @@ static void drawEWP3(void) {
 //   y=6: xmax=1
 //   y=7: xmax=0
 //   y=8: xmax=-1 (right=0.778->floor 0 -> -1)
-// Hardware should KEEP narrow rows post-apex per phase-3 finding.
+// Hardware should KEEP narrow rows post-apex per edge-walker-stress finding.
 static void drawEWP4(void) {
     rasterReset();
     rasterClearTestRegion(0, 0, 12, 12);
@@ -128,7 +125,7 @@ static void drawEWP4(void) {
 //   y=2: right=1.2, right>>16=1, xmax=0. Span [0, 0].
 //   y=3: right=0.8, right>>16=0, xmax=-1. Empty?
 //   y=4: right=0.4, similar empty.
-// Per phase-3 hardware truth: narrow rows post-apex are KEPT. So
+// Per edge-walker-stress hardware truth: narrow rows post-apex are KEPT. So
 // y=3, y=4 likely have x=0 drawn anyway.
 static void drawEWP5(void) {
     rasterReset();
@@ -139,7 +136,7 @@ static void drawEWP5(void) {
 
 // EWP6: tall + narrow with slope 1/N where N is large. (0, 0)-(1, 0)-
 // (0, 15). One-pixel-wide column for the whole height. All 15 rows
-// should fill at x=0 per phase-3 SF2 generalization.
+// should fill at x=0 per edge-walker-stress SF2 generalization.
 static void drawEWP6(void) {
     rasterReset();
     rasterClearTestRegion(0, 0, 4, 20);
@@ -218,7 +215,7 @@ CESTER_TEST(ewp1_y2_x1_integer_right, gpu_raster_phase6,
 
 CESTER_TEST(ewp1_y3_x0_narrow, gpu_raster_phase6,
     drawEWP1();
-    /* y=3, right=0.5. Per phase-3 narrow-post-apex rule, x=0 likely
+    /* y=3, right=0.5. Per edge-walker-stress narrow-post-apex rule, x=0 likely
        drawn (kept). */
     ASSERT_PIXEL_EQ(RASTER_VRAM_RED, 0, 3);
 )
@@ -296,7 +293,7 @@ CESTER_TEST(ewp4_y7_narrow_x0, gpu_raster_phase6,
 
 CESTER_TEST(ewp4_y8_narrow_post_apex, gpu_raster_phase6,
     drawEWP4();
-    /* y=8, right=0.778. Per phase-3, narrow post-apex is KEPT. */
+    /* y=8, right=0.778. Per edge-walker-stress, narrow post-apex is KEPT. */
     ASSERT_PIXEL_EQ(RASTER_VRAM_BLUE, 0, 8);
 )
 
@@ -328,7 +325,7 @@ CESTER_TEST(ewp5_y3_narrow_kept, gpu_raster_phase6,
 
 CESTER_TEST(ewp5_y4_narrow_kept, gpu_raster_phase6,
     drawEWP5();
-    /* y=4, right=0.4, even narrower. Still KEPT per phase-3. */
+    /* y=4, right=0.4, even narrower. Still KEPT per edge-walker-stress. */
     ASSERT_PIXEL_EQ(RASTER_VRAM_RED, 0, 4);
 )
 
@@ -418,7 +415,7 @@ CESTER_TEST(ewp7_y14_narrow_x0_kept, gpu_raster_phase6,
 
 CESTER_TEST(ewp7_y15_narrow_x0_kept, gpu_raster_phase6,
     drawEWP7();
-    /* y=15, right=0.25. Even narrower, still KEPT per phase-3. */
+    /* y=15, right=0.25. Even narrower, still KEPT per edge-walker-stress. */
     ASSERT_PIXEL_EQ(RASTER_VRAM_GREEN, 0, 15);
 )
 

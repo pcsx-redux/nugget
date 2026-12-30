@@ -264,7 +264,7 @@ CESTER_MAYBE_TEST(rom_mirrors, io_map,
 )
 
 // The scratchpad is not reachable through KSEG1, and ends after 400h bytes.
-CESTER_MAYBE_TEST(scratchpad, io_map,
+CESTER_TEST(scratchpad, io_map,
     static const struct Range all[] = {{0xbf800000u, 0xbf801000u}};
     static const struct Range tail[] = {{0x1f800400u, 0x1f801000u}};
     scan(0xbf800000u, 0xbf801000u, all, 1, all, 0);

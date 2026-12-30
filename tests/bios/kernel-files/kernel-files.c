@@ -24,6 +24,7 @@ SOFTWARE.
 
 */
 
+#include "common/kernel/openbios.h"
 #include "common/psxlibc/device.h"
 #include "common/psxlibc/direntry.h"
 #include "common/syscalls/syscalls.h"
@@ -680,6 +681,40 @@ CESTER_TEST(pad_init2_unknown_type, test_instance,
     captureStop();
     cester_assert_int_eq(0, result);
     cester_assert_true(sameText("TYPE : Unknown (1234)  ->  not supported!\r\n", s_log));
+)
+
+// Everything up to the colon is the device, and without one the whole path is,
+// so a path that lacks it is a long name that nobody has. The retail kernel has
+// no room for that: with 60 characters it does not come back.
+CESTER_TEST(long_device_names, test_instance,
+    static const uint8_t lengths[] = {31, 32, 36, 37, 40, 44, 64, 128, 255};
+    static char path[256];
+    int count = isOpenBiosPresent() ? 9 : 6;
+    int results[9];
+    captureStart();
+    for (int i = 0; i < count; i++) {
+        for (int j = 0; j < lengths[i]; j++) path[j] = 'G' + j % 20;
+        path[lengths[i]] = 0;
+        results[i] = B0(0x32, path, 1);
+    }
+    captureStop();
+    for (int i = 0; i < count; i++) cester_assert_int_eq(-1, results[i]);
+)
+
+// 35 characters, digits included, work in every way. The retail kernel opens the
+// device with 36 too, but gives it a unit out of nowhere, and with 37 it finds
+// none.
+CESTER_TEST(longest_device_names, test_instance,
+    static const char name[] = "rzzrzzrzzrzzrzzrzzrzzrzzrzzrzzrzzrzzz";
+    captureStart();
+    int longest = opens("zrzzrzzrzzrzzrzzrzzrzzrzzrzzrzzrzzz:q", name + 2, 0, "q");
+    int withUnit = opens("zzrzzrzzrzzrzzrzzrzzrzzrzzrzzrzzz12:q", name + 4, 0x12, "q");
+    int longer = opens("rzzrzzrzzrzzrzzrzzrzzrzzrzzrzzrzzrzzz:q", name, 0, "q");
+    captureStop();
+    cester_assert_int_eq(37, sizeof(name) - 1);
+    cester_assert_int_eq(1, longest);
+    cester_assert_int_eq(1, withUnit);
+    cester_assert_int_eq(0, longer);
 )
 
 // Ten devices, the console, the CD-ROM and the memory cards are three.

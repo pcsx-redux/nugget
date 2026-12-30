@@ -16,10 +16,10 @@ $ psyq-obj-parser input.obj -o output.o
 
 ## Re-creating object files
 
-The generated object files will be compatible to use by modern gcc, so you can simply use mipsel-linux-elf-ar to re-create .a files:
+The generated object files will be compatible to use by modern gcc, so you can simply use mipsel-none-elf-ar to re-create .a files:
 
 ```
-$ mipsel-linux-elf-ar rcs libsomething.a *.o
+$ mipsel-none-elf-ar rcs libsomething.a *.o
 ```
 
 ## Directory structure

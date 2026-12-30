@@ -17,6 +17,7 @@ cdrom/filesystem.c \
 cdrom/helpers.c \
 cdrom/statemachine.c \
 charset/sjis.c \
+fileio/consoleregs.s \
 fileio/filesystem.c \
 fileio/misc.c \
 fileio/printf.s \
@@ -29,7 +30,10 @@ kernel/alloc.c \
 kernel/events.c \
 kernel/flushcache.s \
 kernel/handlers.c \
+kernel/libcheap.s \
+kernel/libcmem.s \
 kernel/libcmisc.c \
+kernel/libcstr.s \
 kernel/memory-c.c \
 kernel/memory-s.s \
 kernel/misc.c \
@@ -40,11 +44,11 @@ kernel/setjmp.s \
 kernel/threads.c \
 kernel/util.c \
 kernel/vectors.s \
-kernel/xprintf.c \
 main/main.c \
 main/splash.c \
 pio/pio.c \
 shell/shell.c \
+sio0/ackwait.s \
 sio0/busyloop.s \
 sio0/card.c \
 sio0/cardfasttrack.s \
@@ -74,6 +78,7 @@ patches/remove_ChgclrPAD_1.c \
 patches/remove_ChgclrPAD_2.c \
 patches/send_pad_1.c \
 patches/send_pad_2.c \
+patches/send_pad_3.c \
 patches/sio0_hook_1.c \
 \
 ../$(OPENBIOS_SHELL)/shell_data.o \
@@ -108,8 +113,8 @@ CPPFLAGS += -DNUGGET_BIOS_LONG_CALLS
 
 ifneq ($(BOARD),psx)
 # Disable cheat cart builds and CD-ROM/shell support for arcade boards.
-BOOT = rom
-BOOT_MODE = psexe
+override BOOT = rom
+override BOOT_MODE = psexe
 ifeq ($(BOARD),system573)
 CPPFLAGS += -DOPENBIOS_BOARD_SYS573
 else ifeq ($(BOARD),zn1)
@@ -125,8 +130,6 @@ SRCS += font1.o font2.o
 else
 LDSCRIPT = $(ROOTDIR)openbios/psx-bios-as-cart.ld
 endif
-
-CPPFLAGS += -DXPRINTFNOALLOC
 
 ifneq ($(EMBED_PSEXE),)
 CPPFLAGS += -DOPENBIOS_USE_EMBEDDED_PSEXE
@@ -149,6 +152,17 @@ endif
 
 ifneq ($(INSTALL_TTY_CONSOLE),)
 CPPFLAGS += -DOPENBIOS_INSTALL_TTY_CONSOLE
+endif
+
+ifneq ($(ROM_REGION),)
+ifneq ($(filter A E J,$(firstword $(ROM_REGION))),$(ROM_REGION))
+$(error ROM_REGION has to be A, E or J)
+endif
+LDFLAGS += -Wl,--defsym=__openbios_rom_region=$(shell printf '%d' "'$(ROM_REGION)")
+endif
+
+ifneq ($(LOG_PATCHES),)
+CPPFLAGS += -DOPENBIOS_LOG_PATCHES
 endif
 
 # H2x00 resident debug monitor. Relinks OpenBIOS into a code cave of the official
@@ -209,10 +223,14 @@ endif
 # Only Release reserves the code cave. The other builds are for local
 # debugging and do not fit under it.
 LDFLAGS_Release += -Wl,--defsym=__openbios_reserve_code_cave=1
+# The compiler still adds calls to memset after LTO has dropped an unused one.
+LDFLAGS_LTO += -Wl,-u,memset
+LDFLAGS_LTOFast += -Wl,-u,memset
 
 include ../common.mk
 
-../$(OPENBIOS_SHELL)/shell_data.o: shell
+# The empty recipe has make look whether the file did change.
+../$(OPENBIOS_SHELL)/shell_data.o: shell ;
 
 # The executable is aligned to 32 bytes in order to make it easier for tools and
 # homebrew apps to locate it by searching the ROM.

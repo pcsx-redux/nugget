@@ -31,7 +31,8 @@ SOFTWARE.
 // already sent. Poly-lines are in that class too. Rectangles, blocks of whole
 // commands, GP1(04h)=1 and linked lists all complete. A CPU-fed poly-line
 // longer than the FIFO streams if each word waits for GPUSTAT.25 and loses
-// words if it does not. Passes on an SCPH-1000, an SCPH-5501 and an SCPH-7001.
+// words if it does not. GP1(01h) starts a stopped channel again. Passes on an
+// SCPH-1000, an SCPH-1001, an SCPH-5501 and an SCPH-7001.
 
 #include <stdint.h>
 
@@ -285,6 +286,110 @@ static void linked(int words) {
     cester_assert_int_eq(1, ok);
 }
 
+// Fills buf with GP0(00h) words, except a command whose first n words end the
+// first 16-word block, and a white 4x4 rectangle at 200,200 in the last one.
+// Taken as commands, the vertices of the first one are GP0(00h) too.
+static int cutCommand(const uint32_t *command, int count, int n) {
+    for (int i = 0; i < 80; i++) buf[i] = 0;
+    for (int i = 0; i < count; i++) buf[16 - n + i] = command[i];
+    buf[72] = 0x60ffffff;
+    buf[73] = xy(200, 200);
+    buf[74] = xy(4, 4);
+    return 80;
+}
+
+static void clearScreen(void) {
+    GP0 = 0x02000000;
+    GP0 = 0;
+    GP0 = xy(320, 240);
+    for (int i = 0; i < LIMIT && !(GP1 & 0x04000000); i++);
+}
+
+// The channel stops behind a block that ends inside a command. GP1(01h) drops
+// that command, so its other words draw nothing. x, y is a pixel of it.
+static void resetWhileStopped(const uint32_t *command, int count, int n, int x, int y) {
+    int words = cutCommand(command, count, n);
+    gpuSetup();
+    clearScreen();
+    uint16_t cleared = readPx(201, 201);
+    int clearedOk = s_readOk;
+    GP1 = 0x04000002;
+    DMA_CTRL[DMA_GPU].MADR = (uintptr_t)buf;
+    DMA_CTRL[DMA_GPU].BCR = ((words / 16) << 16) | 16;
+    DMA_CTRL[DMA_GPU].CHCR = 0x01000201;
+    int before = waitDma();
+    uint32_t stat1 = GP1;
+    uint32_t madr1 = DMA_CTRL[DMA_GPU].MADR;
+    GP1 = 0x01000000;
+    uint32_t stat2 = GP1;
+    int done = waitDma();
+    uint32_t stat3 = GP1;
+    uint32_t madr3 = DMA_CTRL[DMA_GPU].MADR;
+    uint32_t chcr = DMA_CTRL[DMA_GPU].CHCR;
+    DMA_CTRL[DMA_GPU].CHCR = 0;
+    uint16_t px = readPx(201, 201);
+    int readOk = s_readOk;
+    uint16_t inside = readPx(x, y);
+    readOk &= s_readOk;
+    ramsyscall_printf("OBS cut %08x + %d: before %d stat %08x sent %d, reset stat %08x, after %d stat %08x sent %d chcr %08x readOk %d px %04x inside %04x\n",
+                      command[0], n - 1, before, stat1, (int)((madr1 - ((uintptr_t)buf & 0xffffff)) / 4), stat2, done, stat3,
+                      (int)((madr3 - ((uintptr_t)buf & 0xffffff)) / 4), chcr, readOk, px, inside);
+    GP1 = 0;
+    uint32_t request = stat3 & 0x10000000;
+    uint32_t expectMadr = ((uintptr_t)buf + 16 * 4) & 0xffffff;
+    cester_assert_int_eq(0, before);
+    cester_assert_uint_eq(expectMadr, madr1);
+    cester_assert_int_eq(1, clearedOk);
+    cester_assert_uint_eq(0, cleared);
+    cester_assert_int_eq(1, done);
+    cester_assert_uint_eq(0x10000000, request);
+    cester_assert_int_eq(1, readOk);
+    cester_assert_uint_eq(0x7fff, px);
+    cester_assert_uint_eq(0, inside);
+}
+
+// A poly-line sent by the CPU without its terminator, then GP1(01h) after a
+// pause that is long enough to draw all of it. Reads back the middle row of each
+// segment, and a rectangle sent after the reset.
+static void cutPolyline(int vertices, int gouraud) {
+    gpuSetup();
+    GP1 = 0x04000001;
+    clearScreen();
+    for (int i = 0; i < vertices; i++) {
+        if (i == 0) GP0 = gouraud ? 0x58ffffff : 0x48ffffff;
+        else if (gouraud) GP0 = 0x00ffffff;
+        GP0 = xy((i & 1) ? 40 : 10, 10 + i * 10);
+    }
+    for (int i = 0; i < 1000; i++) (void)GP1;
+    uint32_t stat = GP1;
+    GP1 = 0x01000000;
+    uint32_t after = GP1;
+    GP0 = 0x60ffffff;
+    GP0 = xy(200, 200);
+    GP0 = xy(4, 4);
+    int row[5];
+    int ok = 1;
+    for (int i = 0; i < 5; i++) {
+        row[i] = 0;
+        for (int x = 0; ok && x < 50; x++) {
+            row[i] += readPx(x, 15 + i * 10) != 0;
+            ok &= s_readOk;
+        }
+    }
+    uint16_t px = readPx(201, 201);
+    ok &= s_readOk;
+    ramsyscall_printf("OBS cut poly-line vertices %d gouraud %d: stat %08x %08x rows %d %d %d %d %d readOk %d rect %04x\n",
+                      vertices, gouraud, stat, after, row[0], row[1], row[2], row[3], row[4], ok, px);
+    GP1 = 0;
+    cester_assert_int_eq(1, ok);
+    cester_assert_uint_eq(0x7fff, px);
+    for (int i = 0; i < 5; i++) {
+        int drawn = row[i] != 0;
+        int expected = i < vertices - 1;
+        cester_assert_int_eq(expected, drawn);
+    }
+}
+
 static int s_interruptsWereEnabled;
 
 )
@@ -354,3 +459,27 @@ CESTER_TEST(pline_bs16_split, gpu_dma_dreq, block(plines(46, 0), 16, 2, 16);)
 CESTER_TEST(pline_bs1, gpu_dma_dreq, block(plines(46, 0), 1, 2, 1);)
 CESTER_TEST(pline_dir1_bs1, gpu_dma_dreq, block(plines(46, 0), 1, 1, DONE);)
 CESTER_TEST(gpline_bs16_split, gpu_dma_dreq, block(gplines(23, 1), 16, 2, 16);)
+// GP1(01h) drops the command that the last block has cut. GPUSTAT.28 comes back,
+// and the channel sends the rest by itself.
+CESTER_MAYBE_TEST(reset_restarts_a_cut_triangle, gpu_dma_dreq,
+    static const uint32_t command[] = {0x20ffffff, 0x000a000a, 0x000a0032, 0x0032000a};
+    for (int n = 1; n <= 3; n++) resetWhileStopped(command, 4, n, 15, 15);
+)
+CESTER_MAYBE_TEST(reset_restarts_a_cut_line, gpu_dma_dreq,
+    static const uint32_t command[] = {0x40ffffff, 0x000a000a, 0x000a0032};
+    for (int n = 1; n <= 2; n++) resetWhileStopped(command, 3, n, 20, 10);
+)
+// With two vertices sent, the first segment is drawn before the reset, so the
+// longer cuts have no more vertices and don't look at that segment.
+CESTER_MAYBE_TEST(reset_restarts_a_cut_pline, gpu_dma_dreq,
+    static const uint32_t command[] = {0x48ffffff, 0x000a000a, 0x000a0032, 0x00320032};
+    for (int n = 1; n <= 2; n++) resetWhileStopped(command, 4, n, 20, 10);
+    for (int n = 3; n <= 4; n++) resetWhileStopped(command, n, n, 200, 100);
+)
+// GP1(01h) before the terminator ends a poly-line. The segments drawn by then
+// stay in VRAM.
+CESTER_MAYBE_TEST(reset_keeps_the_segments_of_a_cut_pline, gpu_dma_dreq,
+    for (int gouraud = 0; gouraud < 2; gouraud++) {
+        for (int vertices = 1; vertices <= 5; vertices++) cutPolyline(vertices, gouraud);
+    }
+)

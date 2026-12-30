@@ -35,12 +35,22 @@ namespace psyqo {
 
 namespace DMA {
 
+/**
+ * @brief Where the callback of a DMA transfer is called from.
+ *
+ * @details A callback for `FROM_ISR` may capture two words at most: two
+ * pointers, or `this` and an integer. `eastl::function` puts larger captures on
+ * the heap, and the interrupt handler would free them, maybe in the middle of a
+ * `malloc` of the main program, which corrupts the heap. Capture a pointer to a
+ * structure instead. For the same reason, the callback itself must not allocate
+ * nor free memory. Captures of a callback for `FROM_MAIN_LOOP` can have any size.
+ */
 enum DmaCallback {
-    FROM_ISR,
-    FROM_MAIN_LOOP,
+    FROM_ISR,  ///< From the interrupt handler, as soon as the transfer ends, or at once if there is nothing to send.
+    FROM_MAIN_LOOP,  ///< From the main thread, the next time callbacks are pumped.
 };
 
-}
+}  // namespace DMA
 
 class Application;
 
@@ -88,7 +98,8 @@ static inline void setCop0Status(uint32_t r) {
  *
  * @details This function is technically equivalent to `enterCriticalSection`.
  * It is also a compiler barrier, so memory accesses stay on their side of it.
- * @return false if the critical section was already entered, true otherwise.
+ * It does not tell whether the critical section was already entered. The two
+ * do not nest: the first `fastLeaveCriticalSection` enables interrupts.
  */
 static inline void fastEnterCriticalSection() {
 #ifndef PS1_PC_PORT
@@ -108,16 +119,27 @@ static inline void fastLeaveCriticalSection() {
 #endif
 }
 
-// Compiler barrier: memory accesses above it stay ahead of the CHCR store that starts a DMA.
+/**
+ * @brief Compiler barrier, to be placed before starting a DMA.
+ *
+ * @details Memory accesses above it stay ahead of the CHCR store that starts a
+ * DMA.
+ */
 static inline void dmaReleaseBarrier() { __asm__ volatile("" ::: "memory"); }
 
-// Compiler barrier: memory accesses below it stay after the point a DMA was seen complete.
+/**
+ * @brief Compiler barrier, to be placed after a DMA has completed.
+ *
+ * @details Memory accesses below it stay after the point a DMA was seen
+ * complete.
+ */
 static inline void dmaAcquireBarrier() { __asm__ volatile("" ::: "memory"); }
 
 /**
  * @brief Waits for a specific status to be set in a register.
  *
- * @details Ends with `dmaAcquireBarrier`, so it can be used to wait for a DMA's CHCR busy bit to clear.
+ * @details This blocks for as long as it takes, without a limit, and does not
+ * run callbacks. Ends with `dmaAcquireBarrier`, so it can be used to wait for a DMA's CHCR busy bit to clear.
  *
  * @tparam T The type of the register to wait for.
  * @param mask The mask to apply to the register.
@@ -130,6 +152,9 @@ static void waitForStatus(T mask, T expected, const volatile T* value) {
     dmaAcquireBarrier();
 }
 
+/**
+ * @brief The DMA channels.
+ */
 enum class DMA : unsigned {
     MDECin,
     MDECout,
@@ -141,6 +166,9 @@ enum class DMA : unsigned {
     Max,
 };
 
+/**
+ * @brief The interrupt sources, by their bit number.
+ */
 enum class IRQ : unsigned {
     VBlank,
     GPU,
@@ -158,6 +186,13 @@ enum class IRQ : unsigned {
 
 /**
  * @brief Stops the execution of the application.
+ *
+ * @details Interrupts are disabled, the message and the location are printed on
+ * the debug console, and the program stays in an endless loop. When
+ * `PSYQO_RELEASE` is defined, nothing is printed.
+ *
+ * @param msg The message to print.
+ * @param location Where it happened. The default is the call itself.
  */
 [[noreturn]] static inline void abort(const char* msg,
                                       std::source_location location = std::source_location::current()) {
@@ -212,7 +247,7 @@ bool isKernelTakenOver();
  * @brief Installs a crash handler for the application.
  *
  * @details This function installs a crash handler for the application.
- * The crash handler will be called when the application crashes, such
+ * The crash handler will be called when the application crashes, such as
  * when an unhandled exception occurs. It will display a message on the screen
  * with the crash information, including the exception type, the exception
  * address, and the value of all the registers at the time of the crash.
@@ -223,6 +258,7 @@ bool isKernelTakenOver();
  * As usual, this function should be called from `main`, before handing
  * over control to the application, it should only be called once, and
  * its associated cost will only be added to the binary if it is called.
+ * If `takeOverKernel` is used too, it has to be called before this one.
  */
 void installCrashHandler();
 
@@ -238,7 +274,8 @@ void installCrashHandler();
  * handler will be called from the exception handler, with the same
  * restrictions as for any other interrupt handler. The queued handlers
  * will be called in the order they were queued, but it is recommended
- * to only queue one handler per IRQ.
+ * to only queue one handler per IRQ. This aborts if the kernel has not
+ * been taken over.
  *
  * @param irq The IRQ to handle.
  * @param lambda The function to call when the IRQ is triggered.
@@ -253,6 +290,13 @@ void queueIRQHandler(IRQ irq, eastl::function<void()>&& lambda);
  * slot, with currently no mechanism to free it. This means that
  * calling `closeEvent` on the resulting event will leak resources.
  * If psyqo took over the kernel, this function will no longer work.
+ * There are 16 slots. It aborts in both cases.
+ *
+ * @param classId The class of the event, as for the syscall.
+ * @param spec The spec of the event, as for the syscall.
+ * @param mode The mode of the event, as for the syscall.
+ * @param lambda The function to call when the event happens.
+ * @return The event, to be enabled with `syscall_enableEvent`.
  */
 uint32_t openEvent(uint32_t classId, uint32_t spec, uint32_t mode, eastl::function<void()>&& lambda);
 
@@ -266,7 +310,14 @@ uint32_t openEvent(uint32_t classId, uint32_t spec, uint32_t mode, eastl::functi
  * registered will be called sequentially during the dispatcher
  * interrupt handler. Note this means the callbacks will be
  * called from the interrupt handler, with the same restrictions
- * as for any other interrupt handler.
+ * as for any other interrupt handler, one of them being that it must
+ * not allocate nor free memory. The captures of the callback itself can
+ * have any size, as it stays registered. There are 4 slots per channel,
+ * and it aborts when they are all in use. The completion interrupt of
+ * the channel has to be enabled in `DICR` separately.
+ *
+ * @param channel The DMA channel.
+ * @param lambda The function to call when a transfer completes.
  * @return unsigned A slot id for the given callback.
  */
 unsigned registerDmaEvent(DMA channel, eastl::function<void()>&& lambda);
@@ -283,7 +334,8 @@ void flushCache();
  * @brief Enables the given DMA channel.
  *
  * @param channel the DMA channel to enable.
- * @param priority the priority of the channel.
+ * @param priority the priority of the channel, from 0, the highest, to 7,
+ * the lowest. Larger values are taken as 7.
  */
 void enableDma(DMA channel, unsigned priority = 7);
 
@@ -302,25 +354,33 @@ void disableDma(DMA channel);
 void unregisterDmaEvent(unsigned slot);
 
 /**
- * @brief Queues a callback to be called from the main thead.
+ * @brief Queues a callback to be called from the main thread.
  *
  * @details This function is used to queue a callback to be called
  * from the main thread, during idle moments like various blocking
  * operations. This variant is safe to call from the main thread
  * only. Its usefulness from the main thread is limited, and could
  * be considered the same as JavaScript's `process.nextTick()`,
- * meaning it's a great way to avoid get out of a deep callstack.
+ * meaning it's a great way to get out of a deep callstack. It leaves
+ * interrupts enabled.
+ *
+ * The queue holds 32 callbacks, and is shared with `queueCallbackFromISR`.
+ * It aborts when another one comes before they have run.
+ *
+ * @param lambda The function to call.
  */
 void queueCallback(eastl::function<void()>&& lambda);
 
 /**
- * @brief Queues a callback to be called from the main thead.
+ * @brief Queues a callback to be called from the main thread.
  *
  * @details This function is used to queue a callback to be called
- * from the main thead, during idle moments like various blocking
+ * from the main thread, during idle moments like various blocking
  * operations. This variant is safe to call from an interrupt handler.
  * This is how to idiomatically execute something safely from an
- * interrupt handler.
+ * interrupt handler. See `queueCallback` for the size of the queue.
+ *
+ * @param lambda The function to call.
  */
 void queueCallbackFromISR(eastl::function<void()>&& lambda);
 
@@ -342,6 +402,7 @@ void queueCallbackFromISR(eastl::function<void()>&& lambda);
  * has a handler will cause an assertion failure.
  *
  * @param category The category to handle.
+ * @param handler The function to call, with the lower 10 bits of the code.
  */
 
 void setBreakHandler(unsigned category, eastl::function<bool(uint32_t)>&& handler);
@@ -349,11 +410,16 @@ void setBreakHandler(unsigned category, eastl::function<bool(uint32_t)>&& handle
 /**
  * @brief Queues a break handler for psyqo's reserved category.
  *
+ * @details There can be several of them, called in the order they were queued,
+ * until one returns true.
+ *
  * @param handler The handler to call when a break occurs.
  */
 void queuePsyqoBreakHandler(eastl::function<bool(uint32_t)>&& handler);
 
 namespace Internal {
+// Set while the DMA interrupt handler or a `FROM_ISR` callback runs.
+extern volatile bool s_inDMACallback;
 void pumpCallbacks();
 void prepare(Application&);
 void addInitializer(eastl::function<void(Application&)>&& lambda);
@@ -363,7 +429,15 @@ void beginFrame();
 }  // namespace Internal
 
 /**
- * @brief A simple `assert` macro.
+ * @brief Aborts when a condition is false.
+ *
+ * @details This is a function, so its arguments are always evaluated. When
+ * `PSYQO_RELEASE` is defined, the condition is still tested, but nothing is
+ * printed.
+ *
+ * @param condition The condition to test.
+ * @param message The message to print when it is false.
+ * @param location Where it happened. The default is the call itself.
  */
 inline void assert(bool condition, const char* message,
                    std::source_location location = std::source_location::current()) {

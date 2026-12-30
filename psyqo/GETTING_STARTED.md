@@ -62,7 +62,7 @@ mips install 16.2.0
 ## Docker
 For users who don't want to modify their environments, it is possible to use [Docker](https://www.docker.com/) to run the mips toolchain. There are two scripts provided at the root of this repository, called `dockermake.sh` for Unix users and `dockermake.bat` for Windows users.
 
-These scripts will behave like the `make` command, running in the same directory where the command was run. It'll be in a Linux environment with an adequate mips toolchain to use.
+These scripts will behave like the `make` command, running in the same directory where the command was run. It'll be in a Linux environment with an adequate mips toolchain to use. The container sees the closest directory that holds both the script and the one the command was run from: this repository itself, or your project when this repository is a subdirectory of it.
 
 # Creating a project.
 
@@ -108,7 +108,7 @@ CXXFLAGS = -std=c++20
 include third_party/nugget/psyqo/psyqo.mk
 ```
 
-Once done, you can simply run `make` (or use the `dockermake` script) in your project root to create the application. This should create the binary called `hello.ps-exe`, which you can then run in the emulator of your choice, or on the real hardware using for example [unirom](https://github.com/JonathanDotCel/unirom8_bootdisc_and_firmware_for_ps1) and [nops](https://github.com/JonathanDotCel/NOTPSXSerial).
+Once done, you can simply run `make` (or `third_party/nugget/dockermake.sh`, `third_party\nugget\dockermake.bat` on Windows) in your project root to create the application. This should create the binary called `hello.ps-exe`, which you can then run in the emulator of your choice, or on the real hardware using for example [unirom](https://github.com/JonathanDotCel/unirom8_bootdisc_and_firmware_for_ps1) and [nops](https://github.com/JonathanDotCel/NOTPSXSerial).
 
 See the [examples](examples) directory for more complex project structures you can use. Since the examples are subfolders of the psyqo library, their `Makefile`s will have a different method to include the file `psyqo.mk`, but that's otherwise the only difference.
 
@@ -135,6 +135,6 @@ This will enable a release build of the library and your binary with [LTO](https
 [profiler.hh](profiler.hh) times scopes into a ring buffer: install a `psyqo::Profiler::Buffer` once, then put `PSYQO_PROFILE_SCOPE("name")` at the top of any block to time. PCSX-Redux reads the buffer live and draws it as a timeline; on a console, `psyqo::Profiler::dumpPCDRV` writes it to a host file. See the [profiler](examples/profiler) example.
 
 # Further reading
-Moving on to the [Concepts](CONCEPTS.md) page is the next step in understanding how the library functions. The library itself is also thoroughly documented, and the [nugget website](https://pcsx-redux.github.io/nugget/) has a render of the doxygen documentation.
+Moving on to the [Concepts](CONCEPTS.md) page is the next step in understanding how the library functions. The library itself is also thoroughly documented, and the [nugget website](https://pcsx-redux.github.io/nugget/) has these guides and a page for each header.
 
 To discuss PlayStation1's development, hacking, and reverse engineering in general, please join the PSX.Dev Discord server: [![Discord](https://img.shields.io/discord/642647820683444236)](https://discord.gg/QByKPpH)

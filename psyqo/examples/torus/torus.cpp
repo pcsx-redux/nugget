@@ -585,9 +585,10 @@ void TorusScene::frame() {
     // This phase is to generate the drawcalls for the off-screen rendering of the shadow texture.
 
     // So we need to adjust the GTE rendering context accordingly. We're going to render the torus with a
-    // sort of telephoto lens angle, in a 256x256 destination texture.
+    // sort of telephoto lens angle, in a 256x256 destination texture. The widest torus reaches 6.1 units from
+    // its center, which lands 125 pixels from the center of the texture at worst, whatever way it's turned.
     psyqo::GTE::write<psyqo::GTE::Register::TRZ, psyqo::GTE::Unsafe>(40000);
-    psyqo::GTE::write<psyqo::GTE::Register::H, psyqo::GTE::Unsafe>(320);
+    psyqo::GTE::write<psyqo::GTE::Register::H, psyqo::GTE::Unsafe>(156);
     psyqo::GTE::write<psyqo::GTE::Register::OFX, psyqo::GTE::Unsafe>(psyqo::FixedPoint<16>(128.0).raw());
     psyqo::GTE::write<psyqo::GTE::Register::OFY, psyqo::GTE::Unsafe>(psyqo::FixedPoint<16>(128.0).raw());
 

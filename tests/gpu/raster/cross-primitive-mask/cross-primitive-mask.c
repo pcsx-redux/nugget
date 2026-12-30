@@ -24,20 +24,18 @@ SOFTWARE.
 
 */
 
-// Mask-bit set + check behavior across PRIMITIVE TYPES. Phase-2 only
-// tested triangles; this suite extends to rectangles, lines, textured
+// Mask-bit set + check behavior across PRIMITIVE TYPES. line-endpoints-mask-bit
+// tests triangles; this suite extends to rectangles, lines, textured
 // rectangles, and textured triangles at all three depths. Each
-// primitive type goes through its own writer code path in the soft
-// renderer, and the audit (writer-policy refactor track) treats mask
-// behavior as embedded in writers rather than templated. Cross-
-// primitive coverage matters for the refactor.
+// primitive type may have its own pixel writing code, so each one is
+// checked.
 //
 // Pattern: pass 1 draws with set-mask (E6=0x01), expecting pixels to
 // land with bit 15 forced. Pass 2 with check-mask (E6=0x02) overlays
 // a second primitive; pixels with bit 15 set should be preserved,
 // pixels with bit 15 clear (or sentinel) should be overwritten.
 //
-// Local sentinel 0x5555 (bit 15 clear) - same workaround as phase-2.
+// Local sentinel 0x5555 (bit 15 clear) - same workaround as line-endpoints-mask-bit.
 
 #define MASK_SUITE_SENTINEL 0x5555u
 
@@ -246,7 +244,7 @@ CESTER_TEST(line_mask_set_mid_has_bit15, gpu_raster_phase5,
 
 CESTER_TEST(line_mask_set_end_inclusive, gpu_raster_phase5,
     drawLineSet();
-    /* PSX lines are endpoint-inclusive (verified phase-2). */
+    /* PSX lines are endpoint-inclusive (verified line-endpoints-mask-bit). */
     ASSERT_PIXEL_EQ(0x801fu, 5, 0);
 )
 

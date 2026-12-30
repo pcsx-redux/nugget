@@ -24,7 +24,7 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 21.
+// PS1 GPU rasterizer edge-behavior characterization suite: uv-overflow.
 //
 // Texture-coordinate overflow on oversized primitives. UV in a GP0
 // command is 8-bit (0..255), but a primitive larger than 256 texels
@@ -32,11 +32,8 @@ SOFTWARE.
 // rasterization. The texel-fetch coordinate on hardware is 8-bit, so
 // the counter wraps mod 256 - the texture tiles every 256 texels.
 //
-// This is the distinct case phase-16 explicitly deferred (see its
-// V-wrap comment: "the rasterizer's per-pixel V interpolation could
-// exceed 255 if the [primitive] is large; that's a separate concern").
-// Phase-16 only probed command-encoded UV in [0,255] via 1x1 rects and
-// never overflowed the counter. Phase-21 draws primitives wider/taller
+// uv-boundary probes command-encoded UV in [0,255] with 1x1 rects, which
+// never overflows the counter. This test draws primitives wider/taller
 // than 256 and reads back the columns/rows straddling the 256 boundary.
 //
 // Real-world trigger: a full-screen background drawn as one textured
@@ -50,16 +47,6 @@ SOFTWARE.
 // UV of 0) should read CLUT8[k & 0xff] iff the coordinate wraps mod 256.
 //   - along row v=0:  texel(u, 0) = u           -> U sweep
 //   - along col u=0:  texel(0, v) = v           -> V sweep
-
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"

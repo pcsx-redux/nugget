@@ -10,7 +10,13 @@ A0..A3 is the word of the 16-byte cache line the sequence starts at; U is uncach
 
 Seven letters change with the offset, all at N=1 (N at A0, the old value or X at A1..A3):
 RTPT R31R32, RTPT TRZ, INTPL IR1, INTPL RFC, MVMVA(LC,IR,BK) IR1 and RBK, GPL IR1.
-The SCPH-9002 swaps DPCT RGB0 and RGB1 at N=0..1 (RGB0 NN, RGB1 XX); the others give the reverse.
+DPCT RGB0 and RGB1 are swapped on the SCPH-9002 at N=0..1 (RGB0 NN, RGB1 XX). That is not the console:
+the color FIFO is a ring, and the entry that needs 2 is RGB0, RGB1 or RGB2 depending on how many colors
+were stored before. The SXY FIFO and NCLIP do the same.
+
+A "min N" of 0 or 1 can be too small here. In several scenes the register is multiplied by zero in the first
+step of the command: RTPS VXY0 (needs 2), RTPT VXY0 (2), IR2 of CC, CDP and MVMVA(LC,IR,BK) (1), and L11L12 (2)
+and L13L21 (1) of NCT, NCCT and NCDT. `tests/gte/latency-cached` measures both directions without zeros.
 Otherwise every cached letter is the same on all six consoles. The uncached column is the
 SCPH-5501 #3; a few uncached letters differ between consoles. The program checks every cached
 letter that is the same at all four offsets on all six consoles, and passes on all six.

@@ -137,10 +137,12 @@ class BackgroundScene final : public psyqo::Scene {
     // rather than eyeballed: these scenes are built facing roughly +X, and at
     // this yaw the visible surfaces cover the whole 320x240 frame with no gaps
     // for all five of them. Pointing down +Z leaves a third of the screen
-    // looking out of the open side of the dome.
+    // looking out of the open side of the dome. Higher up, the frame reaches
+    // over the top of the lowest dome. Further along +Z, the corner of the dome
+    // comes into view, where sorting whole triangles draws the sky over a hill.
     int32_t m_cameraX = 600;
-    int32_t m_cameraY = -250;
-    int32_t m_cameraZ = 300;
+    int32_t m_cameraY = -220;
+    int32_t m_cameraZ = 240;
     psyqo::Angle m_yaw = 1.5_pi;
     psyqo::Angle m_pitch = 0.0_pi;
 

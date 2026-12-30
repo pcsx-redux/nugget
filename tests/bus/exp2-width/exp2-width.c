@@ -26,8 +26,8 @@ SOFTWARE.
 /*
  * iomap.md says the 1F802000h expansion region (DEV8, 8-bit) "crashes on
  * 16bit access?". This does every width of read and write there, printing
- * before and after each, under the BIOS Delay/Size value and with DEV8 set
- * to 16-bit. A crash shows as a BEFORE line with no AFTER.
+ * before and after each, under the Delay/Size value at entry (00080777h, set
+ * by common/crt0/crt0.inc) and with DEV8 set to 16-bit. A crash shows as a BEFORE line with no AFTER.
  *
  * Writes go to 1F802040h/41h (the POST register on dev hardware; nothing
  * on a retail board). Reads are of 1F802000h.

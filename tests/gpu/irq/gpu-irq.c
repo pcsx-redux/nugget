@@ -31,10 +31,10 @@ SOFTWARE.
 // GPUSTAT and the I_STAT bit it raises (no interrupt handler is installed,
 // interrupts stay masked).
 //
-// psx-spx (docs/graphicsprocessingunitgpu.md):
-//   GP0(1Fh) Interrupt Request (IRQ1)          -> sets   GPUSTAT.24  (:592)
-//   GP1(02h) Acknowledge GPU Interrupt (IRQ1)  -> clears GPUSTAT.24  (:658)
-//   GPUSTAT.24 Interrupt Request (0=Off, 1=IRQ)                       (:907)
+// psx-spx (docs/ps1/gpu):
+//   GP0(1Fh) Interrupt Request (IRQ1)          -> sets   GPUSTAT.24
+//   GP1(02h) Acknowledge GPU Interrupt (IRQ1)  -> clears GPUSTAT.24
+//   GPUSTAT.24 Interrupt Request (0=Off, 1=IRQ)
 // A GP1(00h) full reset also clears the flag.
 //
 // Real hardware is ground truth; PCSX-Redux is the device-under-test. Every
@@ -42,16 +42,6 @@ SOFTWARE.
 //
 // Reading GPUSTAT.24 right after the GP1(02h) ack can still return the old
 // value, so the ack helper waits before it reads back.
-
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"

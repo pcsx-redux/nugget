@@ -31,16 +31,6 @@ SOFTWARE.
  *   address offset, as one word.
  */
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include <stdint.h>
 
 #include "../common/gpu-readback.h"
@@ -201,7 +191,7 @@ CESTER_AFTER_ALL(portwidth,
     if (s_interruptsWereEnabled) leaveCriticalSection();
 )
 
-CESTER_MAYBE_TEST(noTimeouts, portwidth,
+CESTER_TEST(noTimeouts, portwidth,
     cester_assert_uint_eq(0, g_gpuTimeouts);
     cester_assert_uint_eq(3, g_gpuReads);
 )
@@ -213,7 +203,7 @@ CESTER_TEST(wordReads, portwidth,
 
 // Every read takes a whole word, whatever its size, and gets the bytes of that
 // word that its address names.
-CESTER_MAYBE_TEST(halfwordReadsTakeAWord, portwidth,
+CESTER_TEST(halfwordReadsTakeAWord, portwidth,
     static const uint32_t a[6] = {0x1080, 0x1383, 0x15851484, 0x1686, 0x19891888, 0x1b8b1a8a};
     static const uint32_t b[6] = {0x1181, 0x1282, 0x15851484, 0x1787, 0x1989, 0x1b8b1a8a};
     for (int i = 0; i < 6; i++) {
@@ -224,7 +214,7 @@ CESTER_MAYBE_TEST(halfwordReadsTakeAWord, portwidth,
     cester_assert_uint_eq(0, (s_st[2] & 0x08000000));
 )
 
-CESTER_MAYBE_TEST(byteReadsTakeAWord, portwidth,
+CESTER_TEST(byteReadsTakeAWord, portwidth,
     static const uint32_t a[6] = {0x80, 0x12, 0x85, 0x17, 0x19891888, 0x1b8b1a8a};
     static const uint32_t b[4] = {0x80, 0x82, 0x15851484, 0x17871686};
     for (int i = 0; i < 6; i++) cester_assert_uint_eq(a[i], s_rd[3][i]);
@@ -234,7 +224,7 @@ CESTER_MAYBE_TEST(byteReadsTakeAWord, portwidth,
     cester_assert_uint_eq(0x08000000, (s_st[4] & 0x08000000));
 )
 
-CESTER_MAYBE_TEST(narrowReadsOfALatchedRegister, portwidth,
+CESTER_TEST(narrowReadsOfALatchedRegister, portwidth,
     uint32_t w = s_rd[5][0];
     cester_assert_uint_eq(0x12345, (w & 0x7ffff));
     cester_assert_uint_eq((w & 0xffff), s_rd[5][1]);
@@ -258,17 +248,17 @@ CESTER_TEST(narrowReadsOfGpustat, portwidth,
 
 // GPUSTAT.17-18 is the mode, bit 23 the display. Before: mode 1, display off.
 // GP1(00h) would leave mode 0 and the display off.
-CESTER_MAYBE_TEST(narrowWritesToGp1, portwidth,
+CESTER_TEST(narrowWritesToGp1, portwidth,
     static const uint32_t want[8] = {0x820000, 0x840000, 0x840000, 0x020000, 0x840000, 0x020000, 0x020000, 0x020000};
     for (int i = 0; i < 8; i++) cester_assert_uint_eq(want[i], (s_wr[i] & 0x860000));
 )
 
-CESTER_MAYBE_TEST(narrowWritesToGp0, portwidth,
+CESTER_TEST(narrowWritesToGp0, portwidth,
     static const uint32_t want[8] = {0x12345, 0x54321, 0x54321, 0x50000, 0x54321, 0x54300, 0x50000, 0x00000};
     for (int i = 0; i < 8; i++) cester_assert_uint_eq(want[i], s_wr[8 + i]);
 )
 
-CESTER_MAYBE_TEST(halfwordWritesCountAsWords, portwidth,
+CESTER_TEST(halfwordWritesCountAsWords, portwidth,
     cester_assert_uint_eq(0x001f, s_fill[0]);
     cester_assert_uint_eq(0x1234, s_fill[2]);
     cester_assert_uint_eq(0x2222, s_up[0]);

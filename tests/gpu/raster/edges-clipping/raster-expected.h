@@ -29,19 +29,10 @@ SOFTWARE.
 // Expected hardware VRAM values for the gpu-raster suite.
 //
 // These are the per-pixel hardware-truth assertions the suite checks against.
-// They began as best-guess from psx-spx + the standard top-left fill rule and
-// were then captured off an SCPH-5501 by the workflow immediately underneath
-// and patched to match it; every macro below carries the date of that capture.
-// Triangle I is the one place the guess was wrong - see the note there.
+// They are captured off an SCPH-5501, and every macro below carries the date
+// of that capture.
 //
-// CAPTURE WORKFLOW:
-//
-//   1. Build the binary (TYPE=ps-exe).
-//   2. Run on real hardware via Unirom + psxup.py and capture serial output.
-//   3. grep '^OBS' on the captured log gives every pixel's actual value.
-//   4. Patch the EXPECT_* macros below so they match hardware truth.
-//   5. Commit. Subsequent Redux runs that fail against these values produce
-//      the soft-renderer punch-list.
+// A run prints each pixel it reads as an `^OBS` line.
 //
 // Each macro is tagged with one of:
 //   /* HW_VERIFIED 2026-05-15      */  - captured on SCPH-5501 on that date
@@ -162,18 +153,10 @@ SOFTWARE.
 // Triangle I (xmax==xmin edge case): A long thin triangle where the
 // rightmost scanline degenerates to a single-pixel-wide span. Vertices
 // (0,0), (2,1), (0,2). At y=0 the span is xmin=xmax=0 (single pixel).
-// The audit at soft.cc:2547/2593 flagged that the soft renderer's fast
-// path keeps this pixel while the slow path drops it. Hardware truth
-// here is what the suite is actually for.
-//
-// Best guess: top-left rule says (0,0) is the only inclusive pixel at
-// the top row. So we expect it drawn.
-// HW_VERIFIED 2026-05-15 on SCPH-5501 + Unirom. The audit's critical case.
+// HW_VERIFIED on SCPH-5501.
 // Hardware DROPS the single-pixel xmax==xmin span at the top row: pixel
-// (0,0) reads back as sentinel, NOT WHITE. This means the soft renderer's
-// SLOW path (drops the span) matches hardware; the FAST path at
-// soft.cc:2547 (which keeps the pixel) is the bug. Lower rows of triangle I
-// have nonzero-width spans and draw normally.
+// (0,0) reads back as sentinel, NOT WHITE. Lower rows of triangle I have
+// nonzero-width spans and draw normally.
 #define EXPECT_TRI_I_PIXEL_0_0  RASTER_SENTINEL    /* HW_VERIFIED 2026-05-15: dropped */
 #define EXPECT_TRI_I_PIXEL_1_0  RASTER_SENTINEL    /* HW_VERIFIED 2026-05-15 */
 #define EXPECT_TRI_I_PIXEL_0_1  RASTER_VRAM_WHITE  /* HW_VERIFIED 2026-05-15 */
@@ -186,8 +169,7 @@ SOFTWARE.
 //
 // Hardware decomposes quads into two triangles. The exact decomposition
 // (which diagonal, which winding) determines whether the diagonal seam
-// pixels are drawn once, twice, or zero times. The soft renderer splits
-// quads into triangles (1,3,2) + (0,1,2); grep soft.cc for the quad path.
+// pixels are drawn once, twice, or zero times.
 //
 // Quad Q: vertices (0,0), (4,0), (0,4), (4,4) - axis-aligned square,
 // color BLUE. We expect the full 4x4 interior drawn under top-left rule:

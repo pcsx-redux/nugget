@@ -1,7 +1,4 @@
 @echo off
-set OLDCWD=%cd%
-cd %~dp0
-cd ..\..\..
-set ROOT=%cd%
-cd %OLDCWD%
-%ROOT%\dockermake.bat all -j4
+setlocal
+cd /d "%~dp0"
+call ..\dockermake.bat all -j4

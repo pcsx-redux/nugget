@@ -28,6 +28,7 @@ SOFTWARE.
 #include "psyqo/application.hh"
 #include "psyqo/gpu.hh"
 #include "psyqo/kernel.hh"
+#include "psyqo/task.hh"
 #include "snitch_all.hpp"
 
 using namespace psyqo;
@@ -213,6 +214,97 @@ TEST_CASE("changeTimerPeriod applies to a paused timer", "[timers]") {
     REQUIRE(s_same == 0u);
 }
 
+TEST_CASE("a timer armed for now by a timer callback fires in the next pump", "[timers-rearm]") {
+    startTimers();
+    static unsigned s_fired;
+    static void (*s_arm)();
+    s_fired = 0;
+    s_arm = []() {
+        // Bounded, as a pump that runs them all would never return.
+        gpu().armTimer(gpu().now(), [](uint32_t) {
+            if (++s_fired < 100) s_arm();
+        });
+    };
+    s_arm();
+    for (unsigned i = 1; i <= 3; i++) {
+        gpu().pumpCallbacks();
+        CHECK(s_fired == i);
+    }
+    while (s_fired < 100) gpu().pumpCallbacks();
+}
+
+// A clock made of single-use timers, each at the deadline of the last one plus a period.
+TEST_CASE("late single-use timers on absolute deadlines catch up in one pump", "[timers-rearm]") {
+    startTimers();
+    static constexpr uint32_t c_period = 10 * c_hblank;
+    static unsigned s_ticks;
+    static uint32_t s_next;
+    static bool s_stop;
+    static void (*s_arm)();
+    s_ticks = 0;
+    s_stop = false;
+    s_next = gpu().now() + c_period;
+    s_arm = []() {
+        gpu().armTimer(s_next, [](uint32_t) {
+            if (s_stop) return;
+            s_ticks++;
+            s_next += c_period;
+            s_arm();
+        });
+    };
+    s_arm();
+    for (unsigned i = 1; i <= 5; i++) {
+        waitHblanks(200);
+        gpu().pumpCallbacks();
+        CHECK(s_ticks >= i * 20 - 1);
+        CHECK(int32_t(s_next - gpu().now()) >= 0);
+    }
+    s_stop = true;
+    waitHblanks(20);
+    gpu().pumpCallbacks();
+}
+
+// A blocking call in the callback pumps until the timer it armed fires.
+TEST_CASE("a timer armed for now fires when the callback that armed it pumps", "[timers-rearm]") {
+    startTimers();
+    static bool s_inner, s_seen;
+    s_inner = s_seen = false;
+    gpu().armTimer(gpu().now(), [](uint32_t) {
+        gpu().armTimer(gpu().now(), [](uint32_t) { s_inner = true; });
+        gpu().pumpCallbacks();
+        s_seen = s_inner;
+    });
+    gpu().pumpCallbacks();
+    CHECK(s_seen);
+}
+
+TEST_CASE("a queue with a delay of nothing does not hold the main loop", "[timers-rearm]") {
+    startTimers();
+    static unsigned s_runs;
+    static TaskQueue s_queue;
+    s_runs = 0;
+    s_queue.startWith(TaskQueue::DelayedTask(0, gpu())).finally([](auto queue) {
+        if (++s_runs < 100) queue->run();
+    });
+    s_queue.run();
+    gpu().pumpCallbacks();
+    CHECK(s_runs == 1u);
+    while (s_runs < 100) gpu().pumpCallbacks();
+}
+
+TEST_CASE("a late periodic timer catches up one period per pump", "[timers]") {
+    startTimers();
+    static unsigned s_fired;
+    s_fired = 0;
+    auto id = gpu().armPeriodicTimer(100 * c_hblank, [](uint32_t) { s_fired++; });
+    waitHblanks(350);
+    for (unsigned i = 1; i <= 3; i++) {
+        gpu().pumpCallbacks();
+        CHECK(s_fired == i);
+    }
+    gpu().cancelTimer(id);
+}
+
 // Nothing may reach the GPU: the callback comes from the main loop queue.
 TEST_CASE("uploading an area without pixels only runs the callback", "[upload]") {
     static unsigned s_done;
@@ -224,4 +316,71 @@ TEST_CASE("uploading an area without pixels only runs the callback", "[upload]")
     }
     gpu().pumpCallbacks();
     REQUIRE(s_done == 2u);
+}
+
+// --- Transfers of nothing ---
+
+namespace {
+
+unsigned s_called;
+uint32_t s_status;
+
+void recordCall() {
+    s_called++;
+    s_status = Kernel::Internal::getCop0Status();
+}
+
+template <typename Send>
+void checkNothingSent(const char* name, Send&& send) {
+    INFO(name);
+    startTimers();
+    Kernel::fastLeaveCriticalSection();
+    uint32_t before = Kernel::Internal::getCop0Status();
+
+    s_called = 0;
+    send(DMA::FROM_MAIN_LOOP);
+    REQUIRE(Kernel::Internal::getCop0Status() == before);
+    REQUIRE(s_called == 0u);
+    gpu().pumpCallbacks();
+    REQUIRE(s_called == 1u);
+    gpu().pumpCallbacks();
+    REQUIRE(s_called == 1u);
+
+    s_called = 0;
+    send(DMA::FROM_ISR);
+    REQUIRE(Kernel::Internal::getCop0Status() == before);
+    REQUIRE(s_called == 1u);
+    REQUIRE((s_status & 1) == 0u);
+
+    // As from an interrupt handler: interrupts have to stay disabled.
+    s_called = 0;
+    Kernel::fastEnterCriticalSection();
+    send(DMA::FROM_MAIN_LOOP);
+    uint32_t afterQueueing = Kernel::Internal::getCop0Status();
+    send(DMA::FROM_ISR);
+    uint32_t afterCalling = Kernel::Internal::getCop0Status();
+    Kernel::Internal::setCop0Status(before);
+    REQUIRE((afterQueueing & 1) == 0u);
+    REQUIRE((afterCalling & 1) == 0u);
+    REQUIRE(s_called == 1u);
+    gpu().pumpCallbacks();
+    REQUIRE(s_called == 2u);
+}
+
+}  // namespace
+
+TEST_CASE("sendChain() without anything chained returns", "[nothing]") {
+    // Overwritten when the end of a chain goes to a null pointer.
+    volatile uint32_t* zero = nullptr;
+    asm("" : "+r"(zero));
+    uint32_t before = *zero;
+    gpu().sendChain();
+    REQUIRE(*zero == before);
+}
+
+TEST_CASE("transfers of nothing call their callback", "[nothing]") {
+    checkNothingSent("sendChain", [](DMA::DmaCallback from) { gpu().sendChain(recordCall, from); });
+    checkNothingSent("uploadToVRAM", [](DMA::DmaCallback from) {
+        gpu().uploadToVRAM(nullptr, Rect{.pos = {{.x = 0, .y = 0}}, .size = {{.w = 0, .h = 16}}}, recordCall, from);
+    });
 }

@@ -29,6 +29,7 @@ SOFTWARE.
 // volume (ENVX) is 0.
 //
 //   boot      the kernel's own initialize(), read in the first frame
+//   irq       the SPU interrupt, SPUCNT bit 6, is off then: nothing set its address
 //   settle    initialize() again, then ENVX of all 24 voices polled for 10 ms
 //             on root counter 2; every voice has to reach 0 and stay there
 //   control   a silent looping sample keyed on with a sustain level of max
@@ -39,7 +40,7 @@ SOFTWARE.
 // The ADSR registers as the BIOS left them are printed first, since
 // initialize() does not write them.
 //
-// Exit codes: 0 pass, 1 a voice left busy by initialize(), 2 the control
+// Exit codes: 0 pass, 1 a voice left busy or the interrupt on, 2 the control
 // failed, so the other checks mean nothing.
 
 #include <stdint.h>
@@ -162,6 +163,11 @@ void TestScene::frame() {
     ramsyscall_printf("boot: busy %06x max envx %04x next free %d  %s\n", busy, maxEnvx, (int)next,
                       pass ? "PASS" : "FAIL");
 
+    const uint16_t control = SPU_CTRL;
+    pass = (control & 0x0040) == 0;
+    if (!pass) failures++;
+    ramsyscall_printf("irq: SPUCNT %04x  %s\n", control, pass ? "PASS" : "FAIL");
+
     // Poll for 10 ms after a fresh initialize(): when the last busy voice
     // dropped to 0, and whether any rose again afterwards.
     psyqo::SPU::initialize();
@@ -230,7 +236,7 @@ void TestScene::frame() {
         finish(2);
     }
     if (failures != 0) {
-        ramsyscall_printf("VOICES LEFT BUSY BY INITIALIZE\n");
+        ramsyscall_printf("CHECKS FAILED\n");
         finish(1);
     }
     ramsyscall_printf("All SPU initialize checks passed\n");

@@ -65,8 +65,40 @@ static void ttyOut(const char *str, int size, void *opaque) {
 // pass the chunk from somewhere else, as tooling/report-scratchpad does.
 __attribute__((weak)) void tests_reportWrite(const char *str, int size) { pcsx_reportWrite(str, size); }
 
+// The name after --out in the arguments the PCDRV host passes, or NULL. snitch
+// takes the same option, so a host starts both kinds of tests alike:
+//   --reporter xml --out <file>
+static const char *s_reportName;
+static int s_reportFile = -1;
+
+static const char *reportName(void) {
+    // Defined by crt0/args.c, which a test may leave out.
+    extern char **__crt0_argv __attribute__((weak));
+    static const char option[] = "--out";
+    if (!&__crt0_argv) return NULL;
+    for (char **arg = __crt0_argv; *arg; arg++) {
+        unsigned i = 0;
+        while (((*arg)[i] == option[i]) && option[i]) i++;
+        if ((*arg)[i] == option[i]) return arg[1];
+    }
+    return NULL;
+}
+
 static void reportOut(const char *str, int size, void *opaque) {
-    tests_reportWrite(str, size);
+    if (!s_reportName) {
+        tests_reportWrite(str, size);
+    } else if (size > 0) {
+        // Opened by the first write, since a PCinit in a test may close every
+        // open file.
+        if (s_reportFile == -1) {
+            s_reportFile = PCcreat(s_reportName, 0);
+            if (s_reportFile < 0) {
+                s_reportFile = -2;
+                ramsyscall_printf("Cannot create the report %s\n", s_reportName);
+            }
+        }
+        if (s_reportFile >= 0) PCwrite(s_reportFile, str, size);
+    }
     ttyOut(str, size, opaque);
 }
 
@@ -74,9 +106,17 @@ int vdprintf(int fd, const char *fmt, va_list ap) {
     return vxprintf(fd == REPORT_FD ? reportOut : ttyOut, NULL, fmt, ap);
 }
 
-// cester writes its junitxml report here when the emulator collects one; see
-// CESTER_REPORT_STREAM in common.mk.
+// cester writes its junitxml report here when the arguments name a file for it,
+// or the emulator collects one; see CESTER_REPORT_STREAM in common.mk.
 FILE *tests_reportStream(void) {
+    s_reportName = reportName();
+    if (s_reportName) {
+        // A test that never gets to its report leaves this empty file, and not
+        // the report of an earlier run.
+        int fd = PCcreat(s_reportName, 0);
+        if (fd >= 0) PCclose(fd);
+        return &s_report;
+    }
     if (!pcsx_present() || !pcsx_reportWrite(NULL, 0)) return NULL;
     return &s_report;
 }
@@ -90,6 +130,7 @@ int vfprintf(FILE *stream, const char *fmt, va_list ap) { return vdprintf(stream
 // printed sentinel string. On the emulator pcsx_exit() has already exited,
 // so this is never reached there.
 void exit(int code) {
+    if (s_reportFile >= 0) PCclose(s_reportFile);
     pcsx_exit(code);
     PCexitBreak(code);
     syscall__exit(code);

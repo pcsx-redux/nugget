@@ -40,7 +40,7 @@ SOFTWARE.
 #define PCSX_TESTS 0
 #endif
 
-// OpenBIOS has its own ROM header, and its handler and jump tables are at other
+// OpenBIOS has its own ROM header, and its B0 and C0 tables are at other
 // addresses.
 #if PCSX_TESTS
 #define CESTER_MAYBE_TEST CESTER_SKIP_TEST
@@ -62,7 +62,7 @@ SOFTWARE.
 // First, so that it sees memory as the program was handed it. Word 0 starts as
 // a copy of the vector too, see cd_init_overwrites_address_0. What the BIOS
 // shell or a loader left behind (events, interrupt masks) is only printed.
-CESTER_MAYBE_TEST(state_at_start, test_instance,
+CESTER_TEST(state_at_start, test_instance,
     copyWords(s_zeroAtStart, (void *)0x80000000, 16);
     LOG("KOBJ start\n");
     LOG("  word 0: %08x %08x %08x %08x\n", s_zeroAtStart[0], s_zeroAtStart[1], s_zeroAtStart[2], s_zeroAtStart[3]);
@@ -87,6 +87,16 @@ CESTER_MAYBE_TEST(state_at_start, test_instance,
     cester_assert_uint_eq(first, s_zeroAtStart[1]);
     cester_assert_uint_eq(0x03400008, s_zeroAtStart[2]);
     cester_assert_uint_eq(0, s_zeroAtStart[3]);
+)
+
+// All but the SCPH-1000 have "System ROM Version" there, and the letter of the
+// region 32 bytes on. Striker Pro 2000 (USA) looks for the S.
+CESTER_TEST(rom_version_text, test_instance,
+    static const char expected[] = "System ROM Version ";
+    const volatile char *text = (const volatile char *)0xbfc7ff32;
+    if (hasGetSystemInfo()) {
+        for (unsigned i = 0; i < sizeof(expected) - 1; i++) cester_assert_int_eq(expected[i], text[i]);
+    }
 )
 
 CESTER_TEST(table_of_tables, test_instance,
@@ -1223,6 +1233,8 @@ CESTER_TEST(pad_and_card_elements, test_instance,
     int ip = K(initPad)(pads[0], 0x22, pads[1], 0x22);
     uint32_t p0 = walkChain(2).count;
     int sp = K(startPad)();
+    // Again while it is running: some games repeat the call until it is not 0.
+    int again = K(startPad)();
     enterCriticalSection();
     uint32_t p1 = walkChain(2).count;
     syscall_stopPad();
@@ -1233,7 +1245,7 @@ CESTER_TEST(pad_and_card_elements, test_instance,
     enterCriticalSection();
     uint32_t k1 = walkChain(1).count;
     uint32_t k2 = walkChain(2).count;
-    LOG("  InitPAD2=%d chain2=%d, StartPAD2=%d chain2=%d, StopPAD2 chain2=%d\n", ip, p0, sp, p1, p2);
+    LOG("  InitPAD2=%d chain2=%d, StartPAD2=%d then %d chain2=%d, StopPAD2 chain2=%d\n", ip, p0, sp, again, p1, p2);
     LOG("  InitCARD2=%d StartCARD2=%d chain1=%d chain2=%d, now _card_info\n", ic, sc, k1, k2);
     uint32_t most = 0;
     uint32_t element = 0;
@@ -1266,6 +1278,7 @@ CESTER_TEST(pad_and_card_elements, test_instance,
     LOG("  StopCARD2=%d chain1=%d chain2=%d\n", xc, x1, x2);
     cester_assert_int_eq(1, ip);
     cester_assert_int_eq(1, sp);
+    cester_assert_int_eq(1, again);
     cester_assert_uint_eq(0, p0);
     cester_assert_uint_eq(1, p1);
     cester_assert_uint_eq(0, p2);

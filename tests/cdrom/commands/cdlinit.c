@@ -90,8 +90,8 @@ CESTER_TEST(cdlInitDelayed, test_instance,
 
     // We shouldn't get another IRQ until we acknowledge the previous one
     // directly to the controller. But the initialization will continue
-    // in the background nonetheless. Wait 500ms, since the controller
-    // finishes its initialization in roughly 120ms.
+    // in the background nonetheless. Wait 500ms, which is
+    // enough when the motor turns and the last read was not at 2x.
     uint32_t delayedTime;
     do {
         delayedTime = updateTime();

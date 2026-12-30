@@ -24,20 +24,14 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 4.
+// PS1 GPU rasterizer edge-behavior characterization suite: texture-basic.
 //
-// Phase 4 binary covers textured-triangle behavior at all three texture
+// This binary covers textured-triangle behavior at all three texture
 // depths (4-bit CLUT, 8-bit CLUT, 15-bit direct):
 //
 //   - texture-basic.c    Sampling correctness: UV-to-screen 1:1
 //                        triangles at each depth.
-//   - (future)           Texture window mask state, U/V wrap.
-//   - (future)           Terminal-odd-pixel span parity probes.
-//
-// Companion to the audit's soft.cc:2547 (drawPoly3TEx4 textured 4-bit
-// fast vs slow xmax) and finding #8 (pair-sampler posY+difY offset).
-// Phases 1-3 exercised untextured rasterizer only - this is the first
-// hardware-truth pass on drawPoly3TEx4 / drawPoly3TEx8 / drawPoly3TD.
+//   - texture-window.c   Texture window mask and offset.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"

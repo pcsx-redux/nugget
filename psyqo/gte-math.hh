@@ -92,6 +92,15 @@ SOFTWARE.
 
 namespace psyqo {
 
+/**
+ * @brief Vector and matrix operations on the GTE.
+ *
+ * @details Those with the same name as a function of `SoftMath` take the same
+ * arguments. Except for `normalizeVec3` and `fastNormalizeVec3`, each component
+ * of the vectors and matrices passed in has to be in [-8.0, 8.0), as the GTE
+ * takes them as 16-bit numbers: a component outside of this range wraps. Each
+ * function lists the GTE registers it changes.
+ */
 namespace GteMath {
 
 #define PSYQO_GTE_MATH_INLINE [[gnu::always_inline]] static inline
@@ -192,8 +201,9 @@ PSYQO_GTE_MATH_INLINE void multiplyMatrix33(const Matrix33 &m1, const Matrix33 &
  *
  * @details 2.56x on hardware, but read the clobber list before reaching for it.
  *
- * CLOBBERS: R11, R22 and R33 - the ROTATION MATRIX DIAGONAL - plus IR1-3 and
- * MAC1-3. The GTE's cross product takes its first operand from those three
+ * CLOBBERS: R11, R22 and R33 - the ROTATION MATRIX DIAGONAL - with R12 and R23,
+ * which share registers with them, plus IR1-3 and MAC1-3. The GTE's
+ * cross product takes its first operand from those three
  * matrix elements rather than from a vector register, so calling this destroys
  * a loaded rotation matrix. That makes it unsafe inside a projection loop
  * unless you reload RT afterwards. It is free at load time, when nothing owns
@@ -304,6 +314,8 @@ PSYQO_GTE_MATH_INLINE Vec3 cubic(const Vec3 &a, const Vec3 &b, const Vec3 &c, co
  * The factor of three that belongs in a true derivative is dropped. The usual
  * consumer is a tangent that gets crossed and normalised, where only the
  * direction survives; scale it yourself if you need the real magnitude.
+ *
+ * The differences of consecutive control points have to be in [-8.0, 8.0) too.
  *
  * CLOBBERS: the rotation matrix (RT), V0, IR1-3, MAC1-3. Not TR.
  */

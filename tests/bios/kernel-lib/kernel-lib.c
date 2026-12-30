@@ -25,8 +25,8 @@ SOFTWARE.
 */
 
 // Behaviour of the retail kernel's A/B-table library functions, called through
-// the real BIOS. Each case states what the kernel does, including the known
-// off-by-one and restart bugs that homebrew relies on.
+// the real BIOS. Each case states what the kernel does, including the
+// off-by-one and restart bugs.
 
 #include <stdint.h>
 
@@ -254,12 +254,20 @@ CESTER_TEST(strspnStrcspn, ti,
 
 // A(24h) strstr. Returns the address of a match, 0 otherwise, but the restart
 // after a partial match is broken: it does not fall back to str+1, so it fails
-// to find "aab" inside "aaab". An empty substr is never found (returns 0).
+// to find "aab" inside "aaab". The character that broke the match is not looked
+// at again either: "ab" is not found in "aab". A substr of one character gives
+// str itself if it is anywhere in it. An empty one is never found (returns 0).
 CESTER_TEST(strstrBug, ti,
     static const char s[] = "aaab";
     cester_assert_ptr_equal((void *)(s + 2), kl_strstr(s, "ab"));
     cester_assert_ptr_equal((void *)0, kl_strstr(s, "aab"));
     cester_assert_ptr_equal((void *)0, kl_strstr(s, ""));
+    static const char aab[] = "aab";
+    cester_assert_ptr_equal((void *)0, kl_strstr(aab, "ab"));
+    cester_assert_ptr_equal((void *)aab, kl_strstr(aab, "b"));
+    cester_assert_ptr_equal((void *)0, kl_strstr(aab, "c"));
+    static const char spaces[] = "x  EVENT_1 EVENT_2";
+    cester_assert_ptr_equal((void *)(spaces + 10), kl_strstr(spaces, " EVENT_"));
 )
 
 // A(23h) strtok with a one-character separator list. The run-skip is buggy:

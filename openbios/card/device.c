@@ -26,7 +26,6 @@ SOFTWARE.
 
 #include "common/psxlibc/device.h"
 
-#include "common/hardware/pcsxhw.h"
 #include "common/psxlibc/string.h"
 #include "common/syscalls/syscalls.h"
 #include "openbios/card/backupunit.h"
@@ -35,8 +34,9 @@ SOFTWARE.
 #include "openbios/kernel/libcmisc.h"
 #include "openbios/sio0/card.h"
 
-// A card file name is up to 20 characters, plus the terminator.
-static char s_findFilePattern[21];
+// A card file name is up to 20 characters. Of a longer pattern, the next one
+// decides whether it can match, and the rest does not matter.
+static char s_findFilePattern[22];
 static int s_buNextFileIndex;
 
 static int patternMatch(const char *filename, const char *pattern) {
@@ -84,7 +84,7 @@ static int buDevInit(int deviceId) {
         return 0;
     }
 
-    int status = mcWaitForStatusAndReturnIndex();
+    int status = mcWaitForStatusAndReturnIndex(port);
     if (status != 0) {
         if (status != 3) return 0;
         return buInit(deviceId);
@@ -92,13 +92,6 @@ static int buDevInit(int deviceId) {
     if ((g_buBuffer[port][0] == 'M') && (g_buBuffer[port][1] == 'C')) return 1;
     if (g_buAutoFormat) return buFormat(deviceId);
     return 0;
-}
-
-static __attribute__((noreturn)) void dev_bu_unimplemented(const char *function, uint32_t ra) {
-    psxprintf("=== Unimplemented memory card function %s from %p ===\r\n", function, ra);
-    psxprintf("=== halting ===\r\n");
-    pcsx_debugbreak();
-    while (1) asm("");
 }
 
 int dev_bu_open(struct File *file, const char *path, int mode) {
@@ -111,7 +104,7 @@ int dev_bu_open(struct File *file, const char *path, int mode) {
 
     if (g_buOperation[port] != 0) return 1;
 
-    mcResetStatus();
+    mcResetStatus(port);
     if (((mode & PSXF_ASYNC) != PSXF_ASYNC) && !buDevInit(deviceId)) return 1;
     if ((mode & PSXF_CREAT) == PSXF_CREAT) {
         syscall_setDeviceStatus(0);
@@ -157,16 +150,18 @@ int dev_bu_open(struct File *file, const char *path, int mode) {
             entry->nextBlock = -1;
             if (blockCount > 1) entry->allocState = 0x53;
             if (!buWriteTOC(deviceId, bitmap)) break;
-            while (firstIndex) {  // yes, that's broken... it'll do an infinite loop
+            // A write failed, so the blocks are free again. By its code, the
+            // retail kernel clears each link before it reads it, and never
+            // gets out of here.
+            while (firstIndex != -1) {
                 entry = &buEntries[firstIndex];
+                firstIndex = entry->nextBlock;
                 entry->nextBlock = -1;
-                firstIndex = entry->nextBlock;  // yes, I shit you not
                 entry->allocState = 0xa0;
                 entry->fileSize = 0;
             }
             file->errno = PSXEBUSY;
-            blockCount++;
-            prevIndex = index;
+            return 1;
         }
     } else {
         syscall_setDeviceStatus(0);
@@ -188,13 +183,14 @@ int dev_bu_close(struct File *file) {
     int port = deviceId >= 0 ? deviceId : deviceId + 15;
     port >>= 4;
     if (g_buOperation[port] == 0) {
-        mcResetStatus();
+        mcResetStatus(port);
         return 0;
     } else {
         return 1;
     }
 }
 
+int g_buOpFirstSector[2];
 int g_buOpSectorStart[2];
 int g_buOpSectorCount[2];
 int g_buOpActualSector[2];
@@ -230,7 +226,7 @@ static int buReadBuffer(int deviceId, int sector, int sectorCount, char *buffer)
         actualSector = buGetReallocated(port, sector);
         if (actualSector == -1) actualSector = sector;
         if (!syscall_mcReadSector(deviceId, actualSector, buffer)) return 0;
-        int status = mcWaitForStatusAndReturnIndex();
+        int status = mcWaitForStatusAndReturnIndex(port);
         if (status != 0) {
             s_buOpError[port] = status;
             return -1;
@@ -252,17 +248,20 @@ static int buWriteBuffer(int deviceId, int sector, int sectorCount, char *buffer
         actualSector = buGetReallocated(port, sector);
         if (actualSector == -1) actualSector = sector;
         if (!syscall_mcWriteSector(deviceId, actualSector, buffer)) return 0;
-        int status = mcWaitForStatusAndReturnIndex();
+        int status = mcWaitForStatusAndReturnIndex(port);
         if (status == 4) {
-            // I don't get it... this acts as if the *previous* write failed...
-            // The buffer, sector, and index are definitely all incremented
-            // *after* this loop. Meaning any sort of write retry on broken
-            // sectors will just do utter nonsense and corrupt data.
-            actualSector = buGetReallocated(port, sector - 1);
-            if (actualSector == -1) actualSector = sector - 1;
-            if (!buReallocateBrokenSectorAndRetry(deviceId, actualSector, buffer - 0x80)) {
-                s_buOpError[port] = 1;
-                return -1;
+            // This write is fine. A card reports a failed one with the next
+            // write, so it is the sector before that has to go elsewhere. The
+            // retail kernel does that for the first sector of a call too, where
+            // the one before is not in the buffer and can be another file's.
+            if (index > 0) {
+                // This one can have failed as well.
+                int isFine = cardInfo(deviceId) && mcWaitForStatus(port);
+                if (!buReallocateBrokenSectorAndRetry(deviceId, sector - 1, buffer - 0x80) ||
+                    (!isFine && !buReallocateBrokenSectorAndRetry(deviceId, sector, buffer))) {
+                    s_buOpError[port] = 1;
+                    return -1;
+                }
             }
         } else if (status != 0) {
             s_buOpError[port] = status;
@@ -273,22 +272,9 @@ static int buWriteBuffer(int deviceId, int sector, int sectorCount, char *buffer
         sector++;
     }
     if (!cardInfo(deviceId)) return 0;
-    int status = mcWaitForStatusAndReturnIndex();
-    if (status == 4) {
-        // This time the retry is technically correct, except...
-        actualSector = buGetReallocated(port, sector - 1);
-        // ... they forgot a -1 here...
-        // There's just no way the sector reallocation system
-        // works in any meaningful way, at least while using
-        // the BIOS to write. Hopefully there's code in the
-        // SDKs that correct these horrors...?
-        if (actualSector == -1) actualSector = sector;
-        actualSector = buReallocateBrokenSectorAndRetry(deviceId, actualSector, buffer - 0x80);
-        if (actualSector == 0) {
-            s_buOpError[port] = 1;
-            return -1;
-        }
-    } else if (status != 0) {
+    // A write error of the last sector ends the call, it is not replaced.
+    int status = mcWaitForStatusAndReturnIndex(port);
+    if (status != 0) {
         s_buOpError[port] = status;
         return -1;
     }
@@ -300,8 +286,11 @@ int dev_bu_read(struct File *file, void *buffer, int size) {
     int port = deviceId >= 0 ? deviceId : deviceId + 15;
     port >>= 4;
 
-    if (g_buOperation[port] != 0) return -1;
-    mcResetStatus();
+    if (g_buOperation[port] != 0) {
+        file->errno = PSXEBUSY;
+        return -1;
+    }
+    mcResetStatus(port);
     uint32_t offset = file->offset;
     if (((offset & 0x7f) != 0) || (offset >= file->length)) {
         file->errno = PSXEINVAL;
@@ -315,15 +304,15 @@ int dev_bu_read(struct File *file, void *buffer, int size) {
     if ((file->flags & PSXF_ASYNC) != 0) {
         if (g_buOperation[port] != 0) return -1;  // yes, again...
         g_buOperation[port] = 2;
-        g_buOpSectorStart[port] = sectorStart;
+        g_buOpFirstSector[port] = g_buOpSectorStart[port] = sectorStart;
         g_buOpSectorCount[port] = sectorCount;
         g_buOpBuffer[port] = buffer;
         g_buOpFile[port] = file;
-        mcResetStatus();  // yes, again...
+        mcResetStatus(port);  // yes, again...
         if (sectorCount == 0) {
             // you'd think you'd want this as an early out, wouldn't you?
             file->errno = PSXENOERR;
-            g_mcOverallSuccess = 1;
+            g_mcStatus[port] = MC_STATUS_SUCCESS;
             buFinishAndTrigger(port, 4);
             return 0;
         }
@@ -339,17 +328,22 @@ int dev_bu_read(struct File *file, void *buffer, int size) {
 
     int writtenSectorCount = 0;
     while (sectorCount > 0) {
-        int sectorLimit = sectorStart & 0x3f;
-        if ((sectorStart > 0) && (sectorLimit != 0)) {
-            sectorLimit -= 0x40;
-        }
-        sectorLimit = 0x40 - sectorLimit;
+        // The sectors left in this block. The next one can be anywhere.
+        int sectorLimit = 0x40 - (sectorStart & 0x3f);
         int actualSectorCount = sectorCount;
         if (sectorCount > sectorLimit) actualSectorCount = sectorLimit;
         int absoluteSector = buRelativeToAbsoluteSector(port, file->LBA, sectorStart);
-        int bytesWritten = buReadBuffer(deviceId, absoluteSector, actualSectorCount, buffer);
+        int transferCount = actualSectorCount;
+        if (absoluteSector == -1) {
+            // Past the last block. The first sector goes to a spare one, as on
+            // the retail kernel, which goes on with the card's directory from
+            // there. The others only count here.
+            transferCount = 1;
+            actualSectorCount = sectorCount;
+        }
+        int bytesWritten = buReadBuffer(deviceId, absoluteSector, transferCount, buffer);
         sectorCount -= actualSectorCount;
-        if (bytesWritten != (actualSectorCount * 0x80)) break;
+        if (bytesWritten != (transferCount * 0x80)) break;
         sectorStart += actualSectorCount;
         buffer += actualSectorCount * 0x80;
         writtenSectorCount += actualSectorCount;
@@ -369,8 +363,11 @@ int dev_bu_write(struct File *file, void *buffer, int size) {
     int port = deviceId >= 0 ? deviceId : deviceId + 15;
     port >>= 4;
 
-    if (g_buOperation[port] != 0) return -1;
-    mcResetStatus();
+    if (g_buOperation[port] != 0) {
+        file->errno = PSXEBUSY;
+        return -1;
+    }
+    mcResetStatus(port);
     uint32_t offset = file->offset;
     if (((offset & 0x7f) != 0) || (offset >= file->length)) {
         file->errno = PSXEINVAL;
@@ -384,15 +381,15 @@ int dev_bu_write(struct File *file, void *buffer, int size) {
     if ((file->flags & PSXF_ASYNC) != 0) {
         if (g_buOperation[port] != 0) return -1;  // yes, again...
         g_buOperation[port] = 3;
-        g_buOpSectorStart[port] = sectorStart;
+        g_buOpFirstSector[port] = g_buOpSectorStart[port] = sectorStart;
         g_buOpSectorCount[port] = sectorCount;
         g_buOpBuffer[port] = buffer;
         g_buOpFile[port] = file;
-        mcResetStatus();  // yes, again...
+        mcResetStatus(port);  // yes, again...
         if (sectorCount == 0) {
             // you'd think you'd want this as an early out, wouldn't you?
             file->errno = PSXENOERR;
-            g_mcOverallSuccess = 1;
+            g_mcStatus[port] = MC_STATUS_SUCCESS;
             buFinishAndTrigger(port, 4);
             return 0;
         }
@@ -408,17 +405,22 @@ int dev_bu_write(struct File *file, void *buffer, int size) {
 
     int writtenSectorCount = 0;
     while (sectorCount > 0) {
-        int sectorLimit = sectorStart & 0x3f;
-        if ((sectorStart > 0) && (sectorLimit != 0)) {
-            sectorLimit -= 0x40;
-        }
-        sectorLimit = 0x40 - sectorLimit;
+        // The sectors left in this block. The next one can be anywhere.
+        int sectorLimit = 0x40 - (sectorStart & 0x3f);
         int actualSectorCount = sectorCount;
         if (sectorCount > sectorLimit) actualSectorCount = sectorLimit;
         int absoluteSector = buRelativeToAbsoluteSector(port, file->LBA, sectorStart);
-        int bytesWritten = buWriteBuffer(deviceId, absoluteSector, actualSectorCount, buffer);
+        int transferCount = actualSectorCount;
+        if (absoluteSector == -1) {
+            // Past the last block. The first sector goes to a spare one, as on
+            // the retail kernel, which goes on with the card's directory from
+            // there. The others only count here.
+            transferCount = 1;
+            actualSectorCount = sectorCount;
+        }
+        int bytesWritten = buWriteBuffer(deviceId, absoluteSector, transferCount, buffer);
         sectorCount -= actualSectorCount;
-        if (bytesWritten != (actualSectorCount * 0x80)) break;
+        if (bytesWritten != (transferCount * 0x80)) break;
         sectorStart += actualSectorCount;
         buffer += actualSectorCount * 0x80;
         writtenSectorCount += actualSectorCount;
@@ -441,7 +443,7 @@ int dev_bu_erase(struct File *file, const char *path) {
 
     if (g_buOperation[port] != 0) return 1;
 
-    mcResetStatus();
+    mcResetStatus(port);
     if (!buDevInit(deviceId)) return 1;
 
     syscall_setDeviceStatus(0);
@@ -498,10 +500,56 @@ int dev_bu_erase(struct File *file, const char *path) {
     return 0;
 }
 
-void dev_bu_undelete() {
-    uint32_t ra;
-    asm("move %0, $ra\n" : "=r"(ra));
-    dev_bu_unimplemented("mcUndelete", ra);
+int dev_bu_undelete(struct File *file, const char *path) {
+    file->errno = PSXEBUSY;
+    int deviceId = file->deviceId;
+    int port = deviceId >= 0 ? deviceId : deviceId + 15;
+    port >>= 4;
+
+    if (g_buOperation[port] != 0) return 1;
+
+    mcResetStatus(port);
+    if (!buDevInit(deviceId)) return 1;
+
+    syscall_setDeviceStatus(0);
+    if (buNextFileInternal(deviceId, 0, path) != -1) {
+        file->errno = PSXEEXIST;
+        return 1;
+    }
+    syscall_setDeviceStatus(1);
+    int index = buNextFileInternal(deviceId, 0, path);
+    syscall_setDeviceStatus(0);
+    file->errno = PSXENOENT;
+    if (index == -1) return 1;
+
+    struct BuDirectoryEntry *entries = g_buDirEntries[port];
+    int bitmap[15];
+    for (unsigned i = 0; i < 15; i++) {
+        bitmap[i] = 0;
+    }
+    bitmap[index] = 0x51;
+    // The other blocks of the file, none of which may have a new owner.
+    int block = index;
+    for (int count = (entries[index].fileSize >> 13) - 1; count > 0; count--) {
+        block = entries[block].nextBlock;
+        if ((block < 0) || (block > 14) || (bitmap[block] != 0)) return 1;
+        if (entries[block].allocState != (count == 1 ? 0xa3 : 0xa2)) return 1;
+        bitmap[block] = 0x52;
+    }
+    for (unsigned i = 0; i < 15; i++) {
+        if (bitmap[i]) entries[i].allocState -= 0x50;
+    }
+
+    if (buWriteTOC(deviceId, bitmap) != 0) {
+        for (unsigned i = 0; i < 15; i++) {
+            if (bitmap[i]) entries[i].allocState += 0x50;
+        }
+        file->errno = PSXEBUSY;
+        return 1;
+    }
+
+    file->errno = PSXENOERR;
+    return 0;
 }
 
 static int dev_bu_unsupported() { return -1; }
@@ -515,7 +563,7 @@ struct DirEntry *dev_bu_firstFile(struct File *file, const char *filename, struc
 
     if (g_buOperation[port] != 0) return NULL;
 
-    mcResetStatus();
+    mcResetStatus(port);
     if (!buDevInit(deviceId)) return NULL;
     for (unsigned i = 0; i < 20; i++) s_findFilePattern[i] = '?';
     if (strlen(filename) == 0) {
@@ -525,7 +573,7 @@ struct DirEntry *dev_bu_firstFile(struct File *file, const char *filename, struc
         char c;
         while ((c = *filename++)) {
             if (c == '*') break;
-            *out++ = c;
+            if (out < s_findFilePattern + 21) *out++ = c;
         }
         if (c == '*') {
             char *end = s_findFilePattern + 20;
@@ -547,7 +595,7 @@ struct DirEntry *dev_bu_nextFile(struct File *file, struct DirEntry *entry) {
         return NULL;
     }
 
-    mcResetStatus();
+    mcResetStatus(port);
     int index = buNextFileInternal(deviceId, s_buNextFileIndex + 1, s_findFilePattern);
     if (index == -1) {
         file->errno = PSXENOENT;
@@ -574,13 +622,22 @@ int dev_bu_format(struct File *file) {
         return 1;
     }
 
-    mcResetStatus();
+    mcResetStatus(port);
     if (!buFormat(deviceId)) {
         file->errno = PSXEBUSY;
         return 1;
     }
     file->errno = PSXENOERR;
     return 0;
+}
+
+// The bytes behind a shorter name stay as they are, on the card too. A longer
+// one ends after 20 characters, as in open. The retail kernel copies all of it,
+// into the next directory entry.
+static void setName(char *entryName, const char *name) {
+    int i;
+    for (i = 0; (i < 20) && name[i]; i++) entryName[i] = name[i];
+    entryName[i] = 0;
 }
 
 int dev_bu_rename(struct File *file, const char *oldName, struct File *unused, const char *newName) {
@@ -591,11 +648,14 @@ int dev_bu_rename(struct File *file, const char *oldName, struct File *unused, c
 
     if (g_buOperation[port] != 0) return 1;
 
-    mcResetStatus();
+    mcResetStatus(port);
     if (!buDevInit(deviceId)) return 1;
 
+    // What the card will have as the name must not be there yet.
+    char storedName[21];
+    setName(storedName, newName);
     syscall_setDeviceStatus(0);
-    if (buNextFileInternal(deviceId, 0, newName) != -1) {
+    if (buNextFileInternal(deviceId, 0, storedName) != -1) {
         file->errno = PSXEEXIST;
         return 1;
     }
@@ -609,22 +669,16 @@ int dev_bu_rename(struct File *file, const char *oldName, struct File *unused, c
         bitmap[i] = 0;
     }
     char *entryToUpdate = g_buDirEntries[port][index].name;
-    strcpy(entryToUpdate, newName);
+    setName(entryToUpdate, storedName);
     bitmap[index] = 0x51;
     if (buWriteTOC(deviceId, bitmap) != 0) {
-        strcpy(entryToUpdate, oldName);
+        setName(entryToUpdate, oldName);
         file->errno = PSXEBUSY;
         return 1;
     }
 
     file->errno = PSXENOERR;
     return 0;
-}
-
-void dev_bu_deinit() {
-    uint32_t ra;
-    asm("move %0, $ra\n" : "=r"(ra));
-    dev_bu_unimplemented("mcDeinit", ra);
 }
 
 static const struct Device s_cardDevice = {
@@ -646,7 +700,7 @@ static const struct Device s_cardDevice = {
     .format = dev_bu_format,
     .chdir = dev_bu_unsupported,
     .rename = dev_bu_rename,
-    .deinit = dev_bu_deinit,
+    .deinit = (void (*)())psxdummy,
     .check = dev_bu_unsupported,
 };
 

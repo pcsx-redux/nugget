@@ -155,6 +155,22 @@ SECTIONS {
         LONG(0); LONG(0); LONG(0); LONG(0);
         LONG(0); LONG(0); LONG(0); LONG(0);
         LONG(0); LONG(0); LONG(0); LONG(0);
+        /* Zeros up to 0x1410, but for the exception handler. Some games read
+           members of an object through a null pointer and count on what the
+           retail kernels have there. They have nothing but zeros at
+           0x6ec-0x874 and 0x9ec-0xc90 (only up to 0xc60 on the SCPH-1000):
+           Worms Armageddon (Europe) frees the block at *(NULL + 0x834) unless
+           it is null. Neorude 2 (Japan) reads through the pointer at 0x140c,
+           which is null too. */
+        /* The exception handler is where the retail kernels have it, 0xc80
+           (it starts with four nops). Its address is in the code at 0x0-0xb,
+           which games also read through null pointers: Wai Wai Trump Taisen
+           (Japan) takes the word at 4 for the flags of a TIM picture, and
+           Fade to Black needs the byte at 5 to be 0x0c. */
+        . = 0xc80 - 0x500;
+        *vectors.o(.ramtext)
+        ASSERT(. <= 0x1410 - 0x500, "The exception handler is too long");
+        . = 0x1410 - 0x500;
         *(.ramtext)
         *(.data .data.* .gnu.linkonce.d.*)
         *(.data1)
@@ -165,6 +181,7 @@ SECTIONS {
         . = ALIGN(32);
         __data_end = .;
     } > kseg0 AT > rom
+    ASSERT(exceptionHandler == 0xc80, "The exception handler has to be at 0xc80")
 
     .sbss (NOLOAD) : {
         . = ALIGN(32);
@@ -173,11 +190,19 @@ SECTIONS {
         *(.sbss .sbss.* .gnu.linkonce.sb.*)
         *(.scommon)
         *(.dynbss)
+        /* The memory card variables come last, so that the low end of the
+           exception stack, hardly ever used, covers 0x79f8-0x7c00. Pitfall 3D
+           (France) has a stack of its own there, free in the retail kernels,
+           for a program that it starts from its first one. */
+        *(EXCLUDE_FILE(*backupunit.o) .bss EXCLUDE_FILE(*backupunit.o) .bss.*)
         *(.bss .bss.* .gnu.linkonce.b.*)
         *(COMMON)
         . = ALIGN(4);
         __bss_end = .;
     } > kseg0
+
+    ASSERT(!DEFINED(__openbios_reserve_code_cave) || (g_exceptionStack & 0x1fffffff) <= 0x79f8,
+           "The low end of the exception stack has to cover 0x79f8-0x7c00")
 
     __heap_start = .;
 
@@ -199,6 +224,14 @@ SECTIONS {
         *(.font1)
         . = ALIGN(8);
         *(.font2)
+        /* 0xbfc7ff32, where the retail ROMs have "System ROM Version". See
+           misc.c. */
+        . = 0x7ff32 - 0x66000;
+        KEEP(*(.versiontext))
+        /* 0xbfc7ff52, where the retail ROMs have the letter of their region:
+           A, E or J. See ROM_REGION in README.md. */
+        . = 0x7ff52 - 0x66000;
+        BYTE(DEFINED(__openbios_rom_region) ? __openbios_rom_region : 0);
         . = ALIGN(0x1000);
     } > consts
 

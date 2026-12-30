@@ -121,18 +121,19 @@ CESTER_MAYBE_TEST(read_all, cd_decoder_regs,
 // Only the low 5 bits of the index count, for 13h too. These are the registers
 // whose value does not depend on the disc: 11h is the host interface status
 // (no cause pending, both FIFOs empty, command taken), 12h the empty parameter
-// FIFO, and 13h the command register, which holds the 19h being run. The
+// FIFO, and 13h the command register, which holds the 19h being run. 02h and
+// 04h read 0 most of the time, but not always with a disc turning. The
 // registers that do not exist mostly read C0h but are not stable, with a disc
 // in at least, so they are only counted.
 CESTER_MAYBE_TEST(index_mirrors, cd_decoder_regs,
     if (s_supported) {
-        static const uint8_t reg[6] = {0x02, 0x04, 0x08, 0x11, 0x12, 0x13};
-        static const uint8_t expected[6] = {0x00, 0x00, 0x8a, 0xe0, 0x00, 0x19};
+        static const uint8_t reg[4] = {0x08, 0x11, 0x12, 0x13};
+        static const uint8_t expected[4] = {0x8a, 0xe0, 0x00, 0x19};
         int c0 = 0;
         int other = 0;
         for (int i = 0; i < 256; i++) {
             int r = i & 31;
-            for (int k = 0; k < 6; k++) {
+            for (int k = 0; k < 4; k++) {
                 if (r == reg[k]) cester_assert_uint_eq(expected[k], s_value[i]);
             }
             if ((r == 0x06) || (r == 0x09) || (r == 0x10) || (r > 0x14)) {

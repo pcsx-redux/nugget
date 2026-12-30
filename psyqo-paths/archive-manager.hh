@@ -64,10 +64,15 @@ class ArchiveManager {
     struct InitAwaiterWithFilename {
         InitAwaiterWithFilename(eastl::string_view name, ISO9660Parser &parser, ArchiveManager &manager)
             : m_name(name), m_parser(parser), m_manager(manager) {}
+        ~InitAwaiterWithFilename() {
+            if (m_waiting) m_manager.m_initCallback = nullptr;
+        }
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
+            m_waiting = true;
             m_manager.initialize(m_name, m_parser, [handle, this](bool success) {
+                m_waiting = false;
                 m_success = success;
                 handle.resume();
             });
@@ -79,14 +84,20 @@ class ArchiveManager {
         ISO9660Parser &m_parser;
         ArchiveManager &m_manager;
         bool m_success;
+        bool m_waiting = false;
     };
     struct InitAwaiter {
         InitAwaiter(uint32_t LBA, CDRom &device, ArchiveManager &manager)
             : m_LBA(LBA), m_device(device), m_manager(manager) {}
+        ~InitAwaiter() {
+            if (m_waiting) m_manager.m_initCallback = nullptr;
+        }
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
+            m_waiting = true;
             m_manager.initialize(m_LBA, m_device, [handle, this](bool success) {
+                m_waiting = false;
                 m_success = success;
                 handle.resume();
             });
@@ -98,6 +109,7 @@ class ArchiveManager {
         CDRom &m_device;
         ArchiveManager &m_manager;
         bool m_success;
+        bool m_waiting = false;
     };
 
   public:
@@ -107,10 +119,16 @@ class ArchiveManager {
     struct ReadFileAwaiter {
         ReadFileAwaiter(const IndexEntry *entry, CDRom &device, ArchiveManager &manager)
             : m_entry(entry), m_device(device), m_manager(manager) {}
+        // Without a callback, the manager drops the file once it is read.
+        ~ReadFileAwaiter() {
+            if (m_waiting) m_manager.m_callback = nullptr;
+        }
         constexpr bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
+            m_waiting = true;
             m_manager.readFile(m_entry, m_device, [handle, this](Buffer<uint8_t> &&data) {
+                m_waiting = false;
                 m_data = eastl::move(data);
                 handle.resume();
             });
@@ -122,6 +140,7 @@ class ArchiveManager {
         CDRom &m_device;
         ArchiveManager &m_manager;
         Buffer<uint8_t> m_data;
+        bool m_waiting = false;
     };
 
   public:
@@ -135,14 +154,21 @@ class ArchiveManager {
      * information about the file in the archive and make decisions based on it.
      */
     union IndexEntry {
+        /**
+         * @brief How the data of a file is stored.
+         */
         enum class Method : uint32_t {
-            NONE = 0,
+            NONE = 0,  ///< Not compressed.
             UCL_NRV2E = 1,
             LZ4 = 2,
-            // Raw sectors stored as-is, such as an STR movie with interleaved
-            // XA audio, meant to be streamed rather than loaded. The entry's
-            // first 32-bit field holds the sector count instead of the
-            // decompressed size and padding. `readFile` refuses these.
+            /**
+             * @brief Raw sectors stored as-is, such as an STR movie with
+             * interleaved XA audio, meant to be streamed rather than loaded.
+             *
+             * @details The entry's first 32-bit field holds the sector count
+             * instead of the decompressed size and padding. `readFile` refuses
+             * these.
+             */
             STREAM = 3,
             COUNT = 4,
         };
@@ -153,23 +179,40 @@ class ArchiveManager {
         typedef Utilities::BitSpan<Method, 3> MethodField;
         typedef Utilities::BitField<DecompSizeField, PaddingField, SectorOffsetField, CompressedSizeField, MethodField>
             CompressedEntry;
-        // Return the decompressed size of the file in bytes.
+        /**
+         * @brief The decompressed size of the file in bytes.
+         */
         uint32_t getDecompSize() const { return entry.get<DecompSizeField>(); }
-        // Return the padding size in bytes. This is only relevant for
-        // compressed files. The padding is used at the beginning of the
-        // compressed data to align it to a 2048 byte boundary, and
-        // allows in-place decompression of the data.
+        /**
+         * @brief The padding size in bytes.
+         *
+         * @details This is only relevant for compressed files. The padding is
+         * used at the beginning of the compressed data to align it to a 2048
+         * byte boundary, and allows in-place decompression of the data.
+         */
         uint32_t getPadding() const { return entry.get<PaddingField>(); }
-        // Return the offset from the beginning of the archive to the compressed data in sectors.
-        // This includes the index sectors at the beginning of the archive.
+        /**
+         * @brief The sector the file starts at.
+         *
+         * @details mkarchive counts from the start of the archive, the
+         * authoring tool from the start of the disc;
+         * `getIndexEntrySectorStart()` gives the LBA for both.
+         */
         uint32_t getSectorOffset() const { return entry.get<SectorOffsetField>(); }
-        // Return the size of the compressed data in sectors. For uncompressed
-        // data, this is the same as the size of the data in bytes, just rounded
-        // up to the next 2048 byte boundary.
+        /**
+         * @brief The size of the compressed data in sectors.
+         *
+         * @details For uncompressed data, this is the size of the data, rounded
+         * up to the next 2048 byte boundary.
+         */
         uint32_t getCompressedSize() const { return entry.get<CompressedSizeField>(); }
-        // Return the compression method used to compress the data.
+        /**
+         * @brief The compression method used to compress the data.
+         */
         Method getCompressionMethod() const { return entry.get<MethodField>(); }
-        // Return the number of sectors of a STREAM entry.
+        /**
+         * @brief The number of sectors of a `STREAM` entry.
+         */
         uint32_t getStreamSectors() const { return asArray[2]; }
         uint32_t asArray[4];
         struct {
@@ -189,22 +232,50 @@ class ArchiveManager {
      * already knows the LBA of the archive. Note that using exclusively the
      * second overload means the iso9660 filesystem parsing code will not be
      * used, which is a further reduction in the final binary's code footprint.
+     * The archive can be one of `mkarchive`, or the one that PCSX-Redux's
+     * `authoring` tool puts at LBA 23.
+     * The callback is always called exactly once, with false if the archive was
+     * not found or could not be read. The scheduled variants fail their task then.
+     *
+     * @param archiveName The path of the archive on the disc, as for
+     * `ISO9660Parser::getDirentry`.
+     * @param parser The parser, which has to be initialized.
+     * @param callback Called at the end, with whether it worked.
      */
     void initialize(eastl::string_view archiveName, ISO9660Parser &parser, eastl::function<void(bool)> &&callback) {
         setupInitQueue(archiveName, parser, eastl::move(callback));
-        m_queueInitFilename.run();
+        m_queue.run();
     }
+
+    /**
+     * @brief Creates a task which initializes the archive manager. See
+     * `initialize`.
+     */
     psyqo::TaskQueue::Task scheduleInitialize(eastl::string_view archiveName, ISO9660Parser &parser) {
         setupInitQueue(archiveName, parser, {});
-        return m_queueInitFilename.schedule();
+        return m_queue.schedule();
     }
     InitAwaiterWithFilename initialize(eastl::string_view archiveName, ISO9660Parser &parser) {
         return {archiveName, parser, *this};
     }
+
+    /**
+     * @brief Asynchronous initialization of the archive manager, for an archive
+     * at a known LBA.
+     *
+     * @param LBA The first sector of the archive.
+     * @param device The CDRom device to read with.
+     * @param callback Called at the end, with whether it worked.
+     */
     void initialize(uint32_t LBA, CDRom &device, eastl::function<void(bool)> &&callback) {
         setupInitQueue(LBA, device, eastl::move(callback));
         m_queue.run();
     }
+
+    /**
+     * @brief Creates a task which initializes the archive manager, for an
+     * archive at a known LBA. See `initialize`.
+     */
     psyqo::TaskQueue::Task scheduleInitialize(uint32_t LBA, CDRom &device) {
         setupInitQueue(LBA, device, {});
         return m_queue.schedule();
@@ -223,9 +294,7 @@ class ArchiveManager {
      * @return IndexEntry* Pointer to the first IndexEntry object in the index.
      */
     const IndexEntry *getFirstIndexEntry() const {
-        if (m_index.size() == 0) {
-            return nullptr;
-        }
+        if (!m_success) return nullptr;
         return &m_index[1];
     }
 
@@ -269,17 +338,23 @@ class ArchiveManager {
     const IndexEntry *getIndexEntry(const char (&path)[S]) const {
         return getIndexEntry(djb::hash<uint64_t>(path));
     }
+
+    /**
+     * @brief Get the IndexEntry object for the hash of a path.
+     *
+     * @param hash The 64-bit djb2 hash of the path.
+     * @return IndexEntry* Pointer to the IndexEntry object, or nullptr if there
+     * is none.
+     */
     const IndexEntry *getIndexEntry(uint64_t hash) const;
 
     /**
      * @brief Get the LBA of the first sector of the file in the archive.
      *
      * @param entry The IndexEntry object for the file.
-     * @return uint32_t The LBA of the first sector of the file in the archive.
+     * @return uint32_t The LBA of the first sector of the file on the disc.
      */
-    uint32_t getIndexEntrySectorStart(const IndexEntry *entry) const {
-        return m_archiveDirentry.LBA + entry->getSectorOffset();
-    }
+    uint32_t getIndexEntrySectorStart(const IndexEntry *entry) const { return m_filesLBA + entry->getSectorOffset(); }
 
     /**
      * @brief Set the Buffer object for the next read operation.
@@ -288,11 +363,16 @@ class ArchiveManager {
      * operation. By default, the archive manager will allocate a buffer of the
      * appropriate size for the file being read. However, if the user wants to
      * use an already allocated buffer, they can use this function to set the buffer
-     * to be used.
+     * to be used. That buffer has to hold everything the read writes: whole
+     * sectors, and for a compressed file the decompressed size rounded up to 4
+     * bytes plus `getSafeMarginLength()`, if that is more.
      *
      * @param buffer The buffer to be used for the next read operation.
      */
-    void setBuffer(Buffer<uint8_t> &&buffer) { m_data = eastl::move(buffer); }
+    void setBuffer(Buffer<uint8_t> &&buffer) {
+        m_data = eastl::move(buffer);
+        m_stale = false;
+    }
 
     /**
      * @brief Read a file from the archive.
@@ -300,9 +380,18 @@ class ArchiveManager {
      * @details This function reads a file from the archive. The file may
      * be specified by its path, hash, or IndexEntry object. The callback
      * will be called with the data of the file, or an empty buffer if the
-     * file could not be read. Note that the template variants of this
-     * function should be guaranteed to be computing the hash of the
-     * string at compile time.
+     * file could not be read, is not in the archive, or uses a compression
+     * method without a registered decompressor. The scheduled variants fail
+     * their task then; they hand no data out, so call `setBuffer` with your own
+     * buffer before them, and find the data there. The manager keeps that buffer
+     * until the next call to one of these methods, so a queue which holds the
+     * task can run again. Note that the
+     * template variants of this function should be guaranteed to be computing
+     * the hash of the string at compile time.
+     *
+     * @param path The path of the file in the archive.
+     * @param device The CDRom device to read with.
+     * @param callback Called at the end, with the data of the file.
      */
     template <unsigned S>
     void readFile(const char (&path)[S], CDRom &device, eastl::function<void(Buffer<uint8_t> &&)> &&callback) {
@@ -321,6 +410,15 @@ class ArchiveManager {
         setupQueue(entry, device, eastl::move(callback));
         m_queue.run();
     }
+
+    /**
+     * @brief Creates a task which reads a file from the archive.
+     *
+     * @details See `readFile` for how to get at the data.
+     *
+     * @param path The path of the file in the archive.
+     * @param device The CDRom device to read with.
+     */
     template <unsigned S>
     psyqo::TaskQueue::Task scheduleReadFile(const char (&path)[S], CDRom &device) {
         setupQueue(getIndexEntry(path), device, {});
@@ -363,6 +461,11 @@ class ArchiveManager {
     static void registerUCL_NRV2EDecompressor() {
         s_decompressors[toUnderlying(IndexEntry::Method::UCL_NRV2E)] = &ArchiveManager::decompressUCL_NRV2E;
     }
+
+    /**
+     * @brief Register the decompressor for LZ4. See
+     * `registerUCL_NRV2EDecompressor`.
+     */
     static void registerLZ4Decompressor() {
         s_decompressors[toUnderlying(IndexEntry::Method::LZ4)] = &ArchiveManager::decompressLZ4;
     }
@@ -383,17 +486,26 @@ class ArchiveManager {
   private:
     eastl::function<void(bool)> m_initCallback;
     eastl::function<void(Buffer<uint8_t> &&)> m_callback;
-    psyqo::TaskQueue m_queueInitFilename;
     psyqo::TaskQueue m_queue;
     Buffer<uint8_t> m_data;
     Buffer<IndexEntry> m_index;
     ISO9660Parser::DirEntry m_archiveDirentry;
+    uint32_t m_filesLBA = 0;  // what the sector offsets of the index count from
     CDRom::ReadRequest m_request;
+    eastl::string_view m_archiveName;
     bool m_pending = false;
-    bool m_success = false;
+    bool m_success = false;  // the index is there
+    bool m_read = false;     // the last read worked
+    bool m_stale = false;    // m_data is what a scheduled read left
 
     void setupInitQueue(eastl::string_view archiveName, ISO9660Parser &parser, eastl::function<void(bool)> &&callback);
     void setupInitQueue(uint32_t LBA, CDRom &device, eastl::function<void(bool)> &&callback);
+    void startInitQueue(eastl::function<void(bool)> &&callback);
+    void finishInitQueue(CDRom &device);
+    static bool canDecompress(IndexEntry::Method method) {
+        return method == IndexEntry::Method::NONE ||
+               (method < IndexEntry::Method::COUNT && s_decompressors[toUnderlying(method)]);
+    }
     void setupQueue(const IndexEntry *entry, CDRom &device, eastl::function<void(Buffer<uint8_t> &&)> &&callback);
     uint32_t getIndexSectorCount() const {
         static_assert(sizeof(IndexEntry) == 16, "IndexEntry size is not 16 bytes");

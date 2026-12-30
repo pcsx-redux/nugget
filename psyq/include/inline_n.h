@@ -493,403 +493,604 @@
 
 /*
  * Type 2 functions
+ *
+ * The noreorder block keeps the assembler from moving a command into the delay
+ * slot of the jump after it, where an interrupt makes it run twice.
  */
 
-#define gte_rtps()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0180001;")
-
-#define gte_rtpt()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0280030;")
-
-#define gte_rt()      \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0480012;")
-
-#define gte_rtv0()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0486012;")
-
-#define gte_rtv1()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x048E012;")
-
-#define gte_rtv2()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0496012;")
-
-#define gte_rtir()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x049E012;")
-
-#define gte_rtir_sf0() \
-    __asm__ volatile(  \
-        "nop;"         \
-        "nop;"         \
-        "cop2 0x041E012;")
-
-#define gte_rtv0tr()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0480012;")
-
-#define gte_rtv1tr()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0488012;")
-
-#define gte_rtv2tr()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0490012;")
-
-#define gte_rtirtr()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0498012;")
-
-#define gte_rtv0bk()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0482012;")
-
-#define gte_rtv1bk()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x048A012;")
-
-#define gte_rtv2bk()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0492012;")
-
-#define gte_rtirbk()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x049A012;")
-
-#define gte_ll()      \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04A6412;")
-
-#define gte_llv0()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04A6012;")
-
-#define gte_llv1()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04AE012;")
-
-#define gte_llv2()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04B6012;")
-
-#define gte_llir()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04BE012;")
-
-#define gte_llv0tr()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04A0012;")
-
-#define gte_llv1tr()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04A8012;")
-
-#define gte_llv2tr()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04B0012;")
-
-#define gte_llirtr()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04B8012;")
-
-#define gte_llv0bk()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04A2012;")
-
-#define gte_llv1bk()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04AA012;")
-
-#define gte_llv2bk()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04B2012;")
-
-#define gte_llirbk()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04BA012;")
-
-#define gte_lc()      \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04DA412;")
-
-#define gte_lcv0()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04C6012;")
-
-#define gte_lcv1()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04CE012;")
-
-#define gte_lcv2()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04D6012;")
-
-#define gte_lcir()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04DE012;")
-
-#define gte_lcv0tr()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04C0012;")
-
-#define gte_lcv1tr()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04C8012;")
-
-#define gte_lcv2tr()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04D0012;")
-
-#define gte_lcirtr()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04D8012;")
-
-#define gte_lcv0bk()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04C2012;")
-
-#define gte_lcv1bk()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04CA012;")
-
-#define gte_lcv2bk()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04D2012;")
-
-#define gte_lcirbk()  \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x04DA012;")
-
-#define gte_dpcl()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0680029;")
-
-#define gte_dpcs()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0780010;")
-
-#define gte_dpct()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0F8002A;")
-
-#define gte_intpl()   \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0980011;")
-
-#define gte_sqr12()   \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0A80428;")
-
-#define gte_sqr0()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0A00428;")
-
-#define gte_ncs()     \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0C8041E;")
-
-#define gte_nct()     \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0D80420;")
-
-#define gte_ncds()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0E80413;")
-
-#define gte_ncdt()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0F80416;")
-
-#define gte_nccs()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0108041B;")
-
-#define gte_ncct()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0118043F;")
-
-#define gte_cdp()     \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x01280414;")
-
-#define gte_cc()      \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0138041C;")
-
-#define gte_nclip()   \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x01400006;")
-
-#define gte_avsz3()   \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0158002D;")
-
-#define gte_avsz4()   \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0168002E;")
-
-#define gte_op12()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0178000C;")
-
-#define gte_op0()     \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0170000C;")
-
-#define gte_gpf12()   \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0198003D;")
-
-#define gte_gpf0()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x0190003D;")
-
-#define gte_gpl12()   \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x01A8003E;")
-
-#define gte_gpl0()    \
-    __asm__ volatile( \
-        "nop;"        \
-        "nop;"        \
-        "cop2 0x01A0003E0")
+#define gte_rtps()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0180001;" \
+        ".set pop")
+
+#define gte_rtpt()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0280030;" \
+        ".set pop")
+
+#define gte_rt()          \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0480012;" \
+        ".set pop")
+
+#define gte_rtv0()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0486012;" \
+        ".set pop")
+
+#define gte_rtv1()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x048E012;" \
+        ".set pop")
+
+#define gte_rtv2()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0496012;" \
+        ".set pop")
+
+#define gte_rtir()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x049E012;" \
+        ".set pop")
+
+#define gte_rtir_sf0()    \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x041E012;" \
+        ".set pop")
+
+#define gte_rtv0tr()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0480012;" \
+        ".set pop")
+
+#define gte_rtv1tr()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0488012;" \
+        ".set pop")
+
+#define gte_rtv2tr()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0490012;" \
+        ".set pop")
+
+#define gte_rtirtr()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0498012;" \
+        ".set pop")
+
+#define gte_rtv0bk()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0482012;" \
+        ".set pop")
+
+#define gte_rtv1bk()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x048A012;" \
+        ".set pop")
+
+#define gte_rtv2bk()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0492012;" \
+        ".set pop")
+
+#define gte_rtirbk()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x049A012;" \
+        ".set pop")
+
+#define gte_ll()          \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04A6412;" \
+        ".set pop")
+
+#define gte_llv0()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04A6012;" \
+        ".set pop")
+
+#define gte_llv1()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04AE012;" \
+        ".set pop")
+
+#define gte_llv2()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04B6012;" \
+        ".set pop")
+
+#define gte_llir()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04BE012;" \
+        ".set pop")
+
+#define gte_llv0tr()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04A0012;" \
+        ".set pop")
+
+#define gte_llv1tr()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04A8012;" \
+        ".set pop")
+
+#define gte_llv2tr()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04B0012;" \
+        ".set pop")
+
+#define gte_llirtr()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04B8012;" \
+        ".set pop")
+
+#define gte_llv0bk()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04A2012;" \
+        ".set pop")
+
+#define gte_llv1bk()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04AA012;" \
+        ".set pop")
+
+#define gte_llv2bk()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04B2012;" \
+        ".set pop")
+
+#define gte_llirbk()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04BA012;" \
+        ".set pop")
+
+#define gte_lc()          \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04DA412;" \
+        ".set pop")
+
+#define gte_lcv0()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04C6012;" \
+        ".set pop")
+
+#define gte_lcv1()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04CE012;" \
+        ".set pop")
+
+#define gte_lcv2()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04D6012;" \
+        ".set pop")
+
+#define gte_lcir()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04DE012;" \
+        ".set pop")
+
+#define gte_lcv0tr()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04C0012;" \
+        ".set pop")
+
+#define gte_lcv1tr()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04C8012;" \
+        ".set pop")
+
+#define gte_lcv2tr()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04D0012;" \
+        ".set pop")
+
+#define gte_lcirtr()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04D8012;" \
+        ".set pop")
+
+#define gte_lcv0bk()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04C2012;" \
+        ".set pop")
+
+#define gte_lcv1bk()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04CA012;" \
+        ".set pop")
+
+#define gte_lcv2bk()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04D2012;" \
+        ".set pop")
+
+#define gte_lcirbk()      \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x04DA012;" \
+        ".set pop")
+
+#define gte_dpcl()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0680029;" \
+        ".set pop")
+
+#define gte_dpcs()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0780010;" \
+        ".set pop")
+
+#define gte_dpct()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0F8002A;" \
+        ".set pop")
+
+#define gte_intpl()       \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0980011;" \
+        ".set pop")
+
+#define gte_sqr12()       \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0A80428;" \
+        ".set pop")
+
+#define gte_sqr0()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0A00428;" \
+        ".set pop")
+
+#define gte_ncs()         \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0C8041E;" \
+        ".set pop")
+
+#define gte_nct()         \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0D80420;" \
+        ".set pop")
+
+#define gte_ncds()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0E80413;" \
+        ".set pop")
+
+#define gte_ncdt()        \
+    __asm__ volatile(     \
+        "nop;"            \
+        "nop;"            \
+        ".set push;"      \
+        ".set noreorder;" \
+        "cop2 0x0F80416;" \
+        ".set pop")
+
+#define gte_nccs()         \
+    __asm__ volatile(      \
+        "nop;"             \
+        "nop;"             \
+        ".set push;"       \
+        ".set noreorder;"  \
+        "cop2 0x0108041B;" \
+        ".set pop")
+
+#define gte_ncct()         \
+    __asm__ volatile(      \
+        "nop;"             \
+        "nop;"             \
+        ".set push;"       \
+        ".set noreorder;"  \
+        "cop2 0x0118043F;" \
+        ".set pop")
+
+#define gte_cdp()          \
+    __asm__ volatile(      \
+        "nop;"             \
+        "nop;"             \
+        ".set push;"       \
+        ".set noreorder;"  \
+        "cop2 0x01280414;" \
+        ".set pop")
+
+#define gte_cc()           \
+    __asm__ volatile(      \
+        "nop;"             \
+        "nop;"             \
+        ".set push;"       \
+        ".set noreorder;"  \
+        "cop2 0x0138041C;" \
+        ".set pop")
+
+#define gte_nclip()        \
+    __asm__ volatile(      \
+        "nop;"             \
+        "nop;"             \
+        ".set push;"       \
+        ".set noreorder;"  \
+        "cop2 0x01400006;" \
+        ".set pop")
+
+#define gte_avsz3()        \
+    __asm__ volatile(      \
+        "nop;"             \
+        "nop;"             \
+        ".set push;"       \
+        ".set noreorder;"  \
+        "cop2 0x0158002D;" \
+        ".set pop")
+
+#define gte_avsz4()        \
+    __asm__ volatile(      \
+        "nop;"             \
+        "nop;"             \
+        ".set push;"       \
+        ".set noreorder;"  \
+        "cop2 0x0168002E;" \
+        ".set pop")
+
+#define gte_op12()         \
+    __asm__ volatile(      \
+        "nop;"             \
+        "nop;"             \
+        ".set push;"       \
+        ".set noreorder;"  \
+        "cop2 0x0178000C;" \
+        ".set pop")
+
+#define gte_op0()          \
+    __asm__ volatile(      \
+        "nop;"             \
+        "nop;"             \
+        ".set push;"       \
+        ".set noreorder;"  \
+        "cop2 0x0170000C;" \
+        ".set pop")
+
+#define gte_gpf12()        \
+    __asm__ volatile(      \
+        "nop;"             \
+        "nop;"             \
+        ".set push;"       \
+        ".set noreorder;"  \
+        "cop2 0x0198003D;" \
+        ".set pop")
+
+#define gte_gpf0()         \
+    __asm__ volatile(      \
+        "nop;"             \
+        "nop;"             \
+        ".set push;"       \
+        ".set noreorder;"  \
+        "cop2 0x0190003D;" \
+        ".set pop")
+
+#define gte_gpl12()        \
+    __asm__ volatile(      \
+        "nop;"             \
+        "nop;"             \
+        ".set push;"       \
+        ".set noreorder;"  \
+        "cop2 0x01A8003E;" \
+        ".set pop")
+
+#define gte_gpl0()         \
+    __asm__ volatile(      \
+        "nop;"             \
+        "nop;"             \
+        ".set push;"       \
+        ".set noreorder;"  \
+        "cop2 0x01A0003E;" \
+        ".set pop")
 
 #define gte_mvmva_core(r0) \
     __asm__ volatile(      \
         "nop;"             \
         "nop;"             \
-        "cop2 %0"          \
+        ".set push;"       \
+        ".set noreorder;"  \
+        "cop2 %0;"         \
+        ".set pop"         \
         :                  \
         : "g"(r0))
 
@@ -900,72 +1101,72 @@
  * Type 2 functions without nop
  */
 
-#define gte_rtps_b() __asm__ volatile("cop2 0x0180001;")
-#define gte_rtpt_b() __asm__ volatile("cop2 0x0280030;")
-#define gte_rt_b() __asm__ volatile("cop2 0x0480012;")
-#define gte_rtv0_b() __asm__ volatile("cop2 0x0486012;")
-#define gte_rtv1_b() __asm__ volatile("cop2 0x048E012;")
-#define gte_rtv2_b() __asm__ volatile("cop2 0x0496012;")
-#define gte_rtir_b() __asm__ volatile("cop2 0x049E012;")
-#define gte_rtir_sf0_b() __asm__ volatile("cop2 0x041E012;")
-#define gte_rtv0tr_b() __asm__ volatile("cop2 0x0480012;")
-#define gte_rtv1tr_b() __asm__ volatile("cop2 0x0488012;")
-#define gte_rtv2tr_b() __asm__ volatile("cop2 0x0490012;")
-#define gte_rtirtr_b() __asm__ volatile("cop2 0x0498012;")
-#define gte_rtv0bk_b() __asm__ volatile("cop2 0x0482012;")
-#define gte_rtv1bk_b() __asm__ volatile("cop2 0x048A012;")
-#define gte_rtv2bk_b() __asm__ volatile("cop2 0x0492012;")
-#define gte_rtirbk_b() __asm__ volatile("cop2 0x049A012;")
-#define gte_ll_b() __asm__ volatile("cop2 0x04A6412;")
-#define gte_llv0_b() __asm__ volatile("cop2 0x04A6012;")
-#define gte_llv1_b() __asm__ volatile("cop2 0x04AE012;")
-#define gte_llv2_b() __asm__ volatile("cop2 0x04B6012;")
-#define gte_llir_b() __asm__ volatile("cop2 0x04BE012;")
-#define gte_llv0tr_b() __asm__ volatile("cop2 0x04A0012;")
-#define gte_llv1tr_b() __asm__ volatile("cop2 0x04A8012;")
-#define gte_llv2tr_b() __asm__ volatile("cop2 0x04B0012;")
-#define gte_llirtr_b() __asm__ volatile("cop2 0x04B8012;")
-#define gte_llv0bk_b() __asm__ volatile("cop2 0x04A2012;")
-#define gte_llv1bk_b() __asm__ volatile("cop2 0x04AA012;")
-#define gte_llv2bk_b() __asm__ volatile("cop2 0x04B2012;")
-#define gte_llirbk_b() __asm__ volatile("cop2 0x04BA012;")
-#define gte_lc_b() __asm__ volatile("cop2 0x04DA412;")
-#define gte_lcv0_b() __asm__ volatile("cop2 0x04C6012;")
-#define gte_lcv1_b() __asm__ volatile("cop2 0x04CE012;")
-#define gte_lcv2_b() __asm__ volatile("cop2 0x04D6012;")
-#define gte_lcir_b() __asm__ volatile("cop2 0x04DE012;")
-#define gte_lcv0tr_b() __asm__ volatile("cop2 0x04C0012;")
-#define gte_lcv1tr_b() __asm__ volatile("cop2 0x04C8012;")
-#define gte_lcv2tr_b() __asm__ volatile("cop2 0x04D0012;")
-#define gte_lcirtr_b() __asm__ volatile("cop2 0x04D8012;")
-#define gte_lcv0bk_b() __asm__ volatile("cop2 0x04C2012;")
-#define gte_lcv1bk_b() __asm__ volatile("cop2 0x04CA012;")
-#define gte_lcv2bk_b() __asm__ volatile("cop2 0x04D2012;")
-#define gte_lcirbk_b() __asm__ volatile("cop2 0x04DA012;")
-#define gte_dpcl_b() __asm__ volatile("cop2 0x0680029;")
-#define gte_dpcs_b() __asm__ volatile("cop2 0x0780010;")
-#define gte_dpct_b() __asm__ volatile("cop2 0x0F8002A;")
-#define gte_intpl_b() __asm__ volatile("cop2 0x0980011;")
-#define gte_sqr12_b() __asm__ volatile("cop2 0x0A80428;")
-#define gte_sqr0_b() __asm__ volatile("cop2 0x0A00428;")
-#define gte_ncs_b() __asm__ volatile("cop2 0x0C8041E;")
-#define gte_nct_b() __asm__ volatile("cop2 0x0D80420;")
-#define gte_ncds_b() __asm__ volatile("cop2 0x0E80413;")
-#define gte_ncdt_b() __asm__ volatile("cop2 0x0F80416;")
-#define gte_nccs_b() __asm__ volatile("cop2 0x0108041B;")
-#define gte_ncct_b() __asm__ volatile("cop2 0x0118043F;")
-#define gte_cdp_b() __asm__ volatile("cop2 0x01280414;")
-#define gte_cc_b() __asm__ volatile("cop2 0x0138041C;")
-#define gte_nclip_b() __asm__ volatile("cop2 0x01400006;")
-#define gte_avsz3_b() __asm__ volatile("cop2 0x0158002D;")
-#define gte_avsz4_b() __asm__ volatile("cop2 0x0168002E;")
-#define gte_op12_b() __asm__ volatile("cop2 0x0178000C;")
-#define gte_op0_b() __asm__ volatile("cop2 0x0170000C;")
-#define gte_gpf12_b() __asm__ volatile("cop2 0x0198003D;")
-#define gte_gpf0_b() __asm__ volatile("cop2 0x0190003D;")
-#define gte_gpl12_b() __asm__ volatile("cop2 0x01A8003E;")
-#define gte_gpl0_b() __asm__ volatile("cop2 0x01A0003E;")
-#define gte_mvmva_core_b(r0) __asm__ volatile("cop2 %0" : : "g"(r0))
+#define gte_rtps_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0180001;.set pop")
+#define gte_rtpt_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0280030;.set pop")
+#define gte_rt_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0480012;.set pop")
+#define gte_rtv0_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0486012;.set pop")
+#define gte_rtv1_b() __asm__ volatile(".set push;.set noreorder;cop2 0x048E012;.set pop")
+#define gte_rtv2_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0496012;.set pop")
+#define gte_rtir_b() __asm__ volatile(".set push;.set noreorder;cop2 0x049E012;.set pop")
+#define gte_rtir_sf0_b() __asm__ volatile(".set push;.set noreorder;cop2 0x041E012;.set pop")
+#define gte_rtv0tr_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0480012;.set pop")
+#define gte_rtv1tr_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0488012;.set pop")
+#define gte_rtv2tr_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0490012;.set pop")
+#define gte_rtirtr_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0498012;.set pop")
+#define gte_rtv0bk_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0482012;.set pop")
+#define gte_rtv1bk_b() __asm__ volatile(".set push;.set noreorder;cop2 0x048A012;.set pop")
+#define gte_rtv2bk_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0492012;.set pop")
+#define gte_rtirbk_b() __asm__ volatile(".set push;.set noreorder;cop2 0x049A012;.set pop")
+#define gte_ll_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04A6412;.set pop")
+#define gte_llv0_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04A6012;.set pop")
+#define gte_llv1_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04AE012;.set pop")
+#define gte_llv2_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04B6012;.set pop")
+#define gte_llir_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04BE012;.set pop")
+#define gte_llv0tr_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04A0012;.set pop")
+#define gte_llv1tr_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04A8012;.set pop")
+#define gte_llv2tr_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04B0012;.set pop")
+#define gte_llirtr_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04B8012;.set pop")
+#define gte_llv0bk_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04A2012;.set pop")
+#define gte_llv1bk_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04AA012;.set pop")
+#define gte_llv2bk_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04B2012;.set pop")
+#define gte_llirbk_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04BA012;.set pop")
+#define gte_lc_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04DA412;.set pop")
+#define gte_lcv0_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04C6012;.set pop")
+#define gte_lcv1_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04CE012;.set pop")
+#define gte_lcv2_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04D6012;.set pop")
+#define gte_lcir_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04DE012;.set pop")
+#define gte_lcv0tr_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04C0012;.set pop")
+#define gte_lcv1tr_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04C8012;.set pop")
+#define gte_lcv2tr_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04D0012;.set pop")
+#define gte_lcirtr_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04D8012;.set pop")
+#define gte_lcv0bk_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04C2012;.set pop")
+#define gte_lcv1bk_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04CA012;.set pop")
+#define gte_lcv2bk_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04D2012;.set pop")
+#define gte_lcirbk_b() __asm__ volatile(".set push;.set noreorder;cop2 0x04DA012;.set pop")
+#define gte_dpcl_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0680029;.set pop")
+#define gte_dpcs_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0780010;.set pop")
+#define gte_dpct_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0F8002A;.set pop")
+#define gte_intpl_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0980011;.set pop")
+#define gte_sqr12_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0A80428;.set pop")
+#define gte_sqr0_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0A00428;.set pop")
+#define gte_ncs_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0C8041E;.set pop")
+#define gte_nct_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0D80420;.set pop")
+#define gte_ncds_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0E80413;.set pop")
+#define gte_ncdt_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0F80416;.set pop")
+#define gte_nccs_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0108041B;.set pop")
+#define gte_ncct_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0118043F;.set pop")
+#define gte_cdp_b() __asm__ volatile(".set push;.set noreorder;cop2 0x01280414;.set pop")
+#define gte_cc_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0138041C;.set pop")
+#define gte_nclip_b() __asm__ volatile(".set push;.set noreorder;cop2 0x01400006;.set pop")
+#define gte_avsz3_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0158002D;.set pop")
+#define gte_avsz4_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0168002E;.set pop")
+#define gte_op12_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0178000C;.set pop")
+#define gte_op0_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0170000C;.set pop")
+#define gte_gpf12_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0198003D;.set pop")
+#define gte_gpf0_b() __asm__ volatile(".set push;.set noreorder;cop2 0x0190003D;.set pop")
+#define gte_gpl12_b() __asm__ volatile(".set push;.set noreorder;cop2 0x01A8003E;.set pop")
+#define gte_gpl0_b() __asm__ volatile(".set push;.set noreorder;cop2 0x01A0003E;.set pop")
+#define gte_mvmva_core_b(r0) __asm__ volatile(".set push;.set noreorder;cop2 %0;.set pop" : : "g"(r0))
 #define gte_mvmva_b(sf, mx, v, cv, lm) \
     gte_mvmva_core_b(0x0400012 | ((sf) << 19) | ((mx) << 17) | ((v) << 15) | ((cv) << 13) | ((lm) << 10))
 

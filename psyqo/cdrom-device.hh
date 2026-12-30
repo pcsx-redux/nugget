@@ -80,11 +80,15 @@ concept IsCDRomDeviceStateEnum =
 class CDRomDevice final : public CDRom {
   public:
     typedef eastl::fixed_vector<uint8_t, 16, false> Response;
+
+    /**
+     * @brief Where the drive is while it plays audio.
+     */
     struct PlaybackLocation {
-        MSF relative;
-        MSF absolute;
-        unsigned track;
-        unsigned index;
+        MSF relative;    ///< The position from the start of the track.
+        MSF absolute;    ///< The position from the start of the disc.
+        unsigned track;  ///< The track number.
+        unsigned index;  ///< The index within the track.
     };
 
     /**
@@ -96,15 +100,15 @@ class CDRomDevice final : public CDRom {
      */
     struct DiscID {
         enum class Kind : uint8_t {
-            NOT_READY,   // the lid is open, or the drive is still looking at the disc
-            NO_DISC,     // there is nothing in the drive
-            AUDIO,       // a disc with only audio tracks
-            UNLICENSED,  // a data disc the drive will refuse to read
-            LICENSED,    // a data disc the drive will read
+            NOT_READY,   ///< the lid is open, or the drive is still looking at the disc
+            NO_DISC,     ///< there is nothing in the drive
+            AUDIO,       ///< a disc with only audio tracks
+            UNLICENSED,  ///< a data disc the drive will refuse to read
+            LICENSED,    ///< a data disc the drive will read
         };
-        Kind kind;
-        uint8_t type;  // 0x20 for a CD-ROM XA disc, 0 for Mode 1 and audio
-        char region[4];
+        Kind kind;       ///< What the drive holds.
+        uint8_t type;    ///< 0x20 for a CD-ROM XA disc, 0 for Mode 1 and audio
+        char region[4];  ///< The license string, or zeroes.
     };
 
     struct ResetAwaiter {
@@ -319,9 +323,23 @@ class CDRomDevice final : public CDRom {
      * the application starts, in order to ensure that the controller
      * is in a known state.
      *
+     * @param callback The callback to call when the reset is complete.
      */
     void reset(eastl::function<void(bool)> &&callback);
+
+    /**
+     * @brief Creates a task which resets the CDRom controller. See `reset`.
+     */
     TaskQueue::Task scheduleReset();
+
+    /**
+     * @brief Resets the CDRom controller.
+     *
+     * @details This blocks until the operation is over. Timers and callbacks
+     * run in the meantime.
+     *
+     * @return Whether it worked.
+     */
     bool resetBlocking(GPU &);
     ResetAwaiter reset() { return {*this}; }
 
@@ -337,7 +355,21 @@ class CDRomDevice final : public CDRom {
      * @param callback The callback to call when the status is received.
      */
     void getStatus(uint8_t *status, eastl::function<void(bool)> &&callback);
+
+    /**
+     * @brief Creates a task which reads the drive's status byte. See
+     * `getStatus`.
+     */
     TaskQueue::Task scheduleGetStatus(uint8_t *status);
+
+    /**
+     * @brief Reads the drive's status byte.
+     *
+     * @details This blocks until the operation is over. Timers and callbacks
+     * run in the meantime.
+     *
+     * @return Whether it worked.
+     */
     bool getStatusBlocking(uint8_t *status, GPU &);
     GetStatusAwaiter getStatus(uint8_t *status) { return {*this, status}; }
 
@@ -352,7 +384,21 @@ class CDRomDevice final : public CDRom {
      * @param callback The callback to call when the answer is received.
      */
     void getDiscID(DiscID *id, eastl::function<void(bool)> &&callback);
+
+    /**
+     * @brief Creates a task which asks the drive what kind of disc it holds.
+     * See `getDiscID`.
+     */
     TaskQueue::Task scheduleGetDiscID(DiscID *id);
+
+    /**
+     * @brief Asks the drive what kind of disc it holds.
+     *
+     * @details This blocks until the operation is over. Timers and callbacks
+     * run in the meantime.
+     *
+     * @return Whether the disc is `LICENSED`.
+     */
     bool getDiscIDBlocking(DiscID *id, GPU &);
     GetDiscIDAwaiter getDiscID(DiscID *id) { return {*this, id}; }
 
@@ -366,13 +412,23 @@ class CDRomDevice final : public CDRom {
      * structure, so care must be taken to ensure no other read operation
      * is active when the parser is used.
      *
-     * @param sector The sector to start reading from.
+     * @param sector The sector to start reading from, as an LBA.
      * @param count The number of sectors to read.
-     * @param buffer The buffer to read the sectors into.
+     * @param buffer The buffer to read the sectors into, of 2048 bytes per
+     * sector.
      * @param callback The callback to call when the read is complete.
      *
      */
     void readSectors(uint32_t sector, uint32_t count, void *buffer, eastl::function<void(bool)> &&callback) override;
+
+    /**
+     * @brief Reads sectors from the CDRom.
+     *
+     * @details This blocks until the operation is over. Timers and callbacks
+     * run in the meantime.
+     *
+     * @return Whether it worked.
+     */
     bool readSectorsBlocking(uint32_t sector, uint32_t count, void *buffer, GPU &);
 
     /**
@@ -381,11 +437,26 @@ class CDRomDevice final : public CDRom {
      * operation with the CDRom controller, it can still block the system
      * for roughly 2ms, which is a long time in the context of a 33MHz CPU.
      *
-     * @param size The pointer to store the size of the TOC.
+     * @param size The pointer to store the size of the TOC, which is the number
+     * of the last track. Must stay valid until the callback is called.
      * @param callback The callback to call when the size is retrieved.
      */
     void getTOCSize(unsigned *size, eastl::function<void(bool)> &&callback);
+
+    /**
+     * @brief Creates a task which gets the size of the Table of Contents. See
+     * `getTOCSize`.
+     */
     TaskQueue::Task scheduleGetTOCSize(unsigned *size);
+
+    /**
+     * @brief Gets the size of the Table of Contents from the CDRom.
+     *
+     * @details This blocks until the operation is over. Timers and callbacks
+     * run in the meantime.
+     *
+     * @return The number of the last track, or 0 if it failed.
+     */
     unsigned getTOCSizeBlocking(GPU &);
     GetTOCSizeAwaiter getTOCSize() { return {*this}; }
 
@@ -403,11 +474,24 @@ class CDRomDevice final : public CDRom {
      * tracks on the CD.
      *
      * @param toc The buffer to read the TOC into.
-     * @param size The size of the buffer. Should be 100 to hold all possible tracks.
+     * @param size The size of the buffer, in entries. Should be 100 to hold all possible tracks.
      * @param callback The callback to call when the read is complete.
      */
     void readTOC(MSF *toc, unsigned size, eastl::function<void(bool)> &&callback);
+
+    /**
+     * @brief Creates a task which reads the Table of Contents. See `readTOC`.
+     */
     TaskQueue::Task scheduleReadTOC(MSF *toc, unsigned size);
+
+    /**
+     * @brief Reads the Table of Contents from the CDRom.
+     *
+     * @details This blocks until the operation is over. Timers and callbacks
+     * run in the meantime.
+     *
+     * @return Whether it worked.
+     */
     bool readTOCBlocking(MSF *toc, unsigned size, GPU &);
     ReadTOCAwaiter readTOC(MSF *toc, unsigned size) { return {*this, toc, size}; }
 
@@ -417,7 +501,18 @@ class CDRomDevice final : public CDRom {
      * @param callback The callback to call when the mute operation is complete.
      */
     void mute(eastl::function<void(bool)> &&callback);
+
+    /**
+     * @brief Creates a task which mutes the CD audio. See `mute`.
+     */
     TaskQueue::Task scheduleMute();
+
+    /**
+     * @brief Mutes the CD audio for both CDDA and CDXA.
+     *
+     * @details This blocks until the operation is over. Timers and callbacks
+     * run in the meantime.
+     */
     void muteBlocking(GPU &);
     MuteAwaiter mute() { return MuteAwaiter(*this); }
 
@@ -427,7 +522,18 @@ class CDRomDevice final : public CDRom {
      * @param callback The callback to call when the unmute operation is complete.
      */
     void unmute(eastl::function<void(bool)> &&callback);
+
+    /**
+     * @brief Creates a task which unmutes the CD audio. See `unmute`.
+     */
     TaskQueue::Task scheduleUnmute();
+
+    /**
+     * @brief Unmutes the CD audio for both CDDA and CDXA.
+     *
+     * @details This blocks until the operation is over. Timers and callbacks
+     * run in the meantime.
+     */
     void unmuteBlocking(GPU &);
     UnmuteAwaiter unmute() { return {*this}; }
 
@@ -451,13 +557,46 @@ class CDRomDevice final : public CDRom {
      * similarly to the callback argument of the `playCDDA` methods.
      *
      * @param start The starting point for playback.
-     * @param stopAtEndOfTrack If true, playback will stop at the end of the track.
-     * @param callback The callback to call when playback is complete.
+     * @param callback The callback to call when playback starts, and when it is
+     * complete.
      */
     void playCDDATrack(MSF start, eastl::function<void(bool)> &&callback);
+
+    /**
+     * @brief Plays a CDDA track, and stops at its end. See `playCDDATrack`
+     * above.
+     *
+     * @param track The track to start from. Its number is 1 for the first one.
+     * @param callback The callback to call when playback starts, and when it is
+     * complete.
+     */
     void playCDDATrack(unsigned track, eastl::function<void(bool)> &&callback);
+
+    /**
+     * @brief Plays CDDA audio until the end of the disc. See `playCDDATrack`.
+     *
+     * @param start The starting point for playback.
+     * @param callback The callback to call when playback starts, and when it is
+     * complete.
+     */
     void playCDDADisc(MSF start, eastl::function<void(bool)> &&callback);
+
+    /**
+     * @brief Plays CDDA audio from a track until the end of the disc. See
+     * `playCDDATrack`.
+     *
+     * @param track The track to start from. Its number is 1 for the first one.
+     * @param callback The callback to call when playback starts, and when it is
+     * complete.
+     */
     void playCDDADisc(unsigned track, eastl::function<void(bool)> &&callback);
+
+    /**
+     * @brief Resumes CDDA playback after `pauseCDDA`. See `playCDDATrack`.
+     *
+     * @param callback The callback to call when playback starts, and when it is
+     * complete.
+     */
     void resumeCDDA(eastl::function<void(bool)> &&callback);
 
     /**
@@ -468,9 +607,10 @@ class CDRomDevice final : public CDRom {
      * called with `true` when the playback is paused successfully.
      * This method can only be called when the CDDA playback is in
      * progress, as indicated by a first successful call of the `playCDDA`
-     * callback, and will fail if not. Pausing the playback will not
+     * callback. It does nothing if no operation is in progress, since the
+     * playback may just have ended, and aborts during any other one. Pausing the playback will not
      * stop the CDRom drive motor, which means that another `playCDDA`
-     * call start playing faster than if the motor was stopped.
+     * call will start playing faster than if the motor was stopped.
      */
     void pauseCDDA();
 
@@ -492,13 +632,21 @@ class CDRomDevice final : public CDRom {
      * a `PlaybackLocation` structure, which will contain the relative
      * and absolute MSF values, the current track number, and the current
      * index. The callback will be called with a null pointer if the
-     * location could not be retrieved.
+     * location could not be retrieved, which is the case when nothing is
+     * playing. This must not be called during an operation other than the
+     * playback, nor before the callback of a previous call.
      *
-     * @param location If provided, the location will be stored here.
+     * @param location If provided, the location will be stored here. The other
+     * overload stores it in the device, until the next call.
      * @param callback The callback to call when the location is retrieved.
      */
     void getPlaybackLocation(PlaybackLocation *location, eastl::function<void(PlaybackLocation *)> &&callback);
     void getPlaybackLocation(eastl::function<void(PlaybackLocation *)> &&callback);
+
+    /**
+     * @brief Creates a task which gets the playback location of the CDDA audio.
+     * See `getPlaybackLocation`.
+     */
     TaskQueue::Task scheduleGetPlaybackLocation(PlaybackLocation *location);
     GetPlaybackLocationAwaiter getPlaybackLocation() { return {*this}; }
 
@@ -547,10 +695,31 @@ class CDRomDevice final : public CDRom {
     /**
      * @brief Sends a test command to the CDRom mech
      *
+     * @details The answer of the drive is not available. See `command` for one
+     * which returns its first byte.
+     *
+     * @param commandBuffer The arguments of the command, the first one being the
+     * number of the test.
      * @param callback The callback to call when the command operation is complete.
      */
     void test(const psyqo::Hardware::CDRom::CDRomCommandBuffer &commandBuffer, eastl::function<void(bool)> &&callback);
+
+    /**
+     * @brief Creates a task which sends a test command to the CDRom mech.
+     *
+     * @details The arguments are kept in one place for all of the tasks, so
+     * only one of these tasks can be pending at a time.
+     *
+     * @param commandBuffer The arguments of the command.
+     */
     TaskQueue::Task scheduleTest(const psyqo::Hardware::CDRom::CDRomCommandBuffer &commandBuffer);
+
+    /**
+     * @brief Sends a test command to the CDRom mech.
+     *
+     * @details This blocks until the operation is over. Timers and callbacks
+     * run in the meantime.
+     */
     void testBlocking(GPU &, const psyqo::Hardware::CDRom::CDRomCommandBuffer &commandBuffer);
 
     /**
@@ -579,12 +748,16 @@ class CDRomDevice final : public CDRom {
     /**
      * @brief Checks if the CDROM device is in idle state.
      *
+     * @details Starting an operation while another one is in progress aborts.
      */
     [[nodiscard]] bool isIdle() const { return m_state == 0; }
 
     /**
      * @brief Sets the speed sector reads run at. Double unless told otherwise.
      *
+     * @details Takes effect at the next read.
+     *
+     * @param doubleSpeed Whether to read at double speed.
      */
     void setDoubleSpeed(bool doubleSpeed) { m_doubleSpeed = doubleSpeed; }
     [[nodiscard]] bool isDoubleSpeed() const { return m_doubleSpeed; }

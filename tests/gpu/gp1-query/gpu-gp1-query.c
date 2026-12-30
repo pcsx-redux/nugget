@@ -34,16 +34,6 @@ SOFTWARE.
  *   v0 is the mask check bit of GP0(E6h).
  */
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include <stdint.h>
 
 #include "../common/gpu-readback.h"
@@ -223,18 +213,18 @@ CESTER_TEST(noTimeouts, gp1query,
     cester_assert_uint_eq(16, g_gpuReads);
 )
 
-CESTER_MAYBE_TEST(indicesOfGp1_10h, gp1query,
+CESTER_TEST(indicesOfGp1_10h, gp1query,
     for (int i = 0; i < 16; i++) cester_assert_uint_eq(expected(i), s_tab[0][i]);
 )
 
-CESTER_MAYBE_TEST(gp1_11hTo1FhAreMirrors, gp1query,
+CESTER_TEST(gp1_11hTo1FhAreMirrors, gp1query,
     for (int c = 1; c < 16; c++) {
         for (int i = 0; i < 16; i++) cester_assert_uint_eq(expected(i), s_tab[c][i]);
     }
 )
 
 // Bits 4-23 of the index do not count. Bit 3 counts on v2 only.
-CESTER_MAYBE_TEST(indexBits4To23AreIgnored, gp1query,
+CESTER_TEST(indexBits4To23AreIgnored, gp1query,
     for (int c = 0; c < 16; c++) {
         cester_assert_uint_eq(expected(12), s_high[c][0]);
         for (int b = 4; b < 24; b++) cester_assert_uint_eq(expected(4), s_high[c][b - 3]);
@@ -242,7 +232,7 @@ CESTER_MAYBE_TEST(indexBits4To23AreIgnored, gp1query,
 )
 
 // Only GP1(09h).0 on a v2 GPU changes what line 512 is.
-CESTER_MAYBE_TEST(vramSizeCommands, gp1query,
+CESTER_TEST(vramSizeCommands, gp1query,
     for (int k = 0; k < 4; k++) {
         int gate = k == 1 && !s_v0;
         cester_assert_uint_eq(gate ? 0x1234 : 0x5edc, s_bank[k][0]);
@@ -254,14 +244,14 @@ CESTER_MAYBE_TEST(vramSizeCommands, gp1query,
     }
 )
 
-CESTER_MAYBE_TEST(registerWidthsStay, gp1query,
+CESTER_TEST(registerWidthsStay, gp1query,
     for (int k = 1; k < 4; k++) {
         for (int i = 0; i < 4; i++) cester_assert_uint_eq((s_field[0][i] & 0x3fffff), (s_field[k][i] & 0x3fffff));
     }
 )
 
 // The bit the routine tests is the mask check bit of GP0(E6h) on a v0 GPU.
-CESTER_MAYBE_TEST(detectionRoutine, gp1query,
+CESTER_TEST(detectionRoutine, gp1query,
     static const int v0[6] = {0, 0, 1, 1, 2, 0};
     for (int k = 0; k < 6; k++) cester_assert_int_eq(s_v0 ? v0[k] : 2, s_det[k]);
 )

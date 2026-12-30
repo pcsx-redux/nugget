@@ -43,6 +43,9 @@ class Sound {
   public:
     void init(psyqo::GPU &gpu);
     void uninit(psyqo::GPU &gpu);
+    // Silence, and then on with the music from where it was.
+    void pause(psyqo::GPU &gpu);
+    void resume(psyqo::GPU &gpu);
 
     // Order cues, mirroring spuSchedule* in the original shell.
     void schedulePing();

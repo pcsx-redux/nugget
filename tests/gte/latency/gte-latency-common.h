@@ -28,8 +28,9 @@ SOFTWARE.
 //
 // For each (instruction, input register), the smallest N such that an
 // MTC2 (data) or CTC2 (control) to that register N nops after the GTE op
-// does not affect the GTE's output is the practical "instruction slots
-// required between the GTE op and the next write to this register".
+// does not affect the GTE's output. The sweeps are larger than the i-cache, and
+// line fills between the op and the write make N too small. The N for cached
+// code is in tests/gte/latency-cached.
 //
 // Each test file (lighting / perspective / color / math / misc) is its
 // own ps-exe, includes this header, and emits one CESTER_TEST per
@@ -43,11 +44,9 @@ SOFTWARE.
 // clang-format off
 
 // Maximum number of nops to sweep between cop2 op and perturbation.
-// All NCCT boundaries observed so far are <= 13; longer instructions
-// (NCDT at 44 cycles) push later but inputs are typically read in the
-// first half of execution. 32 has comfortable margin and keeps the
-// per-test code size manageable so multiple instructions fit in one
-// 2 MB ps-exe.
+// Enough for this code with its line fills, where the largest N is about 16, and
+// small enough for several instructions in one 2 MB ps-exe. From the i-cache,
+// NCDT reads RGBC until N=40.
 #define MAX_N 32
 
 // A captured GTE output snapshot. We compare the perturbed output's full
@@ -385,6 +384,7 @@ CESTER_TEST(test_name, gte_latency_tests,                                  \
     irq_restore(saved_sr);                                                 \
     report_sweep(label, &baseline, &sanity_pre, results);                  \
     cester_assert_true(!results_equal(&baseline, &sanity_pre));            \
+    cester_assert_true(results_equal(&baseline, &results[MAX_N]));         \
 )
 
 #define MAKE_CTRL_TEST(test_name, scene_setup, op_imm, dst_reg, canary, label) \
@@ -404,4 +404,5 @@ CESTER_TEST(test_name, gte_latency_tests,                                  \
     irq_restore(saved_sr);                                                 \
     report_sweep(label, &baseline, &sanity_pre, results);                  \
     cester_assert_true(!results_equal(&baseline, &sanity_pre));            \
+    cester_assert_true(results_equal(&baseline, &results[MAX_N]));         \
 )

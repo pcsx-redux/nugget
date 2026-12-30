@@ -90,6 +90,9 @@ static const uint8_t* s_fileBase = NULL;
 static uint32_t s_fileSize = 0;
 static const uint32_t* s_stream = NULL;
 static const uint32_t* s_loopPoint = NULL;
+// Where a file without an order table, played as one flat stream, ends. Patterns have an end packet.
+#define NO_STREAM_END ((const uint32_t*)0xffffffff)
+static const uint32_t* s_streamEnd = NO_STREAM_END;
 static uint32_t s_waitRemaining = 0;
 // Words of a register write packet left after an inline wait, applied once the wait is over
 static const uint32_t* s_regTail = NULL;
@@ -127,6 +130,8 @@ static unsigned s_macroCount = 0;
 
 // Tick rate in 16.16 fixed-point Hz
 static uint32_t s_tickRateFP = 50 << 16;  // default 50 Hz
+// Payload of the tick rate packet the song starts at, or NULL
+static const uint32_t* s_startRate = NULL;
 
 // Reapplies the current master volume so it survives load/silence cycles (SPUInit is called
 // by both loadInternal() and SPD_Silence()); SPD_SetMasterVolume persists through these.
@@ -310,12 +315,6 @@ static void parsePackets(const uint8_t* base, uint32_t size, int skipSamples) {
                 }
                 break;
 
-            case PKT_TICK_RATE:
-                if (len >= 1) {
-                    s_tickRateFP = payload[0];
-                }
-                break;
-
             case PKT_VOICE_COUNT:
                 if (len >= 1) {
                     SPD_VoiceCount = payload[0];
@@ -364,6 +363,36 @@ static int loadOrderTable(unsigned subsong) {
     return 1;
 }
 
+// Find the rate the song starts at: the last one outside of the pattern streams, wherever it is in
+// the file, as the ones inside are only for when they are played. Without any, the first one inside.
+static void findStartRate() {
+    const uint32_t* ptr = (const uint32_t*)(s_fileBase + 16);
+    const uint32_t* end = (const uint32_t*)(s_fileBase + s_fileSize);
+    uint32_t lastEnd = 0;  // offset of the last end of pattern so far
+    s_startRate = NULL;
+    while (ptr < end) {
+        uint32_t header = readPacketHeader(ptr);
+        uint32_t len = packetLength(header);
+        uint32_t offset = (const uint8_t*)ptr - s_fileBase;
+        if (packetType(header) == PKT_END_PATTERN) {
+            lastEnd = offset;
+        } else if (packetType(header) == PKT_TICK_RATE && len >= 1) {
+            // Without an order table, the whole file is the stream.
+            int inside = s_orderTableCount == 0;
+            for (unsigned i = 0; i < SPD_PatternCount; i++) {
+                if (s_patternOffsets[i] > lastEnd && s_patternOffsets[i] <= offset) inside = 1;
+            }
+            if (!inside || s_startRate == NULL) s_startRate = ptr + 1;
+        }
+        ptr = ptr + 1 + len;
+    }
+}
+
+static void resetTickRate() {
+    s_tickRateFP = s_startRate ? s_startRate[0] : 50 << 16;
+    updateHblanks();
+}
+
 static unsigned loadInternal(const void* data, uint32_t size,
                              const void* sampleData, uint32_t sampleSize) {
     if (!SPD_Check(data, size)) return 0;
@@ -374,6 +403,7 @@ static unsigned loadInternal(const void* data, uint32_t size,
     s_fileSize = size;
     s_stream = NULL;
     s_loopPoint = NULL;
+    s_streamEnd = NO_STREAM_END;
     s_waitRemaining = 0;
     s_regTailCount = 0;
     SPD_VoiceCount = 24;
@@ -388,7 +418,6 @@ static unsigned loadInternal(const void* data, uint32_t size,
     s_orderTableCount = 0;
     s_subsongTable = NULL;
     SPD_SubsongCount = 0;
-    s_tickRateFP = 50 << 16;
     s_macroCount = 0;
 
     if (sampleData && sampleSize > 16) {
@@ -411,7 +440,8 @@ static unsigned loadInternal(const void* data, uint32_t size,
     SPUUnMute();
 
     // Calculate hblank timing
-    updateHblanks();
+    findStartRate();
+    resetTickRate();
 
     SPD_SubsongCount = s_subsongTable ? packetLength(*s_subsongTable) : s_orderTableCount;
     // A subsong table pointing subsong 0 at an order table the file lacks makes the file invalid.
@@ -425,6 +455,12 @@ static unsigned loadInternal(const void* data, uint32_t size,
         if (patIdx < SPD_PatternCount) {
             s_stream = (const uint32_t*)(s_fileBase + s_patternOffsets[patIdx]);
         }
+    }
+
+    // Without one, the whole file is the stream
+    if (SPD_SubsongCount == 0) {
+        s_stream = (const uint32_t*)(s_fileBase + 16);
+        s_streamEnd = (const uint32_t*)(s_fileBase + size);
     }
 
     return SPD_VoiceCount;
@@ -454,6 +490,7 @@ void SPD_Seek(unsigned order) {
 
 void SPD_SelectSubsong(unsigned subsong) {
     if (!loadOrderTable(subsong)) return;
+    resetTickRate();
     SPD_ChangeOrderNextTick = 0;
     s_stream = NULL;
     s_loopPoint = NULL;
@@ -512,6 +549,10 @@ void SPD_Poll() {
     // the song has, without a wait, means a loop that never waits: stop rather than spin.
     unsigned ordersWalked = 0;
     while (1) {
+        if (s_stream >= s_streamEnd) {
+            s_stream = NULL;
+            return;
+        }
         uint32_t header = readPacketHeader(s_stream);
         uint8_t type = packetType(header);
         uint32_t len = packetLength(header);
@@ -574,9 +615,11 @@ void SPD_Poll() {
 }
 
 void SPD_SetMasterVolume(uint32_t volume) {
+    // The register takes more as a negative volume, or as a sweep.
+    if (volume > 0x3fff) volume = 0x3fff;
     s_masterVolume = volume;
-    SPU_VOL_MAIN_LEFT = (int16_t)volume;
-    SPU_VOL_MAIN_RIGHT = (int16_t)volume;
+    SPU_VOL_MAIN_LEFT = volume;
+    SPU_VOL_MAIN_RIGHT = volume;
 }
 
 void SPD_PlaySoundEffect(unsigned voice, unsigned sampleID, uint16_t pitch, int16_t volume) {
@@ -616,4 +659,6 @@ void SPD_Silence() {
     s_stream = NULL;
     s_waitRemaining = 0;
     s_regTailCount = 0;
+    // The song and its samples are still loaded, and SPD_Seek starts it again.
+    SPUUnMute();
 }

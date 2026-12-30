@@ -72,6 +72,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
+      actions: read
       contents: read
       issues: write
       statuses: write
@@ -157,8 +158,13 @@ jobs:
           script: |
             const fs = require('fs');
             let summary = { state: 'error', description: 'INFRASTRUCTURE: the farm run did not produce results' };
-            if (`${{ job.status }}` === 'cancelled') summary.description = 'cancelled: superseded by a newer push';
+            if (`${{ job.status }}` === 'cancelled') summary.description = 'cancelled: out of time, or a newer run took over';
             else if (fs.existsSync('hwfarm-results.json')) summary = JSON.parse(fs.readFileSync('hwfarm-results.json')).summary;
             await github.rest.repos.createCommitStatus({ ...context.repo, sha: context.sha,
               context: 'hwfarm/ps1', state: summary.state, description: summary.description,
               target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}` });
+            // A refusal has its own issue, above. A cancelled run says nothing about the farm.
+            if (context.ref === 'refs/heads/main' && `${{ steps.farm.outputs.code }}` !== '2' && `${{ job.status }}` !== 'cancelled') {
+              const { reportOutage } = require('./.github/scripts/hwfarm.js');
+              console.log('outage issue:', await reportOutage({ github, context, summary }));
+            }

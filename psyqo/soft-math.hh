@@ -37,11 +37,25 @@ SOFTWARE.
 
 namespace psyqo {
 
+/**
+ * @brief Vector and matrix operations on the CPU.
+ *
+ * @details Except for `squareRoot` of an integer, none of this uses the GTE.
+ * `GteMath` has faster versions of some of these, which change registers of the
+ * GTE. Nothing checks for overflow.
+ */
 namespace SoftMath {
 
+/**
+ * @brief The axis of a rotation.
+ */
 enum class Axis { X, Y, Z };
 /**
  * @brief Generate a rotation matrix for a given angle and axis.
+ * @details With s and c the sine and the cosine of the angle, the rows are:
+ * - around X: (1, 0, 0), (0, c, s), (0, -s, c)
+ * - around Y: (c, 0, -s), (0, 1, 0), (s, 0, c)
+ * - around Z: (c, s, 0), (-s, c, 0), (0, 0, 1)
  * @param m The matrix to store the result in.
  * @param t The angle to rotate by.
  * @param a The axis to rotate around.
@@ -70,6 +84,9 @@ void generateRotationMatrix33(Matrix33 *m, Angle t, Axis a, const Trig<> &trig);
 /**
  * @brief Multiply two 3x3 matrices.
  *
+ * @details The result is m2 * m1. Applied to a vector, it does what `m1` does,
+ * then what `m2` does.
+ *
  * @param m1 The first matrix.
  * @param m2 The second matrix.
  * @param out The matrix to store the result in. May be the same as m1 or m2.
@@ -84,6 +101,9 @@ void multiplyMatrix33(const Matrix33 &m1, const Matrix33 &m2, Matrix33 *out);
 /**
  * @brief Multiply two 3x3 matrices.
  *
+ * @details The result is m2 * m1. Applied to a vector, it does what `m1` does,
+ * then what `m2` does.
+ *
  * @param m1 The first matrix.
  * @param m2 The second matrix.
  * @return Matrix33 The result of the multiplication.
@@ -95,7 +115,7 @@ void multiplyMatrix33(const Matrix33 &m1, const Matrix33 &m2, Matrix33 *out);
 }
 
 /**
- * @brief Scale a 3x3 matrix by a scalar.
+ * @brief Scale a 3x3 matrix by a scalar, in place.
  *
  * @param m The matrix to scale.
  * @param s The scalar to scale by.
@@ -225,6 +245,10 @@ template <std::unsigned_integral U>
  * @brief Computes the inverse square root of a fixed point number, given an
  * approximative hint.
  *
+ * @details This does four steps of Newton's method, and does not test whether
+ * they converged. For `x` below 1.0, a hint too far from the result gives a wrong
+ * one. From 1.0 up, a bad hint gets replaced.
+ *
  * @param x The number to compute the inverse square root of.
  * @param y The approximative hint of the result.
  * @return psyqo::FixedPoint<> The inverse square root.
@@ -235,7 +259,7 @@ template <std::unsigned_integral U>
  * @brief Computes the inverse square root of a fixed point number.
  *
  * @param x The number to compute the inverse square root of.
- * @return psyqo::FixedPoint<> The inverse square root.
+ * @return psyqo::FixedPoint<> The inverse square root, or 0 if x is not positive.
  */
 [[nodiscard]] FixedPoint<> inverseSquareRoot(FixedPoint<> x);
 
@@ -251,14 +275,19 @@ template <std::unsigned_integral U>
 }
 
 /**
- * @brief Normalizes a 3D vector.
+ * @brief Normalizes a 3D vector, in place.
+ *
+ * @details A vector whose length rounds to 0 is left as it is.
  *
  * @param v The vector to normalize.
  */
 void normalizeVec3(Vec3 *v);
 
 /**
- * @brief Normalizes a 3D vector, using a faster but less accurate algorithm.
+ * @brief Normalizes a 3D vector in place, using a faster but less accurate
+ * algorithm.
+ *
+ * @details A vector whose squared length rounds to 0 is left as it is.
  *
  * @param v The vector to normalize.
  */
@@ -267,8 +296,10 @@ void fastNormalizeVec3(Vec3 *v);
 /**
  * @brief Projects a 3D point onto a 2D plane.
  *
- * @param v The vector to project.
- * @param h The height of the plane.
+ * @details The result is (x * h / z, y * h / z).
+ *
+ * @param v The vector to project. Its z must not be 0, which is not checked.
+ * @param h The distance from the origin to the plane.
  * @param out The vector to store the result in.
  */
 void project(const Vec3 *v, FixedPoint<> h, Vec2 *out);

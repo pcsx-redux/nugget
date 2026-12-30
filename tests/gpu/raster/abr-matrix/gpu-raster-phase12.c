@@ -24,13 +24,13 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 12.
+// PS1 GPU rasterizer edge-behavior characterization suite: abr-matrix.
 //
-// ABR (semi-transparency) mode matrix. Phase-8 verified the texel-
+// ABR (semi-transparency) mode matrix. quad-flat verified the texel-
 // mask GATING on textured semi-trans (where bit-15 of the sampled
-// texel decides whether to blend); phase-10 verified that lines
-// don't carry the gate. Neither phase characterized the actual
-// blend MATH. Phase-12 fills that gap.
+// texel decides whether to blend); lines verified that lines
+// don't carry the gate. Neither test characterized the actual
+// blend MATH. This test fills that gap.
 //
 // Coverage:
 //
@@ -101,12 +101,12 @@ CESTER_BEFORE_ALL(gpu_raster_phase12,
     IREG = 0;
     rasterFullReset();
 
-    /* Phase-12 uses a custom 4-bit CLUT with bit-15 SET on every
+    /* This test uses a custom 4-bit CLUT with bit-15 SET on every
        entry. Upload that AFTER the base fixtures so it overrides the
        standard CLUT4 in the same VRAM slot. The 8-bit and 15-bit
        fixtures don't carry mask bits anywhere, so for ABR_TEX_MASKED
        at those depths we'd need separate masked fixtures - skipped
-       for this phase (the 4-bit CLUT path is enough to verify the
+       for this test (the 4-bit CLUT path is enough to verify the
        gate-fires-then-blend code path). */
     uploadAllTextureFixtures();
     uploadClut4Masked();

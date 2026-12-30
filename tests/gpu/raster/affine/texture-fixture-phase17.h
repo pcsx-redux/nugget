@@ -26,10 +26,10 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-17 dedicated 15-bit signature texture for affine UV characterization.
+// Dedicated 15-bit signature texture for affine UV characterization.
 //
 // Lives in its own texpage cell at (tx=11, ty=0) -> VRAM base (704, 0),
-// disjoint from the phase-4 TEX4/TEX8/TEX15 fixtures. The 32x32 texture
+// disjoint from the texture-basic TEX4/TEX8/TEX15 fixtures. The 32x32 texture
 // encodes texel(u, v) = vram555(u & 31, v & 31, ((u + v) & 31) | 1) so:
 //
 //   - Red channel = u (5-bit, unique for u in [0, 32)).
@@ -42,13 +42,13 @@ SOFTWARE.
 //       sampled by masking the red and green channels.
 //   (b) No texel is 0x0000. Bit 0 of the blue channel is forced set so
 //       even (u=0, v=0) renders. PSX hardware treats texel 0x0000 as
-//       transparent (canonical rule, verified in phase-4 - see
+//       transparent (canonical rule, verified in texture-basic - see
 //       tex15_pixel_0_0_transparent). Forcing bit 0 of blue prevents
 //       any probe from accidentally landing on the transparent cell.
 //
-// Why a new cell instead of extending TEX15: keeps phase-4/phase-8
-// fixtures untouched. The TEX15 fixture (phase-4) is 64-wide x 16-tall
-// at (tx=10, ty=0); phase-17 probes need up to v=31 so a fresh cell with
+// Why a new cell instead of extending TEX15: keeps texture-basic/quad-flat
+// fixtures untouched. The TEX15 fixture (texture-basic) is 64-wide x 16-tall
+// at (tx=10, ty=0); this test probes need up to v=31 so a fresh cell with
 // the right footprint was simpler than trying to merge.
 
 #include "raster-helpers.h"
@@ -96,7 +96,7 @@ static inline void uploadTex17(void) {
 }
 
 // Quiet pixel-equality assertion. Mirrors ASSERT_PIXEL_EQ from
-// raster-helpers.h but does NOT emit the OBS log line - phase-17
+// raster-helpers.h but does NOT emit the OBS log line - this test
 // onward relies on cester's existing FAIL output for hardware-truth
 // capture instead of a parallel printf channel.
 #define PHASE17_ASSERT_PIXEL_EQ(expected, x_, y_)                            \

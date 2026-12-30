@@ -47,7 +47,10 @@ $(TARGET).rom: rom.s $(TARGET).ps-exe
 	$(PREFIX)-ld -EL -Ttext=0x1f000000 -e 0x1f000000 -o $(TARGET).rom.elf rom.o
 	$(PREFIX)-objcopy -O binary -j .text $(TARGET).rom.elf $@
 
+# The sub-make writes the .bin along with the .elf. The recipe, though it does
+# nothing, is what has make look at the .bin's new time.
 $(CORE)/monitor-core.bin: $(CORE)/monitor-core.elf
+	@:
 monitor-core-syms.elf: $(CORE)/monitor-core.elf
 	$(PREFIX)-objcopy --wildcard --strip-symbol="__nugget_bios_*" $(CORE)/monitor-core.elf $@
 $(CORE)/monitor-core.elf: export CPPFLAGS := $(CORE_CPPFLAGS)

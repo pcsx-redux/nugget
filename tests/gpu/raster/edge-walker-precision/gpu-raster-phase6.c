@@ -24,13 +24,12 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 6.
+// PS1 GPU rasterizer edge-behavior characterization suite: edge-walker-precision.
 //
-// Edge-walker integer-division precision oracle. Probes configurations
-// where soft.cc's `m_deltaRightX = ((v2->x - v1->x) << 16) / height`
-// truncation lands at integer-rightX boundary rows, plus integer-
-// shifted variants of the same shape. Refactor-unblocking - the
-// Phase 4 thread flagged this precision question and needs the oracle.
+// Edge-walker integer-division precision. Probes configurations where a
+// 16.16 right-edge step, ((v2->x - v1->x) << 16) / height, truncates at rows
+// where the exact right edge is an integer, plus integer-shifted variants of
+// the same shape.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"

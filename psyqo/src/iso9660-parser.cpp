@@ -65,6 +65,14 @@ void psyqo::ISO9660Parser::initialize(eastl::function<void(bool success)> callba
     });
 }
 
+// For a coroutine that was destroyed while it waited. The read in progress goes on, and the parser
+// stays busy until it is over, but the path, the entry and what the visitor captured may be gone.
+void psyqo::ISO9660Parser::abandon() {
+    m_callback = [](bool) {};
+    m_path = "?";  // No file has this name, so the entry is not written.
+    if (m_walkVisitor) m_walkVisitor = [](eastl::string_view, const DirEntry&) { return true; };
+}
+
 psyqo::TaskQueue::Task psyqo::ISO9660Parser::scheduleInitialize() {
     return TaskQueue::Task([this](auto task) { initialize([task](bool success) { task->complete(success); }); });
 }
@@ -123,10 +131,10 @@ void psyqo::ISO9660Parser::getDirentry(eastl::string_view path, DirEntry* entry,
 }
 
 psyqo::TaskQueue::Task psyqo::ISO9660Parser::scheduleGetDirentry(eastl::string_view path, DirEntry* entry) {
-    m_path = path;
-    m_dirEntry = entry;
-    return TaskQueue::Task(
-        [this](auto task) { getDirentry(m_path, m_dirEntry, [task](bool success) { task->complete(success); }); });
+    // In the task and not in the parser, which can have several lookups scheduled.
+    return TaskQueue::Task([this, path, entry](auto task) {
+        getDirentry(path, entry, [task](bool success) { task->complete(success); });
+    });
 }
 
 psyqo::TaskQueue::Task psyqo::ISO9660Parser::scheduleReadRequest(const ReadRequest* request) {

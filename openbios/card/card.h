@@ -37,19 +37,21 @@ int buReadTOC(int deviceId);
 void buLowLevelOpError1();
 void buLowLevelOpError2();
 void buLowLevelOpError3();
+void buLowLevelOpError4();
+int cardWriteTest(int deviceId);
 
 int dev_bu_open(struct File *file, const char *filename, int mode);
 int dev_bu_close(struct File *file);
 int dev_bu_read(struct File *file, void *buffer, int size);
 int dev_bu_write(struct File *file, void *buffer, int size);
 int dev_bu_erase(struct File *file, const char *path);
-void dev_bu_undelete();
+int dev_bu_undelete(struct File *file, const char *path);
 struct DirEntry *dev_bu_firstFile(struct File *file, const char *filename, struct DirEntry *entry);
 struct DirEntry *dev_bu_nextFile(struct File *file, struct DirEntry *entry);
 int dev_bu_format(struct File *file);
 int dev_bu_rename(struct File *file, const char *oldName, struct File *unused, const char *newName);
-void dev_bu_deinit();
 
+extern int g_buOpFirstSector[2];
 extern int g_buOpSectorStart[2];
 extern int g_buOpSectorCount[2];
 extern int g_buOpActualSector[2];

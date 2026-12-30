@@ -46,7 +46,8 @@ TEST_CASE("IMask can be saved and restored", "[hwregs]") {
     uint32_t restored = CPU::IMask;
     Kernel::fastLeaveCriticalSection();
     REQUIRE((written & 0x7ff) == 8u);
-    REQUIRE(restored == saved);
+    // The upper half is not driven on a console.
+    REQUIRE((restored & 0x7ff) == (saved & 0x7ff));
 }
 
 TEST_CASE("hardware register index counts registers", "[hwregs]") {

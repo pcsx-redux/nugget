@@ -57,6 +57,10 @@ static_assert(sizeof(FlushCache) == sizeof(uint32_t), "FlushCache is not 32 bits
  * `rect` member with the color specified by the `Color` argument of the
  * constructor or the `setColor` method.
  *
+ * The horizontal position and the width are in steps of 16 pixels. The color is cut
+ * to 15 bits, and the mask bit is set to 0, whatever the mask settings are. A width
+ * of 1024 or a height of 512 counts as 0, and draws nothing.
+ *
  * This primitive will ignore the current scissor, so it's not a good idea
  * to use it directly. It'll be used properly by the various GPU clear commands.
  */

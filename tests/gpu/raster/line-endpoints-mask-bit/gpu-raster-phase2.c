@@ -24,18 +24,15 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 2.
+// PS1 GPU rasterizer edge-behavior characterization suite: line-endpoints-mask-bit.
 //
-// Phase 2 binary covers:
+// This binary covers:
 //   - line-endpoints.c        Bresenham line endpoint convention.
 //   - mask-bit.c              Set-mask / check-mask interactions.
-//   - texture-window.c        Textured triangles at 4/8/15 bit depths
-//                             (scaffolding only initially; full suite
-//                             follows phase-1 hardware capture).
 //
-// Shares raster-helpers.h with phase-1 via -I../common.
+// Shares raster-helpers.h with edges-clipping via -I../common.
 // Expected values live in raster-expected-phase2.h locally because they
-// describe phase-2-specific test cases.
+// describe the test cases.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"
@@ -77,11 +74,6 @@ CESTER_AFTER_ALL(gpu_raster_phase2,
     if (s_interruptsWereEnabled) leaveCriticalSection();
 )
 
-// Phase 2 suites.
+// Suites.
 #include "line-endpoints.c"
 #include "mask-bit.c"
-
-// texture-window.c deferred until phase-1 hardware capture lands and the
-// texpage + CLUT upload scaffolding is designed - the surface for those
-// tests deserves its own design pass.
-// #include "texture-window.c"

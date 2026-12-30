@@ -32,10 +32,7 @@ SOFTWARE.
 //          back at the bottom of VRAM.
 //   CLIP - the rows past 1023 are dropped (or the transfer stops).
 //
-// pcsx-redux currently CLIPS (the VRAM transfer commands clip against the
-// 1024-row physical buffer). This probe is meant to be run on a 2MB-modded
-// retail console with the upper-bank gate (GP1(09h).1) open to settle which
-// one the silicon actually does. It only issues writes (GP0 0xA0 upload and
+// A System 573 wraps. The upper-bank gate (GP1(09h).0) is open. The test only issues writes (GP0 0xA0 upload and
 // GP0 0x80 VRAM-to-VRAM copy) plus single-row readbacks, so there is no
 // readback stall risk on either outcome.
 //

@@ -51,11 +51,16 @@ class OrderingTableBase {
  * table. Since the PS1 GPU doesn't have any depth buffer, the ordering table is
  * used to roughly sort the fragments by their Z value. Each fragment is assigned
  * a "bucket" based on its Z value. The fragments inside a bucket are NOT sorted.
+ * The bucket with the highest Z value is drawn first, and within a bucket the
+ * fragment which was inserted last is drawn first.
  * The `GPU` class `chain` function can be used to schedule an ordering table
  * to be sent to the GPU.
  *
  * @tparam N The number of buckets in the ordering table. The larger the number,
- * the more precise the sorting will be, but the more memory will be used.
+ * the more precise the sorting will be, but the more memory will be used: 4
+ * bytes per bucket, and 4 more.
+ * @tparam safety Whether `insert` clamps the Z values. With `Safe::No`, a value
+ * outside of the range writes outside of the table.
  */
 template <size_t N = 4096, Safe safety = Safe::Yes>
 class OrderingTable : public OrderingTableBase {
@@ -123,10 +128,18 @@ class OrderingTable : public OrderingTableBase {
  * known at runtime, for example when it comes from loaded data. It does not own
  * its storage: the caller provides `buckets + 1` entries, which must outlive the
  * table and every frame the GPU reads it in. Schedule it with `GPU::chain`.
+ *
+ * @tparam safety Whether to check the storage, and to clamp the Z values.
  */
 template <Safe safety = Safe::Yes>
 class DynamicOrderingTable : public OrderingTableBase {
   public:
+    /**
+     * @brief Sets the table up on the given storage, and clears it.
+     *
+     * @param storage At least `buckets + 1` entries.
+     * @param buckets The number of buckets.
+     */
     DynamicOrderingTable(psyqo::Fragments::ChainEntry* storage, size_t buckets) : m_table(storage), m_size(buckets) {
         if constexpr (safety == Safe::Yes) {
             psyqo::Kernel::assert(storage && buckets > 0,
@@ -134,10 +147,17 @@ class DynamicOrderingTable : public OrderingTableBase {
         }
         clear();
     }
+
+    /**
+     * @brief Clears the ordering table, as `OrderingTable::clear`.
+     */
     void clear() { OrderingTableBase::clear(m_table, m_size); }
 
     /**
      * @brief Inserts a fragment into the ordering table, as `OrderingTable::insert`.
+     *
+     * @param frag The fragment to insert.
+     * @param z The Z value of the fragment.
      */
     template <Fragment Frag>
     void insert(Frag& frag, int32_t z) {
@@ -155,6 +175,10 @@ class DynamicOrderingTable : public OrderingTableBase {
         table[z].head = reinterpret_cast<uint32_t>(&frag) & 0xffffff;
 #endif
     }
+
+    /**
+     * @brief The number of buckets.
+     */
     size_t size() const { return m_size; }
 
     // NOTE: can't use from other classes (PCGPU) otherwise

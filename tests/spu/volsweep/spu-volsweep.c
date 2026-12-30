@@ -3,8 +3,7 @@
  * through the per-voice current-volume register VOLXL (1F801E00h+N*4).
  *
  * psx-spx documents the sweep field layout (mode, direction, phase, shift,
- * step) but marks the negative-phase behaviour "not yet tested". pcsx-redux
- * collapses sweep to two constants applied instantly. This traces VOLXL once
+ * step) and both phases. This traces VOLXL once
  * per full SPUSTAT bit-11 period (512 output samples) for each case so the rate,
  * shape and end point can be read off silicon, and checks each trace against
  * an SCPH-1001 golden (exit 1 on any mismatch).

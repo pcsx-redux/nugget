@@ -351,7 +351,7 @@ CESTER_MAYBE_TEST(bit25FollowsBit28, readybits,
 )
 
 // With GP1(04h)=0 bit 25 stays 0, so the comparison can see a difference.
-CESTER_MAYBE_TEST(bitsDifferWithDmaOff, readybits,
+CESTER_TEST(bitsDifferWithDmaOff, readybits,
     cester_assert_int_gt(s_cmp[CMPS - 1].only28, COMMANDS);
     cester_assert_int_eq(0, s_cmp[CMPS - 1].only25);
 )

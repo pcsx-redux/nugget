@@ -12,8 +12,12 @@ cmake-build-*/
 *.dep
 *.o
 *.a
-html/
+/site-build/
+__pycache__/
 
 # xmake
 .xmake/
 build/
+
+# clangd
+.cache/

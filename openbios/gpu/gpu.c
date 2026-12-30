@@ -26,6 +26,7 @@ SOFTWARE.
 
 #include "openbios/gpu/gpu.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "common/hardware/dma.h"
@@ -37,7 +38,8 @@ static void GPU_timeout(char *function) {
     GPU_abort();
 }
 
-void GPU_dw(unsigned x, unsigned y, unsigned w, unsigned h, const void *src) {
+// Returns the end of what it sent, or 0 when that is nothing.
+const void *GPU_dw(unsigned x, unsigned y, unsigned w, unsigned h, const void *src) {
     uint32_t *ptr = (uint32_t *)src;
     int waitCounter = 0x100000;
     while ((GPU_STATUS & 0x04000000) == 0)
@@ -46,10 +48,14 @@ void GPU_dw(unsigned x, unsigned y, unsigned w, unsigned h, const void *src) {
     GPU_DATA = (y << 0x10) | (x & 0xffff);
     GPU_DATA = (h << 0x10) | (w & 0xffff);
     int amount = (w * h) / 2;
+    if (!amount) return NULL;
     while (amount--) GPU_DATA = *ptr++;
+    return ptr;
 }
 
-void GPU_mem2vram(unsigned x, unsigned y, unsigned w, unsigned h, const void *src) {
+// Returns the address of the GP0 port, as GPU_abort returns the one of GP1. That
+// is what the retail kernel leaves in v0.
+volatile uint32_t *GPU_mem2vram(unsigned x, unsigned y, unsigned w, unsigned h, const void *src) {
     GPU_sync();
     GPU_DATA = 0xa0000000;
     GPU_DATA = (y << 0x10) | (x & 0xffff);
@@ -59,6 +65,7 @@ void GPU_mem2vram(unsigned x, unsigned y, unsigned w, unsigned h, const void *sr
     DMA_CTRL[DMA_GPU].MADR = (uintptr_t)src;
     DMA_CTRL[DMA_GPU].BCR = ((((w * h) / 2) >> 4) << 16) | 0x10;
     DMA_CTRL[DMA_GPU].CHCR = 0x1000201;
+    return &GPU_DATA;
 }
 
 void GPU_send(uint32_t cmd) { GPU_STATUS = cmd; }
@@ -69,9 +76,10 @@ int GPU_cw(uint32_t cmd) {
     return ret;
 }
 
-void GPU_cwb(uint32_t *cmds, int count) {
+int GPU_cwb(uint32_t *cmds, int count) {
     GPU_sync();
     while (count--) GPU_DATA = *cmds++;
+    return 0;
 }
 
 void GPU_sendPackets(uint32_t *start) {
@@ -87,11 +95,12 @@ void GPU_sendPackets(uint32_t *start) {
     psxprintf("0x03\n");
 }
 
-void GPU_abort() {
+volatile uint32_t *GPU_abort() {
     DMA_CTRL[DMA_GPU].CHCR = 0x401;
     GPU_STATUS = 0x04000000;
     GPU_STATUS = 0x02000000;
     GPU_STATUS = 0x01000000;
+    return &GPU_STATUS;
 }
 
 uint32_t GPU_getStatus() { return GPU_STATUS; }

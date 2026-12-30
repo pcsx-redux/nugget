@@ -50,6 +50,7 @@ static __inline__ void clearZNRegisters() {
 #endif
 }
 
+void warmBoot();
 void setConfiguration(int eventsCount, int taskCount, void* stackBase);
 void getConfiguration(int* eventsCount, int* taskCount, void** stackBase);
 

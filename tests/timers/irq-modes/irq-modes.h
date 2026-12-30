@@ -88,9 +88,9 @@ static void startTimer(int n, uint16_t target, uint16_t mode) {
 static struct Seen runTimer(const char* name, int n, uint16_t target, uint16_t mode, uint32_t cycles) {
     startTimer(n, target, mode);
     struct Seen s = watchTimer(n, cycles);
-    ramsyscall_printf("OBS %s T%d mode=%02x irqs=%d targets=%d laps=%d low=%d high=%d other=%02x irqs-low=%d first=%d last=%d\n",
-                      name, n, mode, s.irqs, s.targets, s.laps, s.low, s.high, s.otherTimers, s.irqsLow, s.firstAt,
-                      s.lastAt);
+    ramsyscall_printf(
+        "OBS %s T%d mode=%02x irqs=%d targets=%d laps=%d low=%d high=%d other=%02x irqs-low=%d first=%d last=%d\n",
+        name, n, mode, s.irqs, s.targets, s.laps, s.low, s.high, s.otherTimers, s.irqsLow, s.firstAt, s.lastAt);
     return s;
 }
 
@@ -146,8 +146,8 @@ static uint16_t readAfter(int n, uint16_t target, uint16_t mode, int writeReg, u
     emit(0x03e00008); /* jr $ra */
     emit(0);
     syscall_flushCache();
-    uint32_t v = ((uint32_t (*)(volatile struct Counter*, uint32_t, uint32_t, uint32_t))s_code)(&COUNTERS[n], mode,
-                                                                                                value, target);
+    uint32_t v = ((uint32_t(*)(volatile struct Counter*, uint32_t, uint32_t, uint32_t))s_code)(&COUNTERS[n], mode,
+                                                                                               value, target);
     COUNTERS[n].mode = 0;
     return v;
 }

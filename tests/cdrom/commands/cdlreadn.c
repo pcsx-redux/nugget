@@ -724,7 +724,8 @@ CESTER_TEST(cdlReadN2xDMAOverread924, test_instances,
 )
 
 // Same, for an 800h byte sector: the bytes after it are expected to repeat the byte at [800h-8].
-// 00:02:15 carries A5h at 7F8h (create-test-iso.lua), so padding and zero fill differ.
+// That byte is 1Fh in the sector read here, LBA 100016, whatever license the disc carries: it
+// is in the pattern of create-test-iso.lua's EDC/ECC arms. So padding and zero fill differ.
 CESTER_TEST(cdlReadN2xDMAOverread800, test_instances,
     int resetDone = resetCDRom();
     if (!resetDone) {
@@ -738,7 +739,7 @@ CESTER_TEST(cdlReadN2xDMAOverread800, test_instances,
         return;
     }
 
-    int setLocDone = setLoc(0, 2, 0x15);
+    int setLocDone = setLoc(0x22, 0x15, 0x41);
     if (!setLocDone) {
         cester_assert_true(setLocDone);
         return;
@@ -795,7 +796,11 @@ CESTER_TEST(cdlReadN2xDMAOverread800, test_instances,
 
     cester_assert_uint_eq(3, cause1);
     cester_assert_uint_eq(1, cause2);
-    cester_assert_uint_eq(0xa5, sector[0x7f8]);
+    // The LBA, from the start of the same pattern: the drive is where the test wants it.
+    cester_assert_uint_eq(0xb0, sector[0]);
+    cester_assert_uint_eq(0x86, sector[1]);
+    cester_assert_uint_eq(0x01, sector[2]);
+    cester_assert_uint_eq(0x1f, sector[0x7f8]);
     uint8_t padding = sector[0x7f8];
     // The canary must differ from the padding byte, or a DMA that stops at the end passes.
     cester_assert_uint_ne(0x5a, padding);
@@ -1199,6 +1204,79 @@ CESTER_TEST(cdlReadN1xNextSectorAfterReadingWholeWithDataRequestHeld, test_insta
     cester_assert_uint_eq(0x18, ctrl1);
     cester_assert_uint_eq(0x18, ctrl2);
     ramsyscall_printf("ReadN, read %u bytes of sector 1 with BFRD held: ctrl after read 0x%02x, ctrl after sector 2 data ready 0x%02x\n", count, ctrl1, ctrl2);
+)
+
+CESTER_BODY(
+    // Starts reading at 00:02:16 and waits for the first sector. The causes are the ones that came.
+    static int firstSectorOfReadN(uint8_t causes[2]) {
+        uint8_t response[16];
+        if (!resetCDRom() || !setLoc(0, 2, 0x16)) return 0;
+        CDROM_REG0 = 0;
+        CDROM_REG1 = CDL_READN;
+        for (unsigned i = 0; i < 2; i++) {
+            waitCDRomIRQ();
+            causes[i] = ackCDRomCause();
+            readResponse(response);
+        }
+        return 1;
+    }
+
+    static void pauseReadN() {
+        uint8_t response[16];
+        CDROM_REG0 = 0;
+        CDROM_REG1 = CDL_PAUSE;
+        for (unsigned i = 0; i < 2; i++) {
+            waitCDRomIRQ();
+            ackCDRomCause();
+            readResponse(response);
+        }
+    }
+)
+
+// The request drops at the end of the sector, so writing BFRD again is a new one and the same sector
+// starts over. Writing it while the request is still set does nothing. Worms Armageddon (Europe)
+// asks for more after a whole sector, and waits for DRQSTS.
+CESTER_MAYBE_TEST(cdlReadN1xSameSectorAgain, test_instances,
+    uint8_t causes[2];
+    int started = firstSectorOfReadN(causes);
+    if (!started) {
+        cester_assert_true(started);
+        return;
+    }
+
+    CDROM_REG0 = 0;
+    CDROM_REG3 = 0x80;
+    initializeTime();
+    while (((CDROM_REG0 & 0x40) == 0) && (updateTime() < 10000));
+    uint8_t first[8];
+    for (unsigned i = 0; i < 2048; i++) {
+        uint8_t b = CDROM_REG2;
+        if (i < 8) first[i] = b;
+    }
+    uint8_t ctrl1 = CDROM_REG0 & ~3;
+
+    CDROM_REG3 = 0x80;
+    initializeTime();
+    while (((CDROM_REG0 & 0x40) == 0) && (updateTime() < 1000));
+    uint8_t ctrl2 = CDROM_REG0 & ~3;
+    uint8_t again[8];
+    for (unsigned i = 0; i < 4; i++) again[i] = CDROM_REG2;
+    CDROM_REG3 = 0x80;
+    for (unsigned i = 4; i < 8; i++) again[i] = CDROM_REG2;
+    CDROM_REG3 = 0;
+
+    pauseReadN();
+
+    cester_assert_uint_eq(3, causes[0]);
+    cester_assert_uint_eq(1, causes[1]);
+    cester_assert_uint_eq(0x18, ctrl1);
+    cester_assert_uint_eq(0x58, ctrl2);
+    // The volume descriptor: 01h, "CD001", 01h, 00h.
+    cester_assert_uint_eq(0x01, first[0]);
+    cester_assert_uint_eq('0', first[4]);
+    for (unsigned i = 0; i < 8; i++) cester_assert_uint_eq(first[i], again[i]);
+    ramsyscall_printf("ReadN, same sector again: ctrl 0x%02x then 0x%02x, %02x %02x %02x %02x, then %02x %02x %02x %02x\n",
+                      ctrl1, ctrl2, again[0], again[1], again[2], again[3], again[4], again[5], again[6], again[7]);
 )
 
 CESTER_TEST(cdlReadN1xNextSectorAfterReadingPartWithDataRequestHeld, test_instances,

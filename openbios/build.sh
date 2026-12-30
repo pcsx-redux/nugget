@@ -1,8 +1,3 @@
-#!/bin/bash
+#!/bin/sh
 
-ROOT=$(dirname $0)/../../..
-cd $ROOT
-ROOT=$(pwd)
-cd src/mips/openbios
-
-$ROOT/dockermake.sh all -j4
+cd "$(dirname "$0")" && ../dockermake.sh all -j4

@@ -25,7 +25,7 @@ SOFTWARE.
 
 /*
  * display-control-commands-gp1.md lists GP1(10h) index 08h on v2 GPUs as
- * "Unknown (Returns 00000000h) (lightgun? VRAM size set via GP1(09h)?)".
+ * "Unknown (Returns 00000000h, also with GP1(09h).0=1) (lightgun?)".
  * Before each read GPUREAD is primed with a known value through index 02h
  * (texture window, set by GP0(E2h)), so "returns nothing" (GPUREAD keeps the
  * primed value) and "returns 0" can be told apart. Index 08h and its mirror

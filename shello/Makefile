@@ -1,5 +1,9 @@
 TARGET = shello
 TYPE = ps-exe
+# ps1-packer, from PCSX-Redux: the one it builds when this directory is part of
+# its tree, or the one in PATH.
+PS1PACKER ?= $(or $(firstword $(wildcard ../../../ps1-packer ../../../ps1-packer.exe)),ps1-packer)
+
 
 SRCS = \
 crt0.s \
@@ -12,8 +16,23 @@ shello.cpp \
 sound.cpp \
 text.cpp \
 
+# The memory card manager and the music player. They do not fit in the 128 KB of a cart.
+ifneq ($(PACK_SHELL),true)
+SRCS += \
+carddirectory.cpp \
+cards.cpp \
+cardscene.cpp \
+cdplayer.cpp \
+playerscene.cpp \
+../psyqo/examples/cdda-waterfall/spectrum.cpp \
+../psyqo/examples/cdda-waterfall/spu-capture.cpp \
+tiles.cpp \
+
+CPPFLAGS += -DSHELLO_EXTRAS
+endif
+
 ifeq ($(TEST),true)
-CPPFLAGS = -Werror
+CPPFLAGS += -Werror
 endif
 CXXFLAGS = -std=c++20
 
@@ -36,7 +55,7 @@ blip.o: ../shell/blip.hit
 # The symbols are named after the C shell's, so openbios links either one.
 ifeq ($(PACK_SHELL),true)
 shello.bin: shello.ps-exe
-	../../../ps1-packer shello.ps-exe -tload 0x80030000 -raw -o shello.bin
+	$(PS1PACKER) shello.ps-exe -tload 0x80030000 -raw -o shello.bin
 else
 shello.bin: shello.elf
 	$(PREFIX)-objcopy -O binary -R .PSX_EXE_Header $< $@

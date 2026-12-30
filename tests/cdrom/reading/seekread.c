@@ -24,7 +24,7 @@ SOFTWARE.
 
 */
 
-// A read command sent while a SeekP is still running. Logs every interrupt
+// A read command sent while a SeekP or a SeekL is still running. Logs every interrupt
 // that follows, with the sector header for each data-ready one.
 
 // clang-format off
@@ -37,8 +37,9 @@ CESTER_BODY(
         uint8_t header[4];
     } SeekReadEvent;
 
-    static unsigned seekReadDuringSeekP(uint8_t readCommand, uint8_t fromS, uint8_t fromF, uint8_t toS,
-                                        uint8_t toF, SeekReadEvent events[8], uint32_t* ackTime) {
+    // With `resend`, Setloc and Setmode go between the seek and the read, as in Destruction Derby Raw.
+    static unsigned readDuringSeek(uint8_t seekCommand, uint8_t readCommand, int resend, uint8_t fromS, uint8_t fromF,
+                                   uint8_t toS, uint8_t toF, SeekReadEvent events[8], uint32_t* ackTime) {
         if (!resetCDRom()) return 0;
         if (!setMode(0x20)) return 0;
         if (!seekPTo(0, fromS, fromF)) return 0;
@@ -49,10 +50,14 @@ CESTER_BODY(
         initializeTime();
 
         CDROM_REG0 = 0;
-        CDROM_REG1 = CDL_SEEKP;
+        CDROM_REG1 = seekCommand;
         *ackTime = waitCDRomIRQ();
         ackCDRomCause();
         discardResponse();
+        if (resend) {
+            if (!setLoc(0, toS, toF)) return 0;
+            if (!setMode(0x20)) return 0;
+        }
 
         initializeTime();
         CDROM_REG0 = 0;
@@ -87,7 +92,7 @@ CESTER_BODY(
 
     static void printSeekReadEvents(const char* name, uint32_t ackTime, const SeekReadEvent* events,
                                     unsigned count) {
-        ramsyscall_printf("%s, seekP ack in %ius, %u events:", name, ackTime, count);
+        ramsyscall_printf("%s, seek ack in %ius, %u events:", name, ackTime, count);
         for (unsigned i = 0; i < count; i++) {
             const SeekReadEvent* e = &events[i];
             ramsyscall_printf(" [%ius int%u stat %02x", e->time, e->cause, e->status);
@@ -113,7 +118,7 @@ CESTER_BODY(
 CESTER_TEST(readNDuringSeekPFar, test_instances,
     SeekReadEvent events[8];
     uint32_t ackTime = 0;
-    unsigned count = seekReadDuringSeekP(CDL_READN, 0x02, 0x00, 0x04, 0x00, events, &ackTime);
+    unsigned count = readDuringSeek(CDL_SEEKP, CDL_READN, 0, 0x02, 0x00, 0x04, 0x00, events, &ackTime);
     printSeekReadEvents("ReadN during seekP 00:02:00 to 00:04:00", ackTime, events, count);
     cester_assert_true(firstDataHeaderIs(events, count, 0x04, 0x00));
 )
@@ -121,7 +126,31 @@ CESTER_TEST(readNDuringSeekPFar, test_instances,
 CESTER_TEST(readSDuringSeekPSamePlace, test_instances,
     SeekReadEvent events[8];
     uint32_t ackTime = 0;
-    unsigned count = seekReadDuringSeekP(CDL_READS, 0x02, 0x16, 0x02, 0x16, events, &ackTime);
+    unsigned count = readDuringSeek(CDL_SEEKP, CDL_READS, 0, 0x02, 0x16, 0x02, 0x16, events, &ackTime);
     printSeekReadEvents("ReadS during seekP 00:02:16 to 00:02:16", ackTime, events, count);
     cester_assert_true(firstDataHeaderIs(events, count, 0x02, 0x16));
+)
+
+CESTER_TEST(readNDuringSeekLFar, test_instances,
+    SeekReadEvent events[8];
+    uint32_t ackTime = 0;
+    unsigned count = readDuringSeek(CDL_SEEKL, CDL_READN, 0, 0x02, 0x00, 0x04, 0x00, events, &ackTime);
+    printSeekReadEvents("ReadN during seekL 00:02:00 to 00:04:00", ackTime, events, count);
+    cester_assert_true(firstDataHeaderIs(events, count, 0x04, 0x00));
+)
+
+CESTER_TEST(readSDuringSeekLSamePlace, test_instances,
+    SeekReadEvent events[8];
+    uint32_t ackTime = 0;
+    unsigned count = readDuringSeek(CDL_SEEKL, CDL_READS, 0, 0x02, 0x16, 0x02, 0x16, events, &ackTime);
+    printSeekReadEvents("ReadS during seekL 00:02:16 to 00:02:16", ackTime, events, count);
+    cester_assert_true(firstDataHeaderIs(events, count, 0x02, 0x16));
+)
+
+CESTER_TEST(readNDuringSeekLAfterSetlocAndSetmode, test_instances,
+    SeekReadEvent events[8];
+    uint32_t ackTime = 0;
+    unsigned count = readDuringSeek(CDL_SEEKL, CDL_READN, 1, 0x02, 0x00, 0x08, 0x68, events, &ackTime);
+    printSeekReadEvents("ReadN after Setloc and Setmode during seekL 00:02:00 to 00:08:68", ackTime, events, count);
+    cester_assert_true(firstDataHeaderIs(events, count, 0x08, 0x68));
 )

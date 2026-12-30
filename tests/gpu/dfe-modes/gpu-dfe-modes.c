@@ -34,16 +34,6 @@ SOFTWARE.
  * or an error.
  */
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include <stdint.h>
 
 #include "../common/gpu-readback.h"
@@ -375,9 +365,8 @@ CESTER_TEST(skip480iIsGlobal, dfemodes,
     assertNoSkip(CTL_480I_DFE1, 0x004e0400);
 )
 
-// PAL 480i skips rows the same way. Redux draws every row in PAL 480i, so
-// this is settled on silicon.
-CESTER_MAYBE_TEST(skip480iInPal, dfemodes,
+// PAL 480i skips rows the same way.
+CESTER_TEST(skip480iInPal, dfemodes,
     assertSkip(PAL_480I, 0x005e0000);
 )
 

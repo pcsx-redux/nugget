@@ -24,17 +24,15 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 5.
+// PS1 GPU rasterizer edge-behavior characterization suite: cross-primitive-mask.
 //
-// Phase 5 binary covers cross-primitive mask-bit behavior:
+// This binary covers cross-primitive mask-bit behavior:
 //   - cross-primitive-mask.c  set-mask + check-mask on rectangle,
 //                             line, textured rectangle, and textured
 //                             triangle at all three depths.
 //
-// Phases 1-2 only covered untextured triangles. The audit calls out
-// mask-bit semantics as embedded in pixel writers, which differ per
-// primitive type - so cross-primitive coverage matters for the
-// writer-policy refactor track.
+// line-endpoints-mask-bit covers flat triangles. Each primitive type may have
+// its own pixel writing code, so this test covers the others.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"

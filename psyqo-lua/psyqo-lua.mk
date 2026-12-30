@@ -1,5 +1,8 @@
 ifndef PSYQOLUADIR
 PSYQOLUADIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+ifneq ($(word 2,$(PSYQOLUADIR)),)
+$(error nugget cannot build in a path with a space: $(PSYQOLUADIR))
+endif
 
 LIBRARIES += $(PSYQOLUADIR)libpsyqo-lua.a $(PSYQOLUADIR)../third_party/psxlua/src/liblua.a
 
@@ -13,15 +16,15 @@ LDFLAGS += \
 
 include $(PSYQOLUADIR)../psyqo/psyqo.mk
 
-$(PSYQOLUADIR)libpsyqo-lua.a:
-	$(MAKE) -C $(PSYQOLUADIR) BUILD=$(BUILD) CPPFLAGS_$(BUILD)="$(CPPFLAGS_$(BUILD))" LDFLAGS_$(BUILD)="$(LDFLAGS_$(BUILD))"
+$(PSYQOLUADIR)libpsyqo-lua.a: FORCE
+	$(MAKE) -C $(PSYQOLUADIR) TARGET=psyqo-lua TYPE=library BINDIR= BUILD=$(BUILD) CPPFLAGS_$(BUILD)="$(CPPFLAGS_$(BUILD))" LDFLAGS_$(BUILD)="$(LDFLAGS_$(BUILD))"
 
-$(PSYQOLUADIR)../third_party/psxlua/src/liblua.a:
+$(PSYQOLUADIR)../third_party/psxlua/src/liblua.a: FORCE
 	$(MAKE) -C $(PSYQOLUADIR)../third_party/psxlua/ psx
 
 clean::
-	$(MAKE) -C $(PSYQOLUADIR) clean
+	$(MAKE) -C $(PSYQOLUADIR) TARGET=psyqo-lua TYPE=library BINDIR= clean
 	$(MAKE) -C $(PSYQOLUADIR)../third_party/psxlua/ clean
 
-.PHONY: clean $(PSYQOLUADIR)libpsyqo-lua.a $(PSYQOLUADIR)../third_party/psxlua/src/liblua.a
+.PHONY: clean FORCE
 endif

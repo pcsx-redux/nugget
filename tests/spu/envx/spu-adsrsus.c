@@ -1,27 +1,18 @@
 /*
- * What does silicon actually do for the sustain rates the suite gets wrong?
+ * ENVX traces of slow linear sustain.
  *
- * On hardware the bounded suite fails `adsr_sustain_up_linear` and
- * `adsr_sustain_down_linear`, and in both cases ONLY the final block - sustain
- * shift 16, step 0, linear, one in each direction. Every other block in both
- * tests passes, including shift 14 immediately above it. The failing asserts
- * use ASSERT_ENVX_NEAR, which is cester_assert_true underneath, so the log
- * prints the expression and never the value: the suite can say those envelopes
- * are wrong and cannot say what they are.
+ * The cases are those of `adsr_sustain_up_linear` and `adsr_sustain_down_linear`
+ * in ../spu at sustain shift 16, step 0, one in each direction. The assertions
+ * there print no values, so this dumps them. It replicates spu_adsr_capture -
+ * same drain with the release override, same bit-11 sampling cadence - and
+ * traces 32 ENVX values for four envelopes:
  *
- * This dumps them. It replicates spu_adsr_capture exactly - same drain with the
- * release override, same bit-11 sampling cadence - and traces 32 ENVX values
- * for four envelopes:
- *
- *   shift 14 up / down   CONTROLS. These PASS in the suite, so they must
- *                        reproduce their expected values here. If they do not,
- *                        this probe is not the harness and the shift-16 rows
- *                        below prove nothing about the suite.
- *   shift 16 up / down   the two that fail.
+ *   shift 14 up / down   controls. They must give the suite's expected values,
+ *                        or this probe does not match the suite.
+ *   shift 16 up / down   the slow rates.
  *
  * Expected values are printed beside the observed ones at the indices the suite
- * actually asserts, so a divergence is readable without cross-referencing the
- * test source. Everything is bounded.
+ * asserts. Everything is bounded.
  */
 
 #include <stdint.h>
@@ -172,7 +163,7 @@ int main() {
 
     const uint32_t base = ATTACK(0, 1, 0) | DECAY(0) | RELEASE(0, 1);
 
-    /* CONTROL: shift 14 up. Passes in the suite; must reproduce here. */
+    /* CONTROL: shift 14 up. */
     {
         static const int idx[] = {0, 1, 2, 4, 8, 12, 16, 20, 24, 28, 31};
         static const uint16_t exp[] = {0x1c00, 0x41b8, 0x4378, 0x46f8, 0x4df8, 0x54f8,
@@ -190,24 +181,24 @@ int main() {
         cmp("ctrl_down_sh14", idx, exp, 11, 2);
     }
 
-    /* FAILING: shift 16 up. */
+    /* Shift 16 up. */
     {
         static const int idx[] = {0, 1, 5, 10, 15, 20, 25, 31};
         static const uint16_t exp[] = {0x1c00, 0x4068, 0x4228, 0x4458, 0x4688, 0x48b8, 0x4ae8, 0x4d88};
-        dump("fail_up_sh16  ", base | SUSTAIN(0, 16, 15, 0, 0), 0);
-        cmp("fail_up_sh16  ", idx, exp, 8, 2);
+        dump("up_sh16       ", base | SUSTAIN(0, 16, 15, 0, 0), 0);
+        cmp("up_sh16       ", idx, exp, 8, 2);
     }
 
-    /* FAILING: shift 16 down. */
+    /* Shift 16 down. */
     {
         static const int idx[] = {0, 1, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30};
         static const uint16_t exp[] = {0x1c00, 0x3f85, 0x3e85, 0x3d05, 0x3b85, 0x3a05,
                                        0x3885, 0x3705, 0x3585, 0x3405, 0x3285, 0x3105};
-        dump("fail_down_sh16", base | SUSTAIN(0, 16, 15, 1, 0), 0);
-        cmp("fail_down_sh16", idx, exp, 12, 2);
+        dump("down_sh16     ", base | SUSTAIN(0, 16, 15, 1, 0), 0);
+        cmp("down_sh16     ", idx, exp, 12, 2);
     }
 
-    /* Repeat one failing case to separate a wrong expectation from jitter. */
+    /* Repeat one case to separate a wrong expectation from jitter. */
     {
         static const int idx[] = {0, 1, 5, 10, 15, 20, 25, 31};
         static const uint16_t exp[] = {0x1c00, 0x4068, 0x4228, 0x4458, 0x4688, 0x48b8, 0x4ae8, 0x4d88};

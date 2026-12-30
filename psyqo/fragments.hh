@@ -55,14 +55,6 @@ namespace psyqo {
 
 namespace Fragments {
 
-/**
- * @brief A fragment containing a single primitive.
- *
- * @details This fragment contains a single primitive. The primitive type
- * can be a compounded structure of multiple primitive types.
- * @tparam T The primitive type.
- */
-
 struct ChainEntryPS1;
 struct ChainEntryPC;
 
@@ -91,9 +83,22 @@ struct ChainEntryPS1 {
     void set(ChainEntryPS1 *next, unsigned size) { head = (size << 24) | (next->head & 0xffffff); }
 };
 
+/**
+ * @brief A fragment containing a single primitive.
+ *
+ * @details This fragment contains a single primitive. The primitive type
+ * can be a compounded structure of multiple primitive types.
+ * @tparam Prim The primitive type.
+ */
 template <Primitive Prim>
 struct SimpleFragment : ChainEntry {
     constexpr size_t maxSize() const { return 1; }
+
+    /**
+     * @brief Constructs the primitive in place.
+     *
+     * @param args The arguments of the constructor of the primitive.
+     */
     template <typename... Args>
     SimpleFragment(Args &&...args) : primitive(eastl::forward<Args>(args)...) {
 #ifndef PS1_PC_PORT
@@ -102,8 +107,12 @@ struct SimpleFragment : ChainEntry {
     }
     explicit SimpleFragment(const SimpleFragment &) = default;
     typedef Prim FragmentBaseType;
+
+    /**
+     * @brief The size of the payload, in 32-bit words.
+     */
     constexpr size_t getActualFragmentSize() const { return sizeof(Prim) / sizeof(uint32_t); }
-    Prim primitive;
+    Prim primitive;  ///< The primitive, to be changed freely until the fragment is sent.
 };
 
 /**
@@ -113,12 +122,15 @@ struct SimpleFragment : ChainEntry {
  * The `count` field needs to be updated to reflect the actual number
  * of primitives stored in the fragment's payload. The primitive type
  * can be a compounded structure of multiple primitive types.
- * @tparam T The primitive type.
+ * @tparam Prim The primitive type.
  * @tparam N The maximum number of primitives in the payload.
  */
 
 template <Primitive Prim, size_t N>
 struct FixedFragment : ChainEntry {
+    /**
+     * @brief The number of primitives there is room for.
+     */
     constexpr size_t maxSize() const { return N; }
     FixedFragment() {
 #ifndef PS1_PC_PORT
@@ -128,9 +140,14 @@ struct FixedFragment : ChainEntry {
     }
     explicit FixedFragment(const FixedFragment &) = default;
     typedef Prim FragmentBaseType;
+
+    /**
+     * @brief The size of the payload in use, in 32-bit words, according to
+     * `count`.
+     */
     size_t getActualFragmentSize() const { return (sizeof(Prim) * count) / sizeof(uint32_t); }
-    eastl::array<Prim, N> primitives;
-    unsigned count = N;
+    eastl::array<Prim, N> primitives;  ///< The primitives, sent in this order.
+    unsigned count = N;                ///< The number of primitives to send. Not checked.
 };
 
 /**
@@ -143,12 +160,15 @@ struct FixedFragment : ChainEntry {
  * actual number of primitives stored in the fragment's payload. The primitive
  * type can be a compounded structure of multiple primitive types.
  * @tparam P The prologue type.
- * @tparam T The primitive type.
+ * @tparam Prim The primitive type.
  * @tparam N The maximum number of primitives in the payload.
  */
 
 template <Primitive P, Primitive Prim, size_t N>
 struct FixedFragmentWithPrologue : ChainEntry {
+    /**
+     * @brief The number of primitives there is room for.
+     */
     constexpr size_t maxSize() const { return N; }
     FixedFragmentWithPrologue() {
 #ifndef PS1_PC_PORT
@@ -158,10 +178,15 @@ struct FixedFragmentWithPrologue : ChainEntry {
     }
     explicit FixedFragmentWithPrologue(const FixedFragmentWithPrologue &) = default;
     typedef Prim FragmentBaseType;
+
+    /**
+     * @brief The size of the payload in use, in 32-bit words, according to
+     * `count`. The prologue is included.
+     */
     size_t getActualFragmentSize() const { return (sizeof(P) + sizeof(Prim) * count) / sizeof(uint32_t); }
-    P prologue;
-    eastl::array<Prim, N> primitives;
-    unsigned count = N;
+    P prologue;                        ///< Sent before the primitives, also when `count` is 0.
+    eastl::array<Prim, N> primitives;  ///< The primitives, sent in this order.
+    unsigned count = N;                ///< The number of primitives to send. Not checked.
 };
 
 }  // namespace Fragments

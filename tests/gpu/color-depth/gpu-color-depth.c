@@ -29,16 +29,6 @@ SOFTWARE.
  * without dithering, and every pixel is compared.
  */
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include <stdint.h>
 
 #include "../common/gpu-readback.h"
@@ -178,7 +168,7 @@ CESTER_TEST(everySquareIsDrawn, colordepth,
     }
 )
 
-CESTER_MAYBE_TEST(linesAreDrawnAndDithered, colordepth,
+CESTER_TEST(linesAreDrawnAndDithered, colordepth,
     for (int k = 0; k < 6; k++) cester_assert_uint_eq((k == 2 || k == 3 ? 0x0886 : 0x0465), s_firstPx[k][4]);
     cester_assert_int_eq(1, (s_hash[0][4] != s_hash[2][4]));
 )

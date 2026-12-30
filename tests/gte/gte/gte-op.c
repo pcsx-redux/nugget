@@ -65,8 +65,8 @@ CESTER_TEST(op_asymmetric, gte_tests,
     cester_assert_int_eq(0, ir3);
 )
 
-// OP with overflow - large values that exceed 44-bit accumulator
-CESTER_TEST(op_overflow_flag, gte_tests,
+// OP with large equal values: the two products of each component cancel
+CESTER_TEST(op_equal_products_no_flag, gte_tests,
     cop2_putc(0, 0x00007fff);  // R11=0x7fff
     cop2_putc(2, 0x00007fff);  // R22=0x7fff
     cop2_putc(4, 0x7fff);      // R33=0x7fff
@@ -77,8 +77,7 @@ CESTER_TEST(op_overflow_flag, gte_tests,
     cop2_cmd(COP2_OP_CP(0, 0));  // sf=0, no shift -> large products
     uint32_t flag;
     flag = gte_read_flag();
-    ramsyscall_printf("OP overflow: FLAG=0x%08x\n", flag);
+    ramsyscall_printf("OP equal products: FLAG=0x%08x\n", flag);
     // With sf=0: MAC = 0x7fff*0x7fff - 0x7fff*0x7fff = 0 for all
-    // Actually this produces zero cross product since all components are equal
     cester_assert_uint_eq(0x00000000, flag);
 )

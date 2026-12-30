@@ -24,11 +24,11 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 7.
+// PS1 GPU rasterizer edge-behavior characterization suite: gouraud-color.
 //
 // Gouraud (per-vertex shaded) color precision oracle. The PS1 GPU
 // interpolates per-vertex colors using the same integer-truncation
-// accumulator pattern as the rightX edge walker phase-6 oracled. Phase-6
+// accumulator pattern as the rightX edge walker edge-walker-precision oracled. edge-walker-precision
 // found `m_deltaRightX = (v2->x - v1->x) << 16 / height` truncates per
 // row; the same shape recurs for R, G, B in `setupSectionsShade3` and
 // its `shl10idiv` per-row deltas, plus a separate horizontal per-pixel
@@ -51,9 +51,7 @@ SOFTWARE.
 //   GO*          Same canonical 8x8 triangle, six vertex orderings.
 //                Hardware should be order-independent.
 //
-// The deliverable is a complete HW_VERIFIED oracle for the soft-
-// renderer delta-precision refactor (paired with phase-6's xmax oracle
-// in the same fix family).
+// All expected values are from a console.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"

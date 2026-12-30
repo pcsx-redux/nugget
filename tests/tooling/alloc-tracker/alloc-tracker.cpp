@@ -38,7 +38,7 @@ allocation from somewhere else in the runtime shifts the baseline instead of
 failing the test.
 
 Run: pcsx-redux -no-ui -run -testmode -interpreter -debugger \
-       -bios src/mips/openbios/openbios.bin -loadexe alloc-tracker.ps-exe
+       -bios openbios/openbios.bin -loadexe alloc-tracker.ps-exe
 Exit code 0 means every check passed. Any other value is the number of the
 check that failed, so a failure names itself without needing the log.
 

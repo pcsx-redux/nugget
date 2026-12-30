@@ -29,6 +29,11 @@ SOFTWARE.
 void psyqo::OrderingTableBase::clear(psyqo::Fragments::ChainEntry* table, size_t size) {
     table[0].setEndMarker();
     for (size_t i = 1; i <= size; i++) {
+#ifdef PS1_PC_PORT
         table[i].set(&table[i - 1], 0);
+#else
+        // set() copies the link its argument holds, and this needs its address.
+        table[i].head = reinterpret_cast<uintptr_t>(&table[i - 1]) & 0xffffff;
+#endif
     }
 }

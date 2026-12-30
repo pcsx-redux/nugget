@@ -95,7 +95,8 @@ class Application {
     /**
      * @brief Get the current scene object.
      *
-     * @details Returns the top scene object on the stack.
+     * @details Returns the top scene object on the stack, or `nullptr` if the
+     * stack is empty.
      */
     Scene* getCurrentScene();
 

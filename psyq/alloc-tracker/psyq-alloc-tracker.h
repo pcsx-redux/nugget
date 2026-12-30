@@ -48,7 +48,7 @@ allocated cannot be completely released in free()" - so a family-1 program
 leaks by design and the tracker will show exactly that. It is not a defect in
 the tracker and it is worth looking at once.
 
-Add src/mips/psyq/alloc-tracker/psyq-alloc-tracker.c to your SRCS and call one
+Add psyq/alloc-tracker/psyq-alloc-tracker.c to your SRCS and call one
 of these once, EARLY - ideally before your InitHeap, so the tracker sees the
 arena being created and takes its bounds from the call rather than needing them
 supplied. Registering later works, but everything allocated beforehand is

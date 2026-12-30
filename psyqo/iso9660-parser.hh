@@ -54,9 +54,18 @@ class ISO9660Parser {
      * It's not necessarily complete at the moment.
      */
     struct DirEntry {
-        uint32_t LBA = 0;
-        uint32_t size = 0;
+        uint32_t LBA = 0;   ///< The first sector.
+        uint32_t size = 0;  ///< The size in bytes.
+
+        /**
+         * @brief The name on the disc, with the `;1` of files, cut to 14
+         * characters.
+         */
         eastl::fixed_string<char, 15, false> name;
+
+        /**
+         * @brief What the entry is. `INVALID` means that nothing was found.
+         */
         enum { INVALID, FILE, DIRECTORY, CURRENT_DIR, PARENT_DIR } type = INVALID;
     };
 
@@ -66,14 +75,14 @@ class ISO9660Parser {
      * @details This struct serves as a persistent storage for an asynchronous read
      * request. Its purpose is to be embedded outside of the parser, so it can
      * keep track of the current state of the request. IMPORTANT: The buffer
-     * pointer needs to hold at least enough sectors to hold the file. Even if the
-     * file size isn't a multiple of 2048, the buffer needs to be a multiple of
-     * 2048. The buffer is not owned by the parser, and it's the user's
-     * responsibility to ensure it's valid during the whole request.
+     * pointer needs to hold at least enough sectors to hold the file. The size of
+     * the buffer needs to be a multiple of 2048, even if that of the file isn't.
+     * The buffer is not owned by the parser, and it's the user's responsibility
+     * to ensure it's valid during the whole request.
      */
     struct ReadRequest {
-        struct DirEntry entry;
-        void* buffer = nullptr;
+        struct DirEntry entry;   ///< The file to read, as `getDirentry` fills it.
+        void* buffer = nullptr;  ///< Where to read it.
     };
 
     /**
@@ -94,15 +103,22 @@ class ISO9660Parser {
      * fails reading, or if the filesystem is not an ISO9660, the callback or task
      * will fail. It can be called multiple times, and has to be called when the user
      * changes the disc in the drive.
+     *
+     * @param callback Called with whether it worked.
      */
     void initialize(eastl::function<void(bool success)> callback);
     TaskQueue::Task scheduleInitialize();
     struct InitializeAwaiter {
         InitializeAwaiter(ISO9660Parser& parser) : m_parser(parser) {}
+        ~InitializeAwaiter() {
+            if (m_waiting) m_parser.abandon();
+        }
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
+            m_waiting = true;
             m_parser.initialize([handle, this](bool success) {
+                m_waiting = false;
                 m_success = success;
                 handle.resume();
             });
@@ -112,6 +128,7 @@ class ISO9660Parser {
       private:
         ISO9660Parser& m_parser;
         bool m_success;
+        bool m_waiting = false;
     };
     InitializeAwaiter initialize() { return InitializeAwaiter(*this); }
 
@@ -121,20 +138,32 @@ class ISO9660Parser {
      * @details This method looks up the directory entry for a given path. It will
      * fail if the CDRom device fails reading the disk, or if the parser hasn't been
      * initialized yet. If the directory entry is not found, the callback or task
-     * will still be successful, but the directory entry will be invalid.
+     * will still be successful, but the directory entry will be invalid. The path
+     * isn't copied, so its characters have to stay valid until the lookup is done.
+     * Several lookups can be scheduled on one parser, and a queue holding them can
+     * run more than once. The task allocates memory to hold its parameters.
      *
-     * @param[in] path The path to look for.
-     * @param[out] entry The DirEntry object to fill.
+     * @param[in] path The path to look for, with `/` between the names, and with
+     * the `;1` version suffix of files. The case matters.
+     * @param[out] entry The DirEntry object to fill. Has to stay valid until the
+     * lookup is done.
+     * @param[in] callback Called with whether the lookup worked, which it also
+     * did when nothing was found.
      */
     void getDirentry(eastl::string_view path, DirEntry* entry, eastl::function<void(bool success)> callback);
     TaskQueue::Task scheduleGetDirentry(eastl::string_view path, DirEntry* entry);
     struct GetDirentryAwaiter {
         GetDirentryAwaiter(ISO9660Parser& parser, eastl::string_view path, DirEntry* entry)
             : m_parser(parser), m_path(path), m_entry(entry) {}
+        ~GetDirentryAwaiter() {
+            if (m_waiting) m_parser.abandon();
+        }
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
+            m_waiting = true;
             m_parser.getDirentry(m_path, m_entry, [handle, this](bool success) {
+                m_waiting = false;
                 m_success = success;
                 handle.resume();
             });
@@ -146,6 +175,7 @@ class ISO9660Parser {
         eastl::string_view m_path;
         DirEntry* m_entry;
         bool m_success;
+        bool m_waiting = false;
     };
     GetDirentryAwaiter getDirentry(eastl::string_view path, DirEntry* entry) {
         return GetDirentryAwaiter(*this, path, entry);
@@ -167,6 +197,7 @@ class ISO9660Parser {
      *
      * @param[in] dir The directory to walk, as returned by getDirentry.
      * @param[in] visitor Called for each entry; returns true to stop the walk.
+     * @param[in] callback Called at the end, with whether it worked.
      */
     void walkDirectory(const DirEntry& dir,
                        eastl::function<bool(eastl::string_view name, const DirEntry& entry)> visitor,
@@ -177,10 +208,15 @@ class ISO9660Parser {
         WalkDirectoryAwaiter(ISO9660Parser& parser, const DirEntry& dir,
                              eastl::function<bool(eastl::string_view name, const DirEntry& entry)> visitor)
             : m_parser(parser), m_dir(dir), m_visitor(eastl::move(visitor)) {}
+        ~WalkDirectoryAwaiter() {
+            if (m_waiting) m_parser.abandon();
+        }
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
+            m_waiting = true;
             m_parser.walkDirectory(m_dir, eastl::move(m_visitor), [handle, this](bool success) {
+                m_waiting = false;
                 m_success = success;
                 handle.resume();
             });
@@ -192,6 +228,7 @@ class ISO9660Parser {
         DirEntry m_dir;
         eastl::function<bool(eastl::string_view name, const DirEntry& entry)> m_visitor;
         bool m_success;
+        bool m_waiting = false;
     };
     WalkDirectoryAwaiter walkDirectory(const DirEntry& dir,
                                        eastl::function<bool(eastl::string_view name, const DirEntry& entry)> visitor) {
@@ -208,7 +245,8 @@ class ISO9660Parser {
      * hold the whole file. This method is mainly a helper around the CDRom
      * device's `readSectors` method.
      *
-     * @param[in] request The request to fill.
+     * @param[in] request The request to process. It is read when the task runs,
+     * and has to stay valid until then.
      */
     TaskQueue::Task scheduleReadRequest(const ReadRequest* request);
 
@@ -218,7 +256,7 @@ class ISO9660Parser {
      * @details This method returns true if the parser was initialized successfully,
      * and false otherwise.
      *
-     * @return The root directory entry.
+     * @return Whether the parser is initialized.
      */
     bool initialized() { return m_initialized; }
 
@@ -235,6 +273,7 @@ class ISO9660Parser {
     void findDirEntry();
     void walkSector();
     void walkDone(bool success);
+    void abandon();
 
     uint8_t m_buffer[2048];
     eastl::function<void(bool success)> m_callback = nullptr;

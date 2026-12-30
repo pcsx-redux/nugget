@@ -384,6 +384,30 @@ local function _psxm_convert(raise, io, input, scale, smoothAngle, textureSize)
             input, clamped, scale)
     end
 
+    -- Self-consistency only, checked in object space where no handedness
+    -- question exists yet. On a sane export this fires on nothing. It comes
+    -- before the smoothing, which takes its normals from the winding.
+    local repaired = 0
+    for _, corners in ipairs(faces) do
+        local authored = corners[1].n and normals[corners[1].n]
+        if authored then
+            local a = positions[corners[1].v]
+            local b = positions[corners[2].v]
+            local c = positions[corners[3].v]
+            local e1 = { b[1] - a[1], b[2] - a[2], b[3] - a[3] }
+            local e2 = { c[1] - a[1], c[2] - a[2], c[3] - a[3] }
+            local g = {
+                e1[2] * e2[3] - e1[3] * e2[2],
+                e1[3] * e2[1] - e1[1] * e2[3],
+                e1[1] * e2[2] - e1[2] * e2[1],
+            }
+            if g[1] * authored[1] + g[2] * authored[2] + g[3] * authored[3] < 0 then
+                corners[2], corners[3] = corners[3], corners[2]
+                repaired = repaired + 1
+            end
+        end
+    end
+
     local smoothed
     if smoothAngle > 0 then
         smoothed = _psxm_smooth_normals(positions, faces, smoothAngle)
@@ -413,33 +437,9 @@ local function _psxm_convert(raise, io, input, scale, smoothAngle, textureSize)
 
     local last = textureSize - 1
     local triangles = {}
-    local repaired = 0
     for index, corners in ipairs(faces) do
-        local order = { 1, 2, 3 }
-
-        -- Self-consistency only, checked in object space where no handedness
-        -- question exists yet. On a sane export this fires on nothing.
-        local authored = corners[1].n and normals[corners[1].n]
-        if authored then
-            local a = positions[corners[1].v]
-            local b = positions[corners[2].v]
-            local c = positions[corners[3].v]
-            local e1 = { b[1] - a[1], b[2] - a[2], b[3] - a[3] }
-            local e2 = { c[1] - a[1], c[2] - a[2], c[3] - a[3] }
-            local g = {
-                e1[2] * e2[3] - e1[3] * e2[2],
-                e1[3] * e2[1] - e1[1] * e2[3],
-                e1[1] * e2[2] - e1[2] * e2[1],
-            }
-            if g[1] * authored[1] + g[2] * authored[2] + g[3] * authored[3] < 0 then
-                order = { 1, 3, 2 }
-                repaired = repaired + 1
-            end
-        end
-
         local record = { v = {}, n = {}, uv = {} }
-        for slot, which in ipairs(order) do
-            local corner = corners[which]
+        for slot, corner in ipairs(corners) do
             record.v[slot] = corner.v - 1
 
             local n

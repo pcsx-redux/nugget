@@ -38,7 +38,7 @@ namespace psyqo {
  * buffers by chaining the checksum of the previous chunk with the checksum of the
  * next using the `sum` parameter. As an example, here is how to compute the
  * checksum of a 1MB buffer fragmented over 1024 chunks of 1024 bytes:
- * @code {.language-id=cpp}
+ * @code
  * uint32_t checksum = adler32(nullptr, 0);
  * for (unsigned i = 0; i < 1024; i++) {
  *     checksum = adler32(buffer + i * 1024, 1024, checksum);
@@ -46,7 +46,7 @@ namespace psyqo {
  * @endcode
  *
  * @param[in] buffer The buffer to checksum.
- * @param[in] size The size of the buffer in bytes.
+ * @param[in] length The size of the buffer in bytes.
  * @param[in] sum The previous sum to continue the checksum for.
  * @return The adler32 checksum of the buffer.
  */
@@ -59,7 +59,7 @@ uint32_t adler32(uint8_t* buffer, unsigned length, uint32_t sum = 1);
  * on bytes.
  *
  * @param[in] buffer The buffer to checksum.
- * @param[in] size The size of the buffer in bytes.
+ * @param[in] length The size of the buffer in bytes.
  * @param[in] sum The previous sum to continue the checksum for.
  * @return The adler32 checksum of the buffer.
  */
@@ -75,7 +75,7 @@ uint32_t adler32_bytes(uint8_t* buffer, unsigned length, uint32_t sum = 1);
  * version.
  *
  * @param[in] buffer The buffer to checksum.
- * @param[in] size The size of the buffer in words.
+ * @param[in] length The size of the buffer in words.
  * @param[in] sum The previous sum to continue the checksum for.
  * @return The adler32 checksum of the buffer.
  */

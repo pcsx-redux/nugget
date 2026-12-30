@@ -31,6 +31,7 @@ SOFTWARE.
 
 #include <stdint.h>
 
+#include "common/hardware/pcsxhw.h"
 #include "common/syscalls/syscalls.h"
 
 #undef unix
@@ -45,8 +46,12 @@ SOFTWARE.
 // clang-format off
 CESTER_BODY(
 uint32_t bioscall(uint32_t table, uint32_t index, ...);
+void bioscallRegisters(uint32_t index, uint32_t *registers);
+uint32_t bioscallTemporaries(uint32_t table, uint32_t index, ...);
 static int g_qcmpCount;
 static int intCmp(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
+static int neverEqualCmp(const void *a, const void *b) { g_qcmpCount++; return (*(const int *)a >> 8) > (*(const int *)b >> 8) ? 1 : -1; }
+static int smallerCmp(const void *a, const void *b) { g_qcmpCount++; return -1; }
 static int qCmp(const void *a, const void *b) { g_qcmpCount++; return (*(const int *)a >> 8) - (*(const int *)b >> 8); }
 )
 
@@ -178,6 +183,170 @@ CESTER_TEST(memset_memcpy_memchr, test_instance,
     cester_assert_ptr_equal((void *)A(0x2e, hay, 'l', 1), NULL);
     cester_assert_ptr_equal((void *)A(0x2e, hay, 'l', 3), (void *)(hay + 2));
     cester_assert_ptr_equal((void *)A(0x2e, 0, 'a', 4), NULL);
+)
+
+// What the memory functions leave in the registers. Private Collection -
+// Tokimeki Memorial (Japan) calls a function without its argument right after
+// memcpy, and so gives it the a0 memcpy has left.
+CESTER_TEST(memory_functions_registers, test_instance,
+    static uint8_t buffer[64];
+    const uint32_t s = (uint32_t)buffer;
+    const uint32_t d = s + 32;
+    // The function, a0, a1, a2, then v0, v1, a0, a1, a2 after the call. v1 is
+    // 0x1111 and a3 0x3333 before it.
+    const uint32_t calls[][9] = {
+        {0x2a, d, s, 20, d, d, d + 20, s + 20, 0},
+        {0x2a, d, s, 0, d, d, d, s, 0},
+        {0x2a, 0, s, 20, 0, 0x1111, 0, s, 20},
+        {0x2b, d, 0x141, 20, d, d, d + 20, 0x41, 0},
+        {0x2b, d, 0x41, 0, 0, 0x1111, d, 0x41, 0},
+        {0x2b, 0, 0x41, 20, 0, 0x1111, 0, 0x41, 20},
+        {0x27, s, d, 20, s, s, s + 20, d + 20, 0},
+        {0x27, s, d, 0, s, s, s, d, 0},
+        {0x27, 0, d, 20, 0, 0x1111, 0, d, 20},
+        {0x28, d, 20, 7, d, d, d + 20, 0, 7},
+        {0x28, d, 0, 7, 0, 0x1111, d, 0, 7},
+        {0x28, 0, 20, 7, 0, 0x1111, 0, 20, 7},
+        {0x2c, d, s, 20, d, d, d + 20, s + 20, 0},
+        {0x2c, s + 8, s, 20, s + 8, s + 8, s + 7, s - 1, 0xffffffff},
+    };
+    for (unsigned i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
+        uint32_t registers[6] = {0, 0x1111, calls[i][1], calls[i][2], calls[i][3], 0x3333};
+        bioscallRegisters(calls[i][0], registers);
+        for (unsigned j = 0; j < 5; j++) cester_assert_uint_eq(calls[i][4 + j], registers[j]);
+        cester_assert_uint_eq(0x3333, registers[5]);
+    }
+)
+
+// The same for the string and number functions. Ready 2 Rumble Boxing (Europe)
+// uses the a0 it had before rand after it.
+CESTER_TEST(string_functions_registers, test_instance,
+    static char buffer[64];
+    static const char initial[] = "abcde\0XYZ\0abcde\0abXde\0\x81\x82";
+    const uint32_t s = (uint32_t)buffer;
+    const uint32_t xyz = s + 6;
+    const uint32_t same = s + 10;
+    const uint32_t other = s + 16;
+    const uint32_t high = s + 22;
+    const uint32_t empty = s + 24;
+    const uint32_t d = s + 40;
+    // The function, a0, a1, a2, then v0, a0, a1, a2 after the call.
+    const uint32_t calls[][8] = {
+        // abs, labs
+        {0x0e, 5, 1, 2, 5, 5, 1, 2},
+        {0x0e, -5, 1, 2, 5, -5, 1, 2},
+        {0x0f, -5, 1, 2, 5, -5, 1, 2},
+        // strcat
+        {0x15, s, xyz, 2, s, s + 9, xyz + 4, 2},
+        {0x15, s, empty, 2, s, s + 6, empty + 1, 2},
+        {0x15, 0, xyz, 2, 0, 0, xyz, 2},
+        {0x15, s, 0, 2, 0, s, 0, 2},
+        // strncat
+        {0x16, s, xyz, 2, s, s + 7, xyz + 3, -1},
+        {0x16, s, xyz, 3, s, s + 9, xyz + 4, 0},
+        {0x16, s, xyz, 9, s, s + 9, xyz + 4, 6},
+        {0x16, s, xyz, 0, s, s + 5, xyz + 1, -1},
+        {0x16, s, xyz, -1, s, s + 5, xyz + 1, -2},
+        {0x16, s, empty, 0, s, s + 6, empty + 1, 0},
+        {0x16, 0, xyz, 3, 0, 0, xyz, 3},
+        {0x16, s, 0, 3, 0, s, 0, 3},
+        // strcmp
+        {0x17, s, same, 2, 0, s + 6, same + 6, 2},
+        {0x17, s, other, 2, 'c' - 'X', s + 2, other + 2, 2},
+        {0x17, high, s, 2, -0x7f - 'a', high, s, 2},
+        {0x17, 0, s, 2, -1, 0, s, 2},
+        {0x17, s, 0, 2, 1, s, 0, 2},
+        {0x17, 0, 0, 2, 0, 0, 0, 2},
+        // strncmp
+        {0x18, s, same, 9, 0, s + 6, same + 6, 3},
+        {0x18, s, same, 6, 0, s + 6, same + 6, 0},
+        {0x18, s, same, 3, 0, s + 3, same + 3, -1},
+        {0x18, s, other, 5, 'c' - 'X', s + 2, other + 2, 2},
+        {0x18, s, other, 0, 0, s, other, -1},
+        {0x18, s, other, -1, 0, s, other, -2},
+        {0x18, 0, s, 3, -1, 0, s, 3},
+        {0x18, s, 0, 3, 1, s, 0, 2},
+        {0x18, 0, 0, 3, 0, 0, 0, 3},
+        // strcpy
+        {0x19, d, s, 2, d, d + 6, s + 6, 2},
+        {0x19, d, empty, 2, d, d + 1, empty + 1, 2},
+        {0x19, 0, s, 2, 0, 0, s, 2},
+        {0x19, s, 0, 2, 0, s, 0, 2},
+        // strncpy
+        {0x1a, d, s, 3, d, d + 3, s + 3, 3},
+        {0x1a, d, s, 6, d, d + 6, s + 6, 6},
+        {0x1a, d, s, 9, d, d + 9, s + 6, 9},
+        {0x1a, d, s, 0, d, d, s, 0},
+        {0x1a, d, s, -1, d, d, s, -1},
+        {0x1a, 0, s, 3, 0, 0, s, 3},
+        {0x1a, s, 0, 3, 0, s, 0, 3},
+        // strlen
+        {0x1b, s, 1, 2, 5, s + 6, 1, 2},
+        {0x1b, empty, 1, 2, 0, empty + 1, 1, 2},
+        {0x1b, 0, 1, 2, 0, 0, 1, 2},
+        // index, strchr
+        {0x1c, s, 'c', 2, s + 2, s + 2, 'c', 2},
+        {0x1c, s, 'z', 2, 0, s + 6, 'z', 2},
+        {0x1c, s, 0, 2, s + 5, s + 5, 0, 2},
+        {0x1c, s, 0x163, 2, s + 2, s + 2, 'c', 2},
+        {0x1c, high, 0x82, 2, high + 1, high + 1, -0x7e, 2},
+        {0x1c, 0, 'c', 2, 0, 0, 'c', 2},
+        {0x1e, s, 'c', 2, s + 2, s + 2, 'c', 2},
+        {0x1e, s, 'z', 2, 0, s + 6, 'z', 2},
+        // rindex, strrchr
+        {0x1d, s, 'c', 2, s + 2, s + 2, 'c', 2},
+        {0x1d, s, 'z', 2, 0, s - 1, 'z', 2},
+        {0x1d, s, 0, 2, s + 5, s + 5, 0, 2},
+        {0x1d, high, 0x81, 2, high, high, -0x7f, 2},
+        {0x1d, 0, 'c', 2, 0, 0, 'c', 2},
+        {0x1f, s, 'c', 2, s + 2, s + 2, 'c', 2},
+        {0x1f, s, 'z', 2, 0, s - 1, 'z', 2},
+        // toupper, tolower
+        {0x25, 'a', 1, 2, 'A', 'A', 1, 2},
+        {0x25, 'z', 1, 2, 'Z', 'Z', 1, 2},
+        {0x25, '{', 1, 2, '{', '{', 1, 2},
+        {0x25, 0x161, 1, 2, 'A', 'A', 1, 2},
+        {0x25, -1, 1, 2, -1, -1, 1, 2},
+        {0x25, 0xe4, 1, 2, -0x1c, -0x1c, 1, 2},
+        {0x26, 'A', 1, 2, 'a', 'a', 1, 2},
+        {0x26, 'Z', 1, 2, 'z', 'z', 1, 2},
+        {0x26, '@', 1, 2, '@', '@', 1, 2},
+        {0x26, '[', 1, 2, '[', '[', 1, 2},
+        {0x26, 0x141, 1, 2, 'a', 'a', 1, 2},
+        {0x26, -1, 1, 2, -1, -1, 1, 2},
+        {0x26, 0xe4, 1, 2, -0x1c, -0x1c, 1, 2},
+        // bcmp, memcmp
+        {0x29, s, same, 5, 0, s + 5, same + 5, -1},
+        {0x29, s, other, 5, 0, s + 3, other + 3, 2},
+        {0x2d, s, same, 5, 0, s + 5, same + 5, -1},
+        {0x2d, s, other, 5, 0, s + 3, other + 3, 2},
+        {0x2d, s + 1, other, 3, 1, s + 2, other + 1, 2},
+        {0x2d, s, other, 0, 0, s, other, -1},
+        {0x2d, s, other, -1, 0, s, other, -2},
+        {0x2d, 0, s, 5, 0, 0, s, 5},
+        {0x2d, s, 0, 5, 0, s, 0, 4},
+        // memchr
+        {0x2e, s, 'c', 5, s + 2, s + 3, 'c', 1},
+        {0x2e, s, 'c', 3, s + 2, s + 3, 'c', -1},
+        {0x2e, s, 'z', 5, 0, s + 5, 'z', -1},
+        {0x2e, s, 0x163, 5, s + 2, s + 3, 'c', 1},
+        {0x2e, s, 'c', 0, 0, s, 'c', -1},
+        {0x2e, s, 'c', -1, 0, s, 'c', -2},
+        {0x2e, 0, 'c', 5, 0, 0, 'c', 5},
+        // srand, rand
+        {0x30, 0x12345678, 1, 2, 0x7777, 0x12345678, 1, 2},
+        {0x2f, 0x4440, 1, 2, 0x0b71, 0x4440, 1, 2},
+        {0x2f, 0x4440, 1, 2, 0x6f47, 0x4440, 1, 2},
+    };
+    for (unsigned i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
+        for (unsigned j = 0; j < sizeof(buffer); j++) buffer[j] = j < sizeof(initial) ? initial[j] : 0;
+        uint32_t registers[6] = {0x7777, 0x1111, calls[i][1], calls[i][2], calls[i][3], 0x3333};
+        bioscallRegisters(calls[i][0], registers);
+        cester_assert_uint_eq(calls[i][4], registers[0]);
+        for (unsigned j = 0; j < 3; j++) cester_assert_uint_eq(calls[i][5 + j], registers[2 + j]);
+        // Only strncpy uses a3, for the last character it has copied.
+        if (calls[i][0] != 0x1a) cester_assert_uint_eq(0x3333, registers[5]);
+    }
 )
 
 CESTER_TEST(memmove, test_instance,
@@ -325,6 +494,31 @@ CESTER_TEST(qsort_order_and_comparisons, test_instance,
     cester_assert_int_eq(a4[3], 11520);
 )
 
+// These compare functions say "smaller" for the pivot itself. The retail qsort
+// stays inside the array all the same.
+CESTER_TEST(qsort_compare_never_says_equal, test_instance,
+    static uint32_t qheap[256];
+    syscall_userInitheap(qheap, sizeof(qheap));
+    static int a[8] = {0x7fff0000, 0x301, 0x102, 0x303, 0x104, 0x305, 0x206, 0x7fff0001};
+    static const int never[6] = {0x102, 0x104, 0x206, 0x305, 0x301, 0x303};
+    g_qcmpCount = 0;
+    A(0x31, a + 1, 6, 4, neverEqualCmp);
+    cester_assert_int_eq(g_qcmpCount, 14);
+    for (int i = 0; i < 6; i++) cester_assert_int_eq(a[i + 1], never[i]);
+
+    static int b[8] = {0x7fff0000, 1, 2, 3, 4, 5, 6, 0x7fff0001};
+    static const int smaller[6] = {5, 1, 4, 2, 6, 3};
+    g_qcmpCount = 0;
+    A(0x31, b + 1, 6, 4, smallerCmp);
+    cester_assert_int_eq(g_qcmpCount, 20);
+    for (int i = 0; i < 6; i++) cester_assert_int_eq(b[i + 1], smaller[i]);
+
+    cester_assert_int_eq(a[0], 0x7fff0000);
+    cester_assert_int_eq(a[7], 0x7fff0001);
+    cester_assert_int_eq(b[0], 0x7fff0000);
+    cester_assert_int_eq(b[7], 0x7fff0001);
+)
+
 CESTER_TEST(calloc_fail_returns_null_without_touching_low_ram, test_instance,
     // A 64-byte heap cannot satisfy a 132-byte request, so the allocation
     // fails. Retail returns 0 and leaves memory alone; the unfixed OpenBIOS
@@ -342,6 +536,36 @@ CESTER_TEST(calloc_fail_returns_null_without_touching_low_ram, test_instance,
     if (irqs) leaveCriticalSection();
     cester_assert_ptr_equal(r, NULL);
     cester_assert_uint_eq(after, saved[32]);
+)
+
+// What the console output functions leave in the registers. Big Strike Bowling
+// (USA) uses t5 without setting it, as an index, after a write to the console.
+CESTER_TEST(console_output_registers, test_instance,
+    static const char text[] = "text\n";
+    // The function, a0, a1, a2, then a1 and a2 after the call.
+    const uint32_t calls[][6] = {
+        {0x35, 1, (uint32_t)text, 5, 2, 5},
+        {0x35, 1, (uint32_t)text, 1, 2, 1},
+        {0x3d, 'x', 0, 0, 2, 1},
+        {0x3d, '\n', 0, 0, 2, 1},
+        {0x3f, (uint32_t)text, 0, 0, 2, 1},
+    };
+    for (unsigned i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
+        uint32_t after[8];
+        bioscallTemporaries(0xb0, calls[i][0], calls[i][1], calls[i][2], calls[i][3], after);
+        cester_assert_uint_eq(calls[i][5], after[1]);
+        // t5, t6, t7 and t9
+        cester_assert_uint_eq(0, after[3]);
+        cester_assert_uint_eq(0, after[4]);
+        cester_assert_uint_eq(0, after[5]);
+        cester_assert_uint_eq(0, after[7]);
+        // a1, t4 and t8 come from the console driver, and the loader that starts
+        // this test on a console often has its own.
+        if (!pcsx_present()) continue;
+        cester_assert_uint_eq(calls[i][4], after[0]);
+        cester_assert_uint_eq(1, after[2]);
+        cester_assert_uint_eq(1, after[6]);
+    }
 )
 
 CESTER_TEST(no_function_entries_return_zero, test_instance,

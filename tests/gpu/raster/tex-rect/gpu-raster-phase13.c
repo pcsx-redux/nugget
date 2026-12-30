@@ -24,17 +24,17 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 13.
+// PS1 GPU rasterizer edge-behavior characterization suite: tex-rect.
 //
 // Textured rect / sprite (GP0(0x64) and 0x66 semi-trans) at 8-bit and
-// 15-bit depths. Phase-5 covered the 4-bit CLUT path; phase-13 is the
+// 15-bit depths. cross-primitive-mask covered the 4-bit CLUT path; this test is the
 // mechanical extension to the other two depths plus:
 //
 //   - Variable-size sprites: 1x1, 1xN, Nx1, NxN.
 //   - U/V at texture-window edges within a single page.
 //   - Mask-bit interaction (set-mask, check-mask).
 //   - Semi-trans interaction at each depth - confirms the texel-bit-15
-//     propagation finding from phase-12 holds for rect primitives.
+//     propagation finding from abr-matrix holds for rect primitives.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"

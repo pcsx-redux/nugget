@@ -26,7 +26,7 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-4 expected hardware-truth values for textured-triangle tests.
+// Expected hardware-truth values for textured-triangle tests.
 //
 // Uses fixtures from texture-fixtures.h. Tests draw textured triangles
 // where vertex UV coords match the screen position 1:1, so a pixel at

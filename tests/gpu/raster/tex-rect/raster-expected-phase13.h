@@ -26,7 +26,7 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-13 expected values. Most tests use expectedClut8Color() or
+// Expected values. Most tests use expectedClut8Color() or
 // expectedTex15Color() inline; constants below are for the
 // semi-trans/mask cases where the value depends on hardware-specific
 // blend math.

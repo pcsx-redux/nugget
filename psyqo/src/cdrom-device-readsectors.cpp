@@ -79,11 +79,16 @@ class ReadSectorsAction : public psyqo::CDRomDevice::Action<ReadSectorsActionSta
         psyqo::Hardware::CDRom::InterruptControl.throwAway();
         psyqo::Hardware::CDRom::DataRequest = 0x80;
         psyqo::Hardware::SBus::Dev5Ctrl = 0x20943;
-        psyqo::Hardware::SBus::ComCtrl = 0x132c;
+        // 32 cycles per word. With 0x132c, which the BIOS uses, it takes 68.
+        psyqo::Hardware::SBus::ComCtrl = 0x1323;
         DMA_CTRL[DMA_CDROM].MADR = reinterpret_cast<uintptr_t>(m_ptr);
         DMA_CTRL[DMA_CDROM].BCR = 512 | 0x10000;
         psyqo::Kernel::dmaReleaseBarrier();
         DMA_CTRL[DMA_CDROM].CHCR = 0x11000000;
+        // The DMA keeps the bus to its end, so this costs no time. The SPU loses
+        // half of the 32-bit writes to its registers with 0x1323 and none with 0x132c.
+        while (DMA_CTRL[DMA_CDROM].CHCR & 0x01000000);
+        psyqo::Hardware::SBus::ComCtrl = 0x132c;
         m_ptr += 2048;
         if (--m_count == 0) {
             setState(ReadSectorsActionState::PAUSE);

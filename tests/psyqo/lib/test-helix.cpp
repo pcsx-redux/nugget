@@ -134,3 +134,40 @@ TEST_CASE("HelixSelector picks the same item halfway between two after a lap") {
     h.activate();
     REQUIRE(activated == before);
 }
+
+TEST_CASE("HelixSelector settles all the way to a target halfway between two items") {
+    HelixSelector h;
+    HelixSelector::Config c;
+    unsigned activated = 99;
+    h.setup(40, c);
+    h.setOnEvent([&](HelixSelector::Event e) {
+        if (e.type == HelixSelector::Event::Activated) activated = e.index;
+    });
+    // 2.5 items on a dial of 20.
+    h.setStickAngle(Angle(0.25));
+    for (int i = 0; i < 200; i++) h.update(trig);
+    REQUIRE(h.currentIndex() == 3);
+    REQUIRE(h.cursorAngle().raw() == Angle(0.25).raw());
+    h.activate();
+    REQUIRE(activated == 3);
+}
+
+TEST_CASE("HelixSelector lists the furthest slot first, whichever way the helix winds") {
+    for (FixedPoint<> pitch : {FixedPoint<>(10.0), FixedPoint<>(-10.0)}) {
+        HelixSelector h;
+        HelixSelector::Config c;
+        c.pitch = pitch;
+        c.nearSpan = 3;
+        c.farSpan = 7;
+        h.setup(40, c);
+        h.step(20);
+        for (int i = 0; i < 200; i++) h.update(trig);
+        REQUIRE(h.visibleCount() == 11);
+        for (unsigned i = 1; i < h.visibleCount(); i++) REQUIRE(h.slot(i - 1).scale < h.slot(i).scale);
+        // Seven away from the camera and three toward it, faded at the far end.
+        REQUIRE(h.slot(0).index == (pitch.raw() > 0 ? 27u : 13u));
+        REQUIRE(h.slot(10).index == (pitch.raw() > 0 ? 17u : 23u));
+        REQUIRE(h.slot(0).fade.raw() == 0);
+        REQUIRE(h.slot(10).fade.raw() == FixedPoint<>(1.0).raw());
+    }
+}

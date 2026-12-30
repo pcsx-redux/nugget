@@ -26,10 +26,9 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-17 expected hardware-truth values for affine UV-mapping
+// Expected hardware-truth values for affine UV-mapping
 // characterization on SCPH-5501 silicon.
 //
-// HARDWARE FINDING (refined across rounds, 2026-05-19):
 // The 3-vertex textured-triangle sampler uses 16.16 fixed-point edge
 // accumulation with a +0x8000 (half-LSB) bias applied before the
 // shift-right to integer texel coordinates. This is functionally
@@ -38,30 +37,6 @@ SOFTWARE.
 // at (10, 7) returning V=1 (not the 0 a pure-truncate-of-0.6 would
 // give) is the cleanest probe of this rule: dV/dY = 3/10 per row,
 // V_accum at Y=7 in 16.16 is 39320, +0x8000 = 72088, >>16 = 1.
-//
-// This means phase-8's 4-vert finding ("hardware applies pixel-center
-// bias, Redux misses it") wasn't 3-vert-vs-4-vert hardware asymmetry.
-// The 3-vert sampler in soft.cc already had the bias; the 4-vert
-// sweep was missing it. Both paths converge on the same hardware
-// model after the phase-8 fix (commit b89abc47).
-//
-// Implication for the retire-4-vert-sweep proposal: routing quads
-// through (1,3,2)+(0,1,2) triangle decomposition (as untextured +
-// gouraud-textured quad paths already do) inherits the 3-vert
-// sampler which is already hardware-correct. The 4-vert sweep path
-// is structurally redundant with two 3-vert calls - decomposition is
-// the simpler form, no special bias mechanics needed. Hardware
-// itself decomposes quads to triangles internally, so decomposition
-// is also the more silicon-faithful form. This is the data Pixel
-// asked for: retiring the 4-vert sweep simplifies code and preserves
-// hardware-matching output.
-//
-// Workflow (since cester's malloc'd error queue caps detailed FAIL
-// output around 24 entries, the patch lands in batches):
-//   1. Run hardware. Capture first 24 EvaluationError lines.
-//   2. Patch HW_TODO -> HW_VERIFIED with captured values.
-//   3. Re-run. Now those 24 pass; cester emits details for next 24.
-//   4. Repeat until all macros are HW_VERIFIED.
 //
 // Shape battery (see affine-triangles.c / affine-quads.c):
 //
@@ -72,10 +47,10 @@ SOFTWARE.
 //     T4 AR_TWIST_90        UV axes swapped
 //     T5 AR_TWIST_45        UV rotated 45 degrees
 //     T6 AR_NATURAL         arbitrary triangle + UV
-//     T7 AR_NARROW_TALL     cross-span step dominates  (Round 2 capture)
-//     T8 AR_FLAT_WIDE       row edge step dominates    (Round 2 capture)
+//     T7 AR_NARROW_TALL     cross-span step dominates
+//     T8 AR_FLAT_WIDE       row edge step dominates
 //
-//   Quads (5) - decomposition validation:               (Round 2/3 capture)
+//   Quads (5) - decomposition validation:
 //     Q1 AQ_AXIS_BASE       axis-aligned 1:1
 //     Q2 AQ_TWIST_90        90 degree UV rotation
 //     Q3 AQ_TRAPEZOID       non-parallelogram
@@ -84,8 +59,6 @@ SOFTWARE.
 
 #include "raster-helpers.h"
 #include "texture-fixture-phase17.h"
-
-#define HW_TODO  0xCAFEu
 
 // --------------------------------------------------------------------------
 // T1 AR_AXIS_BASE: A=(5,5)/(0,0)  B=(25,5)/(20,0)  C=(5,15)/(0,10)

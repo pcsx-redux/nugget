@@ -70,8 +70,9 @@ SOFTWARE.
  * 16-bit), via the COUNTERS macro. IRQs masked suite-wide; minimum taken over
  * several runs to reject stray stalls and ensure warmed icache.
  *
- * These are hardware-timing tests: the emulator does not model these access
- * costs, so every check is a CESTER_MAYBE_TEST and is skipped under PCSX_TESTS.
+ * These are hardware-timing tests. The emulator does not model most of these
+ * access costs: the CESTER_MAYBE_TEST checks are skipped under PCSX_TESTS, the
+ * CESTER_TEST checks always run.
  */
 
 #ifndef PCSX_TESTS
@@ -194,14 +195,11 @@ SOFTWARE.
     "sw $0, 32(%0)\n" "sw $0, 36(%0)\n" "sw $0, 40(%0)\n" "sw $0, 44(%0)\n" \
     "sw $0, 48(%0)\n" "sw $0, 52(%0)\n" "sw $0, 56(%0)\n" "sw $0, 60(%0)\n"
 
-/* A KSEG1 store is reported not to bypass the write queue but to SYNCHRONIZE it:
-   the store enters the queue, then stalls until the queue is fully drained. A
-   stream of KSEG1 stores therefore shows nothing, because each one leaves the
-   queue empty for the next - which is exactly what the mirror comparison
-   measured. The discriminating sequence is mixed: prime the queue with N KSEG0
-   stores, then issue one KSEG1 store and time it. Under that model the cost
-   rises with N and knees once N reaches the queue depth, so the knee measures
-   the depth from the outside. */
+/* A store through KSEG1 is queued like any other (tests/bus/store-load-order).
+   To see what one costs behind a partly filled queue, prime the queue with N
+   KSEG0 stores, then issue one KSEG1 store and time it. A cost that rises with
+   N and knees once N reaches the queue depth measures the depth from the
+   outside. */
 #define MAKE_PRIME(name, primers, tail)                                                       \
     static __attribute__((always_inline)) uint32_t name(volatile void *c, volatile void *u) { \
         uint16_t before, after;                                                               \
@@ -392,10 +390,8 @@ CESTER_BODY(
         return (uint16_t)(after - before);
     }
 
-    /* Same block shape as timed_read, but storing. Writes are buffered by the
-       write queue through KSEG0; KSEG1 is documented to bypass it, so the two
-       mirrors should differ for stores even though they are identical for
-       loads. */
+    /* Same block shape as timed_read, but storing. Stores go through the write
+       queue in both mirrors. */
     static __attribute__((always_inline)) uint32_t timed_write(volatile void *p) {
         uint16_t before, after;
         register volatile char *q = (volatile char *)p;
@@ -697,10 +693,9 @@ CESTER_BEFORE_ALL(load_tests,
     pinDelayRegs();
 )
 
-CESTER_AFTER_ALL(load_tests,
-    for (int i = 0; i < 5; i++) DELAY_REGS[i] = s_entryDelay[i];
-    if (s_interruptsWereEnabled) leaveCriticalSection();
-)
+/* A table of timings with nothing asserted about it. These run after the last
+   test, from CESTER_AFTER_ALL, and are not counted as passes. */
+#define LOAD_PRINTOUT(name, ...) CESTER_BODY(static __attribute__((noinline)) void name(void) { __VA_ARGS__ })
 
 CESTER_BEFORE_EACH(load_tests, testname, testindex,
 )
@@ -804,7 +799,7 @@ CESTER_TEST(loadCostByStride, load_tests,
    instead, with the address fixed. A step in the load arm marks the timeout;
    a flat profile means page state is not observable in CPU-side load cost at
    all, whatever the bus is doing. Print-only, for the same reason as above. */
-CESTER_TEST(loadCostByGap, load_tests,
+LOAD_PRINTOUT(loadCostByGap,
     volatile void *A = (volatile void *)ADDR_RAM_U;
 
     ramsyscall_printf("=== load cost by inter-access gap (32 reps, one uncached RAM address) ===\n");
@@ -824,9 +819,9 @@ CESTER_TEST(loadCostByGap, load_tests,
 )
 
 /* Loads cost the same through both mirrors because there is no data cache.
-   Stores should not: the write queue buffers them through KSEG0 and is bypassed
-   through KSEG1. */
-CESTER_TEST(storeCostByMirror, load_tests,
+   Stores are queued in both mirrors (tests/bus/store-load-order). This prints
+   what they cost in each. */
+LOAD_PRINTOUT(storeCostByMirror,
     /* Sequential, not repeated: 256 stores to one address can be coalesced and
        tell you nothing about queue depth. This walks 1 KB. */
     BENCH(base, timed_walk, (volatile void *)ADDR_RAM_C);
@@ -846,10 +841,9 @@ CESTER_TEST(storeCostByMirror, load_tests,
     report("burst KSEG1:", b_u, nb);
 )
 
-/* Queue-depth sweep: N KSEG0 primers then one KSEG1 store. Under the
-   synchronize model the KSEG1 store's cost rises with N and flattens once N
-   reaches the queue depth. Print-only; the knee is the measurement. */
-CESTER_TEST(kseg1StoreSync, load_tests,
+/* Queue-depth sweep: N KSEG0 primers then one KSEG1 store. Print-only; the N
+   where the cost knees is the measurement. */
+LOAD_PRINTOUT(kseg1StoreSync,
     volatile void *C = (volatile void *)ADDR_RAM_C;
     volatile void *U = (volatile void *)ADDR_RAM_U;
 
@@ -867,9 +861,10 @@ CESTER_TEST(kseg1StoreSync, load_tests,
 
 /* Does a load of an address still in the 4-deep write queue get answered by the
    queue? If so, read-after-write is cheaper than reading a never-written
-   address, and on whichever mirror bypasses the queue it is not. This decides
-   whether a moving-inversions RAM test would be testing the array or the queue. */
-CESTER_TEST(readAfterWrite, load_tests,
+   address. A load near a queued store waits for it in every segment
+   (tests/bus/store-load-order). This decides whether a moving-inversions RAM
+   test would be testing the array or the queue. */
+LOAD_PRINTOUT(readAfterWrite,
     volatile void *c0 = (volatile void *)ADDR_RAM_C;
     volatile void *c1 = (volatile void *)(ADDR_RAM_C + 4096u);
     volatile void *u0 = (volatile void *)ADDR_RAM_U;
@@ -1156,6 +1151,15 @@ CESTER_MAYBE_TEST(busDelaySweep, load_tests,
         cester_assert_uint_eq(s_cdArms[k].cdrom, cdlo[k]);
         cester_assert_uint_eq(s_cdArms[k].spu, splo[k]);
     }
+)
+
+CESTER_AFTER_ALL(load_tests,
+    loadCostByGap();
+    storeCostByMirror();
+    kseg1StoreSync();
+    readAfterWrite();
+    for (int i = 0; i < 5; i++) DELAY_REGS[i] = s_entryDelay[i];
+    if (s_interruptsWereEnabled) leaveCriticalSection();
 )
 
 CESTER_OPTIONS(

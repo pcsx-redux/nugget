@@ -41,15 +41,39 @@ void consolePrint(std::string_view message) noexcept {
     for (char c : message) syscall_putchar(c);
 }
 
-// snitch only ever opens the one report file, and the emulator picks its name,
-// so there is no handle to keep.
-void reportOpen(snitch::file_object_storage& storage, std::string_view filename) { storage.emplace<int>(0); }
+// The report file of --out, on the PCDRV host.
+void reportOpen(snitch::file_object_storage& storage, std::string_view filename) {
+    char name[256];
+    int fd = -1;
+    if (filename.size() < sizeof(name)) {
+        filename.copy(name, filename.size());
+        name[filename.size()] = 0;
+        fd = PCcreat(name, 0);
+    }
+    if (fd < 0) consolePrint("Cannot create the report file\n");
+    storage.emplace<int>(fd);
+}
 
 void reportWrite(const snitch::file_object_storage& storage, std::string_view message) noexcept {
+    int fd = storage.get<int>();
+    if (fd >= 0) PCwrite(fd, message.data(), message.size());
+}
+
+void reportClose(snitch::file_object_storage& storage) noexcept {
+    int fd = storage.get<int>();
+    if (fd >= 0) PCclose(fd);
+    storage.reset();
+}
+
+// Without arguments, the report the emulator collects. It picks the name, so
+// there is no handle to keep.
+void collectOpen(snitch::file_object_storage& storage, std::string_view filename) { storage.emplace<int>(0); }
+
+void collectWrite(const snitch::file_object_storage& storage, std::string_view message) noexcept {
     pcsx_reportWrite(message.data(), message.size());
 }
 
-void reportClose(snitch::file_object_storage& storage) noexcept { storage.reset(); }
+void collectClose(snitch::file_object_storage& storage) noexcept { storage.reset(); }
 
 // pcsx_exit does nothing on a console, where the break halts into the resident
 // debugger with the code in $a0.
@@ -76,6 +100,9 @@ int main(int argc, char** argv) {
     if ((argc <= 1) && pcsx_present() && pcsx_reportWrite(NULL, 0)) {
         argc = sizeof(reporting) / sizeof(reporting[0]);
         args = reporting;
+        snitch::io::file_open = &collectOpen;
+        snitch::io::file_write = &collectWrite;
+        snitch::io::file_close = &collectClose;
     }
 
     const auto input = snitch::cli::parse_arguments(argc, args);

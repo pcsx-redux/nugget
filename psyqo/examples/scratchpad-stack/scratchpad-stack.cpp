@@ -226,9 +226,9 @@ void SnowflakeScene::generate() {
     Point corners[3];
     for (unsigned i = 0; i < 3; i++) {
         psyqo::Angle angle = m_angle + 0.6666667_pi * int32_t(i);
-        // A radius of 100 pixels, in 1/16th of a pixel.
-        corners[i].x = (160 << 4) + (trig.cos(angle) * 1600).integer();
-        corners[i].y = (120 << 4) + (trig.sin(angle) * 1600).integer();
+        // A radius of 64 pixels, in 1/16th of a pixel.
+        corners[i].x = (160 << 4) + (trig.cos(angle) * 1024).integer();
+        corners[i].y = (128 << 4) + (trig.sin(angle) * 1024).integer();
     }
     m_out = m_points;
     koch(corners[0], corners[1], DEPTH);
@@ -319,22 +319,22 @@ void SnowflakeScene::frame() {
 
     psyqo::Color white{{.r = 255, .g = 255, .b = 255}};
     psyqo::Color grey{{.r = 128, .g = 128, .b = 128}};
-    font.chainprintf(gpu, {{.x = 4, .y = 4}}, white, "Stack: %s", m_onScratchpad ? "scratchpad" : "main RAM");
-    font.chainprintf(gpu, {{.x = 4, .y = 20}}, m_onScratchpad ? grey : white, "main RAM:   %u cycles", m_cycles[0]);
-    font.chainprintf(gpu, {{.x = 4, .y = 36}}, m_onScratchpad ? white : grey, "scratchpad: %u cycles", m_cycles[1]);
+    font.chainprintf(gpu, {{.x = 16, .y = 16}}, white, "Stack: %s", m_onScratchpad ? "scratchpad" : "main RAM");
+    font.chainprintf(gpu, {{.x = 16, .y = 32}}, m_onScratchpad ? grey : white, "main RAM:   %u cycles", m_cycles[0]);
+    font.chainprintf(gpu, {{.x = 16, .y = 48}}, m_onScratchpad ? white : grey, "scratchpad: %u cycles", m_cycles[1]);
     if (m_cycles[0] && m_cycles[1] && (m_cycles[1] <= m_cycles[0])) {
         uint32_t saved = (m_cycles[0] - m_cycles[1]) * 1000 / m_cycles[0];
-        font.chainprintf(gpu, {{.x = 4, .y = 52}}, white, "saved: %u.%u%%", saved / 10, saved % 10);
+        font.chainprintf(gpu, {{.x = 16, .y = 64}}, white, "saved: %u.%u%%", saved / 10, saved % 10);
     } else if (m_cycles[0] && m_cycles[1]) {
-        font.chainprintf(gpu, {{.x = 4, .y = 52}}, white, "no gain: is this an emulator?");
+        font.chainprintf(gpu, {{.x = 16, .y = 64}}, white, "no gain: is this an emulator?");
     }
     if (m_overflow) {
         psyqo::Color red{{.r = 255, .g = 64, .b = 64}};
-        font.chainprintf(gpu, {{.x = 4, .y = 212}}, red, "STACK OVERFLOW: %u bytes is too small", STACK_SIZE);
+        font.chainprintf(gpu, {{.x = 16, .y = 192}}, red, "STACK OVERFLOW: %u is too small", STACK_SIZE);
     } else if (m_stackUsed) {
-        font.chainprintf(gpu, {{.x = 4, .y = 212}}, grey, "stack used: %u of %u bytes", m_stackUsed, STACK_SIZE);
+        font.chainprintf(gpu, {{.x = 16, .y = 192}}, grey, "stack used: %u of %u bytes", m_stackUsed, STACK_SIZE);
     }
-    font.chainprintf(gpu, {{.x = 4, .y = 228}}, grey, "Cross: switch stacks");
+    font.chainprintf(gpu, {{.x = 16, .y = 208}}, grey, "Cross: switch stacks");
 }
 
 int main() { return demo.run(); }

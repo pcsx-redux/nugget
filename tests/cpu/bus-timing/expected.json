@@ -2006,5 +2006,69 @@ true
 "rom-resident-w3": [
 25,
 true
+],
+"rom-kuseg-cached-w0": [
+106,
+true
+],
+"rom-kuseg-resident-w0": [
+27,
+true
+],
+"rom-kuseg-cached-w1": [
+106,
+true
+],
+"rom-kuseg-resident-w1": [
+27,
+true
+],
+"rom-kuseg-cached-w2": [
+106,
+true
+],
+"rom-kuseg-resident-w2": [
+27,
+true
+],
+"rom-kuseg-cached-w3": [
+106,
+true
+],
+"rom-kuseg-resident-w3": [
+27,
+true
+],
+"iso-nop": [
+316,
+true
+],
+"iso-sw-ram": [
+316,
+true
+],
+"iso-lw-ram": [
+316,
+true
+],
+"iso-sw-ramu": [
+316,
+true
+],
+"iso-lw-kio": [
+316,
+true
+],
+"iso-sb-ram": [
+316,
+true
+],
+"iso-nop-use": [
+316,
+true
+],
+"iso-lw-ram-use": [
+316,
+true
 ]
 }

@@ -82,6 +82,36 @@ TEST_CASE("DynamicOrderingTable chains an inserted fragment into its bucket") {
     REQUIRE((storage[4].head & 0xffffff) == (reinterpret_cast<uint32_t>(&frag) & 0xffffff));
 }
 
+// Follows a list the way the GPU's DMA channel does, and counts its non-empty nodes.
+static unsigned countFragments(const Fragments::ChainEntry* entry) {
+    unsigned count = 0;
+    for (unsigned i = 0; i < 32; i++) {
+        if (entry->head >> 24) count++;
+        uint32_t next = entry->head & 0xffffff;
+        if (next == 0xffffff) return count;
+        entry = reinterpret_cast<const Fragments::ChainEntry*>(next | 0x80000000);
+    }
+    return ~0u;
+}
+
+TEST_CASE("A new or cleared ordering table reaches every bucket") {
+    static Fragments::ChainEntry storage[9];
+    DynamicOrderingTable<> ot(storage, 8);
+    static uint32_t fragStorage[24];
+    DynamicBumpAllocator<> balloc(fragStorage, sizeof(fragStorage));
+    auto& near = balloc.allocateFragment<Prim::Triangle>();
+    auto& far = balloc.allocateFragment<Prim::Triangle>();
+    REQUIRE(countFragments(&storage[8]) == 0);
+    ot.insert(near, 1);
+    ot.insert(far, 6);
+    REQUIRE(countFragments(&storage[8]) == 2);
+    ot.clear();
+    REQUIRE(countFragments(&storage[8]) == 0);
+    ot.insert(far, 6);
+    ot.insert(near, 0);
+    REQUIRE(countFragments(&storage[8]) == 2);
+}
+
 TEST_CASE("DynamicBumpAllocator deduces its template argument from the constructor") {
     static uint32_t storage[16];
     DynamicBumpAllocator balloc(storage, sizeof(storage));

@@ -37,7 +37,7 @@ SOFTWARE.
 #include <stdint.h>
 
 // Redux ends a looping list on its endless-loop guard, which games that build a loop on purpose
-// and edit it to get out rely on, so the three loop asserts are hardware-only under PCSX_TESTS.
+// and edit it to get out rely on, so whether the loop goes on is asserted on hardware only.
 #ifndef PCSX_TESTS
 #define PCSX_TESTS 0
 #endif
@@ -156,7 +156,7 @@ CESTER_MAYBE_TEST(loopKeepsWalking, gpudmaloop,
     cester_assert_uint_gt(s_loop1.madrChanges, 0);
 )
 
-CESTER_MAYBE_TEST(loopRaisesNoDmaError, gpudmaloop,
+CESTER_TEST(loopRaisesNoDmaError, gpudmaloop,
     cester_assert_uint_eq(0, (s_loop0.dicr[VBLANKS] & 0x00008000));
     cester_assert_uint_eq(0, (s_loop1.dicr[VBLANKS] & 0x00008000));
 )

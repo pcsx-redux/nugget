@@ -34,15 +34,7 @@ SOFTWARE.
    Maybe this can change later after understanding the
    patches a bit better. */
 
-/* Why did they need to have this as a subfunction...? */
-    .align 2
-    .type getCop0CauseAndEPC, @function
-getCop0CauseAndEPC:
-    mfc0  $v0, $13
-    mfc0  $v1, $14
-    jr    $ra
-    nop
-
+/* This has to come first, see psx-bios.ld. */
     .align 2
     .global exceptionHandler
     .global exceptionHandlerPatchSlot1
@@ -165,8 +157,12 @@ exceptionHandlerPatchSlot4:
     lw    $sp, %lo(g_exceptionStackPtr)($sp)
     lw    $s3, 0($s3)
 
-    lui   $gp, 0 /* None of the code actually uses $gp, */
-    addiu $gp, 0 /* and I am not in the mood to set an area for it. */
+    /* None of the code actually uses $gp, but the retail kernel has 0xf450
+       here, and functions of games called from here may use it. With 0, City
+       of Lost Children (Spain) clears 0x3c0, the entry of _bu_init in the A0
+       table. */
+    lui   $gp, 1
+    addiu $gp, 0xf450 - 0x10000
 
     /* Even $fp is not used, but whatever. */
     move  $fp, $sp
@@ -230,6 +226,15 @@ next_priority:
     lw    $s6, 0x24($a0)
     lw    $s7, 0x28($a0)
     move  $v0, $a1 /* *sigh...* */
+    jr    $ra
+    nop
+
+/* Why did they need to have this as a subfunction...? */
+    .align 2
+    .type getCop0CauseAndEPC, @function
+getCop0CauseAndEPC:
+    mfc0  $v0, $13
+    mfc0  $v1, $14
     jr    $ra
     nop
 

@@ -177,7 +177,14 @@ SECTIONS {
     } > ram
 
     __data_start = .;
-    .data : {
+    /*
+        The linker puts a writable section this script does not name after .data,
+        or after .bss when it has no data in the file. The two are empty, so that
+        such a section is in front of the padding below, and is loaded, or is
+        between __bss_start and __bss_end, and is cleared.
+    */
+    .data : { } > ram
+    .data.loaded : {
         KEEP (*(.data .data.* .gnu.linkonce.d.*))
         KEEP (*(.data1))
         KEEP (*(.sdata .sdata.* .gnu.linkonce.s.*))
@@ -199,11 +206,14 @@ SECTIONS {
         *(.bss .bss.* .gnu.linkonce.b.*)
         *(COMMON)
     } > ram
+    .bss (NOLOAD) : { } > ram
 
     . = ALIGN(4);
     __bss_end = .;
 
     __heap_start = __heap_base;
+
+    ASSERT(__stack_reserve == 0 || __heap_start + __stack_reserve <= __stack_start, "ps-exe.ld: the program leaves less than __stack_reserve bytes for the stack")
 
     . = ADDR(.text) - 0x800;
     __end = .;

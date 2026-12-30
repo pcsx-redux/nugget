@@ -26,7 +26,7 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-15 expected values. Most mask×offset tests use inline
+// Expected values. Most maskxoffset tests use inline
 // expectedClut8Color() predictions; the macros below cover the
 // semi-trans and bit-15-transparency interaction cases where hardware
 // truth gets locked in on first run.
@@ -34,8 +34,8 @@ SOFTWARE.
 #include "raster-helpers.h"
 #include "texture-fixtures.h"
 
-// Window × semi-trans with bit-15=0 CLUT entries. Phase-8 polygon
-// finding said bit-15=0 -> no blend; phase-13 confirmed same for rect.
+// Window x semi-trans with bit-15=0 CLUT entries. quad-flat polygon
+// finding said bit-15=0 -> no blend; tex-rect confirmed same for rect.
 // Texel sampled = CLUT8[0] = vram555(0, 31, 0) = 0x03e0 (windowed
 // from u=8 via mask_u=0x01).
 #define WS_WINDOW_SEMI_NO_BLEND   0x03e0u

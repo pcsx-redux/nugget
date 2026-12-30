@@ -24,9 +24,9 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 3.
+// PS1 GPU rasterizer edge-behavior characterization suite: edge-walker-stress.
 //
-// Phase 3 binary covers edge-walker stress tests - configurations that
+// This binary covers edge-walker stress tests - configurations that
 // exercise the soft renderer's setupSections* / nextRow* family in
 // non-trivial ways:
 //
@@ -35,9 +35,7 @@ SOFTWARE.
 //                             cases, slope-fraction sweeps, 4-vertex
 //                             quad sweep paths.
 //
-// Companion to the in-flight Phase 4 refactor unifying edge walkers
-// across 3-vert and 4-vert families (soft.cc:1239-1747). Shares
-// raster-helpers.h with phase-1 via -I../common.
+// Shares raster-helpers.h with edges-clipping via -I../common.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"

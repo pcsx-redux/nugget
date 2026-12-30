@@ -73,16 +73,19 @@ constexpr uint32_t iDiv(uint64_t rem, uint32_t base, unsigned scale) {
 }
 
 constexpr int32_t dDiv(int32_t a, int32_t b, unsigned scale) {
+    // The magnitudes are unsigned, as the one of INT32_MIN does not fit an int32_t.
+    uint32_t ua = a;
+    uint32_t ub = b;
     int s = 1;
     if (a < 0) {
-        a = -a;
+        ua = 0u - ua;
         s = -1;
     }
     if (b < 0) {
-        b = -b;
+        ub = 0u - ub;
         s = -s;
     }
-    return iDiv(a, b, scale) * s;
+    return iDiv(ua, ub, scale) * s;
 }
 
 }  // namespace FixedPointInternals
@@ -102,6 +105,12 @@ constexpr int32_t dDiv(int32_t a, int32_t b, unsigned scale) {
  * behaves as a value type, and supports most of the usual arithmetic
  * operators. Its size is the same as the underlying integer type.
  *
+ * An integer operand counts as a whole number: `x + 1` adds 1.0. Products and
+ * quotients of two fixed point numbers go through a wider intermediate value,
+ * and are rounded toward zero. Nothing checks for overflow, nor for a division
+ * by zero. The CPU has no 64-bit division, so dividing two 32-bit fixed point
+ * numbers runs a loop in software.
+ *
  * @tparam precisionBits The number of fractional bits to use.
  * @tparam T The underlying integer type to use.
  * @tparam Scale The scale of the fixed point number. The default is
@@ -110,7 +119,7 @@ constexpr int32_t dDiv(int32_t a, int32_t b, unsigned scale) {
  * which is not a power of 2 will produce slower codegen. This is
  * used for the external representation of the fixed point number.
  */
-template <unsigned precisionBits = 12, std::integral T = int32_t, unsigned Scale = 1u << precisionBits>
+template <unsigned precisionBits = 12, std::integral T = int32_t, unsigned Scale = (1u << precisionBits)>
     requires((precisionBits > 0) && (precisionBits < 32) && ((sizeof(T) == 4) || (sizeof(T) == 2) || sizeof(T) == 1))
 class FixedPoint {
     using signedUpType = std::conditional<sizeof(T) == 4, int64_t, int32_t>::type;
@@ -138,6 +147,11 @@ class FixedPoint {
      * can be useful for some operations.
      */
     T value;
+
+    /**
+     * @brief The raw value of the fixed point number, same as the field
+     * `value`.
+     */
     constexpr T raw() const { return value; }
 
     /**
@@ -148,8 +162,11 @@ class FixedPoint {
 
     /**
      * @brief Constructs a fixed point number from an integer and a
-     * fraction. Specifying a fraction different from 0 when the
-     * scale is not a power of 2 is undefined behavior.
+     * fraction.
+     *
+     * @param integer The integer part.
+     * @param fraction The fraction, in units of 1 / `scale`. It is added to
+     * the integer part, also when that one is negative.
      */
     explicit constexpr FixedPoint(T integer, T fraction) : value(integer * scale + fraction) {
         static_assert(sizeof(FixedPoint) == sizeof(T));
@@ -176,17 +193,30 @@ class FixedPoint {
         value = T(rounded);
     }
 
+    /**
+     * @brief Constructs zero.
+     */
     constexpr FixedPoint() : value(0) {}
     constexpr FixedPoint(const FixedPoint&) = default;
     constexpr FixedPoint(FixedPoint&&) = default;
     constexpr FixedPoint& operator=(const FixedPoint&) = default;
 
     enum Raw { RAW };
+
+    /**
+     * @brief Constructs a fixed point number from its raw value.
+     *
+     * @param raw The raw value. For example, `FixedPoint<>(2048,
+     * FixedPoint<>::RAW)` is 0.5.
+     */
     constexpr FixedPoint(T raw, Raw) : value(raw) {}
 
     /**
      * @brief Construct a new Fixed Point number from a different
      * fixed point number.
+     *
+     * @details When there are fewer fractional bits, the extra ones are
+     * dropped, which rounds down. The result is not checked to fit in `T`.
      */
     template <unsigned otherPrecisionBits = 12, std::integral U = int32_t>
     explicit constexpr FixedPoint(FixedPoint<otherPrecisionBits, U> other) {
@@ -212,7 +242,7 @@ class FixedPoint {
      * as-is. It can be used to return the integer part scaled by
      * some factor, which can be useful for some operations.
      * The codegen for this will be bad if the factor is not a
-     * power of 2.
+     * power of 2. `scale` has to be a multiple of it.
      * @return constexpr T The integer part of the fixed point number.
      */
     template <size_t factor = 1>
@@ -220,6 +250,15 @@ class FixedPoint {
         return T(roundedDivide(scale / factor, scale / (2 * factor)));
     }
 
+    /**
+     * @brief Returns the integer part of the fixed point number, in another
+     * type.
+     *
+     * @details The value is rounded to the nearest integer, then converted to
+     * `U` without a check.
+     *
+     * @tparam U The type to return.
+     */
     template <std::integral U>
     constexpr U integer() const {
         return U(roundedDivide(scale, scale / 2));
@@ -292,6 +331,9 @@ class FixedPoint {
         FixedPointInternals::printInt(copy, charPrinter, scale);
     }
 
+    /**
+     * @brief The absolute value.
+     */
     constexpr FixedPoint abs() const {
         FixedPoint ret = *this;
         if constexpr (std::is_signed<T>::value) {

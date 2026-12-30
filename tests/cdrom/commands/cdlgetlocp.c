@@ -70,7 +70,6 @@ CESTER_TEST(cdlGetLocP, test_instances,
     }
     cester_assert_uint_eq(1, response.track);
     cester_assert_uint_ge(onefifty, 150);
-    cester_assert_uint_ge(response.index, 0);
     cester_assert_uint_le(response.index, 1);
     cester_assert_uint_ge(absolute, 145);
     cester_assert_uint_lt(absolute, 155);

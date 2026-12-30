@@ -498,7 +498,7 @@ void KeynoteScene::render() {
     if (hr > 0) {
         for (unsigned k = 0; k < PETALS; k++) {
             uint8_t a0 = uint8_t(m_heroAngle + k * 256 / PETALS);
-            uint8_t a1 = uint8_t(a0 + 256 / PETALS);
+            uint8_t a1 = uint8_t(m_heroAngle + (k + 1) * 256 / PETALS);
             psyqo::Vertex o = polar(CX, CY, unfold, uint8_t(a0 + 256 / (2 * PETALS)));
             psyqo::Color c = mix(m_pal.c[2], m_pal.c[3], int(k) * 256 / PETALS);
             c = mix(c, rgb(255, 255, 255), m_heroGlow);

@@ -1,7 +1,7 @@
 # MMIO partial-word write masking - SCPH-5501
 
-Hardware results from running `regwrites.ps-exe` on a single retail
-SCPH-5501. Raw serial log at [scph5501-raw.log](scph5501-raw.log).
+Hardware results from running `mmio-partial-writes.ps-exe` on a single retail
+SCPH-5501.
 
 ## Test setup
 
@@ -151,7 +151,9 @@ individual SPU register.
 ## Practical implications
 
 - Setting one byte of a 32-bit MMIO register via `sb` does not work
-  on PS1. The whole register is overwritten with `src << offset*8`.
+  on PS1. The whole register is overwritten with `src << offset*8`. The
+  exception found is the DMA2 block count register, which honours the byte
+  enables (see [ondie-write-width](../ondie-write-width/)).
 - An `sw` to a 16-bit SPU register also writes the neighbor (the
   4-byte access gets split into two 16-bit SBUS transactions). Use
   `sh` for single-register writes.
@@ -172,13 +174,9 @@ individual SPU register.
 
 ## Open follow-ups
 
-- GPU GP0 / GP1 (VBUS): 32-bit bus, no width masking, exactly one
-  decoded address bit. All four `sb` offsets within either port
-  collapse to the same write target. Both ports are write-only with
-  side effects, so a clean readback path needs more care.
-- Timer mode registers: R/W, but writing has the side effect of
-  resetting the counter. Not safe in the current shared-driver
-  loop.
+GP0, GP1 and the timer mode registers are covered by
+[ondie-write-width](../ondie-write-width/).
+
 - CD-ROM and BIOS ROM: also on SBUS but the I/O semantics are
   different (CDROM register file, BIOS read-only). Worth probing
   to see whether the BIU rules apply uniformly across SBUS devices.

@@ -72,7 +72,8 @@ CESTER_MAYBE_TEST(cdlGetQFound, test_instance,
         cester_assert_true(acked);
         cester_assert_uint_eq(2, s_getqCause[0]);
         cester_assert_uint_eq(11, s_getqSize[0]);
-        cester_assert_uint_eq(expected[i][0], q[0]);
+        // Of the lead-out only the ADR: burners give it the control bits of the first or of the last track.
+        cester_assert_uint_eq(expected[i][0], i == 0 ? q[0] : q[0] & 0x0f);
         cester_assert_uint_eq(0x00, q[1]);
         cester_assert_uint_eq(expected[i][1], q[2]);
         cester_assert_uint_eq(0x00, q[6]);

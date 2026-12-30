@@ -35,18 +35,18 @@ SOFTWARE.
 int psxopen(const char *fname, int mode);
 int psxlseek(int fd, int offset, int whence);
 int psxread(int fd, void *buffer, int size);
-int psxwrite(int fd, void *buffer, int size);
+__attribute__((long_call)) int psxwrite(int fd, void *buffer, int size);
 int psxclose(int fd);
-int psxioctl(int fd, int cmd, int arg);
+__attribute__((long_call)) int psxioctl(int fd, int cmd, int arg);
 void psxexit(int code);
 int isFileConsole(int fd);
 int psxgetc(int fd);
 int psxputc(int c, int fd);
 
-void psxputchar(int c);
+__attribute__((long_call)) void psxputchar(int c);
 int psxgetchar();
 char *psxgets(char *storage);
-void psxputs(const char *str);
+__attribute__((long_call)) void psxputs(const char *str);
 int psxprintf(const char *msg, ...);
 int psxvprintf(const char *msg, va_list ap);
 void ioabortraw(int code);
@@ -59,14 +59,14 @@ struct Device *findDevice(const char *name);
 int addDevice(struct Device *);
 int removeDevice(const char *name);
 
-struct File *getFileFromHandle(int fd);
+__attribute__((long_call)) struct File *getFileFromHandle(int fd);
 struct File *findEmptyFile();
 
 const char *splitFilepathAndFindDevice(const char *name, struct Device **device, int *deviceId);
 
 extern uint32_t psxerrno;
 
-void cdevscan();
+__attribute__((long_call)) void cdevscan();
 void cdevinput(struct CircularBuffer *circ, int c);
 int circgetc(struct CircularBuffer *circ);
 void circputc(int c, struct CircularBuffer *circ);

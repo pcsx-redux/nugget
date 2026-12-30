@@ -40,7 +40,13 @@ namespace Prim {
  * @details This primitive will draw a sprite of arbitrary size. The `position` member
  * describes the location within the screen where the sprite will be blitted. The
  * `texInfo`member indicates where the source sprite is blitted from, and the
- * `size` member specifies actual sprite size to blit.
+ * `size` member specifies actual sprite size to blit, up to 1023x511. The texture
+ * repeats after 256 texels.
+ *
+ * A sprite constructed without a color is drawn with its texels as they are. With a
+ * color, from the constructor or from `setColor`, the texels are multiplied by it:
+ * 0x80 in a component leaves that one as it is, and 0xff nearly doubles it. The
+ * other sprites work the same way.
  *
  * The texture information needs to be specified with a TPage primitive beforehand.
  */

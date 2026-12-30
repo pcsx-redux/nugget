@@ -8,7 +8,7 @@
 // The work area is still a real hardware state oracle: it captures the IIR,
 // comb, and APF delay-line state that the reverb unit writes while running.
 //
-// Tier 2 oracle, later: Pixel's I2S logic-analyzer rig will capture BCLK/LRCK/
+// Tier 2 oracle, later: an I2S logic-analyzer rig will capture BCLK/LRCK/
 // DATA from the SPU's digital audio output. That gives the post-mix, post-reverb
 // final audio stream. These tests do not depend on that rig; the I2S path should
 // slot in later as a separate final-mix comparison, not replace this autonomous

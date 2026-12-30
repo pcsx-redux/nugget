@@ -1,0 +1,59 @@
+# generate.py copies this next to the pages it writes, and adds the navigation.
+site_name: psyqo
+site_url: https://pcsx-redux.github.io/nugget/
+site_description: A C++20 library for writing PlayStation programs. Guides and reference.
+repo_url: https://github.com/pcsx-redux/nugget
+repo_name: pcsx-redux/nugget
+docs_dir: pages
+site_dir: site
+strict: true
+
+theme:
+  name: material
+  icon:
+    repo: fontawesome/brands/github
+  font: false
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to the dark version
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to the light version
+  features:
+    - navigation.tabs
+    - navigation.top
+    - navigation.indexes
+    - toc.follow
+    - content.code.copy
+    - search.highlight
+    - search.suggest
+
+extra_css:
+  - theme/site.css
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+
+validation:
+  links:
+    anchors: warn

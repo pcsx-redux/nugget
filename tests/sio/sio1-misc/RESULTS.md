@@ -26,5 +26,5 @@ Reads: `lw` at 5Ch returns 5Eh in the upper half and 5Ch in the lower;
 `lhu` at 5Ch and 5Eh and `lbu` at 5Ch-5Fh return the matching part of that
 word.
 
-Raw runs: farm tickets on SCPH-1001 and SCPH-5501 with a probe printing
+Raw runs: on SCPH-1001 and SCPH-5501 with a probe printing
 every reading, then this test on all three revisions.

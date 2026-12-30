@@ -2,10 +2,10 @@ TARGET = gpu-raster-line-endpoints-mask-bit
 
 include ../../../common.mk
 
-# Pull raster-helpers.h from phase-1 (the canonical shared-header home).
+# raster-helpers.h is in common/.
 CPPFLAGS += -I../common
 
-# Stand-alone build (no PCSX_TESTS gating). See gpu-raster-phase1/Makefile.
+# Stand-alone build (no PCSX_TESTS gating). See edges-clipping/Makefile.
 
 SRCS += \
 gpu-raster-phase2.c \

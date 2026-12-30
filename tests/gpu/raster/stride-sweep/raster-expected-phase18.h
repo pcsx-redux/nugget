@@ -26,7 +26,7 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-18 expected hardware-truth values for the affine UV
+// Expected hardware-truth values for the affine UV
 // stride-magnitude sweep.
 //
 // Triangle T_AXIS_K is A=(5, 5)/(0, 0)  B=(15, 5)/(K, 0)  C=(5, 15)/(0, K).
@@ -39,16 +39,16 @@ SOFTWARE.
 //   P_INTERIOR   (8,  8)   u_real = 3K/10,  v_real = 3K/10
 //   P_TOP_FAR    (12, 5)   u_real = 7K/10,  v_real = 0
 //
-// Bias model (phase-17 HARDWARE FINDING, phase-18 confirmed):
+// Bias model (affine HARDWARE FINDING, this test confirmed):
 //   u_sampled = ((u_real << 16) + 0x8000) >> 16 = floor(u_real + 0.5)
 // i.e. constant +0.5 LSB bias before truncate-to-int, independent of
-// dU/dx magnitude. Phase-17 confirmed this at AR_COMPRESS (dV/dy=0.3)
-// and AR_STRETCH (dU/dx=3). Phase-18 widens the K sweep to
+// dU/dx magnitude. affine confirmed this at AR_COMPRESS (dV/dy=0.3)
+// and AR_STRETCH (dU/dx=3). This test widens the K sweep to
 // K in {1, 2, 3, 5, 8, 16}; SCPH-5501 returned 30/30 matching the
 // model's predictions, so the bias is uniform across per-axis
 // stride magnitudes covering 0.1 .. 1.6 texels-per-screen-pixel.
 //
-// Texture: phase-17 TEX17 32x32 signature texture, texel(u, v) =
+// Texture: affine TEX17 32x32 signature texture, texel(u, v) =
 // vram555(u, v, ((u+v)&31)|1). So expected VRAM at sampled (u, v):
 //   vram(u, v) = u | (v << 5) | (((u+v)&31)|1) << 10
 // Sample table (u, v) -> vram:
@@ -66,12 +66,9 @@ SOFTWARE.
 //
 // Status markers:
 //   HW_VERIFIED    confirmed on SCPH-5501 hardware.
-//   HW_TODO        sentinel; this probe is uncaptured.
 
 #include "raster-helpers.h"
 #include "texture-fixture-phase17.h"
-
-#define HW_TODO  0xCAFEu
 
 // --------------------------------------------------------------------------
 // K=1   (stride 0.1)

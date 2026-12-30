@@ -1,9 +1,13 @@
 TARGET = shell
+# ps1-packer, from PCSX-Redux: the one it builds when this directory is part of
+# its tree, or the one in PATH.
+PS1PACKER ?= $(or $(firstword $(wildcard ../../../ps1-packer ../../../ps1-packer.exe)),ps1-packer)
+
 ifeq ($(PACK_SHELL),true)
 TYPE = ps-exe
 
 shell.bin: shell.ps-exe
-	../../../ps1-packer shell.ps-exe -tload 0x80030000 -raw -o shell.bin
+	$(PS1PACKER) shell.ps-exe -tload 0x80030000 -raw -o shell.bin
 else
 TYPE = bin
 LDSCRIPT = shell.ld

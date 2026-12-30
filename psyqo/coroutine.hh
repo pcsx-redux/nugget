@@ -48,6 +48,20 @@ namespace psyqo {
  * insists on calling `new` and `delete` silently within the coroutine object.
  * This may be a problem for users who don't want to use the heap.
  *
+ * A coroutine is created suspended: the first call to `resume` starts it. It
+ * can also be awaited from another coroutine, with `co_await` on the call which
+ * creates it. That starts it, and the waiting coroutine resumes with its return
+ * value, from a callback in the main loop.
+ *
+ * Destroying a coroutine, or assigning another one to the object, while it waits
+ * for `GPU::delay`, for another coroutine, or for the awaitable methods of
+ * `ISO9660Parser`, `MemoryCard`, `paths::CDRomLoader` and
+ * `paths::ArchiveManager`, is safe: it is never resumed. The operation itself
+ * goes on, except for the delay, and its object stays busy until it is over. A
+ * buffer passed to it has to stay valid until then too, so it should not be a
+ * local variable of the coroutine. While it waits for `CDRom::readSectors` or
+ * for a method of `CDRomDevice`, a coroutine must not be destroyed.
+ *
  * @tparam T The type the coroutine returns. `void` by default.
  */
 
@@ -138,7 +152,7 @@ struct Coroutine {
      * after an asynchronous operation has completed. It is safe to call it from
      * within the coroutine itself, meaning it is safe to call it from a callback
      * which may execute in the same callstack as the coroutine. In this case, the
-     * next `co_yield` on the `Awaiter` object will be a no-op.
+     * next `co_await` on the `Awaiter` object will be a no-op.
      */
     void resume() {
         if (!m_handle) return;
@@ -186,6 +200,20 @@ struct Coroutine {
     const SafeT &value() const { return m_value; }
 
   private:
+    // The callback goes through this coroutine's frame, which outlives the waiting one when that is
+    // destroyed in the meantime: see ~ChainAwaiter().
+    template <typename P>
+    static void queueResumption(P &promise) {
+        Kernel::queueCallback([h = std::coroutine_handle<P>::from_promise(promise)]() {
+            auto awaiting = h.promise().m_awaitingCoroutine;
+            if (awaiting) {
+                awaiting.resume();
+            } else {
+                h.destroy();
+            }
+        });
+    }
+
     struct PromiseVoid {
         Coroutine<> get_return_object() {
             return Coroutine<>{eastl::move(std::coroutine_handle<Promise>::from_promise(*this))};
@@ -194,10 +222,7 @@ struct Coroutine {
         std::suspend_always final_suspend() noexcept { return {}; }
         void unhandled_exception() {}
         void return_void() {
-            if (m_awaitingCoroutine) {
-                Kernel::queueCallback([h = m_awaitingCoroutine]() { h.resume(); });
-                m_awaitingCoroutine = nullptr;
-            }
+            if (m_awaitingCoroutine) queueResumption(*this);
         }
         [[no_unique_address]] Empty m_value;
         std::coroutine_handle<> m_awaitingCoroutine;
@@ -212,10 +237,7 @@ struct Coroutine {
         void unhandled_exception() {}
         void return_value(T &&value) {
             m_value = eastl::move(value);
-            if (m_awaitingCoroutine) {
-                Kernel::queueCallback([h = m_awaitingCoroutine]() { h.resume(); });
-                m_awaitingCoroutine = nullptr;
-            }
+            if (m_awaitingCoroutine) queueResumption(*this);
         }
         T m_value;
         std::coroutine_handle<> m_awaitingCoroutine;
@@ -245,8 +267,15 @@ struct Coroutine {
         std::coroutine_handle<Promise> handle;
 
         explicit ChainAwaiter(std::coroutine_handle<Promise> h) : handle(h) {}
+        // Destroyed before await_resume(), the waiting coroutine is gone. If this one has ended,
+        // the callback it queued is still to come, and destroys the frame.
         ~ChainAwaiter() {
-            if (handle) handle.destroy();
+            if (!handle) return;
+            if (handle.done() && handle.promise().m_awaitingCoroutine) {
+                handle.promise().m_awaitingCoroutine = nullptr;
+            } else {
+                handle.destroy();
+            }
         }
 
         ChainAwaiter(ChainAwaiter &&other) : handle(other.handle) { other.handle = nullptr; }
@@ -275,6 +304,12 @@ struct Coroutine {
         }
     };
 
+    /**
+     * @brief Awaits the end of this coroutine from another one.
+     *
+     * @details The result of the `co_await` expression is what the coroutine
+     * returns.
+     */
     ChainAwaiter operator co_await() && {
         auto h = m_handle;
         m_handle = nullptr;
@@ -321,6 +356,11 @@ class StackfulBase {
  * execution without requiring the entire call stack to be coroutine-aware.
  * It is suitable for use in scenarios where you need to yield execution
  * from legacy code without converting it to C++20 coroutines.
+ *
+ * The stack is a part of the object. Nothing detects an overflow.
+ *
+ * @tparam StackSize The size of the stack in bytes, 64kB by default. It is
+ * rounded up to a multiple of 8.
  */
 template <unsigned StackSize = 0x10000>
 class Stackful : public StackfulBase {
@@ -332,10 +372,12 @@ class Stackful : public StackfulBase {
     Stackful &operator=(const Stackful &) = delete;
 
     /**
-     * @brief Initialize the coroutine with a function and an argument.
+     * @brief Initialize the coroutine with a function.
+     *
+     * @details The function starts at the first call to `resume`. The coroutine
+     * can be initialized again once it is no longer alive.
      *
      * @param func Function to be executed by the coroutine.
-     * @param arg Argument to be passed to the function.
      */
     void initialize(eastl::function<void()> &&func) {
         initializeInternal(eastl::move(func), m_stack.data, c_stackSize);

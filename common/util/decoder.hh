@@ -33,11 +33,16 @@ SOFTWARE.
 namespace Mips {
 namespace Decoder {
 
+/**
+ * @brief A MIPS I instruction, decoded from its 32-bit code.
+ */
 struct Instruction {
     Instruction(uint32_t opcode) : code(opcode) {}
 
     // clang-format off
-    // MIPS I instruction set mnemonics
+    /**
+     * @brief MIPS I instruction set mnemonics.
+     */
     enum Mnemonic {
         // Arithmetic Instructions
         ADD, ADDU, ADDI, ADDIU, SUB, SUBU, SLT, SLTU, SLTI, SLTIU, DIV, DIVU, MULT, MULTU,
@@ -80,12 +85,27 @@ struct Instruction {
     uint32_t rt() const { return (code >> 16) & 0x1f; }
     uint32_t rd() const { return (code >> 11) & 0x1f; }
     uint32_t sa() const { return (code >> 6) & 0x1f; }
+
+    /**
+     * @brief The immediate value, sign extended.
+     */
     int32_t imm() const { return static_cast<int16_t>(code & 0xffff); }
+
+    /**
+     * @brief The 26-bit field of a jump, in units of 4 bytes.
+     */
     uint32_t target() const { return code & 0x3ffffff; }
     int32_t offset() const { return code & 0x3ffffff; }
+
+    /**
+     * @brief The lower 5 bits of the opcode field.
+     */
     uint32_t cop() const { return (code >> 26) & 0x1f; }
     uint32_t copFunc() const { return code & 0x3f; }
 
+    /**
+     * @brief Which instruction it is, or `INVALID`.
+     */
     Mnemonic mnemonic() const {
         switch (opcode()) {
             case 0b000000:  // special
@@ -247,6 +267,10 @@ struct Instruction {
         return INVALID;
     }
 
+    /**
+     * @brief Whether the instruction is a load. `LUI` counts as one, although
+     * it reads no memory.
+     */
     bool isLoad() const {
         switch (mnemonic()) {
             case LB:
@@ -264,6 +288,9 @@ struct Instruction {
         }
     }
 
+    /**
+     * @brief Whether the instruction is a store.
+     */
     bool isStore() const {
         switch (mnemonic()) {
             case SB:
@@ -278,6 +305,12 @@ struct Instruction {
         }
     }
 
+    /**
+     * @brief The address that a load reads.
+     *
+     * @param gpr The registers before the instruction.
+     * @return The address, or 0 if this is not a load.
+     */
     uint32_t getLoadAddress(GPRRegs& gpr) const {
         switch (mnemonic()) {
             case LB:
@@ -294,6 +327,12 @@ struct Instruction {
         }
     }
 
+    /**
+     * @brief The address that a store writes.
+     *
+     * @param gpr The registers before the instruction.
+     * @return The address, or 0 if this is not a store.
+     */
     uint32_t getStoreAddress(GPRRegs& gpr) const {
         switch (mnemonic()) {
             case SB:
@@ -308,9 +347,16 @@ struct Instruction {
         }
     }
 
-    // For LWL, LWR, SWL and SWR, the masks and the value to store are laid out
-    // on the aligned word holding the address, which has to be rounded down to
-    // a multiple of 4 to use them. For the others, they start at the address.
+    /**
+     * @brief Which bits a load reads.
+     *
+     * @details For LWL, LWR, SWL and SWR, the masks and the value to store are
+     * laid out on the aligned word holding the address, which has to be rounded
+     * down to a multiple of 4 to use them. For the others, they start at the
+     * address.
+     *
+     * @param gpr The registers before the instruction.
+     */
     uint32_t getLoadMask(GPRRegs& gpr) const {
         switch (mnemonic()) {
             case LB:
@@ -352,7 +398,15 @@ struct Instruction {
         }
     }
 
-    // For swl and swr, the bits stored and the mask are those of the word at the aligned address.
+    /**
+     * @brief The value that a store writes.
+     *
+     * @details For SWL and SWR, the bits stored and the mask are those of the
+     * word at the aligned address.
+     *
+     * @param gpr The registers before the instruction.
+     * @param cop2regs The data registers of the GTE, for SWC2.
+     */
     uint32_t getValueToStore(GPRRegs& gpr, uint32_t cop2regs[32]) const {
         switch (mnemonic()) {
             case SB:
@@ -394,6 +448,11 @@ struct Instruction {
         }
     }
 
+    /**
+     * @brief Which bits a store writes. See `getLoadMask`.
+     *
+     * @param gpr The registers before the instruction.
+     */
     uint32_t getStoreMask(GPRRegs& gpr) const {
         switch (mnemonic()) {
             case SB:
@@ -433,6 +492,12 @@ struct Instruction {
         }
     }
 
+    /**
+     * @brief The address that a branch goes to when it is taken.
+     *
+     * @param pc The address of the instruction.
+     * @return The address, or 0 if this is not a branch.
+     */
     uint32_t getBranchAddress(uint32_t pc) const {
         switch (mnemonic()) {
             case BEQ:
@@ -449,6 +514,12 @@ struct Instruction {
         }
     }
 
+    /**
+     * @brief The address that `J` or `JAL` goes to.
+     *
+     * @param pc The address of the instruction.
+     * @return The address, or 0 for any other instruction.
+     */
     uint32_t getJumpAddress(uint32_t pc) const {
         switch (mnemonic()) {
             case J:
@@ -459,6 +530,12 @@ struct Instruction {
         }
     }
 
+    /**
+     * @brief The address that `JR` or `JALR` goes to.
+     *
+     * @param gpr The registers before the instruction.
+     * @return The address, or 0 for any other instruction.
+     */
     uint32_t getJumpRegisterAddress(GPRRegs& gpr) const {
         switch (mnemonic()) {
             case JR:

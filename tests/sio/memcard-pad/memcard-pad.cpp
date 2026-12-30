@@ -49,6 +49,7 @@ SOFTWARE.
 #include "psyqo/advancedpad.hh"
 #include "psyqo/application.hh"
 #include "psyqo/gpu.hh"
+#include "psyqo/kernel.hh"
 #include "psyqo/memory-card-filesystem.hh"
 #include "psyqo/memory-card.hh"
 #include "psyqo/scene.hh"
@@ -165,6 +166,8 @@ bool cardIsOursToErase() {
 }
 
 [[noreturn]] void finish() {
+    // PCSX-Redux can show a character twice when an interrupt falls on the BIOS call that prints it.
+    psyqo::Kernel::fastEnterCriticalSection();
     if (s_failures == 0) {
         ramsyscall_printf("memcard-pad port %d: all %d checks passed\n", MEMCARD_PORT, s_checks);
     } else {

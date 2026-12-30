@@ -15,4 +15,3 @@ Libretro cores:
 
 # Incompatible games
 * [Azure Dreams (NTSC)](https://github.com/grumpycoders/pcsx-redux/issues/1249)
-* [Wipeout (NTSC-U/C)](https://github.com/grumpycoders/pcsx-redux/issues/1913)

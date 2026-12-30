@@ -24,6 +24,7 @@ SOFTWARE.
 
 */
 
+#include "aborts.hh"
 #include "psyqo/kernel.hh"
 #include "snitch_all.hpp"
 
@@ -59,4 +60,22 @@ TEST_CASE("nested pumpCallbacks runs each callback once, in order") {
     REQUIRE(s_ran[0] == 'A');
     REQUIRE(s_ran[1] == 'B');
     REQUIRE(s_ran[2] == 'C');
+}
+
+// The queue holds 32. One more than that must not push another one out.
+TEST_CASE("the callback queue refuses the 33rd callback", "[callbacks-full]") {
+    static unsigned s_first, s_others;
+    static void (*const s_queue[])(eastl::function<void()>&&) = {Kernel::queueCallback, Kernel::queueCallbackFromISR};
+    static void (*s_push)(eastl::function<void()>&&);
+    for (auto push : s_queue) {
+        s_push = push;
+        s_first = s_others = 0;
+        s_push([]() { s_first++; });
+        for (unsigned i = 1; i < 32; i++) s_push([]() { s_others++; });
+        bool refused = aborts([]() { s_push([]() {}); });
+        Kernel::Internal::pumpCallbacks();
+        CHECK(refused);
+        CHECK(s_first == 1u);
+        CHECK(s_others == 31u);
+    }
 }

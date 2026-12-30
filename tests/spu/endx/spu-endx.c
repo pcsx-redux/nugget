@@ -1,5 +1,5 @@
 /*
- * SPUSTAT ENDX (1F801D9C/1D9E) hardware check.
+ * SPU ENDX (1F801D9C/1D9E) hardware check.
  *
  * ENDX carries one bit per voice, set when the voice consumes an ADPCM block
  * carrying the end flag and cleared on key-on. Games poll it to notice that a
@@ -150,6 +150,27 @@ int main() {
                       SPU_ENDX_LOW & 0xffff, relatched ? "SET" : "clear", SPU_VOICES[1].currentVolume & 0xffff,
                       relatchSpins);
 
+    /* A write clears the whole register, whatever the value. The voices stand still for it, so that nothing sets a
+       bit again. */
+    static const uint16_t values[2] = {0, 0xffff};
+    int cleared = 0;
+    for (int n = 0; n < 2; n++) {
+        SPU_VOICES[0].sampleRate = 0x1000;
+        SPU_VOICES[1].sampleRate = 0x1000;
+        for (int i = 0; i < 20000 && (SPU_ENDX_LOW & 3) != 3; i++) {
+            for (volatile int j = 0; j < 2000; j++);
+        }
+        SPU_VOICES[0].sampleRate = 0;
+        SPU_VOICES[1].sampleRate = 0;
+        for (volatile int i = 0; i < 2000; i++);
+        const uint16_t before = SPU_ENDX_LOW;
+        SPU_ENDX_LOW = values[n];
+        for (volatile int i = 0; i < 2000; i++);
+        const uint16_t after = SPU_ENDX_LOW;
+        ramsyscall_printf("SPUENDX: write %04x ENDX_LOW=%04x -> %04x\n", values[n], before, after);
+        cleared += (before & 3) == 3 && !(after & 3);
+    }
+
     /* Verdict. Each check names what it would mean if it failed, because a bare
        index number in a log is not a diagnosis. */
     int failures = 0;
@@ -184,6 +205,11 @@ int main() {
 
     if (!relatched) {
         ramsyscall_printf("SPUENDX: FAIL - voice 1 never re-latched after the second key-on\n");
+        failures++;
+    }
+
+    if (cleared != 2) {
+        ramsyscall_printf("SPUENDX: FAIL - a write did not clear the bits\n");
         failures++;
     }
 

@@ -24,12 +24,12 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 18.
+// PS1 GPU rasterizer edge-behavior characterization suite: stride-sweep.
 //
-// Affine UV stride-magnitude diagnostic. Phase-17 found that hardware
+// Affine UV stride-magnitude diagnostic. affine found that hardware
 // applies a +0x8000 (half-LSB in 16.16) bias before the floor-to-int
-// step, and that some failing probes in phase-17 deviate from this
-// rule depending on the |dU/dx| / |dV/dy| magnitude. Phase-18 isolates
+// step, and that some failing probes in affine deviate from this
+// rule depending on the |dU/dx| / |dV/dy| magnitude. This test isolates
 // that variable: six triangles, identical screen footprint, single
 // parameter K controlling the per-axis UV stride. Probes at the same
 // screen positions across all K let the hardware data plot directly
@@ -42,7 +42,7 @@ SOFTWARE.
 // Axis-aligned UV (no cross-axis stride), equal per-axis magnitude
 // so the same probe value validates both the U and V samplers under
 // the same K. Cross-axis and negative-stride variants are deferred
-// to phase-19 to keep this binary inside cester's per-failure
+// to stride-sign-cross to keep this binary inside cester's per-failure
 // memory budget.
 //
 // Five probes per K, 30 tests total:
@@ -56,7 +56,7 @@ SOFTWARE.
 // triangle footprint is fixed; only the vertex UV values change).
 // The hypotenuse BC sits at x+y=20, all probes have x+y<=16.
 //
-// Texture: reuses phase-17's TEX17 32x32 15-bit signature texture
+// Texture: reuses affine's TEX17 32x32 15-bit signature texture
 // (texpage cell tx=11, ty=0). Encoding texel(u, v) = vram555(u, v,
 // ((u+v)&31)|1) means probe failures decode directly into the
 // (u, v) the rasterizer sampled.
@@ -91,7 +91,7 @@ CESTER_BEFORE_ALL(gpu_raster_phase18,
     IREG = 0;
     rasterFullReset();
 
-    /* Reuse phase-17's TEX17 signature texture. Lives at texpage
+    /* Reuse affine's TEX17 signature texture. Lives at texpage
        cell (TX=11, TY=0); 32x32 15-bit with texel(u, v) encoding
        (u, v) uniquely in red and green. */
     uploadTex17();

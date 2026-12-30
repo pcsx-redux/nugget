@@ -493,7 +493,7 @@ TEST_CASE("a file's blocks are chained in ascending order", "[memory-card]") {
     Chain c = chainOf(kFile);
     CAPTURE(c.length, c.low, c.high);
     CHECK(c.length == 2u);
-    CHECK(c.low == 1u);   // the reclaimed block
+    CHECK(c.low == 1u);    // the reclaimed block
     CHECK(c.high == 15u);  // the free block
     CHECK(c.ascends);
 }

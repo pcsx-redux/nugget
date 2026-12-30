@@ -1,4 +1,4 @@
-# autoinc results
+# delay-size-autoinc results
 
 SCPH-5501, three repetitions, identical every time.
 

@@ -167,7 +167,8 @@ psyqo::Vec3 controlPoint(unsigned patch, unsigned i) {
 void TeapotScene::tessellate() {
     // The lid tip and the body bottom are collapsed patch rows where one
     // tangent vanishes, so nudge the parameters off the exact 0 and 1 edges to
-    // keep every normal well defined.
+    // keep every normal well defined. The positions stay on the exact edges, as
+    // that is where neighbouring patches meet.
     constexpr psyqo::FixedPoint<> eps = 0.002_fp;
     constexpr psyqo::FixedPoint<> span = 1.0_fp - 0.004_fp;
 
@@ -177,22 +178,25 @@ void TeapotScene::tessellate() {
         for (unsigned i = 0; i < 16; i++) cp[i] = controlPoint(patch, i);
 
         for (unsigned iu = 0; iu <= N; iu++) {
-            psyqo::FixedPoint<> u = eps + span * psyqo::FixedPoint<>(int32_t(iu), 0) / int32_t(N);
+            psyqo::FixedPoint<> u = psyqo::FixedPoint<>(int32_t(iu), 0) / int32_t(N);
+            psyqo::FixedPoint<> nu = eps + span * u;
             for (unsigned iv = 0; iv <= N; iv++) {
-                psyqo::FixedPoint<> v = eps + span * psyqo::FixedPoint<>(int32_t(iv), 0) / int32_t(N);
+                psyqo::FixedPoint<> v = psyqo::FixedPoint<>(int32_t(iv), 0) / int32_t(N);
+                psyqo::FixedPoint<> nv = eps + span * v;
 
                 // Evaluate the surface point: four row curves at v, then across
-                // at u. Same nesting for the u-tangent; the v-tangent takes the
-                // row derivatives across at u.
-                psyqo::Vec3 row[4], drow[4];
+                // at u. Same nesting for the u-tangent, at the nudged parameters;
+                // the v-tangent takes the row derivatives across.
+                psyqo::Vec3 curve[4], row[4], drow[4];
                 for (unsigned r = 0; r < 4; r++) {
-                    row[r] = psyqo::GteMath::cubic(cp[r * 4 + 0], cp[r * 4 + 1], cp[r * 4 + 2], cp[r * 4 + 3], v);
+                    curve[r] = psyqo::GteMath::cubic(cp[r * 4 + 0], cp[r * 4 + 1], cp[r * 4 + 2], cp[r * 4 + 3], v);
+                    row[r] = psyqo::GteMath::cubic(cp[r * 4 + 0], cp[r * 4 + 1], cp[r * 4 + 2], cp[r * 4 + 3], nv);
                     drow[r] =
-                        psyqo::GteMath::cubicDerivative(cp[r * 4 + 0], cp[r * 4 + 1], cp[r * 4 + 2], cp[r * 4 + 3], v);
+                        psyqo::GteMath::cubicDerivative(cp[r * 4 + 0], cp[r * 4 + 1], cp[r * 4 + 2], cp[r * 4 + 3], nv);
                 }
-                psyqo::Vec3 point = psyqo::GteMath::cubic(row[0], row[1], row[2], row[3], u);
-                psyqo::Vec3 du = psyqo::GteMath::cubicDerivative(row[0], row[1], row[2], row[3], u);
-                psyqo::Vec3 dv = psyqo::GteMath::cubic(drow[0], drow[1], drow[2], drow[3], u);
+                psyqo::Vec3 point = psyqo::GteMath::cubic(curve[0], curve[1], curve[2], curve[3], u);
+                psyqo::Vec3 du = psyqo::GteMath::cubicDerivative(row[0], row[1], row[2], row[3], nu);
+                psyqo::Vec3 dv = psyqo::GteMath::cubic(drow[0], drow[1], drow[2], drow[3], nu);
 
                 // Outward normal: cross(dv, du), not the other way round. Checked
                 // against the closed surface rather than by eye - summing

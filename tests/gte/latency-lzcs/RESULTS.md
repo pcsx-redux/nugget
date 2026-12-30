@@ -1,6 +1,6 @@
 # LZCS -> LZCR store delay: hardware results
 
-Measured 2026-09-12 on four console revisions, one run each, 126 input
+Measured on four console revisions, one run each, 126 input
 rows x N=0..8 x two cache regimes per run.
 
 | Console revision | cached minN | uncached minN | shape |
@@ -50,28 +50,12 @@ of that sentence is wrong, or at least does not generalise from IRGB.
 
 ## Consequence outside this directory
 
-`psyqo/examples/torus/torus.cpp` writes LZCS with `GTE::Unsafe`
-and reads LZCR on the next line. The emitted sequence in `torus.ps-exe`,
-read out of the disassembly rather than inferred from the source, is:
-
-```
-mtc2 a1,$30
-nop
-mfc2 v0,$31
-nop            <- this one guards the GPR load delay, not the store delay
-```
-
-One filler opcode, cached. That is N=1, which this table says reads the
-*previous* iteration's count. The result feeds `1 << (LZCR - 9)` as the
-seed for an inverse square root, so the error is a factor of two in a
-smoothly varying quantity, which is why it renders as something plausible
-instead of as a crash.
-
-Not changed here. That is a psyqo change and it is its own decision.
+`psyqo/examples/torus/torus.cpp` writes LZCS with `GTE::Safe`, so that the
+nops are there before it reads LZCR.
 
 ## Prior art
 
-A 2026-05-28 hardware run during unrelated codec work already established
+An earlier hardware run had established
 the lower bound: `>=2` cycles between `mtc2` LZCS and `mfc2` LZCR, one nop
 not enough, `mfc2` returning the previous write's result. This agrees with
 it. New here is the shape: the magnitude axis is flat, so a priority
@@ -103,7 +87,7 @@ and under those conditions the answer is 2 everywhere. That controls the
 stall away without measuring it, so the icache explanation is consistent
 with these numbers and untested here.
 
-## Cycles, not opcodes (2026-10-21)
+## Cycles, not opcodes
 
 Five arms put one instruction sequence other than nops between `mtc2`
 LZCS and `mfc2` LZCR, same 126 inputs, same DRAIN and poison, on the same

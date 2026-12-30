@@ -26,8 +26,8 @@ SOFTWARE.
 
 #pragma once
 
-// GPU DMA (channel 2) harness shared by tests/gpu/dma-forced and
-// tests/dma/rewrite2: a numbered source pattern in bufA, a sentinel guard band
+// GPU DMA (channel 2) harness shared by tests/gpu/dma-forced,
+// tests/dma/rewrite2 and tests/dma/ram-edge: a numbered source pattern in bufA, a sentinel guard band
 // around the target rectangle in VRAM, CPU filler words, and a readback walk
 // that reports which source words landed where.
 

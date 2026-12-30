@@ -26,7 +26,7 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-9 expected hardware-truth values for 8-bit and 15-bit
+// Expected hardware-truth values for 8-bit and 15-bit
 // texture-window probes. 8-bit tests use expectedClut8Color() inline
 // (the CLUT lookup is deterministic from u) so no constants needed
 // for them. 15-bit values are precomputed below for cester's macro

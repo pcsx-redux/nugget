@@ -260,7 +260,11 @@ psyqo::CDRomDevice::PlaybackLocation *psyqo::CDRomDevice::ActionBase::getPending
 void psyqo::CDRomDevice::ActionBase::queueGetLocationCallback(bool success) {
     auto device = m_device;
     device->m_pendingGetLocation = false;
-    if (!success) device->m_locationPtr = nullptr;
+    if (!success) {
+        device->m_locationPtr = nullptr;
+        // The drive may still answer, after the action is gone.
+        device->m_lateReply = true;
+    }
     Kernel::queueCallbackFromISR([device]() {
         auto callback = eastl::move(device->m_locationCallback);
         callback(device->m_locationPtr);

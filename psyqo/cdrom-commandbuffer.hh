@@ -36,15 +36,26 @@ namespace psyqo::Hardware::CDRom {
 template <typename T>
 concept CDRomArgumentType = std::is_integral<T>::value;
 
+/**
+ * @brief The arguments of a command for the CD-ROM drive.
+ *
+ * @details For use with `CDRomDevice::command` and `CDRomDevice::test`.
+ */
 struct CDRomCommandBuffer {
+    /**
+     * @brief Sets the arguments.
+     *
+     * @param values The arguments, from 1 to 16 of them. Each one is cut to 8
+     * bits. The number is not checked.
+     */
     template <CDRomArgumentType... T>
     void set(T... values) {
         size = sizeof...(values);
         recursiveSet(0, values...);
     }
 
-    uint8_t buffer[16];
-    uint8_t size = 0;
+    uint8_t buffer[16];  ///< The arguments.
+    uint8_t size = 0;    ///< The number of arguments.
 
   private:
     void recursiveSet(uint8_t pos, uint8_t arg) { buffer[pos] = arg; }

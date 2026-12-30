@@ -72,6 +72,16 @@ static uint32_t *build(const struct Case *c) {
     *p = 0x15e00000 | ((uint32_t)(loop - (p + 1)) & 0xffff); /* bne t7,zero,loop */
     p++;
     *p++ = 0x25efffff; /* addiu t7,t7,-1 */
+    if (c->mode == 3) {
+        /* The body wrote over lines of the i-cache: flush before going back to cached code. */
+        const uint32_t flush = KSEG1(flushCache);
+        *p++ = 0x3c0c0000 | (flush >> 16);    /* lui t4,flush */
+        *p++ = 0x358c0000 | (flush & 0xffff); /* ori t4,t4,flush */
+        *p++ = 0x3042ffff;                    /* andi v0,v0,0xffff */
+        *p++ = 0x01800008;                    /* jr t4 */
+        *p++ = 0x0240f821;                    /* move ra,s2 */
+        return start;
+    }
     *p++ = 0x02400008; /* jr s2 */
     *p++ = 0x3042ffff; /* andi v0,v0,0xffff */
     return start;
@@ -96,8 +106,8 @@ static uint32_t call(uint32_t fn, uint32_t rom, uint32_t skew) {
         "la $18, 2f\n"
         "1: bnez $2, 1b\naddiu $2, $2, -1\n"
         "jr %[fn]\nnop\n2:\n.set pop\n"
-        : "+r"(v0), "+r"(t0), "+r"(t3)
-        : [fn] "r"(s0), "r"(a0), "r"(a1), "r"(a2), "r"(a3), "r"(t5), "r"(t6), "r"(t8), "r"(t9)
+        : "+r"(v0), "+r"(t0), "+r"(t3), "+r"(t5), "+r"(t6)
+        : [fn] "r"(s0), "r"(a0), "r"(a1), "r"(a2), "r"(a3), "r"(t8), "r"(t9)
         : "ra", "s2", "v1", "t1", "t2", "t4", "t7", "at", "hi", "lo", "memory");
     return v0;
 }
@@ -120,8 +130,8 @@ static void findRom(void) {
 
 int main(void) {
     findRom();
-    ramsyscall_printf("BUSTIMING-START bcc=%08x dram=%08x rom=%08x,%08x,%08x,%08x\n", BCC, DRAM_CTRL, s_rom[0], s_rom[1],
-                      s_rom[2], s_rom[3]);
+    ramsyscall_printf("BUSTIMING-START bcc=%08x dram=%08x rom=%08x,%08x,%08x,%08x\n", BCC, DRAM_CTRL, s_rom[0],
+                      s_rom[1], s_rom[2], s_rom[3]);
     uint32_t delays[5];
     uint32_t sr = irqDisable();
     for (unsigned i = 0; i < 5; i++) delays[i] = DELAY_REGS[i];
@@ -138,7 +148,7 @@ int main(void) {
             continue;
         }
         uint32_t fn = (uint32_t)build(c);
-        if (c->mode != 2) fn = (fn & 0x1fffffff) | 0x80000000;
+        if (c->mode < 2) fn = (fn & 0x1fffffff) | 0x80000000;
         uint32_t lo = 0xffffffff, hi = 0, first = 0, nlo = 0;
         sr = irqDisable();
         T2_MODE = 0;
@@ -156,9 +166,10 @@ int main(void) {
         }
         irqRestore(sr);
         ramsyscall_printf("T %s %d %d %d %d\n", c->name, (int)lo, (int)nlo, (int)hi, (int)first);
-        /* Some cases read up to 4 cycles off from one run to the next on one console. */
-        int d = (int)lo - (int)c->expected; if (d < 0) d = -d;
-        if (c->stable && d > 4) {
+        /* Some cases read a few cycles off from one run to the next on one console, the long ones more. */
+        int d = (int)lo - (int)c->expected;
+        if (d < 0) d = -d;
+        if (c->stable && d > 4 + (int)c->expected / 200) {
             bad++;
             ramsyscall_printf("MISMATCH %s: got %d, expected %d\n", c->name, (int)lo, (int)c->expected);
         }

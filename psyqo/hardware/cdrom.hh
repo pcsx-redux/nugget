@@ -36,6 +36,11 @@ SOFTWARE.
 
 namespace psyqo::Hardware::CDRom {
 
+/**
+ * @brief The commands of the CD-ROM drive.
+ *
+ * @details `CDRomDevice` sends them. Sending one directly interferes with it.
+ */
 enum class CDL : uint8_t {
     SYNC = 0,
     NOP = 1,
@@ -55,13 +60,13 @@ enum class CDL : uint8_t {
     GETMODE = 15,
     GETLOCL = 16,
     GETLOCP = 17,
-    READT = 18,  // SetSession
+    READT = 18,  ///< SetSession
     GETTN = 19,
     GETTD = 20,
     SEEKL = 21,
     SEEKP = 22,
-    SETCLOCK = 23,  // Not implemented by the drive, returns an error
-    GETCLOCK = 24,  // Same
+    SETCLOCK = 23,  ///< Not implemented by the drive, returns an error
+    GETCLOCK = 24,  ///< Not implemented by the drive, returns an error
     TEST = 25,
     GETID = 26,
     READS = 27,
@@ -70,9 +75,27 @@ enum class CDL : uint8_t {
     READTOC = 30,
 };
 
+/**
+ * @brief The bank select when written, and the status of the controller when
+ * read.
+ */
 extern Hardware::Register<0x0800, uint8_t, WriteQueue::Bypass> Ctrl;
+
+/**
+ * @brief The response of the drive when read. The use of writes depends on the
+ * bank: in bank 0, this is the command register.
+ */
 extern Hardware::Register<0x0801, uint8_t, WriteQueue::Bypass> Response;
+
+/**
+ * @brief The data of the sector when read. The use of writes depends on the
+ * bank: in bank 0, this is the parameter FIFO.
+ */
 extern Hardware::Register<0x0802, uint8_t, WriteQueue::Bypass> Fifo;
+
+/**
+ * @brief The request, interrupt and volume registers, depending on the bank.
+ */
 extern Hardware::Register<0x0803, uint8_t, WriteQueue::Bypass> InterruptControl;
 
 template <typename Reg, unsigned m>
@@ -87,7 +110,16 @@ struct Access {
     }
 };
 
+/**
+ * @brief Sends commands to the drive.
+ *
+ * @details This does not wait for the previous command to be over, and selects
+ * bank 0.
+ */
 struct CommandFifo {
+    /**
+     * @brief Sends a command with the arguments of a buffer.
+     */
     void send(CDL cmd, const CDRomCommandBuffer& commandBuffer) {
         Ctrl = 0;
         for (unsigned i = 0; i < commandBuffer.size; i++) {
@@ -95,10 +127,18 @@ struct CommandFifo {
         }
         Response = static_cast<uint8_t>(cmd);
     }
+
+    /**
+     * @brief Sends a command without arguments.
+     */
     void send(CDL cmd) {
         Ctrl = 0;
         Response = static_cast<uint8_t>(cmd);
     }
+
+    /**
+     * @brief Sends a command with the given arguments, each cut to 8 bits.
+     */
     template <typename... Args>
     void send(CDL cmd, Args... args) {
         Ctrl = 0;
@@ -115,15 +155,51 @@ struct CommandFifo {
     }
 };
 
+/**
+ * @brief What to send commands with.
+ */
 extern CommandFifo Command;
+
+/**
+ * @brief Bank 0: requests the data of a sector.
+ */
 extern Register<0, uint8_t, WriteQueue::Bypass, Access<BasicAccess<0x0803, 0xbf801000, uint8_t>, 0>> DataRequest;
-// Write only: reading this address returns the data FIFO.
+/**
+ * @brief Bank 1: the mask of the interrupt flags.
+ *
+ * @details Write only: reading this address returns the data FIFO.
+ */
 extern Register<0, uint8_t, WriteQueue::Bypass, Access<BasicAccess<0x0802, 0xbf801000, uint8_t>, 1>> CauseMask;
+
+/**
+ * @brief Bank 1: the interrupt flags. Writing a 1 acknowledges a flag.
+ */
 extern Register<0, uint8_t, WriteQueue::Bypass, Access<BasicAccess<0x0803, 0xbf801000, uint8_t>, 1>> Cause;
+
+/**
+ * @brief Bank 2: the volume of the left CD channel to the left speaker, 0x80
+ * being 100%.
+ */
 extern Register<0, uint8_t, WriteQueue::Bypass, Access<BasicAccess<0x0802, 0xbf801000, uint8_t>, 2>> LeftToLeftVolume;
+
+/**
+ * @brief Bank 2: the volume of the left CD channel to the right speaker.
+ */
 extern Register<0, uint8_t, WriteQueue::Bypass, Access<BasicAccess<0x0803, 0xbf801000, uint8_t>, 2>> LeftToRightVolume;
+
+/**
+ * @brief Bank 3: the volume of the right CD channel to the right speaker.
+ */
 extern Register<0, uint8_t, WriteQueue::Bypass, Access<BasicAccess<0x0801, 0xbf801000, uint8_t>, 3>> RightToRightVolume;
+
+/**
+ * @brief Bank 3: the volume of the right CD channel to the left speaker.
+ */
 extern Register<0, uint8_t, WriteQueue::Bypass, Access<BasicAccess<0x0802, 0xbf801000, uint8_t>, 3>> RightToLeftVolume;
+
+/**
+ * @brief Bank 3: applies the volumes, and mutes the ADPCM audio.
+ */
 extern Register<0, uint8_t, WriteQueue::Bypass, Access<BasicAccess<0x0803, 0xbf801000, uint8_t>, 3>> VolumeSettings;
 
 }  // namespace psyqo::Hardware::CDRom

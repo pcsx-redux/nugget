@@ -29,11 +29,12 @@ OUTPUT_FORMAT("binary")
 EXTERN(_start)
 ENTRY(_start)
 
+RAM_SIZE = DEFINED(RAM_SIZE) ? RAM_SIZE : 2M;
 TLOAD_ADDR = DEFINED(TLOAD_ADDR) ? TLOAD_ADDR : 0x80010000;
 
 MEMORY {
     loader      : ORIGIN = (TLOAD_ADDR - 22), LENGTH = 22
-    ram (rwx)   : ORIGIN = 0x80010000, LENGTH = 2M - 0x10000
+    ram (rwx)   : ORIGIN = TLOAD_ADDR, LENGTH = RAM_SIZE - (TLOAD_ADDR - 0x80000000)
     dcache      : ORIGIN = 0x1f800000, LENGTH = 0x400
 }
 
@@ -154,6 +155,8 @@ SECTIONS {
     __bss_end = .;
 
     __heap_start = __heap_base;
+
+    ASSERT(__stack_reserve == 0 || __heap_start + __stack_reserve <= __stack_start, "cpe.ld: the program leaves less than __stack_reserve bytes for the stack")
 
     __end = .;
 

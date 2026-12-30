@@ -25,7 +25,7 @@ SOFTWARE.
 */
 
 /*
- * The shell's 640x480 interlaced frame loop: waitVSync(1), then a single-buffer
+ * The frame loop of the C shell (OPENBIOS_SHELL=shell), 640x480 interlaced: waitVSync(1), then a single-buffer
  * clear with GP0(E1h).10 clear, as main.c does it. With the bit clear the GPU
  * skips every row whose parity equals GPUSTAT.31 at draw time (see
  * tests/gpu/dfe-480i), so two consecutive frames must land on opposite

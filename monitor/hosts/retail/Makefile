@@ -52,7 +52,10 @@ MONITOR_TLOAD ?= 0x801c0000
 LDFLAGS += -Xlinker --defsym=TLOAD_ADDR=$(MONITOR_TLOAD)
 LDFLAGS += -Xlinker --defsym=__globals=0x100 -Xlinker --defsym=__globals60=0x60
 
+# The sub-make writes the .bin along with the .elf. The recipe, though it does
+# nothing, is what has make look at the .bin's new time.
 core/monitor-core.bin: core/monitor-core.elf
+	@:
 monitor-core-syms.elf: core/monitor-core.elf
 	$(PREFIX)-objcopy --wildcard --strip-symbol="__nugget_bios_*" core/monitor-core.elf $@
 core/monitor-core.elf: export CPPFLAGS := $(CORE_CPPFLAGS)

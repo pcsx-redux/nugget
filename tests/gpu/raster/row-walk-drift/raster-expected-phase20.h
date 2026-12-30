@@ -26,35 +26,32 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-20 expected hardware-truth values for the affine UV
+// Expected hardware-truth values for the affine UV
 // row-walk drift sweep.
 //
 // Five triangles T_LONG_K (K in {1, 3, 5, 8, 16}), identical 10x20
 // screen footprint:
 //   A=(5, 5)/(0, 0)  B=(15, 5)/(K, 0)  C=(5, 25)/(0, 2K)
-// per-axis stride dU/dx = dV/dy = K/10 (same as phase-18). Probes
+// per-axis stride dU/dx = dV/dy = K/10 (same as stride-sweep). Probes
 // at x=7 (column under the vertical AC edge, row-start X always
 // integer) and y in {5, 8, 11, 14, 17, 20}. Y=20 is 15 rows below
 // the top edge - five rows deeper than the deepest probe in
-// phases 17-19.
+// affine to stride-sign-cross.
 //
-// Predictions under phases-17/18/19 confirmed model
+// Predictions under the model confirmed by affine to stride-sign-cross
 //   u_sampled = floor(u_real + 0.5),  v_sampled = floor(v_real + 0.5)
 // with u_real = (K/10) * (x - 5), v_real = (K/10) * (y - 5).
 // If hardware's edge walker drifts over long Y traversal, deep
 // probes (y=14, 17, 20) surface the deviation.
 //
-// Texture: phase-17 TEX17. Probe decoding:
+// Texture: affine TEX17. Probe decoding:
 //   vram(u, v) = u | (v << 5) | (((u + v) & 31) | 1) << 10
 //
 // Status markers:
 //   HW_VERIFIED    confirmed on SCPH-5501 hardware.
-//   HW_TODO        sentinel; this probe is uncaptured.
 
 #include "raster-helpers.h"
 #include "texture-fixture-phase17.h"
-
-#define HW_TODO  0xCAFEu
 
 // --------------------------------------------------------------------------
 // K=01 (dU/dx = dV/dy = 0.1)

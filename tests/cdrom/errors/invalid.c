@@ -91,9 +91,8 @@ CESTER_TEST(invalidUnused, test_instance,
     }
 )
 
-// Skipped under PCSX_TESTS until the Redux fix (a parameter write between a command and the
-// next re-ran the previous command) lands; confirmed on SCPH-1000/5501/7001.
-CESTER_MAYBE_TEST(parameterWithoutCommand, test_instance,
+// Confirmed on SCPH-1000/5501/7001.
+CESTER_TEST(parameterWithoutCommand, test_instance,
     // A parameter byte starts nothing until its command is written, however soon after the
     // previous command it lands and however long the command takes to come.
     int resetDone = resetCDRom();

@@ -24,16 +24,14 @@ SOFTWARE.
 
 */
 
-// Phase-8 4-vert flat textured quad tests. Each draw uses the texture
+// 4-vert flat textured quad tests. Each draw uses the texture
 // fixtures uploaded by uploadAllTextureFixtures(); fixture textures
 // are content-addressed (texel value = f(u, v)) so the test can read
 // back the VRAM pixel and assert it matches the expected texel-CLUT
 // lookup. Vertex/UV layouts target three concerns:
 //
 //   - Baseline UV interpolation across non-trivial quad shapes.
-//   - Terminal-odd-pixel sampler behavior (audit finding #8: 4-vert
-//     paths use posY + difY at the terminal, hardware truth is among
-//     what this captures).
+//   - Terminal-odd-pixel sampler behavior.
 //   - Semi-trans opcode (0x2E) path correctness.
 
 // clang-format off
@@ -122,7 +120,7 @@ static void drawQFD15(void) {
     rasterFlushPrimitive();
 }
 
-// ---- Odd-width row terminal probes (audit finding #8) --------------------
+// ---- Odd-width row terminal probes --------------------
 //
 // 5x4 axis-aligned quad: each row covers 5 pixels (xmin=0..xmax=4),
 // odd width -> terminal sampler fires at j=4. UV matching screen so
@@ -470,7 +468,7 @@ CESTER_TEST(qfd15_row5_10, gpu_raster_phase8,
 
 // ============================================================================
 // QFO4: 5x4 odd-width-row quad. Terminal pixel of each row reveals
-//       the audit-finding-#8 sampler behavior on real hardware.
+//       the sampler behavior on real hardware.
 // ============================================================================
 
 CESTER_TEST(qfo4_terminal_4_0, gpu_raster_phase8,

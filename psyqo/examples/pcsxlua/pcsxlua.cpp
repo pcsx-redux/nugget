@@ -24,6 +24,7 @@ SOFTWARE.
 
 */
 
+#include "common/hardware/pcsxhw.h"
 #include "psyqo/application.hh"
 #include "psyqo/font.hh"
 #include "psyqo/gpu.hh"
@@ -59,11 +60,7 @@ PCSXLuaScene pcsxLuaScene;
 
 // This will be calling into the Lua script from execSlot 255,
 // where it will be able to modify the background color of the scene.
-void pcsxRegisterVariable(void* address, const char* name) {
-    register void* a0 asm("a0") = address;
-    register const char* a1 asm("a1") = name;
-    __asm__ volatile("sw %0, 0x2081(%1)" : : "r"(255), "r"(0x1f800000), "r"(a0), "r"(a1));
-}
+void pcsxRegisterVariable(void* address, const char* name) { pcsx_execSlotWithArgs(255, address, name); }
 
 }  // namespace
 

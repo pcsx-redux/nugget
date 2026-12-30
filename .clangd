@@ -9,7 +9,217 @@ CompileFlags:
   Compiler: mipsel-none-elf-g++
 ---
 If:
-  PathMatch: .*\.c
+  PathMatch: .*\.[ch]
 CompileFlags:
   Add: [-std=gnu17]
   Compiler: mipsel-none-elf-gcc
+---
+# The tests that run on the console bring a small C library along.
+If:
+  PathMatch: tests/.*\.[ch]
+  PathExclude: tests/psyqo/.*
+CompileFlags:
+  Add:
+    - -Itests/runtime/include
+    - -Ithird_party/libcester/include
+    - -DCESTER_REPORT_STREAM=tests_reportStream
+    # cester.h includes the file that includes it, which clangd does not follow.
+    - -U__BASE_FILE__
+---
+If:
+  PathMatch: monitor/.*
+CompileFlags:
+  Add: [-DMONITOR_LINK_SIO1]
+---
+# The rest of Psy-Q's headers go in psyq/include, see psyq/README.md.
+If:
+  PathMatch: (examples/cube|psyq)/.*
+CompileFlags:
+  Add: [-Ipsyq/include, -Ipsyq]
+---
+If:
+  PathMatch: tests/psyqo/cdda-waterfall-spectrum/.*
+CompileFlags:
+  Add: [-Ipsyqo/examples/cdda-waterfall]
+---
+If:
+  PathMatch: tests/bios/shello-cards/.*
+CompileFlags:
+  Add: [-iquotetests/bios/shello-cards/stand-in]
+---
+If:
+  PathMatch: psyqo-paths/examples/strplayer/.*
+CompileFlags:
+  Add: ['-DSTRPLAYER_MOVIE="MOVIE.STR;1"']
+---
+If:
+  PathMatch: (monitor/tools/cartflash|openbios/h2700/flash)/.*
+CompileFlags:
+  Add: ['-DMODE="DRYRUN"']
+---
+If:
+  PathMatch: tests/cdrom/.*
+CompileFlags:
+  Add: [-Itests/cdrom/common]
+---
+If:
+  PathMatch: tests/(gpu|dma)/.*
+CompileFlags:
+  Add:
+    - -Itests/gpu/common
+    - -Itests/gpu/2mb-vram
+    - -Itests/gpu/raster/common
+    - -Itests/gpu/raster/texture-basic
+    - -Itests/gpu/raster/affine
+---
+If:
+  PathMatch: tests/gte/.*
+CompileFlags:
+  Add: [-Itests/gte/latency]
+---
+If:
+  PathMatch: tests/libc/.*
+CompileFlags:
+  Add: [-DLZ4_RANDOM_BLOCKS=200]
+---
+# Programs for the PC. OpenBIOS has the hash in it as well.
+If:
+  PathMatch: (bsdec/hostfuzz|openbios/patches/(generate|hash)|tools/build-checks/alloc/.*)\.[ch]
+CompileFlags:
+  Remove: [-march=*, -mabi=*, -ffreestanding, -fno-builtin]
+  Compiler: clang
+---
+# Two things only GCC takes: an attribute on a pointer to a function, and $t9 in asm.
+If:
+  PathMatch: psyqo/src/kernel\.cpp
+Diagnostics:
+  Suppress: [attribute_wrong_decl_type_str]
+---
+If:
+  PathMatch: tests/bus/load-timings/load-timings\.c
+Diagnostics:
+  Suppress: [asm_unknown_register_name]
+---
+# Many tests are one program made of several .c files, which its main one includes. Opened on its
+# own, such a part gets the main file first, with all the other parts. Only a build checks their order.
+If: {PathMatch: 'tests/cdrom/common/cester-hw[.]c'}
+CompileFlags: {Add: [-include, tests/cdrom/common/cdrom-prelude.h]}
+---
+If: {PathMatch: 'tests/cdrom/common/cester-cdports[.]c'}
+CompileFlags: {Add: [-include, tests/cdrom/command-overlap/cd-command-overlap.c]}
+---
+If: {PathMatch: 'tests/cdrom/commands/.*', PathExclude: 'tests/cdrom/commands/cdrom-commands[.]c'}
+CompileFlags: {Add: [-include, tests/cdrom/commands/cdrom-commands.c]}
+---
+If: {PathMatch: 'tests/cdrom/errors/.*', PathExclude: 'tests/cdrom/errors/cdrom-errors[.]c'}
+CompileFlags: {Add: [-include, tests/cdrom/errors/cdrom-errors.c]}
+---
+If: {PathMatch: 'tests/cdrom/playback/.*', PathExclude: 'tests/cdrom/playback/cdrom-playback[.]c'}
+CompileFlags: {Add: [-include, tests/cdrom/playback/cdrom-playback.c]}
+---
+If: {PathMatch: 'tests/cdrom/race/.*', PathExclude: 'tests/cdrom/race/cdrom-race[.]c'}
+CompileFlags: {Add: [-include, tests/cdrom/race/cdrom-race.c]}
+---
+If: {PathMatch: 'tests/cdrom/reading/.*', PathExclude: 'tests/cdrom/reading/cdrom-reading[.]c'}
+CompileFlags: {Add: [-include, tests/cdrom/reading/cdrom-reading.c]}
+---
+If: {PathMatch: 'tests/cpu/cop0/cester-cop0\.c'}
+CompileFlags: {Add: [-include, tests/cpu/cop0/cop0.c]}
+---
+If: {PathMatch: 'tests/gpu/command/.*', PathExclude: 'tests/gpu/command/gpu-command[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/command/gpu-command.c]}
+---
+If: {PathMatch: 'tests/gpu/fbrect/.*', PathExclude: 'tests/gpu/fbrect/gpu-fbrect[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/fbrect/gpu-fbrect.c]}
+---
+If: {PathMatch: 'tests/gpu/irq/.*', PathExclude: 'tests/gpu/irq/gpu-irq[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/irq/gpu-irq.c]}
+---
+If: {PathMatch: 'tests/gpu/polyline/.*', PathExclude: 'tests/gpu/polyline/gpu-polyline[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/polyline/gpu-polyline.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/abr-matrix/.*', PathExclude: 'tests/gpu/raster/abr-matrix/gpu-raster-phase12[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/abr-matrix/gpu-raster-phase12.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/affine/.*', PathExclude: 'tests/gpu/raster/affine/gpu-raster-phase17[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/affine/gpu-raster-phase17.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/cross-primitive-mask/.*', PathExclude: 'tests/gpu/raster/cross-primitive-mask/gpu-raster-phase5[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/cross-primitive-mask/gpu-raster-phase5.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/cull-thresholds/.*', PathExclude: 'tests/gpu/raster/cull-thresholds/gpu-raster-phase14[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/cull-thresholds/gpu-raster-phase14.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/dither/.*', PathExclude: 'tests/gpu/raster/dither/gpu-raster-phase11[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/dither/gpu-raster-phase11.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/edge-walker-precision/.*', PathExclude: 'tests/gpu/raster/edge-walker-precision/gpu-raster-phase6[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/edge-walker-precision/gpu-raster-phase6.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/edge-walker-stress/.*', PathExclude: 'tests/gpu/raster/edge-walker-stress/gpu-raster-phase3[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/edge-walker-stress/gpu-raster-phase3.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/edges-clipping/.*', PathExclude: 'tests/gpu/raster/edges-clipping/gpu-raster-phase1[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/edges-clipping/gpu-raster-phase1.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/gouraud-color/.*', PathExclude: 'tests/gpu/raster/gouraud-color/gpu-raster-phase7[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/gouraud-color/gpu-raster-phase7.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/line-endpoints-mask-bit/.*', PathExclude: 'tests/gpu/raster/line-endpoints-mask-bit/gpu-raster-phase2[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/line-endpoints-mask-bit/gpu-raster-phase2.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/lines/.*', PathExclude: 'tests/gpu/raster/lines/gpu-raster-phase10[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/lines/gpu-raster-phase10.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/quad-flat/.*', PathExclude: 'tests/gpu/raster/quad-flat/gpu-raster-phase8[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/quad-flat/gpu-raster-phase8.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/row-walk-drift/.*', PathExclude: 'tests/gpu/raster/row-walk-drift/gpu-raster-phase20[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/row-walk-drift/gpu-raster-phase20.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/slanted-gouraud/.*', PathExclude: 'tests/gpu/raster/slanted-gouraud/gpu-raster-phase22[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/slanted-gouraud/gpu-raster-phase22.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/stride-sign-cross/.*', PathExclude: 'tests/gpu/raster/stride-sign-cross/gpu-raster-phase19[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/stride-sign-cross/gpu-raster-phase19.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/stride-sweep/.*', PathExclude: 'tests/gpu/raster/stride-sweep/gpu-raster-phase18[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/stride-sweep/gpu-raster-phase18.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/tex-rect/.*', PathExclude: 'tests/gpu/raster/tex-rect/gpu-raster-phase13[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/tex-rect/gpu-raster-phase13.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/tex-window-exhaustive/.*', PathExclude: 'tests/gpu/raster/tex-window-exhaustive/gpu-raster-phase15[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/tex-window-exhaustive/gpu-raster-phase15.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/texture-basic/.*', PathExclude: 'tests/gpu/raster/texture-basic/gpu-raster-phase4[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/texture-basic/gpu-raster-phase4.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/texture-window-8-15/.*', PathExclude: 'tests/gpu/raster/texture-window-8-15/gpu-raster-phase9[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/texture-window-8-15/gpu-raster-phase9.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/uv-boundary/.*', PathExclude: 'tests/gpu/raster/uv-boundary/gpu-raster-phase16[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/uv-boundary/gpu-raster-phase16.c]}
+---
+If: {PathMatch: 'tests/gpu/raster/uv-overflow/.*', PathExclude: 'tests/gpu/raster/uv-overflow/gpu-raster-phase21[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/raster/uv-overflow/gpu-raster-phase21.c]}
+---
+If: {PathMatch: 'tests/gpu/vram-move/.*', PathExclude: 'tests/gpu/vram-move/gpu-vram-move[.]c'}
+CompileFlags: {Add: [-include, tests/gpu/vram-move/gpu-vram-move.c]}
+---
+If: {PathMatch: 'tests/gte/gte/.*', PathExclude: 'tests/gte/gte/gte[.]c'}
+CompileFlags: {Add: [-include, tests/gte/gte/gte.c]}
+---
+If: {PathMatch: 'tests/libc/libc/.*', PathExclude: 'tests/libc/libc/libc[.]c'}
+CompileFlags: {Add: [-include, tests/libc/libc/libc.c]}
+---
+If: {PathMatch: 'tests/spu/spu/.*', PathExclude: 'tests/spu/spu/spu[.]c'}
+CompileFlags: {Add: [-include, tests/spu/spu/spu.c]}
+---
+# This .h is C++.
+If:
+  PathMatch: psyqo/utility-polyfill\.h
+CompileFlags:
+  Remove: [-std=gnu17]
+  Add: [-xc++-header, -std=c++20]
+  Compiler: mipsel-none-elf-g++

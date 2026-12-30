@@ -1,49 +1,99 @@
 // GTE instruction encoding tests: systematic sweep of bitfield parameters.
-//
-// Helper macros for unrolled MVMVA sweeps. Defined at file scope so they
-// survive cester's double-include of __BASE_FILE__.
 
-#define MVMVA_T(mx, v, cv)                     \
-    do {                                       \
-        if ((v) == 3) {                        \
-            cop2_put(9, 0x100);                \
-            cop2_put(10, 0x200);               \
-            cop2_put(11, 0x300);               \
-        }                                      \
-        gte_clear_flag();                      \
-        cop2_cmd(COP2_MVMVA(1, mx, v, cv, 0)); \
-    } while (0)
+#ifndef MVMVA_HELPERS_DEFINED
+#define MVMVA_HELPERS_DEFINED
 
-#define MVMVA_MX3_V(v)                                                            \
-    do {                                                                          \
-        if ((v) == 3) {                                                           \
-            cop2_put(9, 0x400);                                                   \
-            cop2_put(10, 0x500);                                                  \
-            cop2_put(11, 0x600);                                                  \
-        }                                                                         \
-        gte_clear_flag();                                                         \
-        cop2_cmd(COP2_MVMVA(1, 3, v, 3, 0));                                      \
-        int32_t _m1, _m2, _m3;                                                    \
-        cop2_get(25, _m1);                                                        \
-        cop2_get(26, _m2);                                                        \
-        cop2_get(27, _m3);                                                        \
-        ramsyscall_printf("MVMVA mx=3 v=%d: MAC=(%d,%d,%d)\n", v, _m1, _m2, _m3); \
-    } while (0)
+// Everything MVMVA can read, in register order.
+struct mvmva_scene {
+    int16_t matrix[3][3][3];    // RT, LL, LC
+    int16_t vector[4][3];       // V0, V1, V2, IR
+    int32_t translation[3][3];  // TR, BK, FC
+    int16_t ir0;
+    uint8_t r;  // red of RGBC
+};
 
-#define MVMVA_CV2_MX(mx)                                                                             \
-    do {                                                                                             \
-        cop2_put(9, 0x100);                                                                          \
-        cop2_put(10, 0x200);                                                                         \
-        cop2_put(11, 0x300);                                                                         \
-        gte_clear_flag();                                                                            \
-        cop2_cmd(COP2_MVMVA(1, mx, 0, 2, 0));                                                        \
-        int32_t _m1, _m2, _m3;                                                                       \
-        uint32_t _fl;                                                                                \
-        cop2_get(25, _m1);                                                                           \
-        cop2_get(26, _m2);                                                                           \
-        cop2_get(27, _m3);                                                                           \
-        _fl = gte_read_flag();                                                                       \
-        ramsyscall_printf("MVMVA mx=%d cv=2: MAC=(%d,%d,%d) FLAG=0x%08x\n", mx, _m1, _m2, _m3, _fl); \
+static inline uint32_t mvmva_pack(int16_t low, int16_t high) {
+    return ((uint32_t)(uint16_t)high << 16) | (uint16_t)low;
+}
+
+static void mvmva_load(const struct mvmva_scene* s) {
+#define MVMVA_LOAD(M, T, R0, R1, R2, R3, R4, T0, T1, T2)               \
+    cop2_putc(R0, mvmva_pack(s->matrix[M][0][0], s->matrix[M][0][1])); \
+    cop2_putc(R1, mvmva_pack(s->matrix[M][0][2], s->matrix[M][1][0])); \
+    cop2_putc(R2, mvmva_pack(s->matrix[M][1][1], s->matrix[M][1][2])); \
+    cop2_putc(R3, mvmva_pack(s->matrix[M][2][0], s->matrix[M][2][1])); \
+    cop2_putc(R4, (uint16_t)s->matrix[M][2][2]);                       \
+    cop2_putc(T0, s->translation[T][0]);                               \
+    cop2_putc(T1, s->translation[T][1]);                               \
+    cop2_putc(T2, s->translation[T][2])
+    MVMVA_LOAD(0, 0, 0, 1, 2, 3, 4, 5, 6, 7);
+    MVMVA_LOAD(1, 1, 8, 9, 10, 11, 12, 13, 14, 15);
+    MVMVA_LOAD(2, 2, 16, 17, 18, 19, 20, 21, 22, 23);
+#undef MVMVA_LOAD
+    cop2_put(0, mvmva_pack(s->vector[0][0], s->vector[0][1]));
+    cop2_put(1, s->vector[0][2]);
+    cop2_put(2, mvmva_pack(s->vector[1][0], s->vector[1][1]));
+    cop2_put(3, s->vector[1][2]);
+    cop2_put(4, mvmva_pack(s->vector[2][0], s->vector[2][1]));
+    cop2_put(5, s->vector[2][2]);
+    cop2_put(6, s->r);
+    cop2_put(8, s->ir0);
+    cop2_put(9, s->vector[3][0]);
+    cop2_put(10, s->vector[3][1]);
+    cop2_put(11, s->vector[3][2]);
+    gte_clear_flag();
+}
+
+// The matrix a command multiplies by. mx=3 has no matrix of its own and picks
+// up -R*10h, +R*10h and IR0, then RT13 three times, then RT22 three times.
+static int32_t mvmva_element(const struct mvmva_scene* s, int mx, int row, int col) {
+    if (mx != 3) return s->matrix[mx][row][col];
+    if (row == 1) return s->matrix[0][0][2];
+    if (row == 2) return s->matrix[0][1][1];
+    return col == 0 ? -(s->r * 0x10) : col == 1 ? s->r * 0x10 : s->ir0;
+}
+
+// Compares MAC1-3, IR1-3 and FLAG after a sf=1, lm=0 command with
+// (T*1000h + M1*V1 + M2*V2 + M3*V3) SAR 12. With cv=2 the sum starts over
+// after its first two terms, so only M2*V2 + M3*V3 is left. The scenes keep
+// every sum inside 32 bits and every result inside 16, so no flag is set.
+static int mvmva_mismatches(const struct mvmva_scene* s, int mx, int v, int cv) {
+    int32_t mac[3], ir[3];
+    cop2_get(25, mac[0]);
+    cop2_get(26, mac[1]);
+    cop2_get(27, mac[2]);
+    cop2_get(9, ir[0]);
+    cop2_get(10, ir[1]);
+    cop2_get(11, ir[2]);
+    uint32_t flag = gte_read_flag();
+    int bad = flag != 0;
+    int32_t want[3];
+    for (int row = 0; row < 3; row++) {
+        int32_t sum = 0;
+        if (cv < 2) sum = s->translation[cv][row] * 0x1000;
+        if (cv != 2) sum += mvmva_element(s, mx, row, 0) * s->vector[v][0];
+        sum += mvmva_element(s, mx, row, 1) * s->vector[v][1];
+        sum += mvmva_element(s, mx, row, 2) * s->vector[v][2];
+        want[row] = sum >> 12;
+        if (mac[row] != want[row] || ir[row] != want[row]) bad = 1;
+    }
+    if (bad) {
+        ramsyscall_printf("MVMVA mx=%d v=%d cv=%d: MAC=(%d,%d,%d) IR=(%d,%d,%d) FLAG=0x%08x, expected (%d,%d,%d)\n", mx,
+                          v, cv, mac[0], mac[1], mac[2], ir[0], ir[1], ir[2], flag, want[0], want[1], want[2]);
+    }
+    return bad;
+}
+
+#endif
+
+// Runs one command from a freshly loaded scene and counts it if it is wrong.
+// A macro at file scope, because cop2_cmd needs a compile-time constant and
+// cester includes __BASE_FILE__ twice.
+#define MVMVA_T(mx, v, cv)                                 \
+    do {                                                   \
+        mvmva_load(&scene);                                \
+        cop2_cmd(COP2_MVMVA(1, mx, v, cv, 0));             \
+        mismatches += mvmva_mismatches(&scene, mx, v, cv); \
     } while (0)
 //
 // The GTE command word is a 25-bit immediate with fields:
@@ -235,45 +285,18 @@ CESTER_TEST(enc_sqr_lm_difference, gte_tests,
 // MVMVA: all mx/v/cv combinations (4 x 4 x 4 = 64 combos)
 // ==========================================================================
 
-// Sweep all 64 MVMVA parameter combinations and verify no crash.
-// Log MAC results for ground truth capture.
+// All 64 MVMVA parameter combinations against the documented sum.
 CESTER_TEST(enc_mvmva_full_sweep, gte_tests,
-    // Set up all matrices and vectors with known non-zero values
-    // RT matrix
-    cop2_putc(0, 0x08001000);
-    cop2_putc(1, 0x02000400);
-    cop2_putc(2, 0x08001000);
-    cop2_putc(3, 0x02000400);
-    cop2_putc(4, 0x1000);
-    // LL matrix
-    cop2_putc(8, 0x04000800);
-    cop2_putc(9, 0x01000200);
-    cop2_putc(10, 0x04000800);
-    cop2_putc(11, 0x01000200);
-    cop2_putc(12, 0x0800);
-    // LC matrix
-    cop2_putc(16, 0x02000400);
-    cop2_putc(17, 0x00800100);
-    cop2_putc(18, 0x02000400);
-    cop2_putc(19, 0x00800100);
-    cop2_putc(20, 0x0400);
-    // Vectors
-    cop2_put(0, (0x200 << 16) | 0x100);  // V0
-    cop2_put(1, 0x300);
-    cop2_put(2, (0x500 << 16) | 0x400);  // V1
-    cop2_put(3, 0x600);
-    cop2_put(4, (0x800 << 16) | 0x700);  // V2
-    cop2_put(5, 0x900);
-    cop2_put(9, 0x100);   // IR1
-    cop2_put(10, 0x200);  // IR2
-    cop2_put(11, 0x300);  // IR3
-    cop2_put(8, 0x0800);  // IR0
-    // Control vectors
-    gte_set_translation(100, 200, 300);
-    cop2_putc(13, 400);
-    cop2_putc(14, 500);
-    cop2_putc(15, 600);
-    gte_set_far_color(700, 800, 900);
+    static const struct mvmva_scene scene = {
+        {{{0x1000, 0x0800, 0x0400}, {0x0200, 0x1000, 0x0800}, {0x0400, 0x0200, 0x1000}},
+         {{0x0800, 0x0400, 0x0200}, {0x0100, 0x0800, 0x0400}, {0x0200, 0x0100, 0x0800}},
+         {{0x0400, 0x0200, 0x0100}, {0x0080, 0x0400, 0x0200}, {0x0100, 0x0080, 0x0400}}},
+        {{0x100, 0x200, 0x300}, {0x400, 0x500, 0x600}, {0x700, 0x800, 0x900}, {0x100, 0x200, 0x300}},
+        {{100, 200, 300}, {400, 500, 600}, {700, 800, 900}},
+        0x0800,
+        0xc0,
+    };
+    int mismatches = 0;
 
     // All 64 MVMVA combos unrolled (cop2_cmd requires compile-time constants).
     MVMVA_T(0,0,0); MVMVA_T(0,0,1); MVMVA_T(0,0,2); MVMVA_T(0,0,3);
@@ -292,7 +315,7 @@ CESTER_TEST(enc_mvmva_full_sweep, gte_tests,
     MVMVA_T(3,1,0); MVMVA_T(3,1,1); MVMVA_T(3,1,2); MVMVA_T(3,1,3);
     MVMVA_T(3,2,0); MVMVA_T(3,2,1); MVMVA_T(3,2,2); MVMVA_T(3,2,3);
     MVMVA_T(3,3,0); MVMVA_T(3,3,1); MVMVA_T(3,3,2); MVMVA_T(3,3,3);
-    cester_assert_int_eq(1, 1); // if we got here, none crashed
+    cester_assert_int_eq(0, mismatches);
 )
 
 // ==========================================================================
@@ -300,43 +323,37 @@ CESTER_TEST(enc_mvmva_full_sweep, gte_tests,
 // ==========================================================================
 
 CESTER_TEST(enc_mvmva_mx3_all_vectors, gte_tests,
-    cop2_putc(0, 0x20001000);
-    cop2_putc(1, 0x40003000);
-    cop2_putc(2, 0x60005000);
-    cop2_putc(3, 0x80007000);
-    cop2_putc(4, 0x1000);
-    cop2_put(8, 0x0800);
-    cop2_put(0, (0x100 << 16) | 0x100);
-    cop2_put(1, 0x100);
-    cop2_put(2, (0x200 << 16) | 0x200);
-    cop2_put(3, 0x200);
-    cop2_put(4, (0x300 << 16) | 0x300);
-    cop2_put(5, 0x300);
-    cop2_put(9, 0x400);
-    cop2_put(10, 0x500);
-    cop2_put(11, 0x600);
+    static const struct mvmva_scene scene = {
+        {{{0x1000, 0x2000, 0x3000}, {0x4000, 0x5000, 0x6000}, {0x7000, -0x8000, 0x1000}}},
+        {{0x100, 0x100, 0x100}, {0x200, 0x210, 0x200}, {0x300, 0x300, 0x320}, {0x400, 0x500, 0x600}},
+        {{0}},
+        0x0800,
+        0xff,
+    };
+    int mismatches = 0;
 
-    MVMVA_MX3_V(0); MVMVA_MX3_V(1); MVMVA_MX3_V(2); MVMVA_MX3_V(3);
-    cester_assert_int_eq(1, 1);
+    MVMVA_T(3,0,3); MVMVA_T(3,1,3); MVMVA_T(3,2,3); MVMVA_T(3,3,3);
+    cester_assert_int_eq(0, mismatches);
 )
 
 // ==========================================================================
-// MVMVA cv=2 (FC bug) with all matrix/vector combinations
+// MVMVA cv=2 (FC bug) with all three real matrices
 // ==========================================================================
 
 CESTER_TEST(enc_mvmva_cv2_all_matrices, gte_tests,
-    gte_set_identity_rotation();
-    gte_set_simple_light();
-    gte_set_white_light_color();
-    gte_set_far_color(0x1000, 0x2000, 0x3000);
-    cop2_put(0, (0x200 << 16) | 0x100);
-    cop2_put(1, 0x300);
-    cop2_put(9, 0x100);
-    cop2_put(10, 0x200);
-    cop2_put(11, 0x300);
+    static const struct mvmva_scene scene = {
+        {{{0x1000, 0, 0}, {0, 0x1000, 0}, {0, 0, 0x1000}},
+         {{0, 0, 0}, {0, 0, 0}, {0, 0, 0x1000}},
+         {{0x1000, 0, 0}, {0, 0x1000, 0}, {0, 0, 0x1000}}},
+        {{0x100, 0x200, 0x300}},
+        {{0}, {0}, {0x1000, 0x2000, 0x3000}},
+        0,
+        0,
+    };
+    int mismatches = 0;
 
-    MVMVA_CV2_MX(0); MVMVA_CV2_MX(1); MVMVA_CV2_MX(2);
-    cester_assert_int_eq(1, 1);
+    MVMVA_T(0,0,2); MVMVA_T(1,0,2); MVMVA_T(2,0,2);
+    cester_assert_int_eq(0, mismatches);
 )
 
 // ==========================================================================

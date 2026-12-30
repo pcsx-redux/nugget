@@ -42,6 +42,12 @@ static const int s_kernelFlags = 0x13000;
 #else
 static const char s_kernelName[] = "OpenBIOS";
 static const int s_kernelFlags = 3;
+// Every retail ROM but the first (SCPH-1000) has such a text at 0xbfc7ff32,
+// with the letter of the region at its end (see ROM_REGION in README.md).
+// Striker Pro 2000 (USA) reads the first letter: without the S it takes itself
+// to be on a development system and leaves out its own setup.
+__attribute__((section(".versiontext"), used, aligned(1))) static const char s_versionText[32]
+    __attribute__((nonstring)) = "System ROM Version 3.0 OpenBIOS ";
 #endif
 
 #if defined(OPENBIOS_BOARD_SYS573)

@@ -35,7 +35,7 @@ SOFTWARE.
 //
 // GP0(0x02) writes a solid-color rectangle straight into VRAM, bypassing
 // the triangle/line rasterizer. Its quirks (psx-spx "GP0(02h) FillVram",
-// docs/graphicsprocessingunitgpu.md) are what this suite characterizes:
+// docs/ps1/gpu) are what this suite characterizes:
 //   - X and W operate at 16-pixel granularity: the low 4 bits of X are
 //     ignored, so a fill requested at X=20 actually starts at X=16.
 //   - The fill bypasses the drawing-area clip (E3/E4).
@@ -50,9 +50,7 @@ SOFTWARE.
 // yields a greppable ground-truth dump regardless of pass/fail.
 //
 // Verified on hardware: all six tests pass on real
-// silicon. The soft GPU currently diverges on the 16-pixel X-granularity
-// cases (fbrect_ignores_low_4_bits_of_x, fbrect_x_0x0f_snaps_v2_contiguous):
-// it fills GP0(0x02) at the literal X instead of masking off the low 4 bits.
+// silicon.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"

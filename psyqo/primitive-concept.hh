@@ -31,7 +31,11 @@ namespace psyqo {
 /**
  * @brief The Primitive concept.
  * @details This concept can be used as a template type constraint
- * to ensure that a type is a valid primitive.
+ * for primitives. A primitive is a structure which holds the words
+ * of one or several GPU commands, so its size and its alignment have
+ * to be multiples of 4 bytes. The concept only tests that these
+ * expressions compile, and not their values, so it accepts any
+ * complete type.
  */
 
 template <typename Prim>

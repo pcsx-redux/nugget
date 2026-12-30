@@ -26,7 +26,7 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-11 hardware-truth values for dither characterization. All
+// Hardware-truth values for dither characterization. All
 // HW_VERIFIED on SCPH-5501.
 //
 // Key findings:
@@ -62,10 +62,7 @@ SOFTWARE.
 //   4. Saturation at chosen test cells did NOT surface. The cells
 //      probed under R=4 all had offsets in {-4, +0, -3, +1} which all
 //      truncate to R5=0 (input <= 5). Same at R=252 - all offsets
-//      land within the 248..255 range that truncates to R5=31. Phase-
-//      12 (ABR) or a follow-up phase-N can revisit saturation with
-//      base values that put exactly one cell across the truncation
-//      boundary in both directions.
+//      land within the 248..255 range that truncates to R5=31.
 
 #include "raster-helpers.h"
 
@@ -196,10 +193,7 @@ SOFTWARE.
 // DT_SAT_LOW: R=4 input. Bayer offsets at probed cells are {-4, +0,
 // -3, +1}. 4-4=0, 4+0=4, 4-3=1, 4+1=5 - all truncate to R5=0. No
 // saturation surfaces here because the offsets stay in the [0, 5]
-// 8-bit range which collapses uniformly to R5=0. To probe actual
-// saturation (clamp-vs-wrap behavior at the 0 or 255 boundary), use
-// base values that put exactly one cell across the boundary; a
-// follow-up phase can revisit if the refactor needs that case.
+// 8-bit range which collapses uniformly to R5=0.
 // ============================================================================
 
 #define DT_SAT_LOW_R04_8_8   0x0000u

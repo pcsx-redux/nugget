@@ -26,12 +26,10 @@ SOFTWARE.
 
 #pragma once
 
-// Phase-2 expected hardware-truth values.
+// Expected hardware-truth values.
 //
-// Same workflow as phase-1's raster-expected.h: best-guess placeholders
-// tagged HW_TODO. Run on hardware via Unirom + psxup.py, grep `^OBS` on
-// the captured log for ground truth, patch these macros, commit. Redux
-// runs then produce the soft-renderer punch list as cester FAIL lines.
+// The values are what a console draws. A run prints each pixel it reads as
+// an `^OBS` line.
 
 #include "raster-helpers.h"
 
@@ -113,13 +111,3 @@ SOFTWARE.
 // in GREEN tri - was sentinel, should become VRAM_GREEN (0x03E0).
 #define EXPECT_MASK_CHECK_PIXEL_1_0_preserved  0x801fu      /* HW_VERIFIED 2026-05-15 */
 #define EXPECT_MASK_CHECK_PIXEL_5_0_filled     RASTER_VRAM_GREEN /* HW_VERIFIED 2026-05-15 */
-
-// --------------------------------------------------------------------------
-// Texture window suite
-// --------------------------------------------------------------------------
-//
-// Pure characterization at first - textured primitives need a texpage
-// + CLUT setup, and the test surface (which TIM gets uploaded, where in
-// VRAM the texture lives, etc.) is its own design problem. Phase 2.5
-// or beyond. Placeholders left empty here; suite file may stay as
-// scaffolding initially.

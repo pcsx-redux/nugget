@@ -83,7 +83,7 @@ CESTER_TEST(irq_gp1_02_acknowledges, gpu_irq,
 // 4. GP0(1Fh) sets I_STAT bit 1; a NOP does not. The bit latches: GP1(02h)
 //    clears GPUSTAT.24 and leaves it set.
 // --------------------------------------------------------------------------
-CESTER_MAYBE_TEST(irq_gp0_1f_sets_istat, gpu_irq,
+CESTER_TEST(irq_gp0_1f_sets_istat, gpu_irq,
     rasterReset();
     gpuIrqAck();
     IREG = 0;
@@ -105,7 +105,7 @@ CESTER_MAYBE_TEST(irq_gp0_1f_sets_istat, gpu_irq,
 // 5. I_STAT bit 1 is set by the 0 to 1 change of GPUSTAT.24, so a second
 //    GP0(1Fh) without GP1(02h) in between raises nothing.
 // --------------------------------------------------------------------------
-CESTER_MAYBE_TEST(irq_needs_gp1_02_before_the_next, gpu_irq,
+CESTER_TEST(irq_needs_gp1_02_before_the_next, gpu_irq,
     rasterReset();
     gpuIrqAck();
     IREG = 0;

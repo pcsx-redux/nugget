@@ -24,7 +24,13 @@ SOFTWARE.
 
 */
 
+// The order counts: the prelude comes first, and the cases run in this order.
+// clang-format off
 #include "cdrom-prelude.h"
 #include "reading.c"
 #include "readnosetloc.c"
 #include "seekread.c"
+#include "dmatiming.c"
+#include "answergap.c"
+#include "pickup.c"
+// clang-format on

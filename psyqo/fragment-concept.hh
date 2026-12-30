@@ -44,7 +44,10 @@ struct has_explicit_copy_constructor<
 /**
  * @brief The Fragment concept.
  * @details This concept can be used as a template type constraint
- * to ensure that a type is a valid fragment.
+ * for fragments. It requires a field named `head`, and a method
+ * `getActualFragmentSize` which returns a number. The expressions
+ * about sizes and alignments only have to compile: their values are
+ * not checked, and neither is the place of the payload.
  */
 
 template <typename Frag>

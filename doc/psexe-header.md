@@ -18,6 +18,8 @@ All fields are little-endian.
 | 0x794 | 12 | Reserved, zero |
 | 0x7A0 | 96 | Program tag: the `.psexe.tag` section, zero-filled |
 
+The heap end already excludes the stack reserve: don't subtract the reserve from it again.
+
 A program fills the tag with a constant in the `.psexe.tag` section:
 
 ```c++

@@ -78,8 +78,10 @@ struct LogLine {
 };
 
 constexpr int kMaxLines = 24;
+constexpr int kVisibleLines = 11;
 LogLine g_lines[kMaxLines];
 int g_lineCount = 0;
+int g_failCount = 0;
 
 void note(const char* text) {
     if (g_lineCount < kMaxLines) g_lines[g_lineCount++] = LogLine{text, false, false};
@@ -88,6 +90,7 @@ void note(const char* text) {
 // Records a pass/fail, and on failure adds the reason as its own line.
 void check(const char* name, bool pass, const char* detail = nullptr) {
     if (g_lineCount < kMaxLines) g_lines[g_lineCount++] = LogLine{name, true, pass};
+    if (!pass) g_failCount++;
     if (!pass && detail && g_lineCount < kMaxLines) g_lines[g_lineCount++] = LogLine{detail, false, false};
 }
 
@@ -329,20 +332,23 @@ void MemoryCardScene::frame() {
         print(16, 96, white, "Each X press runs the next action.");
         print(16, 208, cyan, "Press X to begin.");
     } else {
-        for (int i = 0; i < g_lineCount; i++) {
+        // The whole log is longer than the screen, so show the end of it.
+        int first = g_lineCount > kVisibleLines ? g_lineCount - kVisibleLines : 0;
+        for (int i = first; i < g_lineCount; i++) {
             const LogLine& line = g_lines[i];
-            int16_t y = int16_t(6 + i * 12);
+            int16_t y = int16_t(16 + (i - first) * 16);
             if (line.isResult) {
-                print(8, y, white, line.text);
-                print(240, y, line.pass ? green : red, line.pass ? "PASS" : "FAIL");
+                print(16, y, white, line.text);
+                print(256, y, line.pass ? green : red, line.pass ? "PASS" : "FAIL");
             } else {
-                print(8, y, gray, line.text);
+                print(16, y, gray, line.text);
             }
         }
         if (m_finished) {
-            print(8, 224, green, "All actions complete.");
+            app.m_font.printf(app.gpu(), {{.x = 16, .y = 208}}, g_failCount ? red : green,
+                              "All actions complete, %d failed.", g_failCount);
         } else {
-            print(8, 224, cyan, "Press X for the next action.");
+            print(16, 208, cyan, "Press X for the next action.");
         }
     }
 
@@ -363,7 +369,7 @@ void MemoryCardScene::frame() {
         box.size.y = 96;
         box.setColor({{.r = 10, .g = 20, .b = 60}});
         app.gpu().sendPrimitive(box);
-        print(54, 82, yellow, "readFileInfo - title read back:");
+        print(54, 82, yellow, "Title from readFileInfo:");
         print(54, 104, white, g_modalTitle);
         char iconLine[20] = "icon frames: ";
         iconLine[13] = static_cast<char>('0' + (g_modalIconFrames % 10));

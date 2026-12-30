@@ -8,9 +8,7 @@
  * same 0x0800 region, so the console captures full amplitude there and this
  * probe does not. The fault is the instrument.
  *
- * The fault is silicon-only - under Redux the probe reads the intended waveform,
- * and its lo matches the golden's min exactly - so it cannot be bisected
- * locally. Four variants in one binary, one ticket, each toggling ONE thing
+ * Four variants in one binary, each toggling ONE thing
  * against the known-good path:
  *
  *   A  suite replica: spu_reset_quiet, busy-wait drain, key on, ONE bit-11

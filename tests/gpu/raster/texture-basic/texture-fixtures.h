@@ -26,7 +26,7 @@ SOFTWARE.
 
 #pragma once
 
-// Texture + CLUT fixtures for the gpu-raster phase-4 textured tests.
+// Texture + CLUT fixtures for the texture-basic textured tests.
 //
 // VRAM layout (lower half draw zone left untouched, textures live to the
 // right):
@@ -321,7 +321,7 @@ static inline void rasterTexTri(uint32_t cmdColor, int16_t x0, int16_t y0, uint8
 // Vertex ordering matters: the GPU draws v0-v1-v2 and v1-v2-v3
 // triangles internally (soft renderer's 4-vertex setupSections path
 // uses the full quad; hardware's order independence is among the
-// things phase-8 characterizes).
+// things quad-flat characterizes).
 static inline void rasterFlatTexQuad(uint32_t cmdColor, int16_t x0, int16_t y0, uint8_t u0, uint8_t v0, int16_t x1,
                                      int16_t y1, uint8_t u1, uint8_t v1, int16_t x2, int16_t y2, uint8_t u2, uint8_t v2,
                                      int16_t x3, int16_t y3, uint8_t u3, uint8_t v3, uint16_t clut_field,

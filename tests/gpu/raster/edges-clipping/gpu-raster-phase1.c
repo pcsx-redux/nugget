@@ -24,37 +24,27 @@ SOFTWARE.
 
 */
 
-// PS1 GPU rasterizer edge-behavior characterization suite, phase 1.
+// PS1 GPU rasterizer edge-behavior characterization suite: edges-clipping.
 //
-// Purpose: build a golden oracle for the soft-renderer template refactor.
-// Real hardware is ground truth; PCSX-Redux is the device-under-test. Each
-// test asserts the exact post-draw VRAM value at one specific pixel
-// coordinate. Failures on Redux ARE the deliverable - they enumerate the
-// soft-renderer punch-list.
+// Real hardware is ground truth. Each test asserts the exact post-draw VRAM
+// value at one specific pixel coordinate, and has to pass in the emulator
+// too.
 //
-// Phase 1 binary covers untextured primitives:
+// This binary covers untextured primitives:
 //   - triangle-edges.c        Flat untextured triangles. Fill rule, edge
 //                             inclusion, degenerates, xmax==xmin spans.
 //   - quad-decomposition.c    Untextured quads. Diagonal seam pixels.
 //   - rectangle-clipping.c    GP0(0x60) rectangles. Draw-area clipping.
 //   - draw-area.c             Drawing-area + drawing-offset interactions.
 //
-// Phase 2 binary (separate target) covers:
+// The line-endpoints-mask-bit binary covers:
 //   - line-endpoints.c        Bresenham line endpoint convention.
 //   - mask-bit.c              Set-mask / check-mask interactions.
-//   - texture-window.c        Textured triangles at 4/8/15 bit depths.
 //
-// The two binaries share raster-helpers.h and raster-expected.h which
-// live in this directory; phase 2 includes them via relative path.
+// raster-helpers.h is in ../common, raster-expected.h is here.
 //
-// Workflow:
-//   1. Build TYPE=ps-exe.
-//   2. Run on real hardware via Unirom + psxup.py and capture serial output.
-//   3. grep `^OBS` on the captured log gives every pixel's actual value.
-//   4. Patch raster-expected.h's EXPECT_* macros to match hardware truth.
-//   5. Subsequent Redux runs that diverge from those values produce the
-//      soft-renderer punch-list as cester FAIL lines ("expected 0xXXXX,
-//      received 0xYYYY at file:line").
+// The expected values are in raster-expected.h. A run prints each pixel it
+// reads as an `^OBS` line.
 
 #include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"
@@ -104,7 +94,7 @@ CESTER_AFTER_ALL(gpu_raster_phase1,
     if (s_interruptsWereEnabled) leaveCriticalSection();
 )
 
-// Phase 1 suites: untextured primitives.
+// Suites: untextured primitives.
 #include "triangle-edges.c"
 #include "quad-decomposition.c"
 #include "rectangle-clipping.c"
