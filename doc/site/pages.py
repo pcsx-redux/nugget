@@ -95,6 +95,7 @@ REFERENCE = {
     'Beside psyqo': [
         ('modplayer', 'modplayer/modplayer.h'),
         ('xmplayer', 'players/xmplayer/xmplayer.h'),
+        ('itplayer', 'players/itplayer/itplayer.h'),
         ('psmplayer', 'players/psmplayer/psmplayer.h'),
         ('spdplayer', 'players/spdplayer/spdplayer.h'),
         ('gpdplayer', 'players/gpdplayer/gpdplayer.h'),
@@ -135,4 +136,4 @@ WITHOUT_PAGE = [
 
 # Where every header needs a place in one of the lists.
 FOLDERS = ['psyqo', 'psyqo/primitives', 'psyqo/hardware', 'psyqo-lua', 'psyqo-paths', 'common/util', 'modplayer', 'bsdec']
-FOLDERS += ['players/' + name for name in ('xmplayer', 'psmplayer', 'spdplayer', 'gpdplayer')]
+FOLDERS += ['players/' + name for name in ('xmplayer', 'itplayer', 'psmplayer', 'spdplayer', 'gpdplayer')]
