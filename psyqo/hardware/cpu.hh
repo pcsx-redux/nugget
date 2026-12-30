@@ -53,6 +53,8 @@ enum class IRQ : uint32_t {
 template <uint32_t offset>
 struct IRQReg : public Register<offset> {
     using Register<offset>::operator=;
+    // The one from Register would be hidden by the implicit one.
+    uint32_t operator=(const IRQReg& other) const { return *this = uint32_t(other); }
 
     /**
      * @brief Enables the interrupt of a source, on `IMask`. Not for

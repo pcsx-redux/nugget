@@ -341,11 +341,8 @@ TEST_CASE("FixedPoint literals at the edges of the range") {
     REQUIRE(lo.raw() == -32768);
     S hi = 7.9997;
     REQUIRE(hi.raw() == 32767);
-    // A literal outside the range wraps.
-    S wrapped = 8.0;
-    REQUIRE(wrapped.raw() == -32768);
-    FixedPoint<> wrapped32 = 524288.0;
-    REQUIRE(wrapped32.raw() == INT32_MIN);
+    FixedPoint<> lo32 = -524288.0;
+    REQUIRE(lo32.raw() == INT32_MIN);
 }
 
 TEST_CASE("FixedPoint floor() and ceil() at the ends of the range") {

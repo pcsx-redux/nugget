@@ -66,6 +66,10 @@ template <uint32_t offset, typename T = uint32_t, WriteQueue writeQueue = WriteQ
  */
 struct Register {
     static constexpr uint32_t BaseAddress = writeQueue == WriteQueue::Use ? 0x1f801000 : 0xbf801000;
+    constexpr Register() = default;
+    // A copy would not read the register. To keep its value, name the type:
+    // `uint32_t saved = DPCR;`
+    Register(const Register&) = delete;
 
     /**
      * @brief Reads the register and drops the value, for those where a read has
@@ -77,6 +81,8 @@ struct Register {
         access() = value;
         return value;
     }
+    // `DICR = DICR` reads the register and writes the value back.
+    T operator=(const Register& other) const { return *this = T(other); }
     T operator|=(T value) const {
         T tmp = access();
         tmp |= value;

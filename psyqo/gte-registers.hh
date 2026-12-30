@@ -346,9 +346,9 @@ static inline void writeSafe(const Vec3& in) {
  * @tparam reg The pseudo register to write to.
  * @param in The vector to write.
  *
- * The only pseudo register for this is ScreenOffset. The raw values are written
- * as they are, and OFX and OFY have 16 fractional bits where a `Vec2` has 12, so
- * the offset in pixels is a sixteenth of the numbers in the vector.
+ * The only pseudo register for this is ScreenOffset, and the vector is in
+ * pixels. OFX and OFY have 16 fractional bits where a `Vec2` has 12, and the
+ * write converts.
  */
 template <PseudoRegister reg, bool valid = false>
 static inline void writeSafe(const Vec2& in) {
@@ -377,9 +377,9 @@ static inline void writeUnsafe(const Vec3& in) {
  * @tparam reg The pseudo register to write to.
  * @param in The vector to write.
  *
- * The only pseudo register for this is ScreenOffset. The raw values are written
- * as they are, and OFX and OFY have 16 fractional bits where a `Vec2` has 12, so
- * the offset in pixels is a sixteenth of the numbers in the vector.
+ * The only pseudo register for this is ScreenOffset, and the vector is in
+ * pixels. OFX and OFY have 16 fractional bits where a `Vec2` has 12, and the
+ * write converts.
  */
 template <PseudoRegister reg, bool valid = false>
 static inline void writeUnsafe(const Vec2& in) {
@@ -944,8 +944,9 @@ inline void writeSafe<PseudoRegister::Translation>(const Vec3& in) {
 
 template <>
 inline void writeSafe<PseudoRegister::ScreenOffset>(const Vec2& in) {
-    write<Register::OFX, Unsafe>(in.x.raw());
-    write<Register::OFY, Safe>(in.y.raw());
+    // OFX and OFY have 16 fractional bits, 4 more than Vec2.
+    write<Register::OFX, Unsafe>(in.x.raw() << 4);
+    write<Register::OFY, Safe>(in.y.raw() << 4);
 }
 
 template <>
@@ -1002,8 +1003,9 @@ inline void writeUnsafe<PseudoRegister::Translation>(const Vec3& in) {
 
 template <>
 inline void writeUnsafe<PseudoRegister::ScreenOffset>(const Vec2& in) {
-    write<Register::OFX, Unsafe>(in.x.raw());
-    write<Register::OFY, Unsafe>(in.y.raw());
+    // OFX and OFY have 16 fractional bits, 4 more than Vec2.
+    write<Register::OFX, Unsafe>(in.x.raw() << 4);
+    write<Register::OFY, Unsafe>(in.y.raw() << 4);
 }
 
 template <>

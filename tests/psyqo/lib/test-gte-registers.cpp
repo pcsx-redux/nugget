@@ -45,6 +45,15 @@ TEST_CASE("GTE registers take any integer literal", "[gte-registers]") {
     REQUIRE(GTE::readRaw<GTE::Register::MAC0>() == 0x5678u);
 }
 
+TEST_CASE("the GTE's screen offset is in pixels", "[gte-registers]") {
+    GTE::writeSafe<GTE::PseudoRegister::ScreenOffset>(Vec2{160.0, 120.5});
+    REQUIRE(GTE::readRaw<GTE::Register::OFX>() == uint32_t(160 << 16));
+    REQUIRE(GTE::readRaw<GTE::Register::OFY>() == uint32_t((120 << 16) + 0x8000));
+    GTE::writeUnsafe<GTE::PseudoRegister::ScreenOffset>(Vec2{-160.0, 512.0});
+    REQUIRE(GTE::readRaw<GTE::Register::OFX>() == uint32_t(-160 * 65536));
+    REQUIRE(GTE::readRaw<GTE::Register::OFY>() == uint32_t(512 << 16));
+}
+
 namespace {
 
 [[gnu::noinline]] uint32_t irgbToIR1(uint32_t color) {
