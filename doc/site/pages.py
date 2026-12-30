@@ -18,6 +18,7 @@ REFERENCE = {
         ('Kernel', 'psyqo/kernel.hh'),
         ('TaskQueue', 'psyqo/task.hh'),
         ('Coroutine', 'psyqo/coroutine.hh'),
+        ('SuspendedCoroutine', 'psyqo/suspended-coroutine.hh'),
     ],
     'Drawing': [
         ('Colors, vertices, pages', 'psyqo/primitives/common.hh'),
