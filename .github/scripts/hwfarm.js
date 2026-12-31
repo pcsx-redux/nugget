@@ -25,9 +25,10 @@ const os = require('node:os');
 const path = require('node:path');
 
 const CLI = ['-y', '@consoledev/hwtest@0.1.0'];
-// Two consoles carry this revision (#3 and #4), so a requeue after an infra
-// failure still has somewhere to land, and neither is the flaky PAL unit.
-const REVISION = 'SCPH-5501';
+// One console of each: #3, #4 and #5. Any of them may get a test, so it has to
+// pass on all three, unless its feature names the console. The PAL unit (#6) is
+// left out because it is flaky.
+const REVISIONS = ['SCPH-5501', 'SCPH-7501', 'SCPH-7001'];
 const RUN_SECONDS = 300;
 const TOTAL_SECONDS = 3600;
 const POLL_MS = Number(process.env.HWFARM_POLL_MS || 10000);
@@ -429,7 +430,7 @@ function summarize(results) {
     const names = (list) => list.map((r) => r.name).join(' ');
     const lost = infra.length ? `, ${infra.length} without a result` : '';
     let state = 'success';
-    let description = `${passed}/${results.length} passed on ${REVISION}`;
+    let description = `${passed}/${results.length} passed on ${REVISIONS.join(', ')}`;
     if (fails.length) {
         state = 'failure';
         description = `${fails.length} failed${lost}: ${names(fails)}`;
@@ -540,11 +541,11 @@ async function run(argv) {
 
     const tests = TESTS.map((t) => t.split(';')).filter(([name]) => !only.length || only.includes(name));
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hwfarm-'));
-    // The feature sits in the job file beside the revision, so the whole
+    // The feature sits in the job file beside the revisions, so the whole
     // capabilityRequest is in one place.
     const jobFile = (feature) => {
         const file = path.join(tmp, feature ? `job-${feature}.json` : 'job.json');
-        const capabilityRequest = { consoleRevisions: [REVISION] };
+        const capabilityRequest = { consoleRevisions: REVISIONS };
         if (feature) capabilityRequest.requiredFeatures = [feature];
         fs.writeFileSync(file, JSON.stringify({ capabilityRequest }));
         return file;
@@ -681,7 +682,7 @@ function runUrl(context, id) {
     return `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${id}`;
 }
 
-module.exports = { classify, summarize, listed, refusal, reportOutage, TESTS, SKIPS, REVISION };
+module.exports = { classify, summarize, listed, refusal, reportOutage, TESTS, SKIPS, REVISIONS };
 
 if (require.main === module) {
     const [cmd, ...rest] = process.argv.slice(2);
