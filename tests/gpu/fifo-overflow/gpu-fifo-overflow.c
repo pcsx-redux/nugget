@@ -239,8 +239,8 @@ CESTER_BODY(
             count -= len - 1;
         } else {
             count = (total - len) & 31;
-            // A count of 31 after a rectangle or fill: nothing is taken. The next word
-            // makes it 32, which is 0, and is lost as well.
+            // The last word of a dot, rectangle or fill is still counted. With 32 words
+            // the count is 0, so the GPU waits, and takes the next word for that one.
             if (first != SETTING && first != FLATLINE && count == 31) { lost = 1; count = 0; }
         }
         for (int i = 0; i < count; i++) s_taken[taken++] = slots[(len + i) & 15];

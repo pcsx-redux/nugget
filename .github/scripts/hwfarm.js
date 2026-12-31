@@ -105,6 +105,8 @@ const TESTS = [
     'gpu-dma-ring;gpu/dma-ring/gpu-dma-ring',
     'gpu-dma-node;gpu/dma-node/gpu-dma-node',
     'gpu-fifo-overflow;gpu/fifo-overflow/gpu-fifo-overflow',
+    'gpu-split-commands;gpu/split-commands/gpu-split-commands',
+    'gpu-nop-effects;gpu/nop-effects/gpu-nop-effects',
     'gpu-dma-forced;gpu/dma-forced/gpu-dma-forced',
     'gpuread-latch;gpu/gpuread-latch/gpuread-latch',
     'dev-wide;bus/dev-wide/dev-wide',

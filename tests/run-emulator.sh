@@ -60,6 +60,8 @@ TESTS=(
     "gpu-dma-loop;gpu/dma-loop/gpu-dma-loop;interpreter dynarec;$CESTER;"
     "gpu-dma-node;gpu/dma-node/gpu-dma-node;interpreter;$CESTER;"
     "gpu-fifo-overflow;gpu/fifo-overflow/gpu-fifo-overflow;interpreter dynarec;$CESTER;"
+    "gpu-split-commands;gpu/split-commands/gpu-split-commands;interpreter dynarec;$CESTER;"
+    "gpu-nop-effects;gpu/nop-effects/gpu-nop-effects;interpreter dynarec;$CESTER;"
     "gpu-dma-forced;gpu/dma-forced/gpu-dma-forced;interpreter dynarec;$CESTER;"
     "dev-wide;bus/dev-wide/dev-wide;interpreter dynarec;$CESTER;"
     "ondie-write-width;bus/ondie-write-width/ondie-write-width;interpreter dynarec;$CESTER;"
