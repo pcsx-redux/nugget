@@ -189,7 +189,7 @@ void psyqo::AdvancedPad::configurePort(uint8_t port) {
 
 inline void psyqo::AdvancedPad::flushRxBuffer() {
     // Read once even when nothing is there, like the BIOS pad driver. After a
-    // reset, Mednafen receives nothing until the data register has been read.
+    // reset, Beetle PSX receives nothing until the data register has been read.
     do {
         SIO::Data.throwAway();
     } while (SIO::Stat & SIO::Status::STAT_RXRDY);
