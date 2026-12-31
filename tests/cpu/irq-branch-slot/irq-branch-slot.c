@@ -51,8 +51,10 @@ SOFTWARE.
 // taken branch. See pair.s. EPC is the inner branch and Cause.BD is set; the OBS
 // line below prints what a run reports.
 
+// Longer than the handler takes. With a shorter one, the next interrupt is
+// already waiting when the handler returns, and the loop hardly moves.
 #ifndef TIMER_TARGET
-#define TIMER_TARGET 300
+#define TIMER_TARGET 1000
 #endif
 #ifndef IRQ_LIMIT
 #define IRQ_LIMIT 1000
@@ -93,6 +95,9 @@ CESTER_BODY(
         IREG = ~(1u << 6);
         (void)COUNTERS[2].mode;
         s_irqs++;
+        // With one target the interrupts could keep landing on the same
+        // instruction of the loop. A different one each time moves them around.
+        COUNTERS[2].target = TIMER_TARGET + s_irqs % 13;
         int bd = (cause >> 31) & 1;
         s_bdTotal += bd;
         if (epc == (uint32_t)pairB2) {
