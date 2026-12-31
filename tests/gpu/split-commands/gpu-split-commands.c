@@ -111,6 +111,7 @@ CESTER_BODY(
     static uint16_t s_pattern[64];
     static uint32_t s_read[8];
     static uint32_t s_expectedRead[2];
+    static int s_expectedReads;
     static int s_reads;
     static int s_failed;
     static int s_runs;
@@ -180,6 +181,7 @@ CESTER_BODY(
             takeRead();
         }
         finish(s_expected);
+        s_expectedReads = s_reads;
         for (int i = 0; i < 2; i++) s_expectedRead[i] = s_read[i];
     }
 
@@ -216,6 +218,7 @@ CESTER_BODY(
         finish(s_drawn);
         s_runs++;
         for (int i = 0; i < AREA_W * AREA_H; i++) if (s_drawn[i] != s_expected[i]) return 0;
+        if (s_reads != s_expectedReads) return 0;
         for (int i = 0; i < s_reads && i < 2; i++) if (s_read[i] != s_expectedRead[i]) return 0;
         return !hangs;
     }

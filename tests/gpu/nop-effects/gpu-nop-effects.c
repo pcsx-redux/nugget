@@ -188,7 +188,7 @@ CESTER_BODY(
             pause(gap);
             if (op != NONE) GPU_DATA = op;
         }
-        while ((GPU_STATUS & 0x14000000) != 0x14000000);
+        gpuWaitIdle();
         s_time = (T2_VALUE & 0xffff) * 8;
         return hash(256, 0);
     }
@@ -203,7 +203,7 @@ CESTER_BODY(
             GPU_DATA = 0x60405060;
             GPU_DATA = gpuXY(0, 0);
             GPU_DATA = gpuXY(64, 200);
-            while ((GPU_STATUS & 0x14000000) != 0x14000000);
+            gpuWaitIdle();
             sum += T2_VALUE & 0xffff;
         }
         return sum / 64;
