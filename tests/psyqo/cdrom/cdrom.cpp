@@ -283,8 +283,8 @@ psyqo::Coroutine<> CDRomTest::checkPlayback() {
     bool refused = aborts([]() { app.m_cdrom.getPlaybackLocation(located); });
     // The stop above can have left the motor off.
     idle = co_await settles(9000);
-    check("location during a read", !refused && idle && (read == 1) && isVolumeDescriptor(s_buffer) &&
-                                        (s_located == 1) && (s_nowhere == 1));
+    check("location during a read",
+          !refused && idle && (read == 1) && isVolumeDescriptor(s_buffer) && (s_located == 1) && (s_nowhere == 1));
     if (!idle) finish(1);
 
     // What the documentation says to do when the drive is needed in the middle of a song.
@@ -396,9 +396,7 @@ psyqo::Coroutine<> CDRomTest::checkBlocking() {
 
     // The DMA only takes the address of a word.
     read = 0;
-    const bool refused = aborts([]() {
-        app.m_cdrom.readSectors(kVolumeDescriptor, 1, s_buffer + 1, [](bool) {});
-    });
+    const bool refused = aborts([]() { app.m_cdrom.readSectors(kVolumeDescriptor, 1, s_buffer + 1, [](bool) {}); });
     co_await settles(1500);
     check("a buffer that is not aligned is refused", refused);
     const bool refusedBlocking =

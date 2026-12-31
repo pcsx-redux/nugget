@@ -229,8 +229,7 @@ void psyqo::CDRomDevice::pauseCDDA() {
     if (m_action == nullptr) return;
     // If we aren't actually playing audio, that's
     // a fatal error.
-    Kernel::assert(m_state == 100 && !s_playCDDAAction.isStopping(),
-                   "CDRomDevice::pauseCDDA called while not playing");
+    Kernel::assert(m_state == 100 && !s_playCDDAAction.isStopping(), "CDRomDevice::pauseCDDA called while not playing");
     s_playCDDAAction.stop(Hardware::CDRom::CDL::PAUSE);
 }
 
@@ -242,8 +241,7 @@ void psyqo::CDRomDevice::stopCDDA() {
     if (m_action == nullptr) return;
     // If we aren't actually playing audio, that's
     // a fatal error.
-    Kernel::assert(m_state == 100 && !s_playCDDAAction.isStopping(),
-                   "CDRomDevice::stopCDDA called while not playing");
+    Kernel::assert(m_state == 100 && !s_playCDDAAction.isStopping(), "CDRomDevice::stopCDDA called while not playing");
     s_playCDDAAction.stop(Hardware::CDRom::CDL::STOP);
 }
 
