@@ -56,6 +56,9 @@ SOFTWARE.
  * Word i is a dot command and a position in one: 68h, i / 32 + 1 in blue and
  * i % 32 in red, which is also x = (i % 32) * 8, y = (i / 32 + 1) * 8. Each dot
  * that is drawn shows a pair of words taken one after the other.
+ *
+ * Commands like GP0(00h) and GP0(E3h) to GP0(E5h) take a slot like all others. But
+ * once one is at the front, the GPU takes it at once, even while it draws.
  */
 
 CESTER_BODY(
@@ -73,7 +76,7 @@ CESTER_BODY(
 #define XY(x, y) (((uint32_t)(y) << 16) | (x))
 
     enum Blocker { TRIANGLE, LINE, POLYLINE, COPY, FILL, RECTANGLE, QUAD };
-    enum First { DOTS, SETTING, RECT, TRI, QUADS };
+    enum First { DOTS, SETTING, RECT, TRI, QUADS, FLATLINE, SMALLFILL, SMALLCOPY };
     enum Way { LIST, LIST_LATER, CPU };
 
     static uint32_t s_blocker[16] __attribute__((aligned(16)));
@@ -149,8 +152,14 @@ CESTER_BODY(
         if (first == RECT) { w[n++] = 0x60101010; w[n++] = XY(290, 40); w[n++] = XY(2, 2); }
         if (first == TRI) { w[n++] = 0x20101010; w[n++] = XY(280, 40); w[n++] = XY(284, 40); w[n++] = XY(280, 44); }
         if (first == QUADS) { w[n++] = 0x28101010; w[n++] = XY(280, 40); w[n++] = XY(284, 40); w[n++] = XY(280, 44); w[n++] = XY(284, 44); }
+        if (first == FLATLINE) { w[n++] = 0x40101010; w[n++] = XY(280, 40); w[n++] = XY(290, 44); }
+        if (first == SMALLFILL) { w[n++] = 0x02101010; w[n++] = XY(272, 40); w[n++] = XY(16, 2); }
+        if (first == SMALLCOPY) { w[n++] = 0x80000000; w[n++] = XY(300, 101); w[n++] = XY(280, 40); w[n++] = XY(2, 2); }
         return n;
     }
+
+    // If set, the words of the node behind the blocker, instead of first and dots.
+    static const uint32_t *s_stream;
 
     // Sends the blocker, the first command and n dot words, then a node of next
     // dot words, and reads the dots back. Returns the number of words the CPU had
@@ -159,7 +168,7 @@ CESTER_BODY(
         setup();
         int nb = makeBlocker(kind, &s_blocker[1]);
         int total = makeFirst(first, &s_node[1]);
-        for (int i = 0; i < n; i++) s_node[1 + total++] = dot(i);
+        for (int i = 0; i < n; i++) s_node[1 + total++] = s_stream ? s_stream[i] : dot(i);
         s_node[0] = ((uint32_t)total << 24) | (next ? PHYS(s_next) : 0xffffff);
         for (int i = 0; i < next; i++) s_next[1 + i] = dot(120 + i);
         s_next[0] = ((uint32_t)next << 24) | 0xffffff;
@@ -175,7 +184,9 @@ CESTER_BODY(
             GP1 = 0x04000002;
             MADR = way == LIST ? PHYS(s_blocker) : PHYS(s_node);
             CHCR = 0x01000401;
-            for (int i = 0; i < 200000 && (CHCR & 0x01000000); i++);
+            int i = 0;
+            while (i < 200000 && (CHCR & 0x01000000)) i++;
+            if (i == 200000) s_timeouts++;
         }
         waitFor(0x04000000, 60000);
         pause(500);
@@ -207,7 +218,7 @@ CESTER_BODY(
     // The dot words the GPU should take, in order. -1 for a word of the first
     // command. Returns their number, *added is what send() should return.
     static int expect(enum First first, int n, int next, int *added) {
-        static const int lengths[] = {2, 1, 3, 4, 5};
+        static const int lengths[] = {2, 1, 3, 4, 5, 3, 3, 4};
         int params = first == DOTS ? 0 : lengths[first];
         int total = params + n;
         int slots[16];
@@ -221,16 +232,16 @@ CESTER_BODY(
         if (first == TRI) {
             // Holds only the command word while it waits, and takes 3 more whatever the count.
             count = (total - 4) & 31;
-        } else if (first == QUADS) {
-            // The same, but waits until the count says there are 4.
+        } else if (first == QUADS || first == SMALLCOPY) {
+            // Hold only the command word too, but wait until the count is enough.
             count = (total - 1) & 31;
-            if (count < 4) { *added = 4 - count; return 0; }
-            count -= 4;
+            if (count < len - 1) { *added = len - 1 - count; return 0; }
+            count -= len - 1;
         } else {
             count = (total - len) & 31;
-            // A count of 31 after a rectangle: nothing is taken. The next word
+            // A count of 31 after a rectangle or fill: nothing is taken. The next word
             // makes it 32, which is 0, and is lost as well.
-            if (first != SETTING && count == 31) { lost = 1; count = 0; }
+            if (first != SETTING && first != FLATLINE && count == 31) { lost = 1; count = 0; }
         }
         for (int i = 0; i < count; i++) s_taken[taken++] = slots[(len + i) & 15];
         for (int i = lost; i < next; i++) s_taken[taken++] = 120 + i;
@@ -250,13 +261,16 @@ CESTER_BODY(
         int added = send(kind, first, way, n, next);
         int wrong = added != should;
         int at = -1;
+        int covered = 0;
+        int polygon = (first == TRI && n > 13) || (first == QUADS && n > 12);
         for (int i = 0; i < WORDS; i++) {
             int want = -1;
             for (int j = 0; j + 1 < taken; j += 2) if (s_taken[j + 1] == i) want = s_taken[j];
             int got = commandAt((i % 32) * 8, (i / 32 + 1) * 8);
             // The small polygon in front can lose its own positions to the dots
-            // and is then drawn among them, in color 2, 2, 2.
-            if (got == 34 && (first == TRI || first == QUADS)) continue;
+            // and is then drawn among them, in color 2, 2, 2. That takes more than
+            // 16 words behind its command word, and it covers a few dots at most.
+            if (got == 34 && polygon && ++covered <= 4) continue;
             if (got != want) { if (at < 0) at = i; wrong++; }
         }
         // The cut off command is the last word taken.
@@ -265,6 +279,83 @@ CESTER_BODY(
         if (!wrong) return;
         s_failed++;
         ramsyscall_printf("blocker %d first %d way %d words %d next %d: %d wrong, at word %d, added %d for %d\n", kind, first, way, n, next, wrong, at, added, should);
+    }
+
+    // One dot, then k times op between more dots. The model is the ring with every
+    // word counted. An op that comes out as a command does nothing.
+    static void checkStream(uint32_t op, int before, int k, int after, enum Way way) {
+        static uint32_t words[WORDS];
+        static int16_t want[WORDS];
+        int n = 0;
+        int id = 0;
+        for (int i = 0; i < before * 2; i++) words[n++] = dot(id++);
+        for (int i = 0; i < k; i++) words[n++] = op;
+        for (int i = 0; i < after * 2; i++) words[n++] = dot(id++);
+        for (int i = 0; i < WORDS; i++) want[i] = -1;
+        int should = 0;
+        int left = -1;
+        // Nothing but op in front: all of them are gone before the dots come.
+        int start = before ? 0 : k;
+        int count = (n - start - 2) & 31;
+        int pending = -1;
+        want[1] = 0;
+        if (count == 31) { should = 1; count = 0; }
+        for (int i = 0; i < count; i++) {
+            int slot = (start + 2 + i) & 15;
+            int at = -1;
+            for (int j = start + 2; j < n; j++) if ((j & 15) == slot) at = j;
+            int isOp = words[at] == op;
+            int word = isOp ? -1 : ((words[at] >> 19) - 0xd01) * 32 + ((words[at] >> 3) & 31);
+            if (pending >= 0) { if (!isOp) want[word] = pending; pending = -1; }
+            else if (!isOp) pending = word;
+        }
+        if (pending >= 0) { should = 1; left = pending; }
+        s_stream = words;
+        int added = send(TRIANGLE, DOTS, way, n, 0);
+        s_stream = 0;
+        int wrong = added != should;
+        for (int i = 0; i < WORDS; i++) if (commandAt((i % 32) * 8, (i / 32 + 1) * 8) != want[i]) wrong++;
+        if (left >= 0) if (commandAt(0, 48) != left) wrong++;
+        s_runs++;
+        if (!wrong) return;
+        s_failed++;
+        ramsyscall_printf("op %08x, %d dots, %d times, %d dots, way %d: %d wrong, added %d for %d\n", op, before, k, after, way, wrong, added, should);
+    }
+
+    static uint32_t s_blocks[96] __attribute__((aligned(16)));
+
+    // 48 dots in DMA blocks of size words. Returns how many are wrong.
+    static int sendBlocks(int direction, int size) {
+        setup();
+        for (int i = 0; i < 96; i++) s_blocks[i] = dot(i);
+        int nb = makeBlocker(TRIANGLE, s_blocker);
+        for (int i = 0; i < nb; i++) GP0 = s_blocker[i];
+        pause(60);
+        GP1 = 0x04000000 | direction;
+        MADR = PHYS(s_blocks);
+        BCR = ((uint32_t)(96 / size) << 16) | size;
+        CHCR = 0x01000201;
+        int i = 0;
+        while (i < 400000 && (CHCR & 0x01000000)) i++;
+        if (i == 400000) s_timeouts++;
+        waitFor(0x04000000, 60000);
+        pause(500);
+        CHCR = 0x401;
+        GP1 = 0x01000000;
+        GP1 = 0x04000001;
+        idle();
+        GP0 = 0xc0000000;
+        GP0 = 0;
+        GP0 = XY(AREA_W, AREA_H);
+        if (!waitFor(0x08000000, 1000000)) s_timeouts++;
+        for (i = 0; i < AREA_W * AREA_H / 2; i++) {
+            uint32_t v = GP0;
+            s_vram[i * 2] = v;
+            s_vram[i * 2 + 1] = v >> 16;
+        }
+        int wrong = 0;
+        for (i = 1; i < 96; i += 2) if (commandAt((i % 32) * 8, (i / 32 + 1) * 8) != i - 1) wrong++;
+        return wrong;
     }
 
     static const uint8_t s_lengths[] = {12, 16, 17, 18, 19, 20, 25, 28, 30, 31, 32, 33, 34, 35, 36, 40, 48, 49, 50, 51, 64, 65, 66, 67, 97, 98, 106};
@@ -321,8 +412,12 @@ CESTER_MAYBE_TEST(dots_behind_other_commands, fifo_overflow,
 )
 
 CESTER_MAYBE_TEST(another_command_ahead_of_the_dots, fifo_overflow,
-    for (int first = SETTING; first <= QUADS; first++) for (int i = 0; i < LENGTHS; i++) check(TRIANGLE, first, LIST, s_lengths[i], 0);
-    cester_assert_int_eq(4 * LENGTHS, s_runs);
+    for (int first = SETTING; first <= SMALLCOPY; first++) for (int i = 0; i < LENGTHS; i++) {
+        // This one gives a copy of the wrong size.
+        if (first == SMALLCOPY && s_lengths[i] == 31) continue;
+        check(TRIANGLE, first, LIST, s_lengths[i], 0);
+    }
+    cester_assert_int_eq(7 * LENGTHS - 1, s_runs);
     cester_assert_int_eq(0, s_failed);
     cester_assert_int_eq(0, s_timeouts);
 )
@@ -331,6 +426,48 @@ CESTER_MAYBE_TEST(another_command_ahead_of_the_dots, fifo_overflow,
 CESTER_MAYBE_TEST(the_node_after_it, fifo_overflow,
     for (int next = 1; next <= 4; next++) for (int i = 0; i < LENGTHS; i++) check(TRIANGLE, DOTS, LIST, s_lengths[i], next);
     cester_assert_int_eq(4 * LENGTHS, s_runs);
+    cester_assert_int_eq(0, s_failed);
+    cester_assert_int_eq(0, s_timeouts);
+)
+
+// The commands that the GPU takes while it draws, and two that it doesn't.
+CESTER_MAYBE_TEST(commands_between_the_dots, fifo_overflow,
+    static const uint32_t ops[] = {0x00000000, 0x04000000, 0x05000000, 0x1e000000, 0xe0000000, 0xe3000000, 0xe4000000 | (511 << 10) | 1023, 0xe5000000, 0xe7000000, 0xef000000, 0xfa000000, 0xff000000, 0x01000000, 0xe6000000};
+    static const uint8_t times[] = {0, 1, 2, 7, 13, 14, 15, 16, 18, 20};
+#define OPS ((int)(sizeof(ops) / 4))
+    for (int o = 0; o < OPS; o++) {
+        for (int i = 0; i < 10; i++) checkStream(ops[o], 2, times[i], 7, LIST);
+        checkStream(ops[o], 2, 14, 7, CPU);
+        checkStream(ops[o], 9, 6, 1, LIST);
+        checkStream(ops[o], 9, 14, 1, LIST);
+    }
+    cester_assert_int_eq(13 * OPS, s_runs);
+    cester_assert_int_eq(0, s_failed);
+    cester_assert_int_eq(0, s_timeouts);
+)
+
+// With nothing in front of them, any number is gone before the dots arrive.
+CESTER_MAYBE_TEST(commands_right_behind_the_triangle, fifo_overflow,
+    static const uint32_t ops[] = {0x00000000, 0x05000000, 0xe3000000, 0xe4000000 | (511 << 10) | 1023, 0xe5000000, 0xfa000000};
+    for (int o = 0; o < 6; o++) for (int k = 1; k <= 41; k += 8) checkStream(ops[o], 0, k, 9, LIST);
+    cester_assert_int_eq(36, s_runs);
+    cester_assert_int_eq(0, s_failed);
+    cester_assert_int_eq(0, s_timeouts);
+)
+
+// With GP1(04h)=1 the GPU asks for a block as long as less than 9 words are counted.
+CESTER_MAYBE_TEST(blocks_of_each_size, fifo_overflow,
+    static const uint8_t sizes[] = {1, 2, 3, 4, 6, 8, 12, 16};
+    for (int i = 0; i < 8; i++) {
+        // Blocks of 12 can get through in one piece, so give the large ones more tries.
+        int full = 0;
+        for (int j = 0; j < 20 && !full; j++) full = sendBlocks(1, sizes[i]);
+        int empty = sendBlocks(2, sizes[i]);
+        if ((full != 0) != (sizes[i] > 8) || empty) {
+            s_failed++;
+            ramsyscall_printf("blocks of %d: %d wrong with GP1(04h)=1, %d with 2\n", sizes[i], full, empty);
+        }
+    }
     cester_assert_int_eq(0, s_failed);
     cester_assert_int_eq(0, s_timeouts);
 )
