@@ -256,6 +256,7 @@ int main(void) {
     int selftest = vramSelfTest();
 
     ramsyscall_printf("--- state sweep ---\n");
+    /* 21 rows, but GP0(E6h) with FFFFFFh sets what is set already. */
     int controlsFired = 0;
     for (uint32_t op = 0x00; op <= 0x1f; op++) {
         if (op == 0x02) continue; /* three-word fast fill, would desync */
@@ -264,13 +265,13 @@ int main(void) {
             if (op == 0x1f && c) controlsFired++;
         }
     }
-    for (uint32_t op = 0xe0; op <= 0xef; op++) {
+    for (uint32_t op = 0xe0; op <= 0xff; op++) {
         for (uint8_t p = 0; p < kParams; p++) {
             int c = probe(op, kParamValues[p]);
             if (op >= 0xe1 && op <= 0xe6 && c) controlsFired++;
         }
     }
-    ramsyscall_printf("CONTROLS fired=%d of 21 expected\n", controlsFired);
+    ramsyscall_printf("CONTROLS fired=%d of 20 expected\n", controlsFired);
 
     ramsyscall_printf("--- fifo sweep (counter2 ticks for 64 back-to-back writes) ---\n");
     ramsyscall_printf("FIFO OP=00 idle=%d (floor)\n", burstTicks(0x00, 0));
@@ -280,7 +281,7 @@ int main(void) {
         if (op == 0x02) continue;
         ramsyscall_printf("FIFO OP=%02x busy=%d\n", op, burstTicks(op, 1));
     }
-    for (uint32_t op = 0xe0; op <= 0xef; op++) {
+    for (uint32_t op = 0xe0; op <= 0xff; op++) {
         ramsyscall_printf("FIFO OP=%02x busy=%d\n", op, burstTicks(op, 1));
     }
     ramsyscall_printf("FIFO OP=60 busy=%d (3-word rect, second control)\n", burstTicks(0x60, 1));
@@ -313,7 +314,7 @@ int main(void) {
             GPU_DATA = (op << 24) | kParamValues[p];
         }
     }
-    for (uint32_t op = 0xe0; op <= 0xef; op++) {
+    for (uint32_t op = 0xe0; op <= 0xff; op++) {
         for (uint8_t p = 0; p < kParams; p++) {
             fullReset();
             setKnownState();
@@ -326,6 +327,5 @@ int main(void) {
                       before == after ? "UNTOUCHED" : "MODIFIED");
 
     ramsyscall_printf("DONE selftest=%d controls=%d\n", selftest, controlsFired);
-    while (1);
-    return 0;
+    return selftest && controlsFired == 20 && before == after ? 0 : 1;
 }

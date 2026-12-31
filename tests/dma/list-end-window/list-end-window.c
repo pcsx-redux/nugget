@@ -80,7 +80,7 @@ CESTER_BODY(
         s_list[5] = 0xe1000400 | page;
         R32(GP1) = 0x01000000;
         R32(GP1) = 0x04000002;
-        R32(A_DICR) = 0;
+        R32(A_DICR) = 0x7f000000;
         R32(A_MADR) = (uint32_t)s_list & 0xffffff;
         R32(0xbf8010a4) = 0;
         R32(A_CHCR) = 0x01000401;
@@ -92,7 +92,7 @@ CESTER_BODY(
         if (!r.done) R32(A_CHCR) = 0x401;
         for (unsigned i = 0; i < 1000; i++) (void)R32(GP1);
         r.texpage = R32(GP1) & 15;
-        R32(A_DICR) = 0;
+        R32(A_DICR) = 0x7f000000;
         return r;
     }
 
@@ -121,7 +121,7 @@ CESTER_BODY(
         for (unsigned i = 0; i < WORDS; i++) s_vram[i] = 0;
         R32(GP1) = 0x01000000;
         R32(GP1) = 0x04000002;
-        R32(A_DICR) = 0;
+        R32(A_DICR) = 0x7f000000;
         R32(A_MADR) = (uint32_t)s_node & 0xffffff;
         R32(0xbf8010a4) = 0;
         // The VBlank leaves the GPU the most time for a node this long.
@@ -134,7 +134,7 @@ CESTER_BODY(
         s_end.dicr = R32(A_DICR);
         s_end.madr = R32(A_MADR);
         R32(A_CHCR) = 0x401;
-        R32(A_DICR) = 0;
+        R32(A_DICR) = 0x7f000000;
         R32(GP1) = 0x04000001;
         for (unsigned i = 0; i < 1000; i++) (void)R32(GP1);
         unsigned sent = 0;
@@ -220,6 +220,39 @@ CESTER_MAYBE_TEST(high_address_with_the_16mb_window, list_end_window,
     cester_assert_uint_eq(0, b.dicr);
     cester_assert_uint_eq(0xffffff, b.madr);
     cester_assert_uint_eq(3, b.texpage);
+)
+
+// With a 2MB or 4MB window the list stops at the end of that window, at addresses
+// that are mirrors of RAM in the 8MB window. The nodes in RAM set the texture page.
+CESTER_MAYBE_TEST(end_of_the_smaller_windows, list_end_window,
+    static const uint32_t windows[3] = {0x0b00, 0x0300, 0x0800};
+    static const uint32_t sizes[3] = {0x800000, 0x400000, 0x200000};
+    static const uint32_t ends[6] = {0x1ffff0, 0x200000, 0x50506a, 0x400000, 0x7ffff0, 0x800000};
+    static const uint32_t pages[6] = {7, 5, 6, 5, 7, 0};
+    volatile uint32_t *zero = (volatile uint32_t *)0xa0000000;
+    volatile uint32_t *middle = (volatile uint32_t *)0xa0105068;
+    volatile uint32_t *top = (volatile uint32_t *)0xa01ffff0;
+    unsigned wrong = 0;
+    unsigned errors = 0;
+    for (unsigned w = 0; w < 3; w++) for (unsigned i = 0; i < 6; i++) {
+        uint32_t saved[6] = {zero[0], zero[1], middle[0], middle[1], top[0], top[1]};
+        zero[0] = 0x01ffffff; zero[1] = 0xe1000405;
+        middle[0] = 0x01ffffff; middle[1] = 0xe1000406;
+        top[0] = 0x01ffffff; top[1] = 0xe1000407;
+        R32(DRAM_CTRL) = (s_oldDram & ~0x0f00) | windows[w];
+        struct End r = sendList(ends[i], 2);
+        R32(DRAM_CTRL) = s_oldDram;
+        zero[0] = saved[0]; zero[1] = saved[1];
+        middle[0] = saved[2]; middle[1] = saved[3];
+        top[0] = saved[4]; top[1] = saved[5];
+        int inside = ends[i] < sizes[w];
+        if (!inside) errors++;
+        if (r.done && r.dicr == (inside ? 0 : 0x80008000) && r.madr == (inside ? 0xffffff : ends[i]) && r.texpage == (inside ? pages[i] : 2)) continue;
+        wrong++;
+        ramsyscall_printf("window %08x end %08x: done %d dicr %08x madr %08x page %d\n", windows[w], ends[i], r.done, r.dicr, r.madr, r.texpage);
+    }
+    cester_assert_uint_eq(10, errors);
+    cester_assert_uint_eq(0, wrong);
 )
 
 // The missing bank reads as FFFFFFFFh. As a node that is a count of 255, 255 words
