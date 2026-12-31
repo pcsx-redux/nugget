@@ -228,7 +228,9 @@ static void abortAt(int shape, uint32_t command, uint32_t delay, int next) {
     cester_assert_uint_eq(64, c);
 }
 
-// A fill, eight small fills and an end, sent by DMA2. Stops the DMA first, or not.
+// A fill, eight small rectangles and an end, sent by DMA2. Stops the DMA first, or not.
+// No fills for the small ones: on a v2 GPU about one in a hundred comes out without its first row, right behind
+// another fill.
 static unsigned list(int interlaced, uint32_t command, uint32_t delay, int stop) {
     prepare(FILL);
     if (interlaced) {
@@ -238,7 +240,7 @@ static unsigned list(int interlaced, uint32_t command, uint32_t delay, int stop)
     uint32_t *p = s_list;
     for (int i = 0; i < 9; i++, p += 4) {
         p[0] = 0x03000000 | ((uint32_t)(p + 4) & 0xffffff);
-        p[1] = 0x02ffffff;
+        p[1] = i ? 0x60ffffff : 0x02ffffff;
         p[2] = i ? XY(640 + 16 * i, 0) : 0;
         p[3] = i ? XY(16, 8) : XY(640, 480);
     }
@@ -267,7 +269,7 @@ static unsigned list(int interlaced, uint32_t command, uint32_t delay, int stop)
     while (!(GPU_STATUS & 0x08000000));
     unsigned c = 0;
     for (int i = 0; i < 64; i++) c += GPU_DATA == 0x7fff7fff;
-    P("list %s%s GP1(%02xh) at %d: idle after %d, %d rows, %d of 64 words of the later fills\n",
+    P("list %s%s GP1(%02xh) at %d: idle after %d, %d rows, %d of 64 words of the rectangles\n",
       interlaced ? "480i" : "240p", stop ? "" : " left running", command >> 24, (t1 - t0) & 0xffff, s_t26, s_rows, c);
     cester_assert_uint_eq(0, chcr & 0x01000000);
     return c;
@@ -396,7 +398,7 @@ CESTER_TEST(abortedList, gpu_abort_drawing,
             cester_assert_uint_eq(64, list(i, c << 24, 40000, 1));
             cester_assert_uint_eq(480, s_rows);
         }
-        // With the DMA left running, the first fill is cut short, the second one was
+        // With the DMA left running, the fill is cut short, the first rectangle was
         // in the FIFO and is lost, and the others come.
         cester_assert_uint_eq(56, list(i, 0x01000000, 1100, 0));
         cester_assert_uint_lt(s_rows, 30);
