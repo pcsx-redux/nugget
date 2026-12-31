@@ -300,7 +300,7 @@ SKIPS=(
     "dma/priority/dma-priority|hardware probe: prints DMA arbitration timings, loops forever, no verdict"
     "spu/wide-writes/spu-wide-writes|hardware probe: prints SPU write miss counts, loops forever, no verdict"
     "gpu/dma-chain-polygons/dma-chain-polygons|probe: loops forever, no verdict"
-    "gpu/nop/gpu-nop|probe: loops forever, no verdict"
+    "gpu/nop/gpu-nop|probe: prints what each command changes"
     "gpu/fifo/gpu-fifo|hardware probe: prints FIFO readings, no verdict"
     "bus/fifo-depths/fifo-depths|hardware probe: prints FIFO depth readings, no verdict"
     "gte/math-bench/gte-math-bench|benchmark: prints timings, no verdict"
