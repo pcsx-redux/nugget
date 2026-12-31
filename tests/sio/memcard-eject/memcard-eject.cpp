@@ -315,12 +315,12 @@ void TestScene::frame() {
         case State::Pulled: {
             if (!s_completions && m_frames < kGiveUpFrames) break;
             ramsyscall_printf("%s: pulled at ack %d, stopped at %d\n", s_name, c.pullAt, s_acks);
-            // The byte sent before the pull is still acknowledged. A retry counts
-            // more only when it finds the card.
+            // The next byte is on the line when the card goes, and nothing answers
+            // it. A retry counts more only when it finds the card.
             if (c.putBackAfter) {
-                check(s_acks > c.pullAt + 1, "a retry found the card");
+                check(s_acks > c.pullAt, "a retry found the card");
             } else {
-                check(s_acks == c.pullAt + 1, "the transfer stopped where the card was pulled");
+                check(s_acks == c.pullAt, "the transfer stopped where the card was pulled");
             }
             check(s_completions == 1, "completes");
             if (s_completions) {
