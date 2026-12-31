@@ -236,7 +236,10 @@ def registers(h, sym):
     equal(regs[CAUSE] >> 2 & 0x1f, 9, 'ExcCode')
     for reg in (*range(S0, S0 + 8), 26, 27, 28, 30, SR, BADVADDR, CAUSE, 38, 0xffff):
         h.error(EBADREG, SET_REG, [reg, 0x5678, 0x1234], 'SET_REG %d' % reg)
-    equal(h.regs(), regs, 'REGS after the refused SET_REGs')
+    # Cause is read when the host asks, and an interrupt can have come up since: bits 8 to 15.
+    after = h.regs()
+    equal([r & ~0xff00 if i == CAUSE else r for i, r in enumerate(after)],
+          [r & ~0xff00 if i == CAUSE else r for i, r in enumerate(regs)], 'REGS after the refused SET_REGs')
     h.set_reg(ZERO, 1)
     h.set_reg(T0, 0xcafe0008)
     h.set_reg(T9, 0xcafe0019)
