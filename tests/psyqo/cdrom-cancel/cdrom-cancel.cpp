@@ -79,6 +79,7 @@ class TestScene final : public psyqo::Scene {
     psyqo::Coroutine<> fromCallbacks();
     psyqo::Coroutine<> silentDrive();
     psyqo::Coroutine<> pollingTimer();
+    psyqo::Coroutine<> wakeOfBlockingAction();
     psyqo::Coroutine<> blockingAction();
     psyqo::Coroutine<> taskQueue();
     psyqo::Coroutine<> location();
@@ -444,9 +445,46 @@ psyqo::Coroutine<> TestScene::silentDrive() {
     }
 }
 
-// A timer that polls the drive whenever the device is idle can start in the wake of a
-// blocking action, whose interrupt is still masked then. Its callback has to come
-// from the main loop, and not from the interrupt handler, all the same.
+// What runs right after the callback of a cancelled blocking action finds the drive idle
+// while the interrupt is still masked. The action it starts is not part of the blocking
+// one, which ends at once, and gets its callback from the main loop, not from the
+// interrupt handler.
+psyqo::Coroutine<> TestScene::wakeOfBlockingAction() {
+    auto& cdrom = app.m_cdrom;
+    auto& gpu = app.gpu();
+    unsigned bad = 0;
+    unsigned waited = 0;
+    unsigned answers = 0;
+    unsigned fromHandler = 0;
+    for (unsigned i = 0; i < 10; i++) {
+        bool started = false;
+        gpu.armTimer(gpu.now(), [&](uint32_t) {
+            cdrom.cancel();
+            psyqo::Kernel::queueCallback([&]() {
+                if (!cdrom.isIdle()) return;
+                started = true;
+                cdrom.reset([&](bool) {
+                    uint32_t sr;
+                    asm volatile("mfc0 %0, $12\n\tnop" : "=r"(sr));
+                    answers++;
+                    if ((sr & 1) == 0) fromHandler++;
+                });
+            });
+        });
+        if (cdrom.resetBlocking(gpu) || !started) bad++;
+        if (cdrom.isIdle()) waited++;
+        TimeLimit limit(10_s);
+        while (!cdrom.isIdle()) co_await gpu.delay(1_ms);
+    }
+    check("an action in the wake of a blocking one", (bad == 0) && (answers == 10), bad);
+    check("  is not waited for", waited == 0, waited);
+    check("  is answered from the main loop", fromHandler == 0, fromHandler);
+    check("  the interrupt is on", IMask.isSet(IRQ::CDRom), 0);
+    check("  works after", co_await recover(), 0);
+}
+
+// A timer that polls the drive whenever the device is idle runs beside blocking actions.
+// Its callback has to come from the main loop, and not from the interrupt handler.
 psyqo::Coroutine<> TestScene::pollingTimer() {
     auto& cdrom = app.m_cdrom;
     auto& gpu = app.gpu();
@@ -465,6 +503,8 @@ psyqo::Coroutine<> TestScene::pollingTimer() {
     for (unsigned i = 0; i < 300; i++) {
         while (!cdrom.isIdle()) co_await gpu.delay(100);
         cdrom.getTOCSizeBlocking(gpu);
+        // A blocking action leaves no idle moment to the timer.
+        co_await gpu.delay(2_ms);
     }
     gpu.cancelTimer(timer);
     while (!cdrom.isIdle()) co_await gpu.delay(1_ms);
@@ -582,6 +622,7 @@ psyqo::Coroutine<> TestScene::run() {
     co_await fromCallbacks();
     co_await silentDrive();
     co_await pollingTimer();
+    co_await wakeOfBlockingAction();
     co_await blockingAction();
     co_await taskQueue();
     co_await location();

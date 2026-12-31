@@ -189,13 +189,15 @@ psyqo::CDRomDevice::BlockingAction::BlockingAction(CDRomDevice *device, GPU &gpu
 psyqo::CDRomDevice::BlockingAction::~BlockingAction() {
     auto device = m_device;
     auto gpu = &m_gpu;
-    while (device->m_state != 0) {
+    // A callback or a timer can find the drive idle after this action, and start one that
+    // takes long. That one is not waited for: m_blocking is false by then.
+    auto busy = [device]() { return (device->m_state != 0) && device->m_blocking; };
+    while (busy()) {
         if (Hardware::CPU::IReg.isSet(Hardware::CPU::IRQ::CDRom)) {
             Hardware::CPU::IReg.clear(Hardware::CPU::IRQ::CDRom);
             device->irq();
         }
-        // A callback from here on can find the drive idle, and start something that takes long.
-        if (device->m_state == 0) break;
+        if (!busy()) break;
         gpu->pumpCallbacks();
     }
     Kernel::dmaAcquireBarrier();
@@ -218,6 +220,7 @@ void psyqo::CDRomDevice::actionComplete() {
     auto success = m_success;
     m_success = false;
     m_state = 0;
+    m_blocking = false;
     callback(success);
 }
 
