@@ -55,12 +55,11 @@ namespace psyqo {
  *
  * Destroying a coroutine, or assigning another one to the object, while it waits
  * for `GPU::delay`, for another coroutine, or for the awaitable methods of
- * `ISO9660Parser`, `MemoryCard`, `paths::CDRomLoader` and
- * `paths::ArchiveManager`, is safe: it is never resumed. The operation itself
- * goes on, except for the delay, and its object stays busy until it is over. A
- * buffer passed to it has to stay valid until then too, so it should not be a
- * local variable of the coroutine. While it waits for `CDRom::readSectors` or
- * for a method of `CDRomDevice`, a coroutine must not be destroyed.
+ * `CDRom`, `CDRomDevice`, `ISO9660Parser`, `MemoryCard`, `paths::CDRomLoader`
+ * and `paths::ArchiveManager`, is safe: it is never resumed. The operation
+ * itself goes on, except for the delay, and its object stays busy until it is
+ * over. A buffer passed to it has to stay valid until then too, so it should not
+ * be a local variable of the coroutine.
  *
  * @tparam T The type the coroutine returns. `void` by default.
  */

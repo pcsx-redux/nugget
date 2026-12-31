@@ -38,6 +38,7 @@ SOFTWARE.
 #include "psyqo/cdrom-commandbuffer.hh"
 #include "psyqo/cdrom.hh"
 #include "psyqo/msf.hh"
+#include "psyqo/suspended-coroutine.hh"
 #include "psyqo/task.hh"
 
 namespace psyqo {
@@ -74,7 +75,9 @@ concept IsCDRomDeviceStateEnum =
  * that indicates whether the operation was successful. Last but not
  * least, the class provides a coroutine-friendly API, which allows
  * the use of the `co_await` keyword to suspend the coroutine until
- * the operation is complete.
+ * the operation is complete. Destroying a coroutine that waits here
+ * means it is not resumed. The operation goes on nonetheless, and what
+ * it was given to write to has to live until `isIdle` returns true.
  *
  */
 class CDRomDevice final : public CDRom {
@@ -116,9 +119,11 @@ class CDRomDevice final : public CDRom {
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
-            m_device.reset([handle, this](bool result) {
+            const auto id = m_waiting.suspend(handle);
+            m_device.reset([this, id](bool result) {
+                if (!SuspendedCoroutine::isWaiting(id)) return;
                 m_result = result;
-                handle.resume();
+                m_waiting.resume();
             });
         }
         bool await_resume() { return m_result; }
@@ -126,6 +131,7 @@ class CDRomDevice final : public CDRom {
       private:
         CDRomDevice &m_device;
         bool m_result;
+        SuspendedCoroutine m_waiting;
     };
 
     struct GetTOCSizeAwaiter {
@@ -133,9 +139,12 @@ class CDRomDevice final : public CDRom {
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
-            m_device.getTOCSize(&m_result, [handle, this](bool success) {
+            const auto id = m_waiting.suspend(handle);
+            m_device.getTOCSize(&m_device.m_tocSize, [this, id](bool success) {
+                if (!SuspendedCoroutine::isWaiting(id)) return;
+                m_result = m_device.m_tocSize;
                 m_success = success;
-                handle.resume();
+                m_waiting.resume();
             });
         }
         unsigned await_resume() { return m_success ? m_result : 0; }
@@ -144,6 +153,7 @@ class CDRomDevice final : public CDRom {
         CDRomDevice &m_device;
         unsigned m_result;
         bool m_success;
+        SuspendedCoroutine m_waiting;
     };
 
     struct ReadTOCAwaiter {
@@ -151,9 +161,11 @@ class CDRomDevice final : public CDRom {
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
-            m_device.readTOC(m_toc, m_size, [handle, this](bool result) {
+            const auto id = m_waiting.suspend(handle);
+            m_device.readTOC(m_toc, m_size, [this, id](bool result) {
+                if (!SuspendedCoroutine::isWaiting(id)) return;
                 m_result = result;
-                handle.resume();
+                m_waiting.resume();
             });
         }
         bool await_resume() { return m_result; }
@@ -163,6 +175,7 @@ class CDRomDevice final : public CDRom {
         MSF *m_toc;
         unsigned m_size;
         bool m_result;
+        SuspendedCoroutine m_waiting;
     };
 
     struct MuteAwaiter {
@@ -170,9 +183,11 @@ class CDRomDevice final : public CDRom {
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
-            m_device.mute([handle, this](bool result) {
+            const auto id = m_waiting.suspend(handle);
+            m_device.mute([this, id](bool result) {
+                if (!SuspendedCoroutine::isWaiting(id)) return;
                 m_result = result;
-                handle.resume();
+                m_waiting.resume();
             });
         }
         bool await_resume() { return m_result; }
@@ -180,6 +195,7 @@ class CDRomDevice final : public CDRom {
       private:
         CDRomDevice &m_device;
         bool m_result;
+        SuspendedCoroutine m_waiting;
     };
 
     struct UnmuteAwaiter {
@@ -187,9 +203,11 @@ class CDRomDevice final : public CDRom {
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
-            m_device.unmute([handle, this](bool result) {
+            const auto id = m_waiting.suspend(handle);
+            m_device.unmute([this, id](bool result) {
+                if (!SuspendedCoroutine::isWaiting(id)) return;
                 m_result = result;
-                handle.resume();
+                m_waiting.resume();
             });
         }
         bool await_resume() { return m_result; }
@@ -197,6 +215,7 @@ class CDRomDevice final : public CDRom {
       private:
         CDRomDevice &m_device;
         bool m_result;
+        SuspendedCoroutine m_waiting;
     };
 
     struct GetPlaybackLocationAwaiter {
@@ -204,9 +223,11 @@ class CDRomDevice final : public CDRom {
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
-            m_device.getPlaybackLocation([handle, this](PlaybackLocation *location) {
+            const auto id = m_waiting.suspend(handle);
+            m_device.getPlaybackLocation([this, id](PlaybackLocation *location) {
+                if (!SuspendedCoroutine::isWaiting(id)) return;
                 m_location = location;
-                handle.resume();
+                m_waiting.resume();
             });
         }
         PlaybackLocation *await_resume() { return m_location; }
@@ -214,6 +235,7 @@ class CDRomDevice final : public CDRom {
       private:
         CDRomDevice &m_device;
         PlaybackLocation *m_location;
+        SuspendedCoroutine m_waiting;
     };
 
     struct CommandAwaiter {
@@ -223,9 +245,11 @@ class CDRomDevice final : public CDRom {
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
-            m_device.command(m_command, m_arguments, m_status, [handle, this](bool result) {
+            const auto id = m_waiting.suspend(handle);
+            m_device.command(m_command, m_arguments, m_status, [this, id](bool result) {
+                if (!SuspendedCoroutine::isWaiting(id)) return;
                 m_result = result;
-                handle.resume();
+                m_waiting.resume();
             });
         }
         bool await_resume() { return m_result; }
@@ -236,6 +260,7 @@ class CDRomDevice final : public CDRom {
         uint8_t *m_status;
         uint8_t m_command;
         bool m_result;
+        SuspendedCoroutine m_waiting;
     };
 
     struct GetStatusAwaiter {
@@ -243,9 +268,11 @@ class CDRomDevice final : public CDRom {
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
-            m_device.getStatus(m_status, [handle, this](bool result) {
+            const auto id = m_waiting.suspend(handle);
+            m_device.getStatus(m_status, [this, id](bool result) {
+                if (!SuspendedCoroutine::isWaiting(id)) return;
                 m_result = result;
-                handle.resume();
+                m_waiting.resume();
             });
         }
         bool await_resume() { return m_result; }
@@ -254,6 +281,7 @@ class CDRomDevice final : public CDRom {
         CDRomDevice &m_device;
         uint8_t *m_status;
         bool m_result;
+        SuspendedCoroutine m_waiting;
     };
 
     struct GetDiscIDAwaiter {
@@ -261,9 +289,11 @@ class CDRomDevice final : public CDRom {
         bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
-            m_device.getDiscID(m_id, [handle, this](bool result) {
+            const auto id = m_waiting.suspend(handle);
+            m_device.getDiscID(m_id, [this, id](bool result) {
+                if (!SuspendedCoroutine::isWaiting(id)) return;
                 m_result = result;
-                handle.resume();
+                m_waiting.resume();
             });
         }
         bool await_resume() { return m_result; }
@@ -272,6 +302,7 @@ class CDRomDevice final : public CDRom {
         CDRomDevice &m_device;
         DiscID *m_id;
         bool m_result;
+        SuspendedCoroutine m_waiting;
     };
 
   private:
@@ -415,7 +446,7 @@ class CDRomDevice final : public CDRom {
      * @param sector The sector to start reading from, as an LBA.
      * @param count The number of sectors to read.
      * @param buffer The buffer to read the sectors into, of 2048 bytes per
-     * sector.
+     * sector. Must be 4 bytes aligned.
      * @param callback The callback to call when the read is complete.
      *
      */
@@ -556,6 +587,10 @@ class CDRomDevice final : public CDRom {
      * playback after a pause. Its callback argument will function
      * similarly to the callback argument of the `playCDDA` methods.
      *
+     * The sound goes through the CD audio input of the SPU, which psyqo turns
+     * on at full volume at startup, see `SPU::initialize`. Only a program that
+     * changed that has anything to do for it to be heard.
+     *
      * @param start The starting point for playback.
      * @param callback The callback to call when playback starts, and when it is
      * complete.
@@ -611,6 +646,21 @@ class CDRomDevice final : public CDRom {
      * playback may just have ended, and aborts during any other one. Pausing the playback will not
      * stop the CDRom drive motor, which means that another `playCDDA`
      * call will start playing faster than if the motor was stopped.
+     *
+     * `resumeCDDA` goes on from wherever the head is, in whatever mode the
+     * drive is in. After anything else that uses the drive, such as loading
+     * a file, that is no longer the song. To load in the middle of one, ask
+     * for the location, pause, and start from there again once the drive is
+     * idle:
+     *
+     * @code
+     * cdrom.getPlaybackLocation(&m_location, [](auto) {});
+     * cdrom.pauseCDDA();
+     * // when the playCDDA callback is called for the second time:
+     * loader.readFile("LEVEL2.BIN;1", parser, [this](auto &&data) {
+     *     cdrom.playCDDATrack(m_location.absolute, ...);
+     * });
+     * @endcode
      */
     void pauseCDDA();
 
@@ -632,9 +682,10 @@ class CDRomDevice final : public CDRom {
      * a `PlaybackLocation` structure, which will contain the relative
      * and absolute MSF values, the current track number, and the current
      * index. The callback will be called with a null pointer if the
-     * location could not be retrieved, which is the case when nothing is
-     * playing. This must not be called during an operation other than the
-     * playback, nor before the callback of a previous call.
+     * location could not be retrieved, which includes any time nothing
+     * is playing: before the first call of the `playCDDA` callback, after
+     * `pauseCDDA` or `stopCDDA`, or while the drive is reading. Only one
+     * request can be pending at a time.
      *
      * @param location If provided, the location will be stored here. The other
      * overload stores it in the device, until the next call.
@@ -749,8 +800,11 @@ class CDRomDevice final : public CDRom {
      * @brief Checks if the CDROM device is in idle state.
      *
      * @details Starting an operation while another one is in progress aborts.
+     * This is false until the callback of the last operation is called, and true
+     * again inside of that callback.
+     *
      */
-    [[nodiscard]] bool isIdle() const { return m_state == 0; }
+    [[nodiscard]] bool isIdle() const { return (m_state == 0) && !m_callback; }
 
     /**
      * @brief Sets the speed sector reads run at. Double unless told otherwise.
@@ -773,6 +827,7 @@ class CDRomDevice final : public CDRom {
     eastl::function<void(PlaybackLocation *)> m_locationCallback;
     PlaybackLocation m_locationStorage;
     PlaybackLocation *m_locationPtr = nullptr;
+    unsigned m_tocSize = 0;
     uint32_t m_event = 0;
     ActionBase *m_action = nullptr;
     uint8_t m_state = 0;

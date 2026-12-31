@@ -57,6 +57,8 @@ class PlayCDDAAction : public psyqo::CDRomDevice::Action<PlayCDDAActionState> {
         registerMe(device);
         setCallback(eastl::move(callback));
         setState(PlayCDDAActionState::GETTD);
+        m_afterLocation = 0;
+        m_ended = false;
         m_stopAtEndOfTrack = stopAtEndOfTrack;
         eastl::atomic_signal_fence(eastl::memory_order_release);
         psyqo::Hardware::CDRom::Command.send(psyqo::Hardware::CDRom::CDL::GETTD, psyqo::itob(track));
@@ -67,6 +69,8 @@ class PlayCDDAAction : public psyqo::CDRomDevice::Action<PlayCDDAActionState> {
         registerMe(device);
         setCallback(eastl::move(callback));
         setState(PlayCDDAActionState::SETMODE);
+        m_afterLocation = 0;
+        m_ended = false;
         m_start = msf;
         eastl::atomic_signal_fence(eastl::memory_order_release);
         psyqo::Hardware::CDRom::Command.send(psyqo::Hardware::CDRom::CDL::SETMODE, stopAtEndOfTrack ? 3 : 1);
@@ -76,6 +80,8 @@ class PlayCDDAAction : public psyqo::CDRomDevice::Action<PlayCDDAActionState> {
         registerMe(device);
         setCallback(eastl::move(callback));
         setState(PlayCDDAActionState::PLAY);
+        m_afterLocation = 0;
+        m_ended = false;
         eastl::atomic_signal_fence(eastl::memory_order_release);
         psyqo::Hardware::CDRom::Command.send(psyqo::Hardware::CDRom::CDL::PLAY);
     }
@@ -133,6 +139,11 @@ class PlayCDDAAction : public psyqo::CDRomDevice::Action<PlayCDDAActionState> {
                 locationPtr->absolute.s = psyqo::btoi(response[6]);
                 locationPtr->absolute.f = psyqo::btoi(response[7]);
                 queueGetLocationCallback();
+                if (m_ended) {
+                    setSuccess(true);
+                    return true;
+                }
+                if (m_afterLocation) sendStop(static_cast<psyqo::Hardware::CDRom::CDL>(m_afterLocation));
             } break;
             case PlayCDDAActionState::STOPPING:
                 setState(PlayCDDAActionState::STOPPING_ACK);
@@ -150,15 +161,35 @@ class PlayCDDAAction : public psyqo::CDRomDevice::Action<PlayCDDAActionState> {
         // We got raced to the end of the track and/or disc by the
         // get location command, and we need to signal the callback.
         if (getPendingLocationPtr()) {
-            queueGetLocationCallback(false);
+            m_ended = true;
+            return false;
         }
         psyqo::Kernel::assert(getState() == PlayCDDAActionState::PLAYING,
                               "PlayCDDAAction got CDROM end in wrong state");
         setSuccess(true);
         return true;
     }
+    // Ends the playback with Pause or Stop. The drive holds one command, and loses one
+    // of two, so with a location request under way, this waits for its answer.
+    void stop(psyqo::Hardware::CDRom::CDL command) {
+        if (getPendingLocationPtr()) {
+            m_afterLocation = static_cast<uint8_t>(command);
+        } else {
+            sendStop(command);
+        }
+    }
+    bool isStopping() const { return m_afterLocation != 0; }
+
+  private:
+    void sendStop(psyqo::Hardware::CDRom::CDL command) {
+        setState(PlayCDDAActionState::STOPPING);
+        eastl::atomic_signal_fence(eastl::memory_order_release);
+        psyqo::Hardware::CDRom::Command.send(command);
+    }
     psyqo::MSF m_start;
     bool m_stopAtEndOfTrack = false;
+    uint8_t m_afterLocation = 0;
+    bool m_ended = false;
 };
 
 PlayCDDAAction s_playCDDAAction;
@@ -198,10 +229,9 @@ void psyqo::CDRomDevice::pauseCDDA() {
     if (m_action == nullptr) return;
     // If we aren't actually playing audio, that's
     // a fatal error.
-    Kernel::assert(m_state == 100, "CDRomDevice::pauseCDDA called while not playing");
-    m_state = 101;
-    eastl::atomic_signal_fence(eastl::memory_order_release);
-    Hardware::CDRom::Command.send(Hardware::CDRom::CDL::PAUSE);
+    Kernel::assert(m_state == 100 && !s_playCDDAAction.isStopping(),
+                   "CDRomDevice::pauseCDDA called while not playing");
+    s_playCDDAAction.stop(Hardware::CDRom::CDL::PAUSE);
 }
 
 void psyqo::CDRomDevice::stopCDDA() {
@@ -212,31 +242,21 @@ void psyqo::CDRomDevice::stopCDDA() {
     if (m_action == nullptr) return;
     // If we aren't actually playing audio, that's
     // a fatal error.
-    Kernel::assert(m_state == 100, "CDRomDevice::stopCDDA called while not playing");
-    m_state = 101;
-    eastl::atomic_signal_fence(eastl::memory_order_release);
-    Hardware::CDRom::Command.send(Hardware::CDRom::CDL::STOP);
+    Kernel::assert(m_state == 100 && !s_playCDDAAction.isStopping(),
+                   "CDRomDevice::stopCDDA called while not playing");
+    s_playCDDAAction.stop(Hardware::CDRom::CDL::STOP);
 }
 
 void psyqo::CDRomDevice::getPlaybackLocation(eastl::function<void(PlaybackLocation *)> &&callback) {
-    MaskedIRQ masked;
-    Kernel::assert(m_locationCallback == nullptr, "CDRomDevice::getPlaybackLocation while another one is pending");
-    if (m_action == nullptr) {
-        Kernel::queueCallback([callback = eastl::move(callback)]() { callback(nullptr); });
-        return;
-    }
-    m_locationCallback = eastl::move(callback);
-    m_locationPtr = &m_locationStorage;
-    m_pendingGetLocation = true;
-    eastl::atomic_signal_fence(eastl::memory_order_release);
-    Hardware::CDRom::Command.send(Hardware::CDRom::CDL::GETLOCP);
+    getPlaybackLocation(nullptr, eastl::move(callback));
 }
 
 void psyqo::CDRomDevice::getPlaybackLocation(PlaybackLocation *location,
                                              eastl::function<void(PlaybackLocation *)> &&callback) {
     MaskedIRQ masked;
     Kernel::assert(m_locationCallback == nullptr, "CDRomDevice::getPlaybackLocation while another one is pending");
-    if (m_action == nullptr) {
+    // Only a playback under way has a location. Anything else is using the drive for itself.
+    if ((m_action == nullptr) || (m_state != 100)) {
         Kernel::queueCallback([callback = eastl::move(callback)]() { callback(nullptr); });
         return;
     }

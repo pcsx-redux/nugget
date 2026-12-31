@@ -103,3 +103,21 @@ TEST_CASE("ISO9660Parser: a scheduled lookup finds the same file in every run", 
     CHECK(entry.type == ISO9660Parser::DirEntry::FILE);
     CHECK(entry.LBA == 300);
 }
+
+TEST_CASE("ISO9660Parser finds the root as / after a lookup in a folder", "[iso9660]") {
+    SmallDisc cdrom;
+    ISO9660Parser parser(&cdrom);
+    parser.initialize([](bool success) { REQUIRE(success); });
+    auto lookup = [&](const char* path) {
+        ISO9660Parser::DirEntry entry;
+        parser.getDirentry(path, &entry, [](bool success) { CHECK(success); });
+        return entry;
+    };
+    CHECK(lookup("SUB/INNER;1").LBA == 300u);
+    auto root = lookup("/");
+    CHECK(root.type == ISO9660Parser::DirEntry::DIRECTORY);
+    CHECK(root.LBA == 18u);
+    auto inner = lookup("SUB/INNER;1");
+    CHECK(inner.type == ISO9660Parser::DirEntry::FILE);
+    CHECK(inner.LBA == 300u);
+}

@@ -268,6 +268,12 @@ struct Disc {
     }
 };
 
+Coroutine<> readSector(Disc& disc, void* buffer) {
+    Here here;
+    bool success = co_await disc.cdrom.readSectorsForCoroutine(16, 1, buffer);
+    if (success) s_steps++;
+}
+
 Coroutine<> initializeParser(Disc& disc) {
     Here here;
     bool success = co_await disc.parser.initialize();
@@ -318,6 +324,15 @@ Coroutine<> loadFromArchive(Disc& disc) {
 }
 
 }  // namespace
+
+TEST_CASE("a coroutine destroyed while CDRom reads does not resume", "[coroutine-read]") {
+    Disc disc;
+    alignas(4) static uint8_t buffer[2048];
+    disc.destroyWhileReading([&]() { return readSector(disc, buffer); });
+    // The read itself goes on to its end.
+    CHECK(buffer[1] == 'C');
+    disc.finish(readSector(disc, buffer));
+}
 
 TEST_CASE("a coroutine destroyed while ISO9660Parser initializes does not resume", "[coroutine-parser]") {
     Disc disc;

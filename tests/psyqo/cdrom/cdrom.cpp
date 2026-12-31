@@ -43,11 +43,15 @@ SOFTWARE.
 #include "psyqo/msf.hh"
 #include "psyqo/scene.hh"
 #include "psyqo/strings-helpers.hh"
+#include "tests/psyqo/lib/aborts.hh"
 
 // Checks the CD-ROM device and the ISO9660 parser against the disc built by
 // make-disc.lua: a Mode 2 data track with a zero-byte file, a multi-sector
 // file, a long-named file and a three-sector directory, plus twelve audio
-// tracks so the table of contents passes ten tracks.
+// tracks so the table of contents passes ten tracks. Then the device under
+// what a program does to it while it is busy: playback commands on top of each
+// other, coroutines destroyed in the middle of a read, a timer that starts a
+// playback during a blocking read.
 
 namespace {
 
@@ -76,6 +80,12 @@ class CDRomTest final : public psyqo::Application {
     unsigned m_failures = 0;
 
     psyqo::Coroutine<> runChecks();
+    psyqo::Coroutine<> checkPlayback();
+    psyqo::Coroutine<> checkDestroyed();
+    psyqo::Coroutine<> checkBlocking();
+
+    // Whether the drive is done after that many milliseconds at most.
+    psyqo::Coroutine<bool> settles(unsigned ms);
 };
 
 class TestScene final : public psyqo::Scene {
@@ -85,7 +95,7 @@ class TestScene final : public psyqo::Scene {
 CDRomTest app;
 TestScene scene;
 
-uint8_t s_buffer[2048];
+alignas(4) uint8_t s_buffer[2048 * 16 + 4];
 uint8_t s_bufferA[2048];
 uint8_t s_bufferB[2048];
 psyqo::MSF s_toc[100];
@@ -141,7 +151,260 @@ struct RunQueue {
     bool await_resume() const { return m_ok; }
 };
 
+constexpr uint32_t kVolumeDescriptor = 16;
+bool isVolumeDescriptor(const uint8_t *buffer) { return __builtin_memcmp(buffer, "\1CD001\1", 7) == 0; }
+
+unsigned s_played = 0;   // calls of the playback's callback
+unsigned s_located = 0;  // and of the location's
+unsigned s_nowhere = 0;  // of these, with a null pointer
+psyqo::CDRomDevice::PlaybackLocation s_location;
+
+void played(bool success) {
+    if (success) s_played++;
+}
+void located(psyqo::CDRomDevice::PlaybackLocation *location) {
+    s_located++;
+    if (location) {
+        s_location = *location;
+    } else {
+        s_nowhere++;
+    }
+}
+
+// Asks again and again, until nothing plays.
+unsigned s_spin = 0;
+void locatedAgain(psyqo::CDRomDevice::PlaybackLocation *location) {
+    located(location);
+    if (app.m_cdrom.isIdle()) return;
+    for (unsigned i = 0; i < s_spin; i++) __asm__ volatile("");
+    app.m_cdrom.getPlaybackLocation(locatedAgain);
+}
+
+unsigned s_resumed = 0;
+psyqo::Coroutine<> awaitRead(uint32_t count) {
+    co_await app.m_cdrom.readSectorsForCoroutine(kVolumeDescriptor, count, s_buffer);
+    s_resumed++;
+}
+psyqo::Coroutine<> awaitReset() {
+    co_await app.m_cdrom.reset();
+    s_resumed++;
+}
+psyqo::Coroutine<> awaitTOCSize() {
+    co_await app.m_cdrom.getTOCSize();
+    s_resumed++;
+}
+psyqo::Coroutine<> awaitTOC() {
+    co_await app.m_cdrom.readTOC(s_toc, 100);
+    s_resumed++;
+}
+psyqo::Coroutine<> awaitMute() {
+    co_await app.m_cdrom.mute();
+    s_resumed++;
+}
+psyqo::Coroutine<> awaitUnmute() {
+    co_await app.m_cdrom.unmute();
+    s_resumed++;
+}
+uint8_t s_status;
+psyqo::Coroutine<> awaitStatus() {
+    co_await app.m_cdrom.getStatus(&s_status);
+    s_resumed++;
+}
+psyqo::Coroutine<> awaitCommand() {
+    psyqo::Hardware::CDRom::CDRomCommandBuffer none;
+    co_await app.m_cdrom.command(0x13, none, &s_status);
+    s_resumed++;
+}
+psyqo::CDRomDevice::DiscID s_id;
+psyqo::Coroutine<> awaitDiscID() {
+    co_await app.m_cdrom.getDiscID(&s_id);
+    s_resumed++;
+}
+// Nothing plays, so this one gets its null pointer from the callback queue.
+psyqo::Coroutine<> awaitLocation() {
+    co_await app.m_cdrom.getPlaybackLocation();
+    s_resumed++;
+}
+
 }  // namespace
+
+psyqo::Coroutine<bool> CDRomTest::settles(unsigned ms) {
+    using namespace psyqo::timer_literals;
+    for (unsigned i = 0; (i < ms) && !m_cdrom.isIdle(); i++) co_await gpu().delay(1_ms);
+    co_return m_cdrom.isIdle();
+}
+
+psyqo::Coroutine<> CDRomTest::checkPlayback() {
+    using namespace psyqo::timer_literals;
+    // A pause and a stop at different distances from the location request before
+    // them: the drive has not looked at it, is working on it, or has answered.
+    static const uint16_t c_spins[] = {0, 100, 400, 1600, 6400};
+    for (unsigned stop = 0; stop < 2; stop++) {
+        for (unsigned spin : c_spins) {
+            s_played = s_located = s_nowhere = 0;
+            m_cdrom.playCDDATrack(2, played);
+            for (unsigned i = 0; (i < 2000) && (s_played == 0); i++) co_await gpu().delay(1_ms);
+            co_await gpu().delay(100_ms);
+            const bool playing = s_played == 1;
+            m_cdrom.getPlaybackLocation(located);
+            for (unsigned i = 0; i < spin; i++) __asm__ volatile("");
+            if (stop) {
+                m_cdrom.stopCDDA();
+            } else {
+                m_cdrom.pauseCDDA();
+            }
+            const bool idle = co_await settles(1500);
+            // The table of contents has no frames, so the start is up to a second early.
+            const unsigned at = s_location.absolute.toLBA(), start = s_toc[2].toLBA();
+            const bool pass = playing && idle && (s_played == 2) && (s_located == 1) && (s_nowhere == 0) &&
+                              (at >= start) && (at < start + 75);
+            if (!pass) {
+                ramsyscall_printf("spin %u: playing %d idle %d played %u located %u nowhere %u track %u at %u\n", spin,
+                                  playing, idle, s_played, s_located, s_nowhere, s_location.track, at);
+            }
+            check(stop ? "location, then stop" : "location, then pause", pass);
+            // Without its answers, the device is of no more use.
+            if (!idle) finish(1);
+        }
+    }
+
+    s_played = s_located = s_nowhere = 0;
+    m_cdrom.playCDDATrack(2, played);
+    for (unsigned i = 0; (i < 2000) && (s_played == 0); i++) co_await gpu().delay(1_ms);
+    m_cdrom.pauseCDDA();
+    m_cdrom.getPlaybackLocation(located);
+    bool idle = co_await settles(1500);
+    check("pause, then location", idle && (s_played == 2) && (s_located == 1) && (s_nowhere == 1));
+    if (!idle) finish(1);
+
+    s_located = s_nowhere = 0;
+    unsigned read = 0;
+    m_cdrom.readSectors(kVolumeDescriptor, 1, s_buffer, [&read](bool success) { read = success ? 1 : 2; });
+    bool refused = aborts([]() { app.m_cdrom.getPlaybackLocation(located); });
+    // The stop above can have left the motor off.
+    idle = co_await settles(9000);
+    check("location during a read", !refused && idle && (read == 1) && isVolumeDescriptor(s_buffer) &&
+                                        (s_located == 1) && (s_nowhere == 1));
+    if (!idle) finish(1);
+
+    // What the documentation says to do when the drive is needed in the middle of a song.
+    s_played = s_located = s_nowhere = 0;
+    m_cdrom.playCDDATrack(psyqo::MSF(0, 5, 50), played);  // in track 3
+    for (unsigned i = 0; (i < 2000) && (s_played == 0); i++) co_await gpu().delay(1_ms);
+    co_await gpu().delay(700_ms);
+    m_cdrom.getPlaybackLocation(located);
+    m_cdrom.pauseCDDA();
+    idle = co_await settles(1500);
+    const psyqo::MSF from = s_location.absolute;
+    bool ok = idle && co_await m_cdrom.readSectorsForCoroutine(kVolumeDescriptor, 1, s_buffer);
+    m_cdrom.playCDDATrack(from, played);
+    for (unsigned i = 0; (i < 2000) && (s_played < 3); i++) co_await gpu().delay(1_ms);
+    co_await gpu().delay(50_ms);
+    m_cdrom.getPlaybackLocation(located);
+    co_await settles(3000);
+    const unsigned paused = from.toLBA(), later = s_location.absolute.toLBA();
+    ramsyscall_printf("paused at %u, then at %u of track %u\n", paused, later, s_location.track);
+    check("playback goes on after a read", ok && (s_played == 4) && (s_located == 2) && (s_nowhere == 0) &&
+                                               (s_location.track == 3) && (later + 4 >= paused) &&
+                                               (later < paused + 30));
+
+    // The track ends with a request under way most of the time. A drive still answers that one,
+    // after it told about the end, so the device is not idle before that.
+    ok = true;
+    unsigned answers = 0;
+    for (unsigned i = 0; i < 6; i++) {
+        s_played = s_located = s_nowhere = 0;
+        s_spin = i * 500;
+        m_cdrom.playCDDATrack(kTracks, played);
+        for (unsigned j = 0; (j < 2000) && (s_played == 0); j++) co_await gpu().delay(1_ms);
+        locatedAgain(nullptr);
+        idle = co_await settles(5000);
+        if (!idle) break;
+        read = 0;
+        m_cdrom.readSectors(kVolumeDescriptor, 1, s_buffer, [&read](bool success) { read = success ? 1 : 2; });
+        idle = co_await settles(9000);
+        ok = ok && idle && (s_played == 2) && (read == 1) && isVolumeDescriptor(s_buffer);
+        answers += s_located - s_nowhere;
+    }
+    ramsyscall_printf("%u locations until the ends\n", answers);
+    check("the end of a track during a request", ok && idle && (answers > 100));
+    if (!idle) finish(1);
+}
+
+psyqo::Coroutine<> CDRomTest::checkDestroyed() {
+    struct Case {
+        const char *name;
+        psyqo::Coroutine<> (*start)();
+    };
+    static const Case c_cases[] = {
+        {"destroyed while it reads", []() { return awaitRead(16); }},
+        {"destroyed while it reads nothing", []() { return awaitRead(0); }},
+        {"destroyed while it resets", awaitReset},
+        {"destroyed while it gets the TOC size", awaitTOCSize},
+        {"destroyed while it reads the TOC", awaitTOC},
+        {"destroyed while it mutes", awaitMute},
+        {"destroyed while it unmutes", awaitUnmute},
+        {"destroyed while it gets the status", awaitStatus},
+        {"destroyed while it runs a command", awaitCommand},
+        {"destroyed while it identifies the disc", awaitDiscID},
+        {"destroyed while it asks for a location", awaitLocation},
+    };
+    using namespace psyqo::timer_literals;
+    for (auto &c : c_cases) {
+        s_resumed = 0;
+        {
+            auto coroutine = c.start();
+            coroutine.resume();
+            if (coroutine.done()) s_resumed = 100;
+        }
+        // One call at least of the callback queue.
+        co_await gpu().delay(1_ms);
+        const bool idle = co_await settles(5000);
+        check(c.name, idle && (s_resumed == 0));
+        // And one that is left alone goes on.
+        s_resumed = 0;
+        auto coroutine = c.start();
+        coroutine.resume();
+        co_await gpu().delay(1_ms);
+        co_await settles(5000);
+        if (s_resumed != 1) check("  left alone", false);
+    }
+}
+
+psyqo::Coroutine<> CDRomTest::checkBlocking() {
+    using namespace psyqo::timer_literals;
+    // A timer that is due every time, so also right after the read is complete.
+    s_played = 0;
+    static bool s_started;
+    s_started = false;
+    uintptr_t timer = gpu().armPeriodicTimer(1, [this](uint32_t) {
+        if (s_started || !m_cdrom.isIdle()) return;
+        s_started = true;
+        m_cdrom.playCDDATrack(2, played);
+    });
+    bool ok = m_cdrom.readSectorsBlocking(kVolumeDescriptor, 8, s_buffer, gpu());
+    check("a blocking read waits for itself only", ok && (s_played == 0));
+    for (unsigned i = 0; (i < 2000) && (s_played == 0); i++) co_await gpu().delay(1_ms);
+    gpu().cancelTimer(timer);
+    if (s_played == 1) m_cdrom.pauseCDDA();
+    check("and the playback starts after it", co_await settles(1500) && (s_played == 2));
+
+    unsigned read = 0;
+    m_cdrom.readSectors(kVolumeDescriptor, 0, nullptr, [&read](bool success) { read = success ? 1 : 2; });
+    const bool busy = !m_cdrom.isIdle();
+    check("busy until a read of nothing called back", busy && co_await settles(100) && (read == 1));
+
+    // The DMA only takes the address of a word.
+    read = 0;
+    const bool refused = aborts([]() {
+        app.m_cdrom.readSectors(kVolumeDescriptor, 1, s_buffer + 1, [](bool) {});
+    });
+    co_await settles(1500);
+    check("a buffer that is not aligned is refused", refused);
+    const bool refusedBlocking =
+        aborts([]() { app.m_cdrom.readSectorsBlocking(kVolumeDescriptor, 1, s_buffer + 2, app.gpu()); });
+    check("and by the blocking read", refusedBlocking);
+}
 
 psyqo::Coroutine<> CDRomTest::runChecks() {
     using namespace psyqo::timer_literals;
@@ -270,6 +533,10 @@ psyqo::Coroutine<> CDRomTest::runChecks() {
         // Every sector's DMA runs with another COM_DELAY, which breaks 32-bit
         // writes to the SPU if it stays.
         check("COM_DELAY is the BIOS's again after reading", uint32_t(psyqo::Hardware::SBus::ComCtrl) == 0x132c);
+
+        co_await checkPlayback();
+        co_await checkDestroyed();
+        co_await checkBlocking();
 
         // A zero-byte file asks for zero sectors; the read has to complete.
         // This is left last because the unfixed drive never finishes it.

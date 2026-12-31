@@ -71,7 +71,10 @@ class SPU {
      * @brief Resets the SPU to a known, silent state.
      *
      * @details The kernel calls this during application startup, so there is
-     * normally no reason to call it again.
+     * normally no reason to call it again. No voice plays after it, but the CD
+     * audio input is on, at full volume: what the drive plays, CDDA or XA, is
+     * heard without further ado. To change that, write to `SPU_VOL_CD_LEFT`,
+     * `SPU_VOL_CD_RIGHT` and bit 0 of `SPU_CTRL`.
      */
     static void initialize();
 
@@ -98,7 +101,9 @@ class SPU {
     /**
      * @brief Synchronously uploads data to the SPU's sound RAM.
      *
-     * @details Blocks until the transfer completes. All sizes are in bytes.
+     * @details Blocks until the transfer completes. All sizes are in bytes. This
+     * aborts the program while another transfer is under way, such as one of the
+     * asynchronous overload: wait for its callback.
      *
      * @param spuAddress The destination address in sound RAM. Must be 8 byte
      * aligned, and the transfer has to fit within `SOUND_RAM_SIZE`.

@@ -179,6 +179,23 @@ CESTER_TEST(modplayer_lookup_c1, test_instance,
     cester_assert_int_eq(856, s_channelData[0].period);
 )
 
+CESTER_TEST(modplayer_cd_audio_off, test_instance,
+    // Without psyqo, loading a song and silencing it turn CD audio off.
+    buildModule();
+    SPU_VOL_CD_LEFT = SPU_VOL_CD_RIGHT = 0x7fff;
+    SPU_CTRL = 0xc001;
+    loadModule();
+    uint16_t ctrl = SPU_CTRL, left = SPU_VOL_CD_LEFT, right = SPU_VOL_CD_RIGHT;
+    SPU_CTRL = 0xc001;
+    MOD_Silence();
+    uint16_t silenced = SPU_CTRL;
+    ramsyscall_printf("cd_audio_off: SPUCNT %04x CD %04x %04x, silenced %04x\n", ctrl, left, right, silenced);
+    cester_assert_uint_eq(0xc000, ctrl);
+    cester_assert_uint_eq(0, left);
+    cester_assert_uint_eq(0, right);
+    cester_assert_uint_eq(0x8000, silenced);
+)
+
 CESTER_TEST(modplayer_e5x_current_sample, test_instance,
     // E5x on a row without a sample number sets the finetune of the
     // channel's current sample, here sample 2, and not sample 1's.

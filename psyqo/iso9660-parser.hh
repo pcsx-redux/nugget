@@ -43,6 +43,10 @@ namespace psyqo {
  * @details This class is a simple ISO9660 parser. It is not meant to be a full
  * implementation, but rather a simple parser that can be used to find the
  * files to be loaded.
+ *
+ * A coroutine that is destroyed while it waits for one of these methods is not
+ * resumed, but the operation goes on. The parser has to live until the CDRom
+ * device is done, see `CDRomDevice::isIdle`.
  */
 
 class ISO9660Parser {
@@ -142,6 +146,10 @@ class ISO9660Parser {
      * isn't copied, so its characters have to stay valid until the lookup is done.
      * Several lookups can be scheduled on one parser, and a queue holding them can
      * run more than once. The task allocates memory to hold its parameters.
+     *
+     * Names are compared as they are on the disc, and files have a version there:
+     * "DATA/LEVEL1.BIN;1" is found, "DATA/LEVEL1.BIN" and "data/level1.bin;1" are not.
+     * A leading `/` is optional, and "/" or an empty path is the root directory.
      *
      * @param[in] path The path to look for, with `/` between the names, and with
      * the `;1` version suffix of files. The case matters.

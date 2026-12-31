@@ -31,6 +31,7 @@ SOFTWARE.
 
 #include <coroutine>
 
+#include "psyqo/suspended-coroutine.hh"
 #include "psyqo/task.hh"
 
 namespace psyqo {
@@ -47,13 +48,14 @@ class CDRom {
     struct ReadSectorsAwaiter {
         ReadSectorsAwaiter(uint32_t sector, uint32_t count, void *buffer, CDRom &cdrom)
             : m_sector(sector), m_count(count), m_buffer(buffer), m_cdrom(cdrom) {}
-        ~ReadSectorsAwaiter() {}
         constexpr bool await_ready() const { return false; }
         template <typename U>
         void await_suspend(std::coroutine_handle<U> handle) {
-            m_cdrom.readSectors(m_sector, m_count, m_buffer, [handle, this](bool result) {
+            const auto id = m_waiting.suspend(handle);
+            m_cdrom.readSectors(m_sector, m_count, m_buffer, [this, id](bool result) {
+                if (!SuspendedCoroutine::isWaiting(id)) return;
                 m_result = result;
-                handle.resume();
+                m_waiting.resume();
             });
         }
         bool await_resume() { return m_result; }
@@ -64,6 +66,7 @@ class CDRom {
         void *m_buffer;
         CDRom &m_cdrom;
         bool m_result;
+        SuspendedCoroutine m_waiting;
     };
 
   public:
@@ -131,6 +134,11 @@ class CDRom {
      * @details This method will return an `Awaiter` object that can be used to
      * suspend the coroutine until the read operation is complete. This is
      * meant to be used in conjunction with the `co_await` keyword, in a coroutine.
+     *
+     * A coroutine that is destroyed while it waits is not resumed, but the read goes on
+     * to its last sector, and still writes to `buffer`. One that is part of the coroutine,
+     * or freed along with it, is too short-lived for that: keep the buffer, or the whole
+     * coroutine, until the device is done, which is when `CDRomDevice::isIdle` returns true.
      *
      * @param sector The first sector to read, as an LBA.
      * @param count The number of sectors to read.

@@ -139,7 +139,7 @@ static void SPUInit() { spuInit(s_masterVolume); }
 
 static void SPUUpload(uint32_t spuAddr, const uint8_t* data, uint32_t size) { spuUploadRAM(spuAddr, data, size); }
 
-static void SPUUnMute() { SPU_CTRL = 0xc000; }
+static void SPUUnMute() { SPU_CTRL = 0xc000 | spuCDAudio(); }
 
 static void SPUWaitIdle() {
     do {

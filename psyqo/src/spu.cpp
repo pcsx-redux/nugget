@@ -33,6 +33,9 @@ SOFTWARE.
 
 extern "C" uint32_t psyqoFrameCounter;
 
+// Only its address counts, see common/hardware/spuinit.h.
+extern "C" const uint8_t psyqoKeepsCDAudio[] = {1};
+
 constexpr uint16_t DUMMY_SAMPLE_POSITION = 0x1000;
 alignas(4) constexpr uint8_t DUMMY_SAMPLE[] = {0x00, 0b101, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                                                0x00, 0x00,  0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
@@ -84,6 +87,7 @@ void setupTransfer(uint32_t spuAddress, const void* ramAddress, size_t dataSize,
 }  // namespace
 
 void psyqo::SPU::dmaWrite(const uint32_t spuAddress, const void* ramAddress, const size_t dataSize, size_t blockSize) {
+    Kernel::assert((DMA_CTRL[DMA_SPU].CHCR & (1 << 24)) == 0, "SPU::dmaWrite called during another SPU DMA transfer");
     blockSize = validateTransfer(spuAddress, ramAddress, dataSize, blockSize);
     setupTransfer(spuAddress, ramAddress, dataSize, blockSize);
     Kernel::dmaReleaseBarrier();
@@ -204,6 +208,8 @@ void psyqo::SPU::silenceChannels(const uint32_t channelMask) {
 void psyqo::SPU::initialize() {
     SBUS_DEV4_CTRL = 1 | 0b1110 << 4 | 1 << 8 | 1 << 12 | 1 << 13 | 0b1001 << 16 | 0 << 24 | 1 << 29;
     DPCR |= 1 << 19;
+    // Whatever ran before may have left a transfer behind.
+    dmaStop(DMA_SPU);
 
     SPU_CTRL = 0;
 
@@ -219,13 +225,13 @@ void psyqo::SPU::initialize() {
     SPU_REVERB_EN_LOW = 0;
     SPU_REVERB_EN_HIGH = 0;
     SPU_REVERB_ADDR = 0xfffe;
-    SPU_VOL_CD_LEFT = 0;
-    SPU_VOL_CD_RIGHT = 0;
+    SPU_VOL_CD_LEFT = 0x7fff;
+    SPU_VOL_CD_RIGHT = 0x7fff;
     SPU_VOL_EXT_LEFT = 0;
     SPU_VOL_EXT_RIGHT = 0;
     SPU_RAM_DTC = 4;
 
-    SPU_CTRL = 1 << 15 | 1 << 14;
+    SPU_CTRL = 1 << 15 | 1 << 14 | 1 << 0;
 
     dmaWrite(DUMMY_SAMPLE_POSITION, &DUMMY_SAMPLE, sizeof(DUMMY_SAMPLE));
 

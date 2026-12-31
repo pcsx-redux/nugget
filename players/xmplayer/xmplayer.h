@@ -200,7 +200,8 @@ unsigned XM_Check(const void* song);
  * @details This resets the SPU and all 24 voices, so sound effects have to be
  * started after it. The upload writes SPU RAM from 0x1010, for exactly
  * sampleBytes; a version 2 reverb block also clears SPU RAM from its base to
- * the end.
+ * the end. CD audio is turned off, by XM_Silence too, except in a psyqo program,
+ * where it stays as it is.
  *
  * @param song The song. It has to stay in memory, 4-bytes aligned, while it
  * plays.

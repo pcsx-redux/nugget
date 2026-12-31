@@ -345,7 +345,7 @@ static void writeMasks(void) {
         s_writtenMasks[2] = s_pmodMask;
     }
     if (s_writtenCtrl != s_spuCtrl) {
-        SPU_CTRL = s_spuCtrl;
+        SPU_CTRL = s_spuCtrl | spuCDAudio();
         s_writtenCtrl = s_spuCtrl;
     }
 }
@@ -943,7 +943,7 @@ static unsigned loadSong(const void* song, const uint8_t* samples) {
     s_loopRow = s_loopCount = 0;
     setBPM(s_header->bpm);
     setPosition(0, 0);
-    if (!s_shared) SPU_CTRL = s_spuCtrl;
+    if (!s_shared) SPU_CTRL = s_spuCtrl | spuCDAudio();
     s_writtenCtrl = s_spuCtrl;
     return XM_Channels;
 }

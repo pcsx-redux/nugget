@@ -43,6 +43,8 @@ end
 iso:close()
 
 -- Twelve audio tracks after the data track: thirteen tracks total.
+-- Each file is closed, which waits for its writes: a track that is not all there yet when the disc
+-- is mounted comes out short.
 local silence = Support.NewLuaBuffer(2352)
 ffi.fill(silence.data, 2352)
 
@@ -54,9 +56,11 @@ for track = 2, 13 do
     local audioPath = string.format('%s-t%d.bin', base, track)
     local audio = Support.File.open(audioPath, 'TRUNCATE')
     for _ = 1, 150 do audio:write(silence) end
+    audio:close()
     cue:write('FILE "' .. audioPath .. '" BINARY\n')
     cue:write(string.format('  TRACK %02d AUDIO\n', track))
     cue:write '    INDEX 01 00:00:00\n'
 end
+cue:close()
 
 PCSX.CDRom.setIso(cuePath)

@@ -97,7 +97,9 @@ unsigned MOD_Check(const struct MODFileFormat* module);
 /**
  * @brief Loads the specified module and gets it ready for playback.
  *
- * @details Will also setup the SPU.
+ * @details Will also setup the SPU. This turns CD audio off, except in a psyqo
+ * program, where it stays as it is. The same goes for MOD_LoadEx and
+ * MOD_Silence.
  *
  * @param module The module. The pointer has to be aligned to a 4-bytes
  * boundary.

@@ -76,6 +76,8 @@ unsigned SPD_Check(const void* data, uint32_t size);
  * @details Uploads sample data to SPU RAM and parses the order table and
  * pattern offsets. A file without an order table is a single stream: it plays
  * once, from start to end, and cannot be seeked in. SPD_OrderCount is 0 then.
+ * Resets the SPU, as SPD_LoadEx and SPD_Silence do: this turns CD audio off,
+ * except in a psyqo program, where it stays as it is.
  *
  * @return The voice count, or 0 if the file is invalid.
  */
