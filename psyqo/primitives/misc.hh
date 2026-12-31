@@ -61,6 +61,11 @@ static_assert(sizeof(FlushCache) == sizeof(uint32_t), "FlushCache is not 32 bits
  * to 15 bits, and the mask bit is set to 0, whatever the mask settings are. A width
  * of 1024 or a height of 512 counts as 0, and draws nothing.
  *
+ * In a chain, don't put one fill right behind another. On most GPUs, a small fill in
+ * that place sometimes comes out without its first row and in a wrong color. Something
+ * drawn in between avoids it, a 1x1 rectangle for example. `GPU::sendPrimitive` waits
+ * for the GPU first, so it is not affected.
+ *
  * This primitive will ignore the current scissor, so it's not a good idea
  * to use it directly. It'll be used properly by the various GPU clear commands.
  */
