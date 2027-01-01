@@ -188,6 +188,24 @@ CESTER_BODY(
         flushCache();
     }
 
+    /* A compiler knows the address of each store here, and no flush comes after the second four. F1 2000 (Europe)
+       writes its own exception vector that way. */
+    static __attribute__((noinline)) void storeToFixedAddresses(void) { routine(UNCACHED_CODE, 4, 2); }
+    static __attribute__((noinline)) void fixedAddressSequence(void) {
+        Routine *run = (Routine *)s_code;
+        Routine *other = (Routine *)(s_code + 1024);
+        asm("" : "+r"(run), "+r"(other));
+        routine(UNCACHED_CODE, 4, 1);
+        routine(UNCACHED_CODE + 1024, WORDS, 0);
+        flushCache();
+        s_returned[0] = run();
+        storeToFixedAddresses();
+        s_returned[1] = run();
+        other();
+        s_returned[2] = run();
+        flushCache();
+    }
+
     static __attribute__((noinline)) void neverRunSequence(volatile uint32_t *at, unsigned words) {
         routine(at, words, 1);
         flushCache();
@@ -227,6 +245,13 @@ CESTER_TEST(storesThroughKSEG0, overwritten_code_tests,
     cester_assert_uint_eq(2, s_returned[1]);
     cester_assert_uint_eq(4, s_returned[2]);
     cester_assert_uint_eq(6, s_returned[3]);
+)
+
+CESTER_TEST(storesToFixedAddresses, overwritten_code_tests,
+    UNCACHED(fixedAddressSequence)();
+    cester_assert_uint_eq(2, s_returned[0]);
+    cester_assert_uint_eq(2, s_returned[1]);
+    cester_assert_uint_eq(4, s_returned[2]);
 )
 
 CESTER_TEST(dmaOverCode, overwritten_code_tests,
