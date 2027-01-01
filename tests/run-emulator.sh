@@ -300,6 +300,7 @@ SKIPS=(
     "cdrom/errors/cdrom-errors|needs the full-size disc from cdrom/common/create-test-iso.lua and Lua that moves the lid, run by the pcsx-redux gtests"
     "cdrom/cd-seek-time/cd-seek-time|hardware probe: needs the disc from cdrom/common/create-test-iso.lua, prints seek, read and pause timings, no verdict"
     "cdrom/cd-setmode-reading/cd-setmode-reading|hardware probe: needs the disc from cdrom/common/create-test-iso.lua, prints what arrives after a command during a read, no verdict"
+    "cdrom/cd-pause-resume/cd-pause-resume|hardware probe: needs the disc from cdrom/common/create-test-iso.lua or a game disc, prints where a read goes on after a Pause, no verdict"
     "cdrom/cd-sector-overlap/cd-sector-overlap|hardware probe: needs the disc from cdrom/common/create-test-iso.lua or a game disc, prints which sector the data port gives when the next one arrives, no verdict"
     "cdrom/edc-probe/edc-probe|hardware probe: needs the disc from cdrom/common/create-test-iso.lua, prints what the drive does with bad EDC/ECC sectors, no verdict"
     "dma/modes/dma-modes|hardware probe: prints DMA register states per sync mode, loops forever, no verdict"

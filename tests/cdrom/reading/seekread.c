@@ -154,3 +154,51 @@ CESTER_TEST(readNDuringSeekLAfterSetlocAndSetmode, test_instances,
     printSeekReadEvents("ReadN after Setloc and Setmode during seekL 00:02:00 to 00:08:68", ackTime, events, count);
     cester_assert_true(firstDataHeaderIs(events, count, 0x08, 0x68));
 )
+
+CESTER_BODY(
+    // Sends Setloc and a seek right after the 6th sector of a read, as Sentient does to go to the next
+    // file, and counts the sectors that come before the seek completes. Returns -1 if something else came.
+    static int sectorsAfterSeek(const char* name, uint8_t seekCommand) {
+        if (!resetCDRom() || !setMode(0x20) || !setLoc(0, 0x02, 0x16)) return -1;
+        initializeTime();
+        CDROM_REG0 = 0;
+        CDROM_REG1 = CDL_READN;
+        waitCDRomIRQ();
+        if (ackCDRomCause() != 3) return -1;
+        discardResponse();
+        for (unsigned i = 0; i < 6; i++) {
+            waitCDRomIRQ();
+            uint8_t cause = ackCDRomCause();
+            discardResponse();
+            if (cause != 1) return -1;
+        }
+        if (!setLoc(0, 0x04, 0x00)) return -1;
+        initializeTime();
+        CDROM_REG0 = 0;
+        CDROM_REG1 = seekCommand;
+        int sectors = 0;
+        ramsyscall_printf("%s after six sectors:", name);
+        while (1) {
+            uint32_t timeout = 3000000;
+            if (!waitCDRomIRQWithTimeout(&timeout)) break;
+            uint8_t cause = ackCDRomCause();
+            discardResponse();
+            ramsyscall_printf(" int%u at %ius", cause, timeout);
+            if (cause == 1) sectors++;
+            if ((cause == 2) || (cause == 5)) {
+                ramsyscall_printf("\n");
+                return cause == 2 ? sectors : -1;
+            }
+        }
+        ramsyscall_printf(" and no more\n");
+        return -1;
+    }
+)
+
+CESTER_TEST(seekLStopsTheRead, test_instances,
+    cester_assert_int_eq(0, sectorsAfterSeek("SeekL", CDL_SEEKL));
+)
+
+CESTER_TEST(seekPStopsTheRead, test_instances,
+    cester_assert_int_eq(0, sectorsAfterSeek("SeekP", CDL_SEEKP));
+)

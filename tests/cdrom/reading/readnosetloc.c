@@ -113,6 +113,50 @@ CESTER_BODY(
         }
         return 0;
     }
+
+    // Reads `sectors` sectors, pauses `delay` microseconds after the last one,
+    // and reads again with no new Setloc. Returns how far the first sector
+    // after the Pause is from the last one before it, or -100 if the drive
+    // did not answer as it should.
+    static int noSetLocAfterPause(const char* name, uint8_t mode, unsigned sectors, uint32_t delay) {
+        NoSetLocEvent events[24];
+        if (!resetCDRom() || !setMode(mode) || !setLoc(0, 0x02, 0x16)) return -100;
+
+        initializeTime();
+        CDROM_REG0 = 0;
+        CDROM_REG1 = CDL_READS;
+        unsigned count = noSetLocCollect(events, 0, 24, sectors);
+
+        initializeTime();
+        while (updateTime() < delay);
+        CDROM_REG0 = 0;
+        CDROM_REG1 = CDL_PAUSE;
+        // Pause ack, then its completion; a sector or two can still land between.
+        unsigned paused = 0;
+        while ((count < 24) && !paused) {
+            unsigned prev = count;
+            count = noSetLocCollect(events, count, prev + 1, 1);
+            if (count == prev) break;
+            if (events[count - 1].cause == 2) paused = 1;
+        }
+        unsigned split = count;
+
+        initializeTime();
+        while (updateTime() < 100000);
+
+        initializeTime();
+        CDROM_REG0 = 0;
+        CDROM_REG1 = CDL_READS;
+        count = noSetLocCollect(events, count, 24, 4);
+        int drained = noSetLocPauseAndDrain();
+
+        printNoSetLocEvents(name, events, count, split);
+        uint32_t before = noSetLocLastLBA(events, 0, split);
+        uint32_t after = noSetLocFirstLBA(events, split, count);
+        ramsyscall_printf("last LBA before %u, first LBA after %u, Setloc LBA %u\n", before, after, MSF2LBA(0, 2, 16));
+        if (!paused || !drained || !before || !after) return -100;
+        return (int)after - (int)before;
+    }
 )
 
 CESTER_TEST(readSResentMidStreamNoSetLoc, test_instances,
@@ -146,49 +190,27 @@ CESTER_TEST(readSResentMidStreamNoSetLoc, test_instances,
     cester_assert_uint_eq(before + 1, after);
 )
 
+// The drive goes back one sector from the last one it went over, not to the
+// Setloc target (00:02:20 after 00:02:21 on a SCPH-9002, three runs out of
+// three).
 CESTER_TEST(readSAfterPauseNoSetLoc, test_instances,
-    NoSetLocEvent events[24];
-    int ok = resetCDRom() && setMode(0x20) && setLoc(0, 0x02, 0x16);
-    if (!ok) {
-        cester_assert_true(ok);
-        return;
-    }
+    cester_assert_int_eq(-1, noSetLocAfterPause("ReadS, six sectors, Pause, ReadS again with no Setloc", 0x20, 6, 0));
+)
 
-    initializeTime();
-    CDROM_REG0 = 0;
-    CDROM_REG1 = CDL_READS;
-    unsigned count = noSetLocCollect(events, 0, 24, 6);
+// But it never goes back before the place where the read began, so after a
+// single sector it is that one again. Rise 2 reads the first sector of a file
+// for its header and relies on this to get the file without a new Setloc.
+CESTER_TEST(readSAfterPauseNoSetLocOneSector, test_instances,
+    cester_assert_int_eq(0, noSetLocAfterPause("ReadS, one sector, Pause, ReadS again with no Setloc", 0x20, 1, 0));
+)
 
-    CDROM_REG0 = 0;
-    CDROM_REG1 = CDL_PAUSE;
-    // Pause ack, then its completion; a sector or two can still land between.
-    unsigned paused = 0;
-    while ((count < 24) && !paused) {
-        unsigned prev = count;
-        count = noSetLocCollect(events, count, prev + 1, 1);
-        if (count == prev) break;
-        if (events[count - 1].cause == 2) paused = 1;
-    }
-    unsigned split = count;
+CESTER_TEST(readSAfterPauseNoSetLocOneSector2x, test_instances,
+    cester_assert_int_eq(0, noSetLocAfterPause("ReadS 2x, one sector, Pause, ReadS again with no Setloc", 0xa0, 1, 0));
+)
 
-    initializeTime();
-    while (updateTime() < 100000);
-
-    initializeTime();
-    CDROM_REG0 = 0;
-    CDROM_REG1 = CDL_READS;
-    count = noSetLocCollect(events, count, 24, 4);
-    int drained = noSetLocPauseAndDrain();
-
-    printNoSetLocEvents("ReadS at 00:02:16, six sectors, Pause, ReadS again with no Setloc", events, count, split);
-    uint32_t before = noSetLocLastLBA(events, 0, split);
-    uint32_t after = noSetLocFirstLBA(events, split, count);
-    ramsyscall_printf("last LBA before %u, first LBA after %u, Setloc LBA %u\n", before, after, MSF2LBA(0, 2, 16));
-    cester_assert_true(paused);
-    cester_assert_true(drained);
-    cester_assert_uint_ne(0, before);
-    cester_assert_uint_ne(0, after);
-    // Resumes one sector before the last one delivered, not at the Setloc
-    // target (00:02:20 after 00:02:21 on a SCPH-9002, three runs out of three).
-    cester_assert_uint_eq(before - 1, after);
+// 8 ms after a sector, the drive is far enough into the next one that the
+// place to go back from is one later. The change comes about 4.5 ms after the
+// sector at single speed, and about 2 ms after it at double speed.
+CESTER_TEST(readSAfterLatePauseNoSetLoc, test_instances,
+    cester_assert_int_eq(0, noSetLocAfterPause("ReadS, six sectors, late Pause, ReadS again with no Setloc", 0x20, 6, 8000));
 )
