@@ -26,6 +26,7 @@ SOFTWARE.
 #include <stddef.h>
 #include <stdint.h>
 
+#include "psyqo/kernel.hh"
 #include "snitch_all.hpp"
 
 // The memchr that common/crt0/cxxglue.c gives to C++ programs, by its symbol,
@@ -41,4 +42,30 @@ TEST_CASE("memchr converts the character to unsigned char", "[cxxglue]") {
     CHECK(glueMemchr(b, 0x1ff, sizeof(b)) == b + 1);
     CHECK(glueMemchr(b, -1, 1) == nullptr);
     CHECK(glueMemchr(b, 'x', sizeof(b)) == nullptr);
+}
+
+extern "C" int __cxa_guard_acquire(uint32_t* guardObject);
+extern "C" void __cxa_guard_release(uint32_t* guardObject);
+
+// In an interrupt handler, COP0 Status has IEc clear and IM2 set. What comes back from the exception turns
+// IEc on again, and nothing sets IM2.
+TEST_CASE("the first use of a static object leaves the interrupts as they were", "[cxxglue]") {
+    using namespace psyqo::Kernel::Internal;
+    for (uint32_t enabled : {0x000, 0x001, 0x400, 0x401}) {
+        uint32_t guard[2] = {0, 0};
+        const uint32_t before = getCop0Status();
+        const uint32_t status = (before & ~0x401) | enabled;
+        setCop0Status(status);
+        const int first = __cxa_guard_acquire(guard);
+        const uint32_t afterFirst = getCop0Status();
+        __cxa_guard_release(guard);
+        setCop0Status(status);
+        const int second = __cxa_guard_acquire(guard);
+        const uint32_t afterSecond = getCop0Status();
+        setCop0Status(before);
+        CHECK(first == 1);
+        CHECK(second == 0);
+        CHECK(afterFirst == status);
+        CHECK(afterSecond == status);
+    }
 }
