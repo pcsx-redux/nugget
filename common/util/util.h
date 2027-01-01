@@ -34,7 +34,7 @@ SOFTWARE.
 
 namespace Utilities {
 
-template <std::integral T, unsigned size = (sizeof(T) + 7) / 8>
+template <std::integral T, unsigned size = sizeof(T)>
 T loadUnaligned(const uint8_t *ptr) {
     T ret = 0;
     for (unsigned i = 0; i < size; i++) {
@@ -43,7 +43,7 @@ T loadUnaligned(const uint8_t *ptr) {
     return ret;
 }
 
-template <std::integral T, unsigned size = (sizeof(T) + 7) / 8>
+template <std::integral T, unsigned size = sizeof(T)>
 void storeUnaligned(uint8_t *ptr, T value) {
     for (unsigned i = 0; i < size; i++) {
         ptr[i] = value >> (i * 8);

@@ -4,6 +4,7 @@ TYPE = ps-exe
 SRCS = \
 test-fixed-point.cpp \
 test-vector.cpp \
+test-bitfield.cpp \
 test-trigonometry.cpp \
 test-soft-math.cpp \
 test-msf.cpp \
