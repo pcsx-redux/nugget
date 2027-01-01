@@ -121,6 +121,47 @@ CESTER_BODY(
         flushCache();
     }
 
+    /* The line comes back from its third word on, as when a loop goes on after an interrupt handler took its line.
+       A run from the first word on then fetches all of it. */
+    static __attribute__((noinline)) void halfLineSequence(volatile uint32_t *at) {
+        Routine *whole = (Routine *)((uint32_t)at & ~0x20000000);
+        Routine *end = (Routine *)((uint32_t)(at + 2) & ~0x20000000);
+        Routine *other = (Routine *)(s_code + 1024);
+        asm("" : "+r"(other));
+        at[0] = 0;
+        at[1] = 0;
+        routine(at + 2, 3, 1);
+        routine(UNCACHED_CODE + 1024, WORDS, 0);
+        flushCache();
+        s_returned[0] = whole();
+        other();
+        s_returned[1] = end();
+        at[0] = 0;  // a store to the first word too, for a recompiler
+        routine(at + 2, 3, 2);
+        s_returned[2] = end();
+        s_returned[3] = whole();
+        flushCache();
+    }
+
+    /* The last of three lines is taken and fetched again from RAM, the first two are still the old ones. */
+    static __attribute__((noinline)) void oneNewLineSequence(volatile uint32_t *at) {
+        Routine *run = (Routine *)((uint32_t)at & ~0x20000000);
+        Routine *last = (Routine *)((uint32_t)(at + 8) & ~0x20000000);
+        Routine *other = (Routine *)(s_code + 1024 + 8);
+        asm("" : "+r"(other));
+        routine(at, WORDS, 1);
+        routine(UNCACHED_CODE + 1024 + 8, 4, 0);
+        flushCache();
+        s_returned[0] = run();
+        routine(at, WORDS, 2);
+        at[8] = 0x24020000;  // addiu $v0, $zero, 0
+        s_returned[1] = run();
+        other();
+        s_returned[2] = last();
+        s_returned[3] = run();
+        flushCache();
+    }
+
     static __attribute__((noinline)) void neverRunSequence(volatile uint32_t *at, unsigned words) {
         routine(at, words, 1);
         flushCache();
@@ -173,6 +214,22 @@ CESTER_TEST(lineFetchedAgain, overwritten_code_tests,
     UNCACHED(lineSequence)(UNCACHED_CODE);
     cester_assert_uint_eq(1, s_returned[0]);
     cester_assert_uint_eq(1, s_returned[1]);
+    cester_assert_uint_eq(2, s_returned[2]);
+    cester_assert_uint_eq(2, s_returned[3]);
+)
+
+CESTER_TEST(halfLineFetchedAgain, overwritten_code_tests,
+    UNCACHED(halfLineSequence)(UNCACHED_CODE);
+    cester_assert_uint_eq(1, s_returned[0]);
+    cester_assert_uint_eq(1, s_returned[1]);
+    cester_assert_uint_eq(1, s_returned[2]);
+    cester_assert_uint_eq(2, s_returned[3]);
+)
+
+CESTER_TEST(oneNewLine, overwritten_code_tests,
+    UNCACHED(oneNewLineSequence)(UNCACHED_CODE);
+    cester_assert_uint_eq(10, s_returned[0]);
+    cester_assert_uint_eq(10, s_returned[1]);
     cester_assert_uint_eq(2, s_returned[2]);
     cester_assert_uint_eq(2, s_returned[3]);
 )
