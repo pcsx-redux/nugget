@@ -265,3 +265,83 @@ CESTER_MAYBE_TEST(playPastLastTrack, test_instances,
     }
     resetCDRom();
 )
+
+// Setmode, Setloc, Play and two Nops, the way K-1 Grand Prix starts a track: it sends the five commands again until
+// a Nop has the play bit. A Play to where the drive is already going leaves the seek in flight.
+CESTER_TEST(playResendLoop, test_instances,
+    int resetDone = resetCDRom();
+    if (!resetDone) {
+        cester_assert_true(resetDone);
+        return;
+    }
+
+    int setModeDone = setMode(0x05);
+    if (!setModeDone) {
+        cester_assert_true(setModeDone);
+        return;
+    }
+
+    int seekDone = seekPTo(0x70, 0x10, 0);
+    if (!seekDone) {
+        cester_assert_true(seekDone);
+        return;
+    }
+
+    uint8_t nops[256];
+    int nopCount = 0;
+    int badCause = 0;
+    int playing = 0;
+    int reported = 0;
+    initializeTime();
+    while ((nopCount < 256) && !badCause && !playing && !reported) {
+        for (int step = 0; (step < 5) && !badCause && !playing && !reported; step++) {
+            CDROM_REG0 = 0;
+            if (step == 0) {
+                CDROM_REG2 = 0x05;
+                CDROM_REG1 = CDL_SETMODE;
+            } else if (step == 1) {
+                CDROM_REG2 = 0x70;
+                CDROM_REG2 = 0x15;
+                CDROM_REG2 = 0x00;
+                CDROM_REG1 = CDL_SETLOC;
+            } else if (step == 2) {
+                CDROM_REG1 = CDL_PLAY;
+            } else {
+                CDROM_REG1 = CDL_NOP;
+            }
+            uint32_t timeout = 1000000;
+            uint8_t response[16];
+            uint8_t cause = waitCDRomIRQWithTimeout(&timeout) ? ackCDRomCause() : 0xff;
+            readResponse(response);
+            if (cause == 1) {
+                reported = 1;
+            } else if (cause != 3) {
+                badCause = cause;
+            } else if (step >= 3) {
+                nops[nopCount++] = response[0];
+                playing = (response[0] & 0x80) != 0;
+            }
+        }
+    }
+    uint32_t time = updateTime();
+
+    CDROM_REG0 = 0;
+    CDROM_REG1 = CDL_PAUSE;
+    for (int i = 0; i < 8; i++) {
+        uint32_t timeout = 2000000;
+        if (!waitCDRomIRQWithTimeout(&timeout)) break;
+        uint8_t cause = ackCDRomCause();
+        uint8_t response[16];
+        readResponse(response);
+        if (cause == 2) break;
+    }
+
+    ramsyscall_printf("Play sent again until it plays: %i Nops, %ius, cause %i, report %i, stat:", nopCount, time, badCause, reported);
+    for (int i = 0; i < nopCount; i++) {
+        if ((i == 0) || (nops[i] != nops[i - 1])) ramsyscall_printf(" %i:%02x", i, nops[i]);
+    }
+    ramsyscall_printf("\n");
+    cester_assert_int_eq(0, badCause);
+    cester_assert_true(playing | reported);
+    cester_assert_uint_lt(time, 1000000);
+)
