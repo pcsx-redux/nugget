@@ -184,6 +184,7 @@ TESTS=(
     "psyqo-480i-clear;psyqo/480i-clear/clear480i;interpreter;^All 480i clear checks passed;"
     "psyqo-480i-flip;psyqo/480i-flip/flip480i;interpreter dynarec;^All 480i flip checks passed;"
     "psyqo-reinit;psyqo/reinit/reinit;interpreter dynarec;^All reinitialize checks passed;"
+    "psyqo-vram-download;psyqo/vram-download/vram-download;interpreter dynarec;^All VRAM download checks passed;-pcdrv -pcdrvbase @HOME@"
     "psyqo-cdrom;psyqo/cdrom/cdrom;interpreter dynarec;^All CDRom checks passed;-exec dofile('tests/psyqo/cdrom/make-disc.lua');120"
     "psyqo-cdrom-cancel;psyqo/cdrom-cancel/cdrom-cancel;interpreter dynarec;^All CD-ROM cancel checks passed with a disc to read;-exec dofile('tests/psyqo/cdrom-cancel/setup.lua');300"
     "psyqo-cdrom-cancel-no-disc;psyqo/cdrom-cancel/cdrom-cancel;interpreter dynarec;^All CD-ROM cancel checks passed without a disc to read;;300"
