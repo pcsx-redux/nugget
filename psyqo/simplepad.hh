@@ -131,13 +131,17 @@ class SimplePad {
      * @brief Returns the state of a button.
      *
      * @details Returns the state of a button. The state is a boolean value
-     * that is `true` if the button is pressed, and `false` otherwise.
+     * that is `true` if the button is pressed, and `false` otherwise, also when
+     * the pad is not connected.
      *
      * @param pad The pad to query.
      * @param button The button to query.
      * @return A boolean value indicating whether the button is pressed.
      */
-    bool isButtonPressed(Pad pad, Button button) const { return (m_padData[pad][1] & (1 << button)) == 0; }
+    bool isButtonPressed(Pad pad, Button button) const {
+        // The BIOS only marks a pad that is gone, and leaves its last buttons there.
+        return isPadConnected(pad) && ((m_padData[pad][1] & (1 << button)) == 0);
+    }
 
   private:
     void processChanges(Pad pad);
