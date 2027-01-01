@@ -143,7 +143,8 @@ CESTER_BODY(
         flushCache();
     }
 
-    /* The last of three lines is taken and fetched again from RAM, the first two are still the old ones. */
+    /* The last of three lines is taken and fetched again from RAM. The first two are still the old ones on a
+       console, but the last line starts the sum again, so the result only shows that it is the new one. */
     static __attribute__((noinline)) void oneNewLineSequence(volatile uint32_t *at) {
         Routine *run = (Routine *)((uint32_t)at & ~0x20000000);
         Routine *last = (Routine *)((uint32_t)(at + 8) & ~0x20000000);
