@@ -84,6 +84,12 @@ class Emulator:
         return self
 
     def __exit__(self, *_):
+        # Killed outright, it leaves the 8 MB of its RAM in /dev/shm, and a container has room for eight of those.
+        self.process.terminate()
+        try:
+            self.process.wait(10)
+        except subprocess.TimeoutExpired:
+            pass
         self.kill()
         self.running.discard(self)
         self.process.wait()
