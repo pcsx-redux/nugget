@@ -1,0 +1,8 @@
+{
+    "psxDev.buildVariableSets": {
+        "Cart": "BOOT=cart",
+        "Cart, packed shell": "BOOT=cart PACK_SHELL=true",
+        "Fast boot": "BOOT_MODE=fast",
+        "Debug": "BUILD=SmallDebug"
+    }
+}
