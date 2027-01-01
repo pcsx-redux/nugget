@@ -198,6 +198,7 @@ SECTIONS {
         . = ALIGN(32);
         __data_end = .;
     } > kseg0 AT > rom
+    ASSERT(__data_start == 0x500, "PACK_DATA in the Makefile unpacks .data to 0x500")
     ASSERT(exceptionHandler == 0xc80, "The exception handler has to be at 0xc80")
 
     .sbss (NOLOAD) : {

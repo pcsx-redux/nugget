@@ -28,6 +28,7 @@ SOFTWARE.
 
 #include <stdint.h>
 
+#include "common/hardware/cop0.h"
 #include "common/hardware/pcsxhw.h"
 #include "common/kernel/openbios.h"
 #include "common/psxlibc/ctype.h"
@@ -403,11 +404,22 @@ extern uint32_t __rom_data_start;
 extern uint32_t __data_len;
 extern uint32_t __bss_start;
 extern uint32_t __bss_len;
+#ifdef OPENBIOS_PACKED_DATA
+void unpackData();
+#endif
 void copyDataAndInitializeBSS() {
     /* This part is technically a chicken-and-egg problem.
        We can't rely on the code to already exist in RAM,
        so we have to do this in ROM, which will be slower. */
+#ifdef OPENBIOS_PACKED_DATA
+    const uint32_t status = readCOP0Status();
+    // At a warm boot, the i-cache can still have a program that ran at 0x80030000.
+    flushCache();
+    unpackData();
+    writeCOP0Status(status);
+#else
     memcpy(&__data_start, &__rom_data_start, __data_len);
+#endif
     clearWatchdog();
     /* The original code does this step by jumping into 0x500.
        Likely the intend being that there's a faster memset at

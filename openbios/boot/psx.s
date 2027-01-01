@@ -187,6 +187,13 @@ _boot:
        we have enough code that would rely in all this
        to be set up already before starting, it would
        be a mistake to not do it here. */
+.ifdef OPENBIOS_PACKED_DATA
+    jal   unpackData
+    /* It leaves the status register at 0. */
+    lui   $t0, 0x4000
+    mtc0  $t0, $12
+    nop
+.else
     la    $t0, __data_start
     la    $t1, __data_end
     la    $t2, __rom_data_start
@@ -199,6 +206,7 @@ data_copy:
     addiu $t0, 4
     addiu $t2, 4
     bne   $t0, $t1, data_copy
+.endif
 
 data_copy_skip:
     la    $t0, __bss_start
@@ -232,6 +240,37 @@ bss_init_skip:
     sb    $t1, 1($t0)
 stop:
     b     stop
+
+.ifdef OPENBIOS_PACKED_DATA
+    /* void unpackData(): the ROM has .data as a small program, which unpacks it
+       to where it goes, flushes the i-cache, sets the status register to 0, and
+       jumps to unpackDataReturn with our $ra. It uses no stack. It runs at
+       0x80030000 through the i-cache, which the caller has to flush first. It
+       is the last thing in the ROM. Its size isn't known here, but what it
+       unpacks is larger. */
+    .section .text.unpackData, "ax", @progbits
+    .align 2
+    .global unpackData
+    .type unpackData, @function
+unpackData:
+    li    $t0, 0x80030000
+    la    $t1, 0x80030000 + __data_len_val
+    la    $t2, __rom_data_start
+
+unpack_copy:
+    lw    $t3, 0($t2)
+    sw    $t3, 0($t0)
+    addiu $t0, 4
+    addiu $t2, 4
+    bne   $t0, $t1, unpack_copy
+
+    li    $t0, 0x80030000
+    jr    $t0
+
+    .global unpackDataReturn
+unpackDataReturn:
+    jr    $ra
+.endif
 
     .section .text._cartBoot, "ax", @progbits
     .set noreorder
