@@ -202,3 +202,54 @@ CESTER_TEST(seekLStopsTheRead, test_instances,
 CESTER_TEST(seekPStopsTheRead, test_instances,
     cester_assert_int_eq(0, sectorsAfterSeek("SeekP", CDL_SEEKP));
 )
+
+// A game that reads on somewhere else without a Pause. The acknowledge of the ReadN has the read bit, and a
+// GetStat right after it has that one or already the seek bit. Sony's libds sends the next command only once it has
+// seen the read bit: in Worms Pinball (Europe) that next command is another Setloc and ReadN.
+CESTER_TEST(readNDuringReadHasReadBit, test_instances,
+    cester_assert_true(resetCDRom() && setMode(0xa0) && setLoc(0, 0x02, 0x16));
+    CDROM_REG0 = 0;
+    CDROM_REG1 = CDL_READN;
+    waitCDRomIRQ();
+    cester_assert_uint_eq(3, ackCDRomCause());
+    discardResponse();
+    for (unsigned i = 0; i < 6; i++) {
+        waitCDRomIRQ();
+        cester_assert_uint_eq(1, ackCDRomCause());
+        discardResponse();
+    }
+    cester_assert_true(setLoc(0, 0x04, 0x00));
+    uint8_t stats[2] = {0, 0};
+    uint8_t causes[2] = {0, 0};
+    for (unsigned i = 0; i < 2; i++) {
+        uint8_t response[16];
+        CDROM_REG0 = 0;
+        CDROM_REG1 = i == 0 ? CDL_READN : CDL_NOP;
+        waitCDRomIRQ();
+        causes[i] = ackCDRomCause();
+        readResponse(response);
+        stats[i] = response[0];
+    }
+    initializeTime();
+    uint32_t timeout = 3000000;
+    int got = waitCDRomIRQWithTimeout(&timeout);
+    uint8_t cause = ackCDRomCause();
+    discardResponse();
+    CDROM_REG0 = 0;
+    CDROM_REG1 = CDL_PAUSE;
+    for (unsigned i = 0; i < 8; i++) {
+        uint32_t left = 2000000;
+        if (!waitCDRomIRQWithTimeout(&left)) break;
+        uint8_t end = ackCDRomCause();
+        discardResponse();
+        if (end == 2) break;
+    }
+    ramsyscall_printf("ReadN in the middle of a read: stat %02x, then %02x, int%u after %ius\n", stats[0], stats[1],
+                      cause, timeout);
+    cester_assert_uint_eq(3, causes[0]);
+    cester_assert_uint_eq(3, causes[1]);
+    cester_assert_uint_eq(0x22, stats[0]);
+    cester_assert_true((stats[1] == 0x22) || (stats[1] == 0x42));
+    cester_assert_true(got);
+    cester_assert_uint_eq(1, cause);
+)
