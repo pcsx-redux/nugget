@@ -118,13 +118,14 @@ struct Vector {
         }
         return *this;
     }
-    constexpr Vector& operator*=(const FixedPointType& rhs) {
+    // By value, as the number can be one of the components.
+    constexpr Vector& operator*=(FixedPointType rhs) {
         for (unsigned i = 0; i < N; i++) {
             get(i) *= rhs;
         }
         return *this;
     }
-    constexpr Vector& operator/=(const FixedPointType& rhs) {
+    constexpr Vector& operator/=(FixedPointType rhs) {
         for (unsigned i = 0; i < N; i++) {
             get(i) /= rhs;
         }
