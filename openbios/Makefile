@@ -160,9 +160,14 @@ ifneq ($(INSTALL_TTY_CONSOLE),)
 CPPFLAGS += -DOPENBIOS_INSTALL_TTY_CONSOLE
 endif
 
-ifneq ($(ROM_REGION),)
+# The arcade boards have no region letter.
+ifeq ($(BOARD),psx)
+ROM_REGION ?= A
+endif
+
+ifneq ($(filter-out none,$(ROM_REGION)),)
 ifneq ($(filter A E J,$(firstword $(ROM_REGION))),$(ROM_REGION))
-$(error ROM_REGION has to be A, E or J)
+$(error ROM_REGION has to be A, E, J or none)
 endif
 LDFLAGS += -Wl,--defsym=__openbios_rom_region=$(shell printf '%d' "'$(ROM_REGION)")
 endif
