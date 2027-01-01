@@ -250,7 +250,7 @@ psyqo::Coroutine<> TestScene::cancelAt(const char* name, Start start, unsigned r
         // One callback, or the two of a playback that had started.
         if ((calls.no > 1) || (calls.yes > 1) || (calls.yes + calls.no == 0)) wrong++;
         // Nothing answers this fast.
-        if ((delay == 0) && (calls.no != 1)) wrong++;
+        if ((delay == 0) && (!gaveUp || (calls.no != 1))) wrong++;
         const unsigned total = calls.yes + calls.no;
         if (!co_await recover()) lost++;
         if (m_disc && ((round % 3) == 0)) {
@@ -576,8 +576,10 @@ psyqo::Coroutine<> TestScene::location() {
         }
         if (!co_await recover()) lost++;
     }
+    // A console may refuse to play the disc it has. The emulator plays the one of setup.lua.
+    const bool plays = (asked != 0) || !m_disc || !pcsx_present();
     if (asked == 0) ramsyscall_printf("location: SKIPPED, nothing plays\n");
-    check("location: answered once", wrong == 0, asked);
+    check("location: answered once", plays && (wrong == 0), asked);
     check("  works after", lost == 0, lost);
 }
 
@@ -655,7 +657,7 @@ psyqo::Coroutine<> TestScene::run() {
     ramsyscall_printf("%d resets, %d more failed and were tried again, %d seconds\n", m_resets, m_retries,
                       app.gpu().getLiveFrameCount() / app.gpu().getRefreshRate());
     if (s_failures == 0) {
-        ramsyscall_printf("All CD-ROM cancel checks passed %s a disc\n", m_disc ? "with" : "without");
+        ramsyscall_printf("All CD-ROM cancel checks passed %s a disc to read\n", m_disc ? "with" : "without");
     } else {
         ramsyscall_printf("%d checks FAILED\n", s_failures);
     }
