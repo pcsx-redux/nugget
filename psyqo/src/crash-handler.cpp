@@ -26,6 +26,7 @@ SOFTWARE.
 
 #include <stdint.h>
 
+#include "common/hardware/dma.h"
 #include "common/hardware/gpu.h"
 #include "common/hardware/irq.h"
 #include "common/kernel/threads.h"
@@ -149,6 +150,9 @@ bool psyqo::Kernel::Internal::crashScreen = false;
     IMASK = 0;
     IREG = 0;
     const bool isPAL = (*((char *)0xbfc7ff52) == 'E');
+    // The reset turns the GPU's requests off, and a list or an upload under way
+    // would then stay in the channel for good, which READ_VRAM waits for.
+    dmaStop(DMA_GPU);
     GPU_STATUS = 0x00000000;  // reset GPU
     DisplayModeConfig config = {
         .hResolution = HR_640,
