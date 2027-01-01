@@ -12,7 +12,7 @@ SRCS = \
 ../../../common/syscalls/printf.s \
 cd-pause-resume.c \
 
-CPPFLAGS = -I.
+CPPFLAGS = -I. -I../common
 CPPFLAGS += -I../../runtime/include
 
 include ../../../common.mk
