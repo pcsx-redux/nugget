@@ -39,6 +39,7 @@ SOFTWARE.
 #include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 #include "psyqo/application.hh"
+#include "psyqo/font.hh"
 #include "psyqo/fragments.hh"
 #include "psyqo/gpu.hh"
 #include "psyqo/hardware/cpu.hh"
@@ -325,7 +326,12 @@ void MonitorTest::prepare() {
     gpu().initialize(config);
 }
 
-void MonitorTest::createScene() { pushScene(&scene); }
+void MonitorTest::createScene() {
+    // For the crash screen.
+    static psyqo::Font<> s_font;
+    s_font.uploadSystemFont(gpu());
+    pushScene(&scene);
+}
 
 void MonitorScene::frame() {
     if (g_frames == 0) ramsyscall_printf("monitor-test\n");

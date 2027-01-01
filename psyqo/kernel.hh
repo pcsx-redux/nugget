@@ -435,6 +435,8 @@ void beginFrame();
 [[noreturn]] void crashHandler(uint32_t exceptionCode, uint32_t* kernelRegisters);
 // Called by crashHandler when its screen is drawn, and not expected to return.
 extern void (*crashReport)(uint32_t exceptionCode, uint32_t* kernelRegisters);
+// Set once the crash screen is the one on display, which psyqo::GPU does not know of.
+extern bool crashScreen;
 // Has report called when the program crashes, after the screen of installCrashHandler if it is used.
 void setCrashReport(void (*report)(uint32_t exceptionCode, uint32_t* kernelRegisters));
 }  // namespace Internal

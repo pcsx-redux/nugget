@@ -475,6 +475,16 @@ def vram_after_crash(h, sym):
     equal(len(read_vram(h, 0, 0, 1024, 32)), 32768, 'pixels')
 
 
+@case('dmcvht:break')
+def vram_of_the_crash_screen(h, sym):
+    """With installCrashHandler, the crash screen is the picture on display"""
+    crash(h, 9)
+    region, stat = get_display(h)
+    equal(region, [0, 2, 640, 478], 'the display')
+    equal(stat >> 16 & 0x6f, 0x4e, 'the mode in GPUSTAT, 640 by 480 and 15 bits')
+    equal(set(read_vram(h, 0, 16, 320, 16)), {0, 0x7fff}, 'the colors of the first line of text')
+
+
 @case('dmcvt:half')
 def vram_after_half_a_command(h, sym):
     """After a crash in the middle of a GPU command, the VRAM can't be read, and the monitor goes on"""

@@ -222,7 +222,9 @@ int runCommand(Stop& stop, uint16_t type, const uint16_t* args, unsigned count) 
 int vramCommand(uint16_t type, const uint16_t* args, unsigned count) {
     namespace GPUPort = psyqo::Hardware::GPU;
     if (type == MON_GET_DISPLAY) {
-        const auto region = s_gpu->getDisplayRegion();
+        // The crash screen has 239 lines in each field, from line 2 on.
+        const auto region =
+            psyqo::Kernel::Internal::crashScreen ? psyqo::Rect{0, 2, 640, 478} : s_gpu->getDisplayRegion();
         Wire::transportSendBegin(MON_DATA, 2 + 6);
         sendWord32(12);
         Wire::transportSendWord(region.pos.x);

@@ -143,6 +143,7 @@ static inline uint32_t getCop0EPC() {
 }
 
 void (*psyqo::Kernel::Internal::crashReport)(uint32_t, uint32_t *) = nullptr;
+bool psyqo::Kernel::Internal::crashScreen = false;
 
 [[noreturn]] void psyqo::Kernel::Internal::crashHandler(uint32_t exceptionCode, uint32_t *kernelRegisters) {
     IMASK = 0;
@@ -161,6 +162,7 @@ void (*psyqo::Kernel::Internal::crashReport)(uint32_t, uint32_t *) = nullptr;
     setHorizontalRange(0, 0xa00);
     setVerticalRange(16, 255);
     setDisplayArea(0, 2);
+    crashScreen = true;
     setDrawingArea(0, 0, 640, 480);
     setDrawingOffset(0, 0);
 
