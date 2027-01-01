@@ -39,6 +39,7 @@ extern const uint32_t _binary_psexe_bin_start[];
 extern const uint32_t _binary_psexe_bin_end[];
 
 static void copyExecutableData(uintptr_t dest, uintptr_t source, size_t length) {
+#ifdef OPENBIOS_BOARD_SYS573
     // On platforms with a watchdog (currently only the 573), larger binaries
     // must be copied in smaller chunks in order to make sure the watchdog is
     // cleared frequently enough. Konami's kernel offloads this task to a
@@ -53,6 +54,13 @@ static void copyExecutableData(uintptr_t dest, uintptr_t source, size_t length) 
         source += chunkLength;
         length -= chunkLength;
     }
+#else
+    // This has to be one call, like in the retail kernels. Programs packed by
+    // ps1-packer with -shell break on the first write to the shell's address, and
+    // return to the caller of the copy to skip it. If that was only a chunk, the
+    // next ones would still overwrite the program.
+    memcpy((void *)dest, (const void *)source, length);
+#endif
 }
 
 int startShell(uint32_t arg) {
@@ -68,9 +76,8 @@ int startShell(uint32_t arg) {
 #ifdef OPENBIOS_BOOT_MODE_NO_SHELL
     // Embed a simple jr $ra / nop to simulate a shell being copied and run,
     // so cheat cart hooks and other tricks can still work properly.
-    uint32_t *shell = (uint32_t *)0x80030000;
-    shell[0] = 0x03e00008;
-    shell[1] = 0;
+    static const uint32_t shell[] = {0x03e00008, 0};
+    copyExecutableData(0x80030000, (uintptr_t)shell, sizeof(shell));
 #else
     copyExecutableData(0x80030000, (uintptr_t)_binary_shell_bin_start, _binary_shell_bin_end - _binary_shell_bin_start);
 #endif
