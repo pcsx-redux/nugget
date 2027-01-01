@@ -31,6 +31,7 @@ SOFTWARE.
 #ifdef __cplusplus
 
 #include <concepts>
+#include <type_traits>
 
 namespace Utilities {
 
@@ -38,7 +39,7 @@ template <std::integral T, unsigned size = sizeof(T)>
 T loadUnaligned(const uint8_t *ptr) {
     T ret = 0;
     for (unsigned i = 0; i < size; i++) {
-        ret |= (ptr[i] << (i * 8));
+        ret |= static_cast<std::make_unsigned_t<T>>(ptr[i]) << (i * 8);
     }
     return ret;
 }
