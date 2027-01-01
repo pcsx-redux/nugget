@@ -41,5 +41,10 @@ for shell in shell shello; do
     rm "$tmp/ps1-packer.exe"
 done
 
+# The cart image has the kernel's RAM part packed too, the ROM has not.
+packs_data() { commands openbios openbios.bin PACK_SHELL=true "$1" | grep -q 'ps1-packer openbios\.data\.elf .* -nokernel '; }
+packs_data BOOT=cart || fail "BOOT=cart PACK_SHELL=true does not pack .data"
+packs_data BOOT=rom && fail "BOOT=rom PACK_SHELL=true packs .data, and boot/psx.s is not built for it"
+
 [ $status -eq 0 ] && echo "openbios-options: OK"
 exit $status

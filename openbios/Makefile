@@ -129,6 +129,12 @@ LDSCRIPT = $(ROOTDIR)openbios/psx-bios.ld
 SRCS += font1.o font2.o
 else
 LDSCRIPT = $(ROOTDIR)openbios/psx-bios-as-cart.ld
+ifeq ($(PACK_SHELL),true)
+PACK_DATA = true
+ASFLAGS += -Wa,--defsym,OPENBIOS_PACKED_DATA=1
+CPPFLAGS += -DOPENBIOS_PACKED_DATA
+OBJCOPYFLAGS = --update-section .data=openbios.data.packed.bin
+endif
 endif
 
 ifneq ($(EMBED_PSEXE),)
@@ -228,6 +234,28 @@ LDFLAGS_LTO += -Wl,-u,memset
 LDFLAGS_LTOFast += -Wl,-u,memset
 
 include ../common.mk
+
+ifeq ($(PACK_DATA),true)
+# What the kernel keeps in RAM goes into the ROM compressed too, for the 128 KB
+# of a cheat cart. The linker puts .data last in the ROM, so its size there
+# moves nothing else. boot/psx.s runs the result of this from RAM.
+PS1PACKER ?= $(or $(firstword $(wildcard ../../../ps1-packer ../../../ps1-packer.exe)),ps1-packer)
+$(BINDIR)openbios.bin: openbios.data.packed.bin
+openbios.data.packed.bin: $(BINDIR)openbios.elf
+	$(PREFIX)-objcopy -O binary -j .data $< openbios.data.bin
+	$(PREFIX)-objcopy -I binary -O $(FORMAT) -B mips openbios.data.bin openbios.data.o
+	$(PREFIX)-ld -N -static --oformat=$(FORMAT) --section-start=.data=0x80000500 --just-symbols=$< -e unpackDataReturn openbios.data.o -o openbios.data.elf
+	$(PS1PACKER) openbios.data.elf -tload 0x80030000 -raw -nokernel -o $@
+
+# Larger carts exist, so this is no error.
+all: cart-size
+cart-size: $(BINDIR)openbios.bin
+	@size=$$(wc -c < $<); [ $$size -le 131072 ] || echo "Warning: $< has $$size bytes, more than the 131072 of most cheat carts"
+.PHONY: cart-size
+
+clean::
+	rm -f openbios.data.bin openbios.data.o openbios.data.elf openbios.data.packed.bin
+endif
 
 # The empty recipe has make look whether the file did change.
 ../$(OPENBIOS_SHELL)/shell_data.o: shell ;

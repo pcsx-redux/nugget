@@ -115,7 +115,7 @@ $(BINDIR)Overlay%: $(BINDIR)$(TARGET).elf
 	$(PREFIX)-objcopy -j $(@:$(BINDIR)Overlay%=%) -O binary $< $(BINDIR)Overlay$(@:$(BINDIR)Overlay%=%)
 
 $(BINDIR)$(TARGET).$(TYPE): $(BINDIR)$(TARGET).elf
-	$(PREFIX)-objcopy $(addprefix -R , $(OVERLAYSECTION)) -O binary $< $@
+	$(PREFIX)-objcopy $(addprefix -R , $(OVERLAYSECTION)) $(OBJCOPYFLAGS) -O binary $< $@
 
 # The program is linked again when a linker script changes, or when what it is
 # linked with does: another TYPE, other LDFLAGS, another list of objects or
