@@ -175,6 +175,7 @@ static void sample(uint8_t mode, unsigned count, unsigned delay, unsigned flags)
         if (c == 2) break;
         if (c == 1) {
             last = sectorPlace();
+            if (!last) goto failed;
             extra++;
         } else if (c != 3) {
             goto failed;
