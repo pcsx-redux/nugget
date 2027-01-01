@@ -255,7 +255,7 @@ done
 # the bits set in any of s1 to s7, arguments. The kernel's own stack pointer is
 # not fixed, and after LoadExec s1 to s7 are the calling program's business.
 while read -r variant events threads stack sp argc saved args; do
-    TESTS+=("cd-boot-$variant;bios/cd-boot/cd-boot;interpreter dynarec;^cd-boot: events $events threads $threads \(safe\) stack $stack sp $sp a0 $argc a1 0 s1-s7 $saved args \[$args\]$;-fastboot -exec dofile('tests/bios/cd-conformance/make-disc.lua')('$variant')")
+    TESTS+=("cd-boot-$variant;bios/cd-boot/cd-boot;interpreter dynarec;^cd-boot: events $events threads $threads \(safe\) stack $stack sp $sp a0 $argc a1 0 s1-s7 $saved header good args \[$args\]$;-fastboot -exec dofile('tests/bios/cd-conformance/make-disc.lua')('$variant')")
 done <<'END'
 full 12 5 801ffe00 801ffe00 1 0
 none 10 4 801fff00 801fff00 1 0

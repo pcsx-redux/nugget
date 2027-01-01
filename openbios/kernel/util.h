@@ -35,3 +35,5 @@ SOFTWARE.
 // sector goes there too, before the header is loaded.
 #define READ_BUFFER_SIZE 2048
 extern uint8_t g_readBuffer[READ_BUFFER_SIZE + sizeof(struct psxExeHeader)] __attribute__((aligned(4)));
+// That header, at its address in KSEG1, where the retail kernels have it.
+#define g_exeHeader ((struct psxExeHeader *)((uintptr_t)&g_readBuffer[READ_BUFFER_SIZE] | 0xa0000000))

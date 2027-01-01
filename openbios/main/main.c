@@ -377,8 +377,6 @@ static void handOffSpu() {
     SPU_CTRL = 0xc085;
 }
 
-#define s_binaryInfo (*(struct psxExeHeader *)&g_readBuffer[READ_BUFFER_SIZE])
-
 // This is another horror. The location of this variable is technically
 // 0xa000dffc, which is the upper part of the kernel memory section.
 // It is however unset by the kernel itself, and written to directly
@@ -577,17 +575,17 @@ static void boot(char *systemCnfPath, char *binaryPath, int warm) {
     SETJMPFATAL(0x389);
     zeroUserMemoryUntilStack();
     if (!warm) handOffSpu();
-    if (!loadExe(s_binaryPath, &s_binaryInfo)) fatal(0x38a);
-    psxprintf("EXEC:PC0(%08x)  T_ADDR(%08x)  T_SIZE(%08x)\n", s_binaryInfo.pc, s_binaryInfo.text_addr,
-              s_binaryInfo.text_size);
-    psxprintf("boot address  : %08x %08x\nExecute !\n\n", s_binaryInfo.pc, s_configuration.stackBase);
-    s_binaryInfo.stack_start = (uintptr_t)s_configuration.stackBase;
-    s_binaryInfo.stack_size = 0;
+    if (!loadExe(s_binaryPath, g_exeHeader)) fatal(0x38a);
+    psxprintf("EXEC:PC0(%08x)  T_ADDR(%08x)  T_SIZE(%08x)\n", g_exeHeader->pc, g_exeHeader->text_addr,
+              g_exeHeader->text_size);
+    psxprintf("boot address  : %08x %08x\nExecute !\n\n", g_exeHeader->pc, s_configuration.stackBase);
+    g_exeHeader->stack_start = (uintptr_t)s_configuration.stackBase;
+    g_exeHeader->stack_size = 0;
     // the original format string says S_SIZE(%08), which is obviously wrong...
     psxprintf("                S_ADDR(%08x)  S_SIZE(%08x)\n", s_configuration.stackBase, 0);
     enterCriticalSection();
     SETJMPFATAL(0x38b);
-    gameMainThunk((struct psxExeHeader *)((uintptr_t)&s_binaryInfo | 0xa0000000), 1, NULL);
+    gameMainThunk(g_exeHeader, 1, NULL);
 #endif
 
     psxprintf("End of Main\n");
