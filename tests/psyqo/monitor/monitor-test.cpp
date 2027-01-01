@@ -63,11 +63,12 @@ uint32_t g_code[256][4] __attribute__((aligned(4096)));
 
 namespace {
 
-// d: the SIO1 driver, m: the monitor, c: crash report, s: stop, v: capture of
-// the VRAM, h: crash screen, t: takeover, 9: SIO1 already in use at reload 9, 4: a break handler
-// of its own for category 4. After d, a fake driver over it, b: always has data
-// until the first STOPPED is out, i: receives most of a STOP during that frame,
-// w: can stop taking data.
+// d: the SIO1 driver, f: the FT232H one, for a Power Replay, m: the monitor, c:
+// crash report, s: stop, v: capture of the VRAM, h: crash screen, t: takeover,
+// 9: SIO1 already in use at reload 9, 4: a break handler of its own for
+// category 4. After d, a fake driver over it, b: always has data until the
+// first STOPPED is out, i: receives most of a STOP during that frame, w: can
+// stop taking data.
 const volatile char s_config[32] = "MONITOR-CONFIG=dmcst:files";
 constexpr unsigned c_calls = 15;
 
@@ -434,6 +435,9 @@ int main() {
                 break;
             case 'd':
                 psyqo::installSIO1Driver();
+                break;
+            case 'f':
+                psyqo::installFT232HDriver(psyqo::FT232HBoards::c_powerReplay);
                 break;
             case 'b':
                 s_babble = true;
