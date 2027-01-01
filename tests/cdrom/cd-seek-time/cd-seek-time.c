@@ -31,15 +31,18 @@ SOFTWARE.
  * places on the disc (near the hub, middle, near the rim), at both speeds.
  * READ: Setloc and ReadN over the same distances inside the data track, INT3
  * to the first INT1, and from there to the second one.
+ * TURN: Setloc and ReadN right after the last sector of a read that is still
+ * running, to a sector up to 40 before or after that one, near the hub and at
+ * 160000, from the INT1 of the last sector to the first INT1.
  * PAUSE: ReadN, Pause after n sectors, INT3 to INT2 of the Pause.
  *
  * The head rests for a pseudo-random 10 to 160 ms before every SeekP and before
  * the ReadN of READ, more than a turn of the disc near the hub, so these samples
- * see the disc at every angle. PAUSE has no rest: it always comes right after a
- * sector. Every sample is printed, in microseconds; a sample whose acknowledge
+ * see the disc at every angle. TURN and PAUSE have no rest: they always come right
+ * after a sector. Every sample is printed, in microseconds; a sample whose acknowledge
  * or answer was another cause is printed as e and the cause, a missing one as -.
  * Needs the test disc.
- * Takes under five minutes. Probe only: no verdict, exits 0.
+ * Takes about 12 minutes. Probe only: no verdict, exits 0.
  */
 
 #include <stdint.h>
@@ -52,6 +55,7 @@ SOFTWARE.
 #define T2_MODE (*(volatile uint32_t *)0xbf801124)
 
 #define NSAMPLES 4
+#define TURN_RUN 50  // sectors before the jump of a TURN row, more than it goes back
 #define TICKS_PER_MS 4234u  // sysclk/8
 #define ANSWER_TIMEOUT (100u * TICKS_PER_MS)
 #define SEEK_TIMEOUT (10000u * TICKS_PER_MS)
@@ -232,6 +236,42 @@ static void readArms(int speed) {
     }
 }
 
+// A read from `distance` sectors after the last sector of a read that is running,
+// from the INT1 of that last sector to the INT1 of the new one.
+static Sample turn(uint32_t from, int distance) {
+    Sample s = {0, 0};
+    uint32_t t0 = 0, t1;
+    if ((s.cause = setLoc(from)) != 3) return s;
+    send(CDL_READN, 0, 0);
+    if ((s.cause = acknowledge(0)) != 3) return s;
+    for (unsigned got = 0; got < TURN_RUN; got++) {
+        if ((s.cause = nextCause(SEEK_TIMEOUT, &t0)) != 1) return s;
+    }
+    if ((s.cause = setLoc(from + TURN_RUN - 1 + distance)) != 3) return s;
+    send(CDL_READN, 0, 0);
+    if ((s.cause = acknowledge(0)) != 3) return s;
+    s.cause = nextCause(SEEK_TIMEOUT, &t1);
+    s.ticks = t1 - t0;
+    pauseNow();
+    return s;
+}
+
+static void turnArms(int speed) {
+    static const uint32_t places[] = {900, 160000};
+    static const int8_t distances[] = {-40, -20, -16, -12, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 0,
+                                       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 20, 40};
+    for (unsigned p = 0; p < 2; p++) {
+        for (unsigned d = 0; d < sizeof(distances); d++) {
+            Sample s[NSAMPLES];
+            for (unsigned i = 0; i < NSAMPLES; i++) s[i] = turn(places[p], distances[d]);
+            ramsyscall_printf("TURN %ux at %u", speed, places[p]);
+            ramsyscall_printf(" by %d:", distances[d]);
+            row("first", s, 1);
+            ramsyscall_printf("\n");
+        }
+    }
+}
+
 static void pauseArms(int speed) {
     static const uint32_t places[] = {900, 160000};
     static const uint8_t counts[] = {1, 2, 3, 5, 10, 30};
@@ -277,6 +317,7 @@ int main(void) {
         waitTicks(2000u * TICKS_PER_MS);
         pauseArms(speed);
         readArms(speed);
+        turnArms(speed);
         seekArms(speed);
     }
     send(CDL_INIT, 0, 0);
