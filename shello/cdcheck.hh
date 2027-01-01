@@ -102,6 +102,7 @@ class CDChecker {
     psyqo::Coroutine<Failure> examine();
     psyqo::Coroutine<Failure> examineFiles();
     psyqo::Coroutine<bool> unlock(const char *region);
+    void allow(uint32_t time);
     void fail(Failure failure) {
         m_failure = failure;
         m_state = State::Error;
@@ -111,6 +112,8 @@ class CDChecker {
     psyqo::CDRomDevice m_cdrom;
     psyqo::ISO9660Parser m_isoParser = psyqo::ISO9660Parser(&m_cdrom);
     psyqo::Coroutine<> m_coroutine;
+    uintptr_t m_timer = 0;
+    bool m_silent = false;  // the drive let a time limit pass, and was not reset since
     bool m_borrowed = false;
     bool m_lent = false;
     bool m_confirmed = false;
