@@ -152,6 +152,7 @@ TESTS=(
     "libc;libc/libc/libc;interpreter dynarec;$CESTER;"
     "lwl-cases;cpu/lwl-cases/lwl-cases;interpreter dynarec;$CESTER;"
     "load-timings;bus/load-timings/load-timings;interpreter dynarec;$CESTER;"
+    "load-costs;bus/load-costs/load-costs;interpreter;$CESTER;-bustiming"
     "loadexe;bios/loadexe/loadexe;interpreter dynarec;$CESTER;"
     "memcpy;libc/memcpy/memcpy;interpreter dynarec;$CESTER;"
     "libc-alloc;libc/alloc/libc-alloc;interpreter dynarec;$CESTER;"
