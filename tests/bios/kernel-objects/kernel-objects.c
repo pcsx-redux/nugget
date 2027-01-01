@@ -90,12 +90,16 @@ CESTER_TEST(state_at_start, test_instance,
 )
 
 // All but the SCPH-1000 have "System ROM Version" there, and the letter of the
-// region 32 bytes on. Striker Pro 2000 (USA) looks for the S.
+// region 32 bytes on. Striker Pro 2000 (USA) looks for the S. This Is Football
+// (Europe) needs a letter.
 CESTER_TEST(rom_version_text, test_instance,
     static const char expected[] = "System ROM Version ";
     const volatile char *text = (const volatile char *)0xbfc7ff32;
     if (hasGetSystemInfo()) {
         for (unsigned i = 0; i < sizeof(expected) - 1; i++) cester_assert_int_eq(expected[i], text[i]);
+        char region = text[32];
+        LOG("KOBJ region %02x\n", region);
+        cester_assert_int_eq(1, (region == 'A') || (region == 'E') || (region == 'J'));
     }
 )
 

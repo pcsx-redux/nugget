@@ -229,7 +229,7 @@ SECTIONS {
         . = 0x7ff32 - 0x66000;
         KEEP(*(.versiontext))
         /* 0xbfc7ff52, where the retail ROMs have the letter of their region:
-           A, E or J. See ROM_REGION in README.md. */
+           A, E or J. A by default, see ROM_REGION in README.md. */
         . = 0x7ff52 - 0x66000;
         BYTE(DEFINED(__openbios_rom_region) ? __openbios_rom_region : 0);
         . = ALIGN(0x1000);
