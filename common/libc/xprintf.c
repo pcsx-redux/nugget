@@ -420,10 +420,8 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
             c = *++fmt;
             if (c == '*') {
                 precision = va_arg(ap, int);
-#ifndef COMPATIBILITY
-                /* This is sensible, but SUN OS 4.1 doesn't do it. */
-                if (precision < 0) precision = -precision;
-#endif
+                /* As in C, a negative one is the same as none. */
+                if (precision < 0) precision = -1;
                 c = *++fmt;
             } else {
                 while (isdigit(c)) {
@@ -431,8 +429,6 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
                     c = *++fmt;
                 }
             }
-            /* Limit the precision to prevent overflowing buf[] during conversion */
-            if (precision > BUFSIZE - 40) precision = BUFSIZE - 40;
         } else {
             precision = -1;
         }
@@ -471,6 +467,13 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
                 flag_alternateform = 1;
                 width = sizeof(uintptr_t) * 2;
             }
+        }
+        /* Limit the precision to prevent overflowing buf[] during conversion.
+        ** Strings don't go through it. */
+        if (xtype == CHAR || xtype == CHARLIT) {
+            if (precision > BUFSIZE) precision = BUFSIZE;
+        } else if (xtype != STRING && xtype != MEM_STRING) {
+            if (precision > BUFSIZE - 40) precision = BUFSIZE - 40;
         }
 
         /*
@@ -630,8 +633,8 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
             case MEM_STRING:
                 zMem = bufpt = va_arg(ap, char *);
                 if (bufpt == 0) bufpt = "(null)";
-                length = strlen(bufpt);
-                if (precision >= 0 && precision < length) length = precision;
+                /* With a precision, the string may have no terminator. */
+                for (length = 0; (precision < 0 || length < precision) && bufpt[length]; length++);
                 break;
             case SEEIT: {
                 int i;
@@ -653,9 +656,9 @@ int vxprintf(void (*func)(const char *, int, void *), void *arg, const char *for
                 buf[0] = '%';
                 buf[1] = c;
                 errorflag = 0;
-                idx = 1 + (c != 0);
-                (*func)("%", idx, arg);
-                count += idx;
+                bufpt = buf;
+                length = 1 + (c != 0);
+                width = 0;
                 if (c == 0) fmt--;
                 break;
         } /* End switch over the format type */
