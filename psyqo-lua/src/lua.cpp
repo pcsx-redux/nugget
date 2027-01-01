@@ -45,18 +45,10 @@ static constexpr char PSYQO_FIXEDPOINT_METATABLE[] = "psyqo.FixedPoint";
 
 // FixedPoint implementation
 
-// The metatable is in the registry under its name, for other code, and under
-// this address, which is found without hashing a string.
-static const char s_fixedPointKey = 0;
-static void pushFixedPointMetatable(psyqo::Lua& L) { L.rawGetP(LUA_REGISTRYINDEX, &s_fixedPointKey); }
-
-void psyqo::Lua::push(FixedPoint<> fp) {
-    createTable(0, 1);
-    pushNumber(fp.raw());
-    setField(-2, "_raw");
-    pushFixedPointMetatable(*this);
-    setMetatable(-2);
-}
+// A FixedPoint is a value of its own in psxlua, with the bits in it: making one
+// allocates nothing. The metatable of the type is in the registry under this
+// name.
+void psyqo::Lua::push(FixedPoint<> fp) { lua_pushfixed(L, fp.raw()); }
 
 void psyqo::Lua::push(lua_CPPFunction f) {
     lua_pushlightuserdata(L, reinterpret_cast<void*>(f));
@@ -72,29 +64,14 @@ void psyqo::Lua::push(lua_CPPFunction f) {
 
 // Check if value at index is a FixedPoint
 bool psyqo::Lua::isFixedPoint(int idx) {
-    if (!isTable(idx)) return false;
-
-    // lua_getmetatable pushes nothing when the value has no metatable.
-    if (!getMetatable(idx)) return false;
-    pushFixedPointMetatable(*this);
-    bool result = lua_rawequal(L, -1, -2);
-    pop(2);  // Pop both metatables
-
-    return result;
-}
-
-// The value of a table known to be a FixedPoint.
-static psyqo::FixedPoint<> rawOf(psyqo::Lua& L, int idx) {
-    L.getField(idx, "_raw");
-    const int32_t raw = L.toNumber(-1);
-    L.pop();
-    return {raw, psyqo::FixedPoint<>::RAW};
+    int is;
+    lua_tofixedx(L, idx, &is);
+    return is;
 }
 
 // Get FixedPoint from stack at index idx
 psyqo::FixedPoint<> psyqo::Lua::toFixedPoint(int idx) {
-    if (!isFixedPoint(idx)) return {};
-    return rawOf(*this, idx);
+    return {lua_tofixedx(L, idx, nullptr), psyqo::FixedPoint<>::RAW};
 }
 
 // Check and get FixedPoint (with error if not FixedPoint)
@@ -103,7 +80,7 @@ psyqo::FixedPoint<> psyqo::Lua::checkFixedPoint(int idx) {
         error("Expected FixedPoint, got %s", typeName(type(idx)));
         return {};
     }
-    return rawOf(*this, idx);
+    return toFixedPoint(idx);
 }
 
 // Optional FixedPoint (returns default if not present or nil)
@@ -174,7 +151,7 @@ static psyqo::FixedPoint<> fromParts(lua_Number integer, lua_Number fraction = 0
 static psyqo::FixedPoint<> operandOf(psyqo::Lua& L, int idx, const char* operation) {
     if (L.type(idx) == LUA_TNUMBER) return fromParts(L.toNumber(idx));
     if (!L.isFixedPoint(idx)) L.error("Cannot %s FixedPoint and %s", operation, L.typeName(L.type(idx)));
-    return rawOf(L, idx);
+    return L.toFixedPoint(idx);
 }
 
 void psyqo::Lua::setupFixedPointMetatable() {
@@ -188,12 +165,29 @@ void psyqo::Lua::setupFixedPointMetatable() {
     // The table of every FixedPoint function, the metatable of every FixedPoint,
     // and what scripts call FixedPoint. All of it is C++: a program linked
     // without the Lua parser has it too.
+    push(FixedPoint<>());
     copy(1);
-    rawSetP(LUA_REGISTRYINDEX, &s_fixedPointKey);
+    setMetatable(-2);
+    pop();
     copy(1);
     setGlobal("FixedPoint");
+
     copy(1);
     setField(1, "__index");  // x:raw() and x:toNumber()
+
+    push([](psyqo::Lua L) { return L.error("A FixedPoint is a value: assign a new one, FixedPoint.newFromRaw(n)"); });
+    setField(1, "__newindex");
+
+    // for k, v in pairs(x) sees _raw, as in a table which has it.
+    push([](psyqo::Lua L) {
+        const int32_t raw = L.checkFixedPoint(1).raw();
+        L.getGlobal("next");
+        L.createTable(0, 1);
+        L.pushNumber(raw);
+        L.setField(-2, "_raw");
+        return 2;
+    });
+    setField(1, "__pairs");
 
     push([](psyqo::Lua L) {
         // number * FixedPoint
@@ -203,7 +197,7 @@ void psyqo::Lua::setupFixedPointMetatable() {
         }
 
         // Get the first FixedPoint
-        auto fp1 = rawOf(L, 1);
+        auto fp1 = L.toFixedPoint(1);
 
         if (L.isNumber(2)) {
             // FixedPoint * number
@@ -212,7 +206,7 @@ void psyqo::Lua::setupFixedPointMetatable() {
             L.push(result);
         } else if (L.isFixedPoint(2)) {
             // FixedPoint * FixedPoint
-            auto fp2 = rawOf(L, 2);
+            auto fp2 = L.toFixedPoint(2);
             auto result = fp1 * fp2;
             L.push(result);
         } else {
@@ -230,7 +224,7 @@ void psyqo::Lua::setupFixedPointMetatable() {
         }
 
         // The first operand, a number made a FixedPoint of
-        auto fp1 = isNumber1 ? fromParts(L.checkNumber(1)) : rawOf(L, 1);
+        auto fp1 = isNumber1 ? fromParts(L.checkNumber(1)) : L.toFixedPoint(1);
 
         if (L.isNumber(2)) {
             // FixedPoint / number
@@ -241,7 +235,7 @@ void psyqo::Lua::setupFixedPointMetatable() {
             L.push(result);
         } else if (L.isFixedPoint(2)) {
             // FixedPoint / FixedPoint
-            auto fp2 = rawOf(L, 2);
+            auto fp2 = L.toFixedPoint(2);
             if (fp2.raw() == 0) return L.error("Division by zero");
 
             auto result = fp1 / fp2;
@@ -259,7 +253,7 @@ void psyqo::Lua::setupFixedPointMetatable() {
             return L.error("Expected FixedPoint table");
         }
 
-        int32_t raw = rawOf(L, 1).raw();
+        int32_t raw = L.toFixedPoint(1).raw();
 
         // Sign and magnitude, so that -0.5 prints as -0.500 rather than -1.500.
         // lua_pushfstring only knows %d, %s, %c, %f and %p, so the three
@@ -294,14 +288,14 @@ void psyqo::Lua::setupFixedPointMetatable() {
     setField(1, "__sub");
 
     push([](psyqo::Lua L) {
-        L.push(-rawOf(L, 1));
+        L.push(-L.toFixedPoint(1));
         return 1;
     });
     setField(1, "__unm");
 
     // Lua only calls this for two tables.
     push([](psyqo::Lua L) {
-        L.push(L.isFixedPoint(1) && L.isFixedPoint(2) && rawOf(L, 1) == rawOf(L, 2));
+        L.push(L.isFixedPoint(1) && L.isFixedPoint(2) && L.toFixedPoint(1) == L.toFixedPoint(2));
         return 1;
     });
     setField(1, "__eq");
