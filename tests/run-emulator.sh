@@ -136,6 +136,7 @@ TESTS=(
     "gte-latency-singles;gte/latency-singles/gte-latency-singles;interpreter dynarec;$CESTER;"
     "exception-state;cpu/exception-state/exception-state;interpreter;$CESTER;-debugger"
     "opcodes;cpu/opcodes/opcodes;interpreter dynarec;$CESTER;"
+    "overwritten-code;cpu/overwritten-code/overwritten-code;interpreter;$CESTER;"
     "gte-gpl-overflow;gte/gpl-overflow/gte-gpl-overflow;interpreter dynarec;$CESTER;"
     "gte-unused-commands;gte/unused-commands/gte-unused-commands;interpreter dynarec;$CESTER;"
     "memctrl-map;bus/memctrl-map/memctrl-map;interpreter dynarec;$CESTER;"

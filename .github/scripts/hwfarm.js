@@ -64,6 +64,7 @@ const TESTS = [
     'crt0-cop2;cpu/crt0-cop2/crt0-cop2',
     'exception-state;cpu/exception-state/exception-state',
     'opcodes;cpu/opcodes/opcodes',
+    'overwritten-code;cpu/overwritten-code/overwritten-code',
     'gte-gpl-overflow;gte/gpl-overflow/gte-gpl-overflow',
     'gte-unused-commands;gte/unused-commands/gte-unused-commands',
     'memctrl-map;bus/memctrl-map/memctrl-map',
