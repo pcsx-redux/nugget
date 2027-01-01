@@ -512,7 +512,7 @@ static void boot(char *systemCnfPath, char *binaryPath, int warm) {
             }
             buildIDstring[count * 2] = 0;
         }
-        psxprintf("PS-X Realtime Kernel OpenBios - build id %s.\nCopyright (C) 2019-2026 PCSX-Redux authors.\n",
+        psxprintf("PS-X Realtime Kernel OpenBios - build id %s.\nCopyright (C) 2019-2027 PCSX-Redux authors.\n",
                   buildIDstring);
     }
     printBoardConfiguration();
