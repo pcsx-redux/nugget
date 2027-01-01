@@ -684,6 +684,7 @@ def run_psxmon(args, config, status, wanted, home):
 
 
 def png_size(path):
+    check(os.path.exists(path), 'no ' + os.path.basename(path))
     with open(path, 'rb') as f:
         head = f.read(24)
     equal(head[:8], b'\x89PNG\r\n\x1a\n', 'the start of ' + path)
@@ -709,7 +710,12 @@ def run_screenshot(args, home):
     with Emulator(args, home, args.resident) as emulator:
         Link('127.0.0.1:%d' % emulator.port).sock.close()
         psxmon(emulator, 124, 'run', exe, '--screenshot', 'late.png', '--screenshot-at', '2', '--timeout', '14')
-    for name in ('run', 'screenshot', 'again', 'late'):
+    # The time is up as soon as the STOP is out, and the program still has to go on.
+    exe = configure('dmsvt:vram', os.path.join(home, 'end.ps-exe'))
+    with Emulator(args, home, args.resident) as emulator:
+        Link('127.0.0.1:%d' % emulator.port).sock.close()
+        psxmon(emulator, 124, 'run', exe, '--screenshot', 'end.png', '--screenshot-at', '3', '--timeout', '3.001')
+    for name in ('run', 'screenshot', 'again', 'late', 'end'):
         equal(png_size(os.path.join(home, name + '.png')), (320, 240), name + '.png')
     equal(png_size(os.path.join(home, 'vram.png')), (1024, 512), 'vram.png')
 
