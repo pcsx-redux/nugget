@@ -28,6 +28,10 @@ SOFTWARE.
 
 #include <stdint.h>
 
-// One sector, and a byte for the terminator of a text file.
+#include "common/psxlibc/psxexe.h"
+
+// One sector, and the header of the boot executable right behind it: programs find
+// their first sector at $s0 - 2048. The terminator of a SYSTEM.CNF that fills the
+// sector goes there too, before the header is loaded.
 #define READ_BUFFER_SIZE 2048
-extern uint8_t g_readBuffer[READ_BUFFER_SIZE + 1];
+extern uint8_t g_readBuffer[READ_BUFFER_SIZE + sizeof(struct psxExeHeader)] __attribute__((aligned(4)));

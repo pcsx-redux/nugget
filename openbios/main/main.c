@@ -377,7 +377,7 @@ static void handOffSpu() {
     SPU_CTRL = 0xc085;
 }
 
-static struct psxExeHeader s_binaryInfo;
+#define s_binaryInfo (*(struct psxExeHeader *)&g_readBuffer[READ_BUFFER_SIZE])
 
 // This is another horror. The location of this variable is technically
 // 0xa000dffc, which is the upper part of the kernel memory section.
@@ -587,7 +587,7 @@ static void boot(char *systemCnfPath, char *binaryPath, int warm) {
     psxprintf("                S_ADDR(%08x)  S_SIZE(%08x)\n", s_configuration.stackBase, 0);
     enterCriticalSection();
     SETJMPFATAL(0x38b);
-    gameMainThunk(&s_binaryInfo, 1, NULL);
+    gameMainThunk((struct psxExeHeader *)((uintptr_t)&s_binaryInfo | 0xa0000000), 1, NULL);
 #endif
 
     psxprintf("End of Main\n");
