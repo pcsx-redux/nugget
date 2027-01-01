@@ -244,9 +244,10 @@ stop:
 .ifdef OPENBIOS_PACKED_DATA
     /* void unpackData(): the ROM has .data as a small program, which unpacks it
        to where it goes, flushes the i-cache, sets the status register to 0, and
-       jumps to unpackDataReturn with our $ra. It uses no stack. It is the last
-       thing in the ROM. Its size isn't known here, but what it unpacks is
-       larger. */
+       jumps to unpackDataReturn with our $ra. It uses no stack. It runs at
+       0x80030000 through the i-cache, which the caller has to flush first. It
+       is the last thing in the ROM. Its size isn't known here, but what it
+       unpacks is larger. */
     .section .text.unpackData, "ax", @progbits
     .align 2
     .global unpackData

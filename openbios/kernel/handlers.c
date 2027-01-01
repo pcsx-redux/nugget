@@ -413,6 +413,8 @@ void copyDataAndInitializeBSS() {
        so we have to do this in ROM, which will be slower. */
 #ifdef OPENBIOS_PACKED_DATA
     const uint32_t status = readCOP0Status();
+    // At a warm boot, the i-cache can still have a program that ran at 0x80030000.
+    flushCache();
     unpackData();
     writeCOP0Status(status);
 #else
