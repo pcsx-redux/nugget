@@ -28,6 +28,7 @@ SOFTWARE.
 
 #include <stdint.h>
 
-// One sector, and a byte for the terminator of a text file.
+#include "common/psxlibc/psxexe.h"
+
 #define READ_BUFFER_SIZE 2048
-extern uint8_t g_readBuffer[READ_BUFFER_SIZE + 1];
+extern uint8_t g_readBuffer[READ_BUFFER_SIZE + sizeof(struct psxExeHeader)] __attribute__((aligned(4)));

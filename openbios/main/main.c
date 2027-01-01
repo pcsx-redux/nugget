@@ -377,7 +377,7 @@ static void handOffSpu() {
     SPU_CTRL = 0xc085;
 }
 
-static struct psxExeHeader s_binaryInfo;
+#define s_binaryInfo (*(struct psxExeHeader *)&g_readBuffer[READ_BUFFER_SIZE])
 
 // This is another horror. The location of this variable is technically
 // 0xa000dffc, which is the upper part of the kernel memory section.
