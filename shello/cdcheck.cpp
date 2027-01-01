@@ -91,10 +91,11 @@ psyqo::Coroutine<> CDChecker::recheck() {
     // so the first answer covers all the time since the verdict. A lid opening
     // right now can answer in place of the status, with an error.
     uint8_t status = 0;
+    allow(ANSWER);
     m_confirmed = co_await m_cdrom.getStatus(&status) && ((status & 0x10) == 0);
     // A worn switch can say so again and again: after two more checks, a lid that
-    // is closed now has to do.
-    if (!m_confirmed && (m_rechecks >= 2)) m_confirmed = !co_await isLidOpen();
+    // is closed now has to do. A drive that did not answer needs a reset first.
+    if (!m_confirmed && !m_silent && (m_rechecks >= 2)) m_confirmed = !co_await isLidOpen() && !m_silent;
     m_rechecks++;
     if (m_confirmed) co_return;
     m_failure = Failure::None;
@@ -178,6 +179,7 @@ psyqo::Coroutine<CDChecker::Failure> CDChecker::examine() {
     if (id.kind == Kind::AUDIO) co_return Failure::Audio;
 
     auto failure = co_await examineFiles();
+    if (m_silent) co_return Failure::Drive;
     if ((failure == Failure::Unreadable) && (id.kind == Kind::UNLICENSED)) {
         // A burned disc, or one from another region.
         for (auto region : {"of America", "(Europe)", "World wide"}) {

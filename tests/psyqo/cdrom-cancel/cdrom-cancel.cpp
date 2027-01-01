@@ -655,7 +655,7 @@ psyqo::Coroutine<> TestScene::run() {
     ramsyscall_printf("%d resets, %d more failed and were tried again, %d seconds\n", m_resets, m_retries,
                       app.gpu().getLiveFrameCount() / app.gpu().getRefreshRate());
     if (s_failures == 0) {
-        syscall_puts("All CD-ROM cancel checks passed\n");
+        ramsyscall_printf("All CD-ROM cancel checks passed %s a disc\n", m_disc ? "with" : "without");
     } else {
         ramsyscall_printf("%d checks FAILED\n", s_failures);
     }

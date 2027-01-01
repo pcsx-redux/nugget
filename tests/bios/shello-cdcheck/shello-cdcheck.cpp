@@ -58,6 +58,7 @@ class TestScene final : public psyqo::Scene {
     void next(const char* name, bool pass);
 
     unsigned m_step = 0;
+    unsigned m_confirms = 0;
     uint32_t m_since = 0;
 };
 
@@ -71,6 +72,14 @@ volatile unsigned s_answers = 0;
 void goSilent(unsigned answers) {
     s_answers = answers;
     s_silent = true;
+}
+
+// The drive does not answer the command it was just sent. Each command turns the interrupts
+// back on, so it does answer the next one.
+void dropAnswer() {
+    psyqo::Kernel::fastEnterCriticalSection();
+    CauseMask = 0x18;
+    psyqo::Kernel::fastLeaveCriticalSection();
 }
 
 void answerAgain() {
@@ -148,7 +157,32 @@ void TestScene::frame() {
             }
             break;
         case 4:
-            if (checker.isSuccess() || (seconds > 30)) next("  until the drive answers", checker.isSuccess());
+            if (checker.isSuccess() || (seconds > 30)) {
+                next("  until the drive answers", checker.isSuccess());
+                checker.confirm();
+                dropAnswer();
+            }
+            break;
+        case 5:
+            // From the third time on, the checker asks again. Not without a reset, though.
+            if (checker.isConfirmed() || !checker.isSuccess() || (seconds > 40)) {
+                next("the lid is not answered for: not confirmed",
+                     !checker.isConfirmed() && (seconds >= 5) && (seconds <= 15));
+                answerAgain();
+            }
+            break;
+        case 6:
+            if (!checker.isSuccess() && (seconds <= 30)) break;
+            next("  until the drive answers", checker.isSuccess());
+            checker.confirm();
+            if (++m_confirms < 3) {
+                dropAnswer();
+                m_step = 5;
+            }
+            break;
+        case 7:
+            if (!checker.isConfirmed() && (seconds <= 15)) break;
+            next("the drive answers: confirmed", checker.isConfirmed());
             break;
         default:
             if (s_failures == 0) syscall_puts("All disc checker checks passed\n");
