@@ -147,12 +147,17 @@ void transportRecvBegin(uint16_t *type, uint16_t *len) {
 #ifndef MONITOR_STOP_QUIET_SPINS
 #define MONITOR_STOP_QUIET_SPINS 20000 /* ~7 ms on a retail PS1, ~80 byte times at 115200 */
 #endif
+/* More than the zeros and PINGs of a host that attaches. */
+#ifndef MONITOR_STOP_MAX_BYTES
+#define MONITOR_STOP_MAX_BYTES 16384
+#endif
 
 int transportStopPending(void) {
     uint8_t b;
     if (!linkTryGetByte(&b)) return 0;
     int stop = 0;
     uint32_t quiet = 0;
+    uint32_t left = MONITOR_STOP_MAX_BYTES;
     linkRxOpen();
     do {
         if (quiet == 0) {
@@ -160,6 +165,10 @@ int transportStopPending(void) {
                 stop = 1;
             } else if (!stop) {
                 s_consoleDropped++;
+            }
+            if (--left == 0) {
+                stop = 0;
+                break;
             }
         }
         quiet = linkTryGetByte(&b) ? 0 : quiet + 1;

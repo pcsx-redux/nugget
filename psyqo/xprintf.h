@@ -99,8 +99,8 @@ static inline int vprintf(const char *fmt, va_list ap) { return vxprintf(writeTo
 /**
  * @brief Prints a formatted string to the console of the kernel.
  *
- * @details After `psyqo::Kernel::takeOverKernel` there is none, and the text
- * goes nowhere.
+ * @details After `psyqo::Kernel::takeOverKernel` there is none. The text goes to
+ * the host if `psyqo::Monitor::install` is used, and nowhere otherwise.
  *
  * @return int The length of the string.
  */

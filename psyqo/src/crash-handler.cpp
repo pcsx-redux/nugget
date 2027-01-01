@@ -142,6 +142,8 @@ static inline uint32_t getCop0EPC() {
     return r;
 }
 
+void (*psyqo::Kernel::Internal::crashReport)(uint32_t, uint32_t *) = nullptr;
+
 [[noreturn]] void psyqo::Kernel::Internal::crashHandler(uint32_t exceptionCode, uint32_t *kernelRegisters) {
     IMASK = 0;
     IREG = 0;
@@ -243,6 +245,8 @@ static inline uint32_t getCop0EPC() {
                 }
             }
         }
+
+        if (crashReport) crashReport(exceptionCode, kernelRegisters);
     }
     __builtin_unreachable();
 }
