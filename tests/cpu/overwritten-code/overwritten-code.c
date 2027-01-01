@@ -163,6 +163,31 @@ CESTER_BODY(
         flushCache();
     }
 
+    /* Other code takes the line, and the first half of it, which has run before, fetches all of it again. */
+    static __attribute__((noinline)) void twoHalvesSequence(volatile uint32_t *at) {
+        Routine *start = (Routine *)((uint32_t)at & ~0x20000000);
+        Routine *end = (Routine *)((uint32_t)(at + 2) & ~0x20000000);
+        Routine *other = (Routine *)(s_code + 1024);
+        asm("" : "+r"(other));
+        for (unsigned i = 0; i < 4; i += 2) {
+            at[i] = 0x03e00008;      // jr    $ra
+            at[i + 1] = 0x24020001;  // addiu $v0, $zero, 1
+        }
+        routine(UNCACHED_CODE + 1024, WORDS, 0);
+        flushCache();
+        start();
+        s_returned[0] = end();
+        at[2] = 0x03e00008;
+        at[3] = 0x24020002;
+        s_returned[1] = end();
+        start();
+        s_returned[2] = end();
+        other();
+        start();
+        s_returned[3] = end();
+        flushCache();
+    }
+
     static __attribute__((noinline)) void neverRunSequence(volatile uint32_t *at, unsigned words) {
         routine(at, words, 1);
         flushCache();
@@ -232,6 +257,14 @@ CESTER_TEST(oneNewLine, overwritten_code_tests,
     cester_assert_uint_eq(10, s_returned[0]);
     cester_assert_uint_eq(10, s_returned[1]);
     cester_assert_uint_eq(2, s_returned[2]);
+    cester_assert_uint_eq(2, s_returned[3]);
+)
+
+CESTER_TEST(lineFetchedByItsOtherHalf, overwritten_code_tests,
+    UNCACHED(twoHalvesSequence)(UNCACHED_CODE);
+    cester_assert_uint_eq(1, s_returned[0]);
+    cester_assert_uint_eq(1, s_returned[1]);
+    cester_assert_uint_eq(1, s_returned[2]);
     cester_assert_uint_eq(2, s_returned[3]);
 )
 
