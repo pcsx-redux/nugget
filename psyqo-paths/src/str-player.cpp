@@ -116,9 +116,7 @@ class StrStreamAction : public CDRomDevice::Action<StrStreamState> {
         m_reading = false;
         m_error = false;
         registerMe(device);
-        setCallback([this](bool success) {
-            m_player->cdDone(success);
-        });
+        setCallback([this](bool success) { m_player->cdDone(success); });
         setState(StrStreamState::SETLOC);
         eastl::atomic_signal_fence(eastl::memory_order_release);
         MSF msf(lba + 150);
