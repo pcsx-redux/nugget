@@ -505,6 +505,17 @@ psyqo::Coroutine<> CDRomTest::runChecks() {
         bool readToc = co_await m_cdrom.readTOC(s_toc, 100);
         check("read a table of contents past ten tracks", readToc && (s_toc[kTracks].m || s_toc[kTracks].s));
 
+        // Its size is the one of the buffer, also when there is no track it has room for.
+        for (unsigned size = 0; size < 4; size++) {
+            for (auto &m : s_toc) m = {0xff, 0xff, 0xff};
+            bool ok = co_await m_cdrom.readTOC(s_toc, size);
+            for (unsigned t = 0; t < 100; t++) {
+                const bool read = s_toc[t].m != 0xff;
+                if (read != ((t > 0) && (t < size))) ok = false;
+            }
+            check("a short table of contents stays in its buffer", ok);
+        }
+
         // A scheduled table-of-contents read can be run more than once and
         // read the same thing every time.
         {
