@@ -59,7 +59,7 @@ static void make_sample(void) {
     }
 }
 
-#include "../spu-dma-write.h"
+#include "tests/spu/spu-dma-write.h"
 
 static uint32_t irq_poll(uint32_t limit) {
     for (uint32_t i = 0; i < limit; i++) {

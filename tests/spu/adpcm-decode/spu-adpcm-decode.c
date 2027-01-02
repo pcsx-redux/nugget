@@ -36,19 +36,19 @@ SOFTWARE.
 
 #include <stdint.h>
 
-#include "../spu-dma-write.h"
 #include "common/hardware/dma.h"
 #include "common/hardware/hwregs.h"
 #include "common/hardware/spu.h"
 #include "common/syscalls/syscalls.h"
+#include "tests/spu/spu-dma-write.h"
 
 #undef unix
 #define CESTER_NO_SIGNAL
 #define CESTER_NO_TIME
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
-#include "../spu-voice-model.h"
 #include "exotic/cester.h"
+#include "tests/spu/spu-voice-model.h"
 
 #define UPLOAD_ADDR 0x1080u
 #define BLOCKS 18

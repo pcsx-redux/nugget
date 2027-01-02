@@ -37,7 +37,7 @@ static const uint8_t kAdpcmSine[64] __attribute__((aligned(4))) = {
 
 static uint8_t s_upload[128] __attribute__((aligned(4)));
 
-#include "../spu-dma-write.h"
+#include "tests/spu/spu-dma-write.h"
 
 int main() {
     ramsyscall_printf("SPUENDX: start\n");

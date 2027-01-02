@@ -29,7 +29,7 @@ SOFTWARE.
 //
 // Needs a DualShock 2 on port 2, with nobody touching it.
 
-#include "../sio0-frame.h"
+#include "tests/sio/sio0-frame.h"
 
 #undef unix
 #define CESTER_NO_SIGNAL

@@ -27,4 +27,4 @@ SOFTWARE.
 // The load-timings test for an emulator that counts the time of each load:
 // under PCSX_TESTS it also runs the cases such a model has to pass.
 #define MODELLED_LOADS
-#include "../load-timings/load-timings.c"
+#include "tests/bus/load-timings/load-timings.c"

@@ -34,11 +34,11 @@ SOFTWARE.
 
 #include <stdint.h>
 
-#include "../memcard-files/card-util.h"
 #include "common/hardware/hwregs.h"
 #include "common/hardware/pcsxhw.h"
 #include "common/kernel/openbios.h"
 #include "common/psxlibc/stdio.h"
+#include "tests/bios/memcard-files/card-util.h"
 
 #undef unix
 #define CESTER_NO_SIGNAL

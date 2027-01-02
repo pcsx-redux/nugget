@@ -31,7 +31,7 @@
 
 static uint8_t s_upload[128] __attribute__((aligned(4)));
 
-#include "../spu-dma-write.h"
+#include "tests/spu/spu-dma-write.h"
 
 /* Block 0 decodes to a constant positive level, the others to a ramp, so any
    later capture of voice 1 can tell which block is playing. Filter 0, shift 4. */

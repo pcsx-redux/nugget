@@ -36,9 +36,9 @@ SOFTWARE.
 
 #include <stdint.h>
 
-#include "../common/gpu-readback.h"
 #include "common/hardware/counters.h"
 #include "common/syscalls/syscalls.h"
+#include "tests/gpu/common/gpu-readback.h"
 
 #undef unix
 #define CESTER_NO_SIGNAL

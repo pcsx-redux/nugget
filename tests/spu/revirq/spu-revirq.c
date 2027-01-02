@@ -61,7 +61,7 @@ static uint8_t s_blocks[64] __attribute__((aligned(4)));
 static uint32_t s_events[MAX_EVENTS];
 static uint16_t s_counts[MAX_EVENTS];
 
-#include "../spu-dma-write.h"
+#include "tests/spu/spu-dma-write.h"
 
 /* Register values, units of 8 bytes, all distinct and at least 0x10 units
    apart once the APF read taps (mXAPFn - dAPFn) are included. */

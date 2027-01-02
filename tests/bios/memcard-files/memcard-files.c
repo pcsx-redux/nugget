@@ -43,10 +43,10 @@ SOFTWARE.
 
 #include <stdint.h>
 
-#include "../memcard-files/card-util.h"
 #include "common/hardware/hwregs.h"
 #include "common/kernel/openbios.h"
 #include "common/psxlibc/stdio.h"
+#include "tests/bios/memcard-files/card-util.h"
 
 #ifndef MEMCARD_PORT
 #define MEMCARD_PORT 0

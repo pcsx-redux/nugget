@@ -109,7 +109,7 @@ static void pattern_build(void) {
     }
 }
 
-#include "../spu-dma-write.h"
+#include "tests/spu/spu-dma-write.h"
 
 /* Root counter 2 at sysclk/8, 4.2336MHz, free-running. */
 static void hold_ms(unsigned ms) {

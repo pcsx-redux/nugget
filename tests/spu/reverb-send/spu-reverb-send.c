@@ -44,9 +44,9 @@ SOFTWARE.
 #define CESTER_NO_TIME
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
-#include "../spu-dma-write.h"
-#include "../spu-test-util.h"
 #include "exotic/cester.h"
+#include "tests/spu/spu-dma-write.h"
+#include "tests/spu/spu-test-util.h"
 
 #define BASE 0xfc00u
 #define TAPE 4096

@@ -38,7 +38,7 @@ SOFTWARE.
 #define PCSX_TESTS 0
 #endif
 
-#include "../sio0-frame.h"
+#include "tests/sio/sio0-frame.h"
 
 #undef unix
 #define CESTER_NO_SIGNAL

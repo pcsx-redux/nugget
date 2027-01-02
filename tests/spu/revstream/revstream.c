@@ -506,7 +506,7 @@ static void spu_dma_read(uint32_t spuByteAddr, void *dst, uint32_t bytes) {
     for (volatile int i = 0; i < 60; i++);
 }
 
-#include "../spu-dma-write.h"
+#include "tests/spu/spu-dma-write.h"
 
 static void spu_reset_quiet(void) {
     DPCR |= 0x000b0000;

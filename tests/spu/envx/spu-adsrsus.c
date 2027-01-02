@@ -47,7 +47,7 @@ static const uint8_t kAdpcmSine[64] __attribute__((aligned(4))) = {
 static uint8_t s_upload[128] __attribute__((aligned(4)));
 static uint16_t s_envx[NSAMP];
 
-#include "../spu-dma-write.h"
+#include "tests/spu/spu-dma-write.h"
 
 static void flip(void) {
     int n = 0;

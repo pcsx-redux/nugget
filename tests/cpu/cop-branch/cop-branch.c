@@ -37,7 +37,7 @@ SOFTWARE.
 
 // clang-format off
 
-#include "../cop0/cester-cop0.c"
+#include "tests/cpu/cop0/cester-cop0.c"
 
 CESTER_BODY(
     typedef uint32_t (*probe_t)();

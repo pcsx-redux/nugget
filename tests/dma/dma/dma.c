@@ -50,7 +50,7 @@ SOFTWARE.
 
 // clang-format off
 
-#include "../../cpu/cop0/cester-cop0.c"
+#include "tests/cpu/cop0/cester-cop0.c"
 
 CESTER_TEST(normal_dma, dma_tests,
     sendGPUStatus(0);

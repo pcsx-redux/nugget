@@ -28,7 +28,7 @@ SOFTWARE.
 // against a 1KB window. The emulator is expected to exit with the stack
 // bounds code (251) before main returns 0.
 
-#include "../stack-bounds/stack-bounds.h"
+#include "tests/tooling/stack-bounds/stack-bounds.h"
 
 int main() {
     uint32_t sp = currentSP();
