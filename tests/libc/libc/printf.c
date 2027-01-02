@@ -398,3 +398,48 @@ CESTER_TEST(fixedFormats, test_instance,
         cester_assert_int_eq(strlen(expected), r);
     }
 )
+
+// The precision of a string counts its characters, however many. A negative one
+// is as if there was none.
+
+CESTER_TEST(stringPrecision, test_instance,
+    char text[201];
+    char b[300];
+
+    for (unsigned i = 0; i < 200; i++) text[i] = 'a' + i % 26;
+    text[200] = 0;
+    cester_assert_int_eq(5, snprintf(b, sizeof(b), "%.3s|%s", text, "x"));
+    cester_assert_str_equal("abc|x", b);
+    cester_assert_int_eq(150, snprintf(b, sizeof(b), "%.*s", 150, text));
+    cester_assert_int_eq(0, strncmp(b, text, 150));
+    cester_assert_int_eq(200, snprintf(b, sizeof(b), "%.300s", text));
+    cester_assert_str_equal(text, b);
+    cester_assert_int_eq(200, snprintf(b, sizeof(b), "%.*s", -3, text));
+    cester_assert_str_equal(text, b);
+    cester_assert_int_eq(2, snprintf(b, sizeof(b), "%.*d", -3, 42));
+    cester_assert_str_equal("42", b);
+)
+
+// A conversion which doesn't exist comes out as a % and its letter, and nothing else.
+
+CESTER_TEST(unknownConversions, test_instance,
+    char b[40];
+
+    cester_assert_int_eq(2, snprintf(b, sizeof(b), "%y"));
+    cester_assert_str_equal("%y", b);
+    cester_assert_int_eq(6, snprintf(b, sizeof(b), "%d %y!", 42));
+    cester_assert_str_equal("42 %y!", b);
+    cester_assert_int_eq(8, snprintf(b, sizeof(b), "%s %8y!", "abcd"));
+    cester_assert_str_equal("abcd %y!", b);
+)
+
+// The precision of a character repeats it.
+
+CESTER_TEST(repeatedCharacters, test_instance,
+    char b[120];
+
+    cester_assert_int_eq(78, snprintf(b, sizeof(b), "%.78c", '-'));
+    for (unsigned i = 0; i < 78; i++) cester_assert_char_eq('-', b[i]);
+    cester_assert_int_eq(78, snprintf(b, sizeof(b), "%.78'="));
+    for (unsigned i = 0; i < 78; i++) cester_assert_char_eq('=', b[i]);
+)
