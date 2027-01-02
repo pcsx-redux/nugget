@@ -194,6 +194,7 @@ static int check_integrity() {
 void *libc_malloc(size_t size) { return pcsx_msanAlloc(size); }
 void libc_free(void *ptr) { pcsx_msanFree(ptr); }
 void *libc_realloc(void *ptr, size_t size) { return pcsx_msanRealloc(ptr, size); }
+int libc_heap_add(void *start, size_t size) { return 0; }
 #else
 static void add_to_bin(empty_block *b, size_t size) {
     b->header.size = size;
@@ -467,6 +468,38 @@ void _ZdaPv(void *ptr) { libc_free(ptr); }
 void _ZdlPvj(void *ptr, unsigned int size) { libc_free(ptr); }
 // void operator delete[](void*, unsigned int);
 void _ZdaPvj(void *ptr, unsigned int size) { libc_free(ptr); }
+
+int libc_heap_add(void *start, size_t size) {
+    if (head == NULL) initialize_heap();
+    uintptr_t floor = (uintptr_t)bottom;
+    uintptr_t begin = ALIGN_TO(start);
+    uintptr_t end = ((uintptr_t)start + size) & ~(uintptr_t)ALIGN_MASK;
+    if ((size > floor) || (end > floor)) return 0;
+    // What is between the region and the heap becomes a block nobody frees. Its
+    // header is the last of the region, or lower if that leaves it too small.
+    if (end != floor) end = floor - end < MIN_SIZE - sizeof(block) ? floor - MIN_SIZE : end - sizeof(block);
+    if ((end < begin) || (end - begin < MIN_SIZE)) return 0;
+    block *region = (block *)begin;
+    block *last = region;
+    if (end != floor) {
+        last = (block *)end;
+        last->next = at(region, ALLOCATED);
+        last->size = floor - end;
+    }
+    if (bottom != top) {
+        if (is_allocated(bottom)) {
+            bottom->next = at(last, ALLOCATED);
+        } else {
+            ((empty_block *)bottom)->before = last;
+        }
+    }
+    // The region goes in as an allocated block, which is then freed.
+    region->next = (block *)ALLOCATED;
+    region->size = end - begin;
+    bottom = region;
+    libc_free(region + 1);
+    return 1;
+}
 
 void *libc_heap_start() { return bottom; }
 void *libc_heap_end() { return maximum_heap_end; }

@@ -34,5 +34,10 @@ SOFTWARE.
 // same after the run as before it.
 const char *alloc_fuzz(uint32_t seed, unsigned steps);
 
+// Gives regions of this memory, which lies below the heap, to libc_heap_add, from
+// the top down and with random holes between them. Returns NULL, or what went
+// wrong.
+const char *alloc_add_regions(uint32_t seed, uint8_t *memory, size_t size);
+
 // How many empty blocks there are.
 unsigned alloc_holes(void);
