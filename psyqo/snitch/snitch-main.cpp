@@ -27,7 +27,6 @@ SOFTWARE.
 // The main of every program built with psyqo/snitch.mk. Being in a library, it
 // is only linked into programs that do not define their own.
 
-#include "common/hardware/pcsxcmd.h"
 #include "common/hardware/pcsxhw.h"
 #include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
@@ -65,16 +64,6 @@ void reportClose(snitch::file_object_storage& storage) noexcept {
     storage.reset();
 }
 
-// Without arguments, the report the emulator collects. It picks the name, so
-// there is no handle to keep.
-void collectOpen(snitch::file_object_storage& storage, std::string_view filename) { storage.emplace<int>(0); }
-
-void collectWrite(const snitch::file_object_storage& storage, std::string_view message) noexcept {
-    pcsx_reportWrite(message.data(), message.size());
-}
-
-void collectClose(snitch::file_object_storage& storage) noexcept { storage.reset(); }
-
 // pcsx_exit does nothing on a console, where the break halts into the resident
 // debugger with the code in $a0.
 [[noreturn]] void finish(int code) {
@@ -92,20 +81,9 @@ int main(int argc, char** argv) {
     snitch::io::file_write = &reportWrite;
     snitch::io::file_close = &reportClose;
 
-    // The host's arguments are snitch's. Without any, write a report when the
-    // emulator collects one.
+    // The host's arguments are snitch's.
     argv[0] = const_cast<char*>(snitch_suite_name);
-    const char* reporting[] = {snitch_suite_name, "--reporter", "xml", "--out", "results.xml"};
-    const char* const* args = argv;
-    if ((argc <= 1) && pcsx_present() && pcsx_reportWrite(NULL, 0)) {
-        argc = sizeof(reporting) / sizeof(reporting[0]);
-        args = reporting;
-        snitch::io::file_open = &collectOpen;
-        snitch::io::file_write = &collectWrite;
-        snitch::io::file_close = &collectClose;
-    }
-
-    const auto input = snitch::cli::parse_arguments(argc, args);
+    const auto input = snitch::cli::parse_arguments(argc, argv);
     if (!input) finish(1);
 
     snitch::tests.configure(*input);

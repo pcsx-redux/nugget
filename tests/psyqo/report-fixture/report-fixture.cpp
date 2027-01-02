@@ -24,9 +24,9 @@ SOFTWARE.
 
 */
 
-// Fixture for the psyqo snitch report written through REPORT_WRITE. Each test
-// lands on one property of the report; the pcsx-redux gtest PSYQo.Report*
-// runs it under -testmode and checks the document. It fails on purpose.
+// Fixture for the XML report of a psyqo test. Each test lands on one property of
+// the report; the pcsx-redux gtests PSYQo.Report* run it and check the document.
+// It fails on purpose.
 
 #include "snitch_all.hpp"
 
