@@ -163,8 +163,9 @@ CESTER_BODY(
         flushCache();
     }
 
-    /* Other code takes the line, and the first half of it, which has run before, fetches all of it again. */
-    static __attribute__((noinline)) void twoHalvesSequence(volatile uint32_t *at) {
+    /* Other code takes the line, and the first half of it, which has run before, fetches all of it again. The store
+       after that changes nothing in the cache. */
+    static __attribute__((noinline)) void twoHalvesSequence(volatile uint32_t *at, int storeAtTheEnd) {
         Routine *start = (Routine *)((uint32_t)at & ~0x20000000);
         Routine *end = (Routine *)((uint32_t)(at + 2) & ~0x20000000);
         Routine *other = (Routine *)(s_code + 1024);
@@ -184,6 +185,7 @@ CESTER_BODY(
         s_returned[2] = end();
         other();
         start();
+        if (storeAtTheEnd) at[0] = 0x03e00008;
         s_returned[3] = end();
         flushCache();
     }
@@ -286,7 +288,15 @@ CESTER_TEST(oneNewLine, overwritten_code_tests,
 )
 
 CESTER_TEST(lineFetchedByItsOtherHalf, overwritten_code_tests,
-    UNCACHED(twoHalvesSequence)(UNCACHED_CODE);
+    UNCACHED(twoHalvesSequence)(UNCACHED_CODE, 0);
+    cester_assert_uint_eq(1, s_returned[0]);
+    cester_assert_uint_eq(1, s_returned[1]);
+    cester_assert_uint_eq(1, s_returned[2]);
+    cester_assert_uint_eq(2, s_returned[3]);
+)
+
+CESTER_TEST(lineFetchedThenOtherHalfStored, overwritten_code_tests,
+    UNCACHED(twoHalvesSequence)(UNCACHED_CODE, 1);
     cester_assert_uint_eq(1, s_returned[0]);
     cester_assert_uint_eq(1, s_returned[1]);
     cester_assert_uint_eq(1, s_returned[2]);
