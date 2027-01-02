@@ -62,8 +62,10 @@ namespace psyqo {
  * endpoints and the midpoint that was inserted between them. This header emits
  * those on request, on any edge you declare to be an outer boundary.
  *
- * Within a single divided primitive there is never a crack, because every
- * shared midpoint is computed once and handed to both children.
+ * The same happens inside of a single primitive when one of its children gets
+ * divided and the one next to it does not. Where every child goes to the same
+ * depth there is never a crack, because every shared midpoint is computed once
+ * and handed to both children.
  */
 namespace Subdivision {
 
@@ -78,13 +80,16 @@ struct TexturedVertex {
 };
 
 /**
- * @brief Which edges of a quad lie on an outer boundary.
+ * @brief Which edges of a quad may get a neighbour at another level.
  *
  * @details Vertices are in the GPU's order, so the four edges are AB and CD
  * running one way and AC and BD running the other. An edge marked here is one
  * whose neighbour may be at a different subdivision level, and is therefore an
- * edge that needs a fill triangle when it gets split. Marking every edge is
+ * edge that needs a fill triangle when it gets split. `EdgeInner` stands for the
+ * edges between the children of a quad, at every level. Marking every edge is
  * always safe; it costs one triangle per split edge and cannot produce a crack.
+ * `OuterEdges` saves the inner ones, for a `decide` that gives a whole quad the
+ * same depth.
  */
 enum Edge : unsigned {
     NoEdges = 0,
@@ -92,7 +97,9 @@ enum Edge : unsigned {
     EdgeBD = 1 << 1,
     EdgeCD = 1 << 2,
     EdgeAC = 1 << 3,
-    AllEdges = EdgeAB | EdgeBD | EdgeCD | EdgeAC,
+    EdgeInner = 1 << 4,
+    OuterEdges = EdgeAB | EdgeBD | EdgeCD | EdgeAC,
+    AllEdges = OuterEdges | EdgeInner,
 };
 
 /**
@@ -123,9 +130,10 @@ enum Edge : unsigned {
  * leaves, so depth 8 is already 65536 emits. The PS1 stack is small and there is
  * no guard here - pick `depth` from what the scene can afford, and prefer a
  * `decide` that stops on screen size over a large fixed depth.
- * @param edges Which of this quad's edges are outer boundaries, as an `Edge`
- * mask. Pass `AllEdges` for a tile whose neighbours divide independently, and
- * `NoEdges` if nothing next to it can ever be at a different level.
+ * @param edges Which edges may get a neighbour at another level, as an `Edge`
+ * mask. Pass `AllEdges` when `decide` looks at each quad on its own,
+ * `OuterEdges` when a whole tile gets one depth and its neighbours another, and
+ * `NoEdges` when everything is divided to the same depth.
  * @param decide Called as `decide(a, b, c, d, depth)` before each split, and
  * returning false stops the recursion for that quad. This is where a distance
  * or screen-size test goes.
@@ -155,11 +163,15 @@ void divideQuad(const TexturedVertex& a, const TexturedVertex& b, const Textured
     if (edges & EdgeCD) emitFill(c, cd, d);
     if (edges & EdgeAC) emitFill(a, ac, c);
 
+    // Two edges of each child are on the outside of this quad, and the other two are next to its siblings.
+    const auto edgesOf = [edges](unsigned outer) {
+        return (edges & (outer | EdgeInner)) | ((edges & EdgeInner) ? (OuterEdges & ~outer) : 0);
+    };
     const unsigned next = depth - 1;
-    divideQuad(a, ab, ac, center, next, edges & (EdgeAB | EdgeAC), decide, emitQuad, emitFill);
-    divideQuad(ab, b, center, bd, next, edges & (EdgeAB | EdgeBD), decide, emitQuad, emitFill);
-    divideQuad(ac, center, c, cd, next, edges & (EdgeAC | EdgeCD), decide, emitQuad, emitFill);
-    divideQuad(center, bd, cd, d, next, edges & (EdgeBD | EdgeCD), decide, emitQuad, emitFill);
+    divideQuad(a, ab, ac, center, next, edgesOf(EdgeAB | EdgeAC), decide, emitQuad, emitFill);
+    divideQuad(ab, b, center, bd, next, edgesOf(EdgeAB | EdgeBD), decide, emitQuad, emitFill);
+    divideQuad(ac, center, c, cd, next, edgesOf(EdgeAC | EdgeCD), decide, emitQuad, emitFill);
+    divideQuad(center, bd, cd, d, next, edgesOf(EdgeBD | EdgeCD), decide, emitQuad, emitFill);
 }
 
 }  // namespace Subdivision
