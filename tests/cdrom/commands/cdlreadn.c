@@ -1381,7 +1381,7 @@ CESTER_BODY(
     }
 )
 
-CESTER_MAYBE_TEST(cdlReadNMode10Form2, test_instances,
+CESTER_TEST(cdlReadNMode10Form2, test_instances,
     // Bit 4 of Setmode asks for the 918h bytes of a Form 2 sector after its subheader, with or
     // without bit 5. 33:58:48 holds a Form 2 data sector that starts with its LBA and a 44h.
     static const uint8_t modes[] = {0x10, 0x30};
@@ -1407,7 +1407,7 @@ CESTER_MAYBE_TEST(cdlReadNMode10Form2, test_instances,
     }
 )
 
-CESTER_MAYBE_TEST(cdlReadNMode10Form1, test_instances,
+CESTER_TEST(cdlReadNMode10Form1, test_instances,
     // On a Form 1 sector the same bit only sets bit 3 of stat. The data ready still comes, but
     // the sector is not set up for transfer, so what can be read is left over from before.
     static const uint8_t modes[] = {0x10, 0x30};
