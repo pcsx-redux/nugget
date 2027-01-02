@@ -34,4 +34,5 @@ SOFTWARE.
 #include "answergap.c"
 #include "pickup.c"
 #include "afterseek.c"
+#include "closeseek.c"
 // clang-format on
