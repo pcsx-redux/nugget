@@ -426,9 +426,10 @@ void psyqo::Kernel::Internal::prepare(Application& application) {
 }
 
 namespace {
-uint32_t s_flag = 0;
 eastl::fixed_ring_buffer<eastl::function<void()>, 32> s_callbacks(32);
 }  // namespace
+
+volatile bool psyqo::Kernel::Internal::s_callbacksQueued = false;
 
 void psyqo::Kernel::queueCallback(eastl::function<void()>&& lambda) {
     fastEnterCriticalSection();
@@ -440,15 +441,15 @@ void psyqo::Kernel::queueCallbackFromISR(eastl::function<void()>&& lambda) {
     // A full ring buffer would drop its oldest entry.
     Kernel::assert(!s_callbacks.full(), "queueCallback: more than 32 callbacks waiting");
     s_callbacks.push_back() = eastl::move(lambda);
-    s_flag = 1;
+    Internal::s_callbacksQueued = true;
     eastl::atomic_signal_fence(eastl::memory_order_release);
 }
 
 void psyqo::Kernel::Internal::pumpCallbacks() {
     eastl::atomic_signal_fence(eastl::memory_order_acquire);
-    if (s_flag == 0) return;
+    if (!s_callbacksQueued) return;
     fastEnterCriticalSection();
-    s_flag = 0;
+    s_callbacksQueued = false;
     // Run at most as many callbacks as were queued on entry, so a callback
     // that keeps queueing cannot hold us here forever. Each callback is moved
     // out and popped before it runs, so a callback that pumps the queue itself

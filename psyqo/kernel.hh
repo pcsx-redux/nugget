@@ -427,6 +427,8 @@ void queuePsyqoBreakHandler(eastl::function<bool(uint32_t)>&& handler);
 namespace Internal {
 // Set while the DMA interrupt handler or a `FROM_ISR` callback runs.
 extern volatile bool s_inDMACallback;
+// Whether pumpCallbacks() has anything to run.
+extern volatile bool s_callbacksQueued;
 void pumpCallbacks();
 void prepare(Application&);
 void addInitializer(eastl::function<void(Application&)>&& lambda);

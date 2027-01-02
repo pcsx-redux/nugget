@@ -39,21 +39,25 @@ SOFTWARE.
 psyqo::GPU::GPU() {}
 
 void psyqo::GPU::waitReady() {
-    while ((Hardware::GPU::Ctrl & uint32_t(0x04000000)) == 0) {
-        pumpWhileWaiting();
-    }
+    constexpr uint32_t ready = 0x04000000;
+    if ((Hardware::GPU::Ctrl & ready) == 0) waitForStatus(ready);
 }
 
 void psyqo::GPU::waitFifo() {
-    while ((Hardware::GPU::Ctrl & uint32_t(0x02000000)) == 0) {
-        pumpWhileWaiting();
-    }
+    constexpr uint32_t notFull = 0x02000000;
+    if ((Hardware::GPU::Ctrl & notFull) == 0) waitForStatus(notFull);
 }
 
-// What the main loop runs must not run in a DMA callback. Not inlined, which keeps the two above
-// as short as they can be when there is nothing to wait for.
-[[gnu::noinline]] void psyqo::GPU::pumpWhileWaiting() {
-    if (!Kernel::Internal::s_inDMACallback) pumpCallbacks();
+// Not inlined, which keeps the two above as short as they can be when there is nothing to wait for.
+// The GPU is often ready in less time than a pump takes, so this only pumps when there can be
+// something to run: time advances with the hblanks. That has to be counted from the last pump and
+// not from the start of this wait, or a row of short waits would never run a timer.
+[[gnu::noinline]] void psyqo::GPU::waitForStatus(uint32_t bit) {
+    do {
+        bool due = (COUNTERS[1].value != m_lastHSyncCounter) || Kernel::Internal::s_callbacksQueued;
+        // What the main loop runs must not run in a DMA callback.
+        if (due && !Kernel::Internal::s_inDMACallback) pumpCallbacks();
+    } while ((Hardware::GPU::Ctrl & bit) == 0);
 }
 
 namespace {

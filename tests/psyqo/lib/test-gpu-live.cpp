@@ -66,6 +66,11 @@ struct LongCopy {
     uint32_t words[4] = {0x80000000, 0, 0, (511 << 16) | 1023};
 };
 
+// This one takes less than an hblank.
+struct ShortCopy {
+    uint32_t words[4] = {0x80000000, 0, 0, (16 << 16) | 32};
+};
+
 volatile bool s_done;
 volatile bool s_wasBusy;
 volatile unsigned s_ran;
@@ -133,6 +138,93 @@ TEST_CASE("an upload started from the callback of an empty chain runs no timer t
         gpu().sendPrimitive(LongCopy());
         gpu().sendChain(startUpload, DMA::FROM_ISR);
     });
+}
+
+// --- What runs while waiting for the GPU ---
+
+namespace {
+
+// A single read can return a wrong value.
+uint16_t countHblanks() {
+    uint16_t value;
+    do {
+        value = COUNTERS[1].value;
+    } while (value != COUNTERS[1].value);
+    return value;
+}
+
+// When pumps and queued callbacks ran, in hblanks.
+struct Runs {
+    void add() {
+        uint16_t now = countHblanks();
+        uint16_t gap = now - last;
+        if (count && (gap == 0)) sameHblank++;
+        if (gap > longestGap) longestGap = gap;
+        last = now;
+        count++;
+    }
+    uint16_t last = 0;
+    uint16_t longestGap = 0;
+    unsigned count = 0;
+    unsigned sameHblank = 0;
+};
+
+Runs s_runs;
+unsigned s_left;
+
+// A periodic timer with a period of 0 fires once in each pump.
+template <typename F>
+void checkPumps(F&& draw) {
+    gpu().waitReady();
+    gpu().pumpCallbacks();
+    uintptr_t timer = gpu().armPeriodicTimer(0, [](uint32_t) { s_runs.add(); });
+    uint16_t start = countHblanks();
+    s_runs = {.last = start};
+    draw();
+    gpu().waitReady();
+    unsigned pumps = s_runs.count;
+    // The time since the last pump counts too, or since the start if there was none.
+    s_runs.add();
+    unsigned hblanks = uint16_t(s_runs.last - start);
+    gpu().cancelTimer(timer);
+    INFO(pumps, " pumps in ", hblanks, " hblanks, longest gap ", s_runs.longestGap);
+    CHECK(hblanks > 20u);
+    CHECK(pumps <= hblanks + 1);
+    // The vblank interrupt can take the better part of a line.
+    CHECK(s_runs.longestGap <= 2u);
+}
+
+void queueNext() {
+    s_runs.add();
+    if (--s_left) Kernel::queueCallback(queueNext);
+}
+
+}  // namespace
+
+TEST_CASE("timers run once per hblank in a long wait for the GPU", "[gpu-wait]") {
+    LiveGPU live;
+    checkPumps([]() { gpu().sendPrimitive(LongCopy()); });
+}
+
+// The timer would never fire if each of them counted the time from its own start.
+TEST_CASE("timers run once per hblank in a row of short waits for the GPU", "[gpu-wait]") {
+    LiveGPU live;
+    checkPumps([]() {
+        for (unsigned i = 0; i < 200; i++) gpu().sendPrimitive(ShortCopy());
+    });
+}
+
+TEST_CASE("queued callbacks do not wait for an hblank while the GPU is busy", "[gpu-wait]") {
+    LiveGPU live;
+    gpu().waitReady();
+    gpu().pumpCallbacks();
+    gpu().sendPrimitive(LongCopy());
+    s_runs = {.last = countHblanks()};
+    s_left = 32;
+    Kernel::queueCallback(queueNext);
+    gpu().waitReady();
+    CHECK(s_left == 0u);
+    CHECK(s_runs.sameHblank > 0u);
 }
 
 // --- Ordering tables ---
