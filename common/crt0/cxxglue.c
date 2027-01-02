@@ -153,17 +153,15 @@ static inline uint32_t getCop0Status() {
 
 static inline void setCop0Status(uint32_t r) { asm("mtc0 %0, $12 ; nop" : : "r"(r)); }
 
-static inline int fastEnterCriticalSection() {
+// Returns what fastLeaveCriticalSection has to put back. In an interrupt handler only one of
+// the two bits is set.
+static inline uint32_t fastEnterCriticalSection() {
     uint32_t sr = getCop0Status();
     setCop0Status(sr & ~0x401);
-    return (sr & 0x401) == 0x401;
+    return sr;
 }
 
-static inline void fastLeaveCriticalSection() {
-    uint32_t sr = getCop0Status();
-    sr |= 0x401;
-    setCop0Status(sr);
-}
+static inline void fastLeaveCriticalSection(uint32_t sr) { setCop0Status(sr); }
 
 /* In order to support inline object construction, we need to define at least
    these two functions that gcc is going to call. The guard object is technically
@@ -183,10 +181,10 @@ static inline void fastLeaveCriticalSection() {
 */
 __attribute__((weak)) int __cxa_guard_acquire(uint32_t* guardObject) {
     atomic_signal_fence(memory_order_consume);
-    int needsToLeaveCS = fastEnterCriticalSection();
+    uint32_t sr = fastEnterCriticalSection();
     // Object was already constructed, go ahead.
     if (guardObject[0]) {
-        if (needsToLeaveCS) fastLeaveCriticalSection();
+        fastLeaveCriticalSection(sr);
         atomic_signal_fence(memory_order_release);
         return 0;
     }
@@ -194,7 +192,7 @@ __attribute__((weak)) int __cxa_guard_acquire(uint32_t* guardObject) {
     // Object isn't already under construction, go ahead.
     if (guardObject[1] == 0) {
         guardObject[1] = 1;
-        if (needsToLeaveCS) fastLeaveCriticalSection();
+        fastLeaveCriticalSection(sr);
         atomic_signal_fence(memory_order_release);
         return 1;
     }
