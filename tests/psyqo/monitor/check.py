@@ -25,6 +25,8 @@ from protocol import *  # noqa: E402,F403
 
 EXE = os.path.join(HERE, 'monitor-test.ps-exe')
 SP, S0, S1, T0, T9 = 29, 16, 17, 8, 25
+CAP_VRAM = 0x20
+READ_VRAM, GET_DISPLAY = 0x0e, 0x0f
 SIZE = 20001
 PATTERN = bytes((i * i) >> 3 & 0xff for i in range(SIZE))
 OPS = {0x101: 'init', 0x102: 'creat', 0x103: 'open', 0x104: 'close', 0x105: 'read', 0x106: 'write', 0x107: 'lseek'}
@@ -291,7 +293,7 @@ def errors(h, sym):
         h.error(EBADLEN, READ_MEM, [0] * count)
     h.error(EBADLEN, SET_REG, [V0, 1])
     h.error(EBADLEN, PING, [0] * 17)
-    for type in (STEP, SET_BP, CLR_BP, RUN, SET_BAUD, 0x7f, WRITE_MEM | LZ4):
+    for type in (STEP, SET_BP, CLR_BP, RUN, SET_BAUD, READ_VRAM, GET_DISPLAY, 0x7f, WRITE_MEM | LZ4):
         h.error(EBADCMD, type, [0] * 6)
     h.send(STOP)
     h.silent(0.3, 'STOP while HALTED')
@@ -392,6 +394,114 @@ def stop(h, sym):
             h.cont()
     h.write(sym['g_leave'], b'\1\0\0\0')
     h.cont()
+    equal(h.serve(), 0, 'exit code')
+
+
+def read_vram(h, x, y, w, height):
+    h.send(READ_VRAM, [x, y, w, height])
+    data = b''
+    while len(data) < w * height * 2:
+        words = h.expect(DATA, 'READ_VRAM')
+        n = rd32(words, 0)
+        equal(n, min(8192, w * height * 2 - len(data)), 'the size of a DATA frame')
+        equal(len(words), 2 + n // 2, 'DATA LEN')
+        data += struct.pack('<%dH' % (n // 2), *words[2:])
+    return struct.unpack('<%dH' % (w * height), data)
+
+
+def get_display(h):
+    h.send(GET_DISPLAY)
+    words = h.expect(DATA, 'GET_DISPLAY')
+    equal((len(words), rd32(words, 0)), (8, 12), 'LEN and size')
+    return words[2:6], rd32(words, 6)
+
+
+@case('dmsvt:vram')
+def vram(h, sym):
+    """The host stops the program and reads its VRAM and the frame on display"""
+    start = time.monotonic()
+    while 'monitor-test\n' not in h.text():
+        check(time.monotonic() - start < 60, 'the program did not start')
+        h.silent(0.5, 'a program that runs')
+    shown = set()
+    for tries in range(60):
+        h.send(STOP)
+        h.stopped(INTERRUPT, a=0)
+        equal(h.ping()[1], CAP_STOP | CAP_VRAM, 'capabilities')
+        (x, y, w, height), stat = get_display(h)
+        equal((x, w, height), (0, 320, 240), 'the display')
+        check(y in (0, 256), 'the display is at y %d' % y)
+        equal(stat >> 16 & 0x27, 2, 'the mode in GPUSTAT, 320 by 240 and 15 bits')
+        frames = struct.unpack('<I', h.read(sym['g_frames'], 4))[0]
+        color = lambda n: n & 0x1f | (n >> 5 & 0x1f) << 5 | 0x10 << 10
+        equal(set(read_vram(h, x, y, w, height)), {color(frames - 1)}, 'the frame on display')
+        shown.add(y)
+        h.cont()
+        h.silent(0.13, 'a program that runs')
+        if (tries >= 3) and (len(shown) == 2):
+            break
+    equal(len(shown), 2, 'buffers seen')
+    h.send(STOP)
+    h.stopped(INTERRUPT, a=0)
+    pixel = lambda x, y: (y * 64 + x) * 13 & 0xffff
+    for x, y, w, height in ((0, 0, 64, 80), (3, 1, 1, 1), (5, 7, 3, 5), (10, 2, 2, 1), (63, 79, 1, 1), (0, 5, 63, 73)):
+        equal(read_vram(h, 512 + x, y, w, height), tuple(pixel(x + i, y + j) for j in range(height) for i in range(w)),
+              'the pixels at %d,%d, %dx%d' % (x, y, w, height))
+    equal(len(read_vram(h, 1020, 510, 8, 4)), 32, 'around the corner')
+    equal(read_vram(h, 1023, 0, 514, 1)[513], pixel(0, 0), 'around the right edge')
+    for args in ((1024, 0, 1, 1), (0, 512, 1, 1), (0, 0, 0, 1), (0, 0, 1, 0), (0, 0, 1025, 1), (0, 0, 1, 513),
+                 (0xffff, 0, 1, 1), (0, 0, 0xffff, 1)):
+        h.error(EBADADDR, READ_VRAM, args, 'READ_VRAM %r' % (args,))
+    h.error(EBADLEN, READ_VRAM, (0, 0, 1))
+    h.error(EBADCMD, 0x10)
+    h.write(sym['g_leave'], b'\1\0\0\0')
+    h.cont()
+    equal(h.serve(), 0, 'exit code')
+
+
+@case('dmsvt:own')
+def own_host(h, sym):
+    """The program as its own host, which is how the capture runs on a console"""
+    equal(h.serve(), 0, 'exit code')
+    check('WRONG' not in h.text(), h.text())
+    equal(h.text().count('ok: '), 6, 'checks')
+
+
+@case('dmcvt:kill')
+def vram_after_crash(h, sym):
+    """The VRAM can still be read after a crash"""
+    crash(h, 9)
+    get_display(h)
+    equal(len(read_vram(h, 0, 0, 1024, 32)), 32768, 'pixels')
+
+
+@case('dmcvht:break')
+def vram_of_the_crash_screen(h, sym):
+    """With installCrashHandler, the crash screen is the picture on display"""
+    crash(h, 9)
+    region, stat = get_display(h)
+    equal(region, [0, 2, 640, 478], 'the display')
+    equal(stat >> 16 & 0x6f, 0x4e, 'the mode in GPUSTAT, 640 by 480 and 15 bits')
+    equal(set(read_vram(h, 0, 16, 320, 16)), {0, 0x7fff}, 'the colors of the first line of text')
+
+
+@case('dmcvt:half')
+def vram_after_half_a_command(h, sym):
+    """After a crash in the middle of a GPU command, the VRAM can't be read, and the monitor goes on"""
+    crash(h, 9)
+    h.send(READ_VRAM, (0, 0, 1, 1))
+    equal(h.expect(ERROR, 'READ_VRAM', 20), [EBADSTATE], 'error code')
+    h.ping()
+
+
+@case('dmvt:upload')
+def vram_during_an_upload(h, sym):
+    """READ_VRAM waits for an upload that is under way"""
+    epc = h.next_break()[2]
+    pixels = read_vram(h, 512, 0, 256, 256)
+    equal(pixels, tuple(i * 13 & 0xffff for i in range(65536)), 'the pixels')
+    h.set_reg(V0, 0)
+    h.cont(epc + 4)
     equal(h.serve(), 0, 'exit code')
 
 
@@ -573,6 +683,43 @@ def run_psxmon(args, config, status, wanted, home):
             equal(f.read(), PATTERN, 'the file')
 
 
+def png_size(path):
+    check(os.path.exists(path), 'no ' + os.path.basename(path))
+    with open(path, 'rb') as f:
+        head = f.read(24)
+    equal(head[:8], b'\x89PNG\r\n\x1a\n', 'the start of ' + path)
+    return struct.unpack('>2I', head[16:24])
+
+
+def run_screenshot(args, home):
+    def psxmon(emulator, status, *command):
+        done = subprocess.run([os.path.abspath(args.psxmon), *command, '--port', 'tcp:127.0.0.1:%d' % emulator.port],
+                              cwd=home, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        equal(done.returncode, status, done.stdout.decode('latin-1') + '\nexit status')
+
+    # The status is 124 as the program still runs at the end of the time.
+    exe = configure('dmsvt:vram', os.path.join(home, 'vram.ps-exe'))
+    with Emulator(args, home, args.resident) as emulator:
+        Link('127.0.0.1:%d' % emulator.port).sock.close()
+        psxmon(emulator, 124, 'run', exe, '--screenshot', 'run.png', '--screenshot-at', '3', '--timeout', '6')
+        psxmon(emulator, 0, 'screenshot')
+        psxmon(emulator, 0, 'screenshot', '--vram', '-o', 'vram.png')
+        psxmon(emulator, 0, 'screenshot', '-o', 'again.png')
+    # This one is busy when the STOP comes, and answers it 5 seconds later.
+    exe = configure('dmsvt:late', os.path.join(home, 'late.ps-exe'))
+    with Emulator(args, home, args.resident) as emulator:
+        Link('127.0.0.1:%d' % emulator.port).sock.close()
+        psxmon(emulator, 124, 'run', exe, '--screenshot', 'late.png', '--screenshot-at', '2', '--timeout', '14')
+    # The time is up as soon as the STOP is out, and the program still has to go on.
+    exe = configure('dmsvt:vram', os.path.join(home, 'end.ps-exe'))
+    with Emulator(args, home, args.resident) as emulator:
+        Link('127.0.0.1:%d' % emulator.port).sock.close()
+        psxmon(emulator, 124, 'run', exe, '--screenshot', 'end.png', '--screenshot-at', '3', '--timeout', '3.001')
+    for name in ('run', 'screenshot', 'again', 'late', 'end'):
+        equal(png_size(os.path.join(home, name + '.png')), (320, 240), name + '.png')
+    equal(png_size(os.path.join(home, 'vram.png')), (1024, 512), 'vram.png')
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == '--configure':
         configure(*sys.argv[2:])
@@ -602,6 +749,7 @@ def main():
         for config, status, wanted in PSXMON_CASES:
             todo.append(('psxmon', config, config.endswith(':address'),
                          lambda home, c=config, s=status, w=wanted: run_psxmon(args, c, s, w, home)))
+        todo.append(('psxmon', 'screenshots of the running program', False, lambda home: run_screenshot(args, home)))
     else:
         for f, config, interpreter in CASES:
             todo.append((f.__name__, f.__doc__, interpreter,

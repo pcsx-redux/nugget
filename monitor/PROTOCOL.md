@@ -329,13 +329,15 @@ Host -> PS1:
 | `0x0B` | STOP | HALTED: no-op, no reply. RUNNING: stops the target (section 5) |
 | `0x0C` | STEP | Reserved; answers `ERROR(EBADCMD)` |
 | `0x0D` | SET_BAUD | HALTED |
+| `0x0E` | READ_VRAM | HALTED, with `MON_CAP_VRAM` |
+| `0x0F` | GET_DISPLAY | HALTED, with `MON_CAP_VRAM` |
 
 PS1 -> host:
 
 | TYPE | Name | Payload |
 |------|------|---------|
 | `0x40` | ACK | none |
-| `0x41` | DATA | READ_MEM data |
+| `0x41` | DATA | READ_MEM, READ_VRAM and GET_DISPLAY data |
 | `0x42` | REGS | GET_REGS data |
 | `0x43` | PONG | `[proto_ver:u16][caps:u16][bios_fletcher32:u32]`; `[proto_ver:u16]` in the SET_BAUD windows |
 | `0x4F` | ERROR | `[errcode:u16]` |
@@ -353,6 +355,7 @@ PS1 -> host:
 | 2 (`0x0004`) | `MON_CAP_SLOT` | The monitor is entered from patch slot 4 of the kernel exception handler, ahead of the handler chains (section 11). Set only when the slot was patched |
 | 3 (`0x0008`) | `MON_CAP_PIPELINE` | The host may send the next WRITE_MEM or LOAD frame before the previous one's ACK: the link holds a whole frame while the monitor is busy. Set on FT232H; not on SIO1, whose 8-byte FIFO overruns |
 | 4 (`0x0010`) | `MON_CAP_WATCHDOG` | The board has a watchdog the monitor kicks (System 573, GV), and RUN's `features` word controls it (section 6) |
+| 5 (`0x0020`) | `MON_CAP_VRAM` | READ_VRAM and GET_DISPLAY (section 6). Never set by the resident monitor, only by a program (section 14) |
 
 The other bits are 0.
 
@@ -451,6 +454,8 @@ Each entry: request payload -> response. Offsets are in words.
 | CONT | none | ACK then RUNNING, or `ERROR(EBADSTATE)` |
 | STOP | none | None in HALTED; STOPPED INTERRUPT in RUNNING (section 5) |
 | SET_BAUD | `[reload:u16]` | Section 2.5 |
+| READ_VRAM | `[x:u16][y:u16][w:u16][h:u16]` | One or more DATA frames, `ERROR(EBADLEN)`, `ERROR(EBADADDR)`, `ERROR(EBADSTATE)`, `ERROR(EBADCMD)` |
+| GET_DISPLAY | none | One DATA frame, `ERROR(EBADCMD)` |
 
 READ_MEM:
 
@@ -460,6 +465,20 @@ READ_MEM:
 - `len == 0` produces one DATA frame with `nbytes == 0`.
 - Memory is read one byte at a time (`lbu`).
 - `addr` is not validated.
+
+READ_VRAM:
+
+- The DATA frames are those of READ_MEM, for `w * h` pixels of 2 bytes, row by
+  row. The GPU first ends the drawing it has queued.
+- `x` is below 1024 and `y` below 512, `w` is 1 to 1024 and `h` 1 to 512, else
+  `ERROR(EBADADDR)`. What goes past the right or the bottom edge wraps around.
+- `ERROR(EBADSTATE)`: the GPU or its DMA channel did not get idle, as can be
+  after a crash.
+
+GET_DISPLAY: 12 bytes of data, `[x:u16][y:u16][w:u16][h:u16][gpustat:u32]`. The
+region is that of the frame on display, in pixels of 2 bytes, for READ_VRAM.
+GPUSTAT has the display mode. If its bit 21 is set, the picture has 24 bits per
+pixel, and `w` is one and a half times its width.
 
 WRITE_MEM and LOAD:
 
@@ -1091,12 +1110,14 @@ new attach: the session goes on, and so does the line rate. It is a subset:
 
 - No HELLO. The first frame of a program is a STOPPED.
 - PONG: bit 1 of `caps` (`MON_CAP_STOP`) is set if the program called
-  `registerStop()`, the other bits are 0. `bios_fletcher32` is 0, for not
-  computed.
+  `registerStop()`, bit 5 if it called `registerVRAMCapture()`, the other bits
+  are 0. `bios_fletcher32` is 0, for not computed.
 - Commands: PING, READ_MEM, WRITE_MEM, GET_REGS, SET_REG, CONT, STOP. All others
   answer `ERROR(EBADCMD)`, so there are no breakpoints, no LOAD and RUN of
   another program, and no SET_BAUD. A payload shorter than the command's answers
   `ERROR(EBADLEN)`.
+- READ_VRAM and GET_DISPLAY, and bit 5 of `caps` (`MON_CAP_VRAM`), are there if
+  the program called `registerVRAMCapture()`.
 - READ_MEM and WRITE_MEM look at the address first: a range that is not all RAM
   (as far as DRAM_CTRL maps it), scratchpad, I/O registers or BIOS ROM answers
   `ERROR(EBADADDR)`, and so does a write to the ROM. Nothing is read or

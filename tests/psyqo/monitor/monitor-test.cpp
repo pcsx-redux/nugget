@@ -39,10 +39,14 @@ SOFTWARE.
 #include "common/kernel/pcdrv.h"
 #include "common/syscalls/syscalls.h"
 #include "psyqo/application.hh"
+#include "psyqo/font.hh"
+#include "psyqo/fragments.hh"
 #include "psyqo/gpu.hh"
 #include "psyqo/hardware/cpu.hh"
+#include "psyqo/hardware/gpu.hh"
 #include "psyqo/host-link.hh"
 #include "psyqo/kernel.hh"
+#include "psyqo/primitives/misc.hh"
 #include "psyqo/scene.hh"
 
 // After psyqo, whose names the macros of hwregs.h would replace.
@@ -60,11 +64,12 @@ uint32_t g_code[256][4] __attribute__((aligned(4096)));
 
 namespace {
 
-// d: the SIO1 driver, m: the monitor, c: crash report, s: stop, h: crash
-// screen, t: takeover, 9: SIO1 already in use at reload 9, 4: a break handler
-// of its own for category 4. After d, a fake driver over it, b: always has data
-// until the first STOPPED is out, i: receives most of a STOP during that frame,
-// w: can stop taking data.
+// d: the SIO1 driver, f: the FT232H one, for a Power Replay, m: the monitor, c:
+// crash report, s: stop, v: capture of the VRAM, h: crash screen, t: takeover,
+// 9: SIO1 already in use at reload 9, 4: a break handler of its own for
+// category 4. After d, a fake driver over it, b: always has data until the
+// first STOPPED is out, i: receives most of a STOP during that frame, w: can
+// stop taking data.
 const volatile char s_config[32] = "MONITOR-CONFIG=dmcst:files";
 constexpr unsigned c_calls = 15;
 
@@ -226,6 +231,76 @@ void callFromInterrupt() {
     while (true) asm volatile("");
 }
 
+// A host in the program itself, for a console whose own host does not know the
+// commands: STOP, GET_DISPLAY, READ_VRAM of what draw() put at 512,0, and CONT.
+constexpr uint8_t c_script[] = {
+    0x00, 0xaa, 0x55, 0x0b, 0x00, 0x00, 0x00, 0x0b, 0x00, 0x16, 0x00,  // STOP
+    0x00, 0xaa, 0x55, 0x0f, 0x00, 0x00, 0x00, 0x0f, 0x00, 0x1e, 0x00,  // GET_DISPLAY
+    0x00, 0xaa, 0x55, 0x0e, 0x00, 0x04, 0x00, 0x00, 0x02, 0x00, 0x00, 0x40, 0x00, 0x50, 0x00,
+    0xa2, 0x02, 0x38, 0x09, 0x00, 0xaa, 0x55, 0x0a, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x14, 0x00,  // CONT
+};
+constexpr unsigned c_stopSize = 11;
+// The answers: STOPPED, the display, 8192 and 2048 bytes of pixels, and ACK.
+constexpr unsigned c_answerSizes[] = {25, 27, 8207, 2063, 11};
+constexpr unsigned c_answerSize = 25 + 27 + 8207 + 2063 + 11;
+unsigned s_scriptAt = 0;
+unsigned s_answered = 0;
+uint8_t s_answer[c_answerSize];
+
+constexpr psyqo::HostLink::Driver c_ownHost = {
+    .init = []() {},
+    // Once the STOP is in, a command only comes when the monitor waits for it.
+    .hasData = []() { return s_scriptAt < c_stopSize; },
+    .get = []() { return c_script[s_scriptAt++]; },
+    .hasRoom = []() { return true; },
+    .put =
+        [](uint8_t b) {
+            if (s_answered < c_answerSize) s_answer[s_answered] = b;
+            s_answered++;
+        },
+    .rxOpen = []() {},
+    .rxClose = []() {},
+};
+
+void checkAnswers() {
+    check(s_scriptAt == sizeof(c_script), "all of the script was read");
+    check(s_answered == c_answerSize, "the size of the answers");
+    static constexpr uint8_t c_types[] = {0x81, 0x41, 0x41, 0x41, 0x40};
+    const uint8_t* frame = s_answer;
+    unsigned pixel = 0;
+    bool types = true, pixels = true;
+    for (unsigned i = 0; i < 5; i++) {
+        types &= (frame[0] == 0) && (frame[1] == 0xaa) && (frame[2] == 0x55) && (frame[3] == c_types[i]);
+        if ((i == 2) || (i == 3)) {
+            for (unsigned at = 11; at < c_answerSizes[i] - 4; at += 2) {
+                pixels &= (frame[at] | (frame[at + 1] << 8)) == ((pixel++ * 13) & 0xffff);
+            }
+        }
+        frame += c_answerSizes[i];
+    }
+    check(types, "the frames");
+    check(pixels && (pixel == 64 * 80), "the pixels");
+    // After the header and the byte count: x, y, 320 and 240.
+    const uint8_t* display = s_answer + c_answerSizes[0] + 11;
+    check((display[0] | display[1] | display[2] | (display[3] & 0xfe)) == 0, "the place of the display");
+    check((display[4] == 0x40) && (display[5] == 1) && (display[6] == 240) && (display[7] == 0), "and its size");
+}
+
+// Pixels for the host to read at 512,0, and the whole frame in one color. It
+// is sent when the next frame starts, for the buffer that is drawn to then.
+void draw() {
+    if (g_frames == 1) {
+        static uint16_t s_pixels[64 * 80];
+        for (unsigned i = 0; i < 64 * 80; i++) s_pixels[i] = i * 13;
+        app.gpu().waitChainIdle();
+        app.gpu().uploadToVRAM(s_pixels, {{{{.x = 512, .y = 0}}}, {{{.x = 64, .y = 80}}}});
+    }
+    static psyqo::Fragments::SimpleFragment<psyqo::Prim::FastFill> s_fills[2];
+    auto& fill = s_fills[app.gpu().getParity()];
+    app.gpu().getNextClear(fill.primitive, {{uint8_t(g_frames << 3), uint8_t((g_frames >> 5) << 3), 0x80}});
+    app.gpu().chain(fill);
+}
+
 // CPU cycles that the frame callbacks take: registerStop's, with nothing received.
 void frameCost() {
     psyqo::Kernel::fastEnterCriticalSection();
@@ -251,7 +326,12 @@ void MonitorTest::prepare() {
     gpu().initialize(config);
 }
 
-void MonitorTest::createScene() { pushScene(&scene); }
+void MonitorTest::createScene() {
+    // For the crash screen.
+    static psyqo::Font<> s_font;
+    s_font.uploadSystemFont(gpu());
+    pushScene(&scene);
+}
 
 void MonitorScene::frame() {
     if (g_frames == 0) ramsyscall_printf("monitor-test\n");
@@ -262,6 +342,29 @@ void MonitorScene::frame() {
     // "stop" runs until the host says so.
     if ((first == 's') && (second == 't')) {
         if (!g_leave) return;
+    }
+    // "vram" does too. Each frame has a color of its own.
+    if ((first == 'v') && !g_leave) {
+        draw();
+        return;
+    }
+    // "late" as well, but does nothing for 7 seconds first.
+    if (first == 'l') {
+        draw();
+        const uint32_t start = app.gpu().getLiveFrameCount();
+        while ((g_frames == 30) && ((app.gpu().getLiveFrameCount() - start) < 420));
+        return;
+    }
+    // "own" is its own host, between frames 5 and 6.
+    if (first == 'o') {
+        draw();
+        if (g_frames == 5) {
+            s_real = psyqo::HostLink::get();
+            psyqo::HostLink::install(&c_ownHost);
+        }
+        if (g_frames < 6) return;
+        psyqo::HostLink::install(s_real);
+        checkAnswers();
     }
     switch (first) {
         case 'f':
@@ -287,6 +390,22 @@ void MonitorScene::frame() {
             break;
         case 'k':
             psyqo::Kernel::assert(false, "a failed assert");
+        case 'h':  // half a command to the GPU, a triangle without its corners
+            app.gpu().waitReady();
+            psyqo::Hardware::GPU::Data = 0x20000000;
+            psyqo::Kernel::assert(false, "in the middle of a GPU command");
+        case 'u': {  // an upload that is still running at the call
+            static uint16_t s_pixels[256 * 256];
+            for (unsigned i = 0; i < 256 * 256; i++) s_pixels[i] = i * 13;
+            static volatile bool s_done = false;
+            app.gpu().uploadToVRAM(
+                s_pixels, {{{{.x = 512, .y = 0}}}, {{{.x = 256, .y = 256}}}}, []() { s_done = true; },
+                psyqo::DMA::FROM_ISR);
+            check(!s_done, "the upload is still running");
+            PCinit();
+            while (!s_done);
+            break;
+        }
         case 'r':
             registers();
             break;
@@ -323,6 +442,9 @@ int main() {
             case 'd':
                 psyqo::installSIO1Driver();
                 break;
+            case 'f':
+                psyqo::installFT232HDriver(psyqo::FT232HBoards::c_powerReplay);
+                break;
             case 'b':
                 s_babble = true;
                 installFake();
@@ -345,6 +467,9 @@ int main() {
                 break;
             case 's':
                 psyqo::Monitor::registerStop();
+                break;
+            case 'v':
+                psyqo::Monitor::registerVRAMCapture();
                 break;
             case 'h':
                 psyqo::Kernel::installCrashHandler();

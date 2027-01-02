@@ -47,6 +47,8 @@ SOFTWARE.
 #define MON_STOP 0x0B
 #define MON_STEP 0x0C       /* reserved / deferred */
 #define MON_SET_BAUD 0x0D   /* SIO1 line rate, design section 2a */
+#define MON_READ_VRAM 0x0E  /* with MON_CAP_VRAM only */
+#define MON_GET_DISPLAY 0x0F /* with MON_CAP_VRAM only */
 
 /* Bit 15 on WRITE_MEM or LOAD: the payload is an LZ4 stream (monitor/lz4stream.h). */
 #define MON_LZ4 0x8000
@@ -68,6 +70,9 @@ SOFTWARE.
 /* The board has a watchdog the monitor kicks, and RUN's features word
    decides whether it keeps kicking while the target runs. */
 #define MON_CAP_WATCHDOG 0x0010
+/* READ_VRAM and GET_DISPLAY. The resident monitor does not have them: a
+   program with psyqo's monitor can (PROTOCOL.md, section 14). */
+#define MON_CAP_VRAM 0x0020
 
 /* RUN's optional features word. A RUN without it gets MON_FEAT_DEFAULT. */
 #define MON_FEAT_WATCHDOG 0x0001

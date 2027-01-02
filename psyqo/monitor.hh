@@ -42,6 +42,7 @@ namespace psyqo {
  * psyqo::Monitor::install();
  * psyqo::Monitor::registerCrashReport();
  * psyqo::Monitor::registerStop();
+ * psyqo::Monitor::registerVRAMCapture();
  * psyqo::Kernel::takeOverKernel();
  * return app.run();
  * @endcode
@@ -100,6 +101,17 @@ void registerCrashReport();
  * `Kernel::queuePsyqoBreakHandler`.
  */
 void registerStop();
+
+/**
+ * @brief Lets the host read the VRAM while it has the program stopped.
+ *
+ * @details With `registerStop`, the host can take a picture of the running
+ * program at any time: the stop comes between two frames, and the frame on
+ * display is complete. It also works after a crash, with
+ * `registerCrashReport`. The application must not send anything to the GPU on
+ * its own from an interrupt handler.
+ */
+void registerVRAMCapture();
 
 }  // namespace Monitor
 
