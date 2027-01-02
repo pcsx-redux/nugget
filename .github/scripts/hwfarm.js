@@ -71,6 +71,7 @@ const TESTS = [
     'dma;dma/dma/dma',
     'dma-rewrite2;dma/rewrite2/dma-rewrite2',
     'dma-ram-edge;dma/ram-edge/dma-ram-edge',
+    'dma-burst-registers;dma/burst-registers/burst-registers',
     'dma-edges;dma/edges/edges',
     'dma-rates;dma/rates/dma-rates',
     'dma-arbitration;dma/arbitration/dma-arbitration',

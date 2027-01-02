@@ -53,6 +53,7 @@ TESTS=(
     "dma;dma/dma/dma;interpreter dynarec;$CESTER;-debugger"
     "dma-rewrite2;dma/rewrite2/dma-rewrite2;interpreter dynarec;$CESTER;"
     "dma-ram-edge;dma/ram-edge/dma-ram-edge;interpreter dynarec;$CESTER;"
+    "dma-burst-registers;dma/burst-registers/burst-registers;interpreter dynarec;$CESTER;"
     "dma-edges;dma/edges/edges;interpreter dynarec;$CESTER;"
     "list-end-window;dma/list-end-window/list-end-window;interpreter dynarec;$CESTER;"
     "gpu-command;gpu/command/gpu-command;interpreter;$CESTER;"
