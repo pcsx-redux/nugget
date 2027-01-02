@@ -490,7 +490,8 @@ void FloorScene::drawFloor() {
             const psyqo::Subdivision::TexturedVertex c = {{.x = x0, .y = FLOOR_Y, .z = z0}, {.u = 0, .v = 254}};
             const psyqo::Subdivision::TexturedVertex d = {{.x = x1, .y = FLOOR_Y, .z = z0}, {.u = 254, .v = 254}};
 
-            psyqo::Subdivision::divideQuad(a, b, c, d, depth, psyqo::Subdivision::AllEdges, decide, emitQuad, emitFill);
+            psyqo::Subdivision::divideQuad(a, b, c, d, depth, psyqo::Subdivision::OuterEdges, decide, emitQuad,
+                                           emitFill);
         }
     }
 

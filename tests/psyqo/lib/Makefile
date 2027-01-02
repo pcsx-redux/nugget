@@ -17,6 +17,7 @@ test-primitives.cpp \
 test-gte-math.cpp \
 test-kernel-callbacks.cpp \
 test-bump-allocator.cpp \
+test-subdivision.cpp \
 test-heap-limit.cpp \
 test-memory-card-filesystem.cpp \
 test-tim.cpp \
