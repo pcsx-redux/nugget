@@ -94,8 +94,9 @@ psyqo::Lua::Lua() : L(luaL_newstate()) {
     Kernel::assert(L, "Couldn't create Lua VM");
     luaL_openlibs(L);
     lua_atpanic(L, [](lua_State* L) -> int {
-        const char* errorMsg = lua_tolstring(L, 1, nullptr);
-        Kernel::abort(errorMsg);
+        // The error is on top of whatever else is on the stack, and can be any value.
+        const char* errorMsg = lua_tolstring(L, -1, nullptr);
+        Kernel::abort(errorMsg ? errorMsg : "Lua error without a message");
     });
     setupFixedPointMetatable();
 }
