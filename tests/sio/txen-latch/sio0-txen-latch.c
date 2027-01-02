@@ -35,16 +35,6 @@ SOFTWARE.
 
 #include <stdint.h>
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include "common/syscalls/syscalls.h"
 
 #undef unix
@@ -192,7 +182,7 @@ CESTER_TEST(cleared_after_write_still_sends, sio0_txen,
 
 // The same short time with TXEN on, but after the write, sends nothing: it is
 // the value at the write that counts, not the time TXEN was on.
-CESTER_MAYBE_TEST(short_enable_after_write_does_not_send, sio0_txen,
+CESTER_TEST(short_enable_after_write_does_not_send, sio0_txen,
     begin(TXEN_OFF);
     SIO0_DR = 0;
     SIO0_CR = TXEN_ON;
@@ -206,7 +196,7 @@ CESTER_MAYBE_TEST(short_enable_after_write_does_not_send, sio0_txen,
 // A second write before the transmitter takes the first byte replaces the
 // byte and the stored TXEN. If the transmitter looks between the last two
 // writes, the first byte is on its way already.
-CESTER_MAYBE_TEST(second_write_replaces_latch, sio0_txen,
+CESTER_TEST(second_write_replaces_latch, sio0_txen,
     begin(TXEN_ON);
     waitReload();
     SIO0_DR = 0;
@@ -219,7 +209,7 @@ CESTER_MAYBE_TEST(second_write_replaces_latch, sio0_txen,
 )
 
 // The same for a byte that waits behind one being shifted out.
-CESTER_MAYBE_TEST(queued_byte_keeps_latch, sio0_txen,
+CESTER_TEST(queued_byte_keeps_latch, sio0_txen,
     begin(TXEN_ON);
     SIO0_DR = 0;
     int shifting = waitShifting();
@@ -232,7 +222,7 @@ CESTER_MAYBE_TEST(queued_byte_keeps_latch, sio0_txen,
     cester_assert_uint_eq(7, r.status);
 )
 
-CESTER_MAYBE_TEST(queued_byte_written_disabled_waits, sio0_txen,
+CESTER_TEST(queued_byte_written_disabled_waits, sio0_txen,
     begin(TXEN_ON);
     SIO0_DR = 0;
     int shifting = waitShifting();

@@ -326,7 +326,7 @@ CESTER_MAYBE_TEST(when_the_rest_is_sent, split_commands,
 )
 
 // Dots behind each kind of slow command, in the same node or in the next ones.
-CESTER_MAYBE_TEST(nodes_of_16_words, split_commands,
+CESTER_TEST(nodes_of_16_words, split_commands,
     makeStream(-1);
     for (int slow = 0; slow < SLOWS; slow++) {
         makeExpected(slow);

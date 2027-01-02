@@ -24,16 +24,6 @@ SOFTWARE.
 
 */
 
-#ifndef PCSX_TESTS
-#define PCSX_TESTS 0
-#endif
-
-#if PCSX_TESTS
-#define CESTER_MAYBE_TEST CESTER_SKIP_TEST
-#else
-#define CESTER_MAYBE_TEST CESTER_TEST
-#endif
-
 #include "common/syscalls/syscalls.h"
 
 #undef unix
@@ -110,7 +100,7 @@ CESTER_BEFORE_EACH(device_size, testname, testindex,
 )
 
 // The first and last voice registers, and the first and last reverb registers.
-CESTER_MAYBE_TEST(spu_ignores_the_size, device_size,
+CESTER_TEST(spu_ignores_the_size, device_size,
     static const uint32_t regs[4] = {0xbf801c00, 0xbf801d7e, 0xbf801dc0, 0xbf801dfe};
     for (unsigned size = 0; size < 32; size++) {
         for (unsigned i = 0; i < 4; i++) R16(regs[i]) = 0;
