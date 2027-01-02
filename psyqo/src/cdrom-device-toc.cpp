@@ -117,28 +117,33 @@ class ReadTOCAction : public psyqo::CDRomDevice::Action<ReadTOCActionState> {
                 // GetTN returns the first and last track numbers in BCD.
                 m_currentTrack = psyqo::btoi(response[1]);
                 m_lastTrack = psyqo::btoi(response[2]);
-                psyqo::Hardware::CDRom::Command.send(psyqo::Hardware::CDRom::CDL::GETTD, psyqo::itob(1));
-                break;
+                return readNextTrack();
             case ReadTOCActionState::GETTD: {
                 psyqo::MSF &msf = m_toc[m_currentTrack];
                 msf.m = psyqo::btoi(response[1]);
                 msf.s = psyqo::btoi(response[2]);
                 msf.f = 0;
                 m_currentTrack++;
-                if ((m_currentTrack <= m_lastTrack) && (m_currentTrack < m_size)) {
-                    psyqo::Hardware::CDRom::Command.send(psyqo::Hardware::CDRom::CDL::GETTD,
-                                                         psyqo::itob(m_currentTrack));
-                } else {
-                    setSuccess(true);
-                    return true;
-                }
-            } break;
+                return readNextTrack();
+            }
             default:
                 psyqo::Kernel::abort("ReadTOCAction got CDROM acknowledge in wrong state");
                 break;
         }
         return false;
     }
+
+  private:
+    // Ends the action when there are no more tracks, or no more room for them.
+    bool readNextTrack() {
+        if ((m_currentTrack > m_lastTrack) || (m_currentTrack >= m_size)) {
+            setSuccess(true);
+            return true;
+        }
+        psyqo::Hardware::CDRom::Command.send(psyqo::Hardware::CDRom::CDL::GETTD, psyqo::itob(m_currentTrack));
+        return false;
+    }
+
     psyqo::MSF *m_toc = nullptr;
     unsigned m_size = 0;
     uint8_t m_currentTrack = 0;
