@@ -3,6 +3,7 @@ TYPE = ps-exe
 
 SRCS = \
 test-fixed-point.cpp \
+test-panic.cpp \
 
 CXXFLAGS = -std=c++20
 LDFLAGS += -Wl,--defsym=__stack_reserve=0x8000
