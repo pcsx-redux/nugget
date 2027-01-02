@@ -105,6 +105,15 @@ CESTER_TEST(fuzz, test_instance,
     cester_assert_null((void *)error);
 )
 
+// Memory of the program, below its heap.
+CESTER_TEST(addRegions, test_instance,
+    static uint8_t memory[16384];
+    const char *error = alloc_add_regions(1, memory, sizeof(memory));
+    if (!error) error = alloc_fuzz(2, 5000);
+    if (error) ramsyscall_printf("addRegions: %s\n", error);
+    cester_assert_null((void *)error);
+)
+
 // A thousand small holes must not make the calls much slower. They still are
 // when malloc has to choose among many large ones, over 256 bytes.
 CESTER_TEST(manyHoles, test_instance,

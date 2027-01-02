@@ -30,14 +30,22 @@ SOFTWARE.
 #include "tests/libc/alloc/fuzz.h"
 
 // The heap is small enough to get full.
-char __heap_start[512 * 1024] __attribute__((aligned(16)));
-__asm__(".globl __stack_start\n.set __stack_start, __heap_start + 512 * 1024\n");
+#define BELOW (64 * 1024)
+char memory[BELOW + 512 * 1024] __attribute__((aligned(16)));
+__asm__(".globl __heap_start\n.set __heap_start, memory + 64 * 1024\n");
+__asm__(".globl __stack_start\n.set __stack_start, memory + (64 + 512) * 1024\n");
 
 int main(int argc, char **argv) {
     unsigned seeds = argc > 1 ? atoi(argv[1]) : 25;
     unsigned steps = argc > 2 ? atoi(argv[2]) : 20000;
     for (unsigned seed = 1; seed <= seeds; seed++) {
-        const char *error = alloc_fuzz(seed, steps);
+        // Halfway through, the heap gets what is below it, in a few parts.
+        unsigned part = seed * 2 - seeds - 1;
+        const char *error = NULL;
+        if ((seed * 2 > seeds) && (part / 2 < 8)) {
+            error = alloc_add_regions(seed, (uint8_t *)memory + BELOW - (part / 2 + 1) * BELOW / 8, BELOW / 8);
+        }
+        if (!error) error = alloc_fuzz(seed, steps);
         if (error) {
             printf("seed %u: %s\n", seed, error);
             return 1;

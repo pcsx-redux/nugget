@@ -144,6 +144,15 @@ static const char *check_heap(unsigned allocated) {
     return NULL;
 }
 
+// 1 if the heap has a block nobody allocated from just below this place on.
+static unsigned alloc_gap_above(const uint8_t *place) {
+    for (block *b = bottom; b != top; b = at(b, b->size)) {
+        if ((uint8_t *)b >= place) return 0;
+        if (is_allocated(b) && ((uint8_t *)b + b->size > place)) return 1;
+    }
+    return 0;
+}
+
 static const char *check_slots(void) {
     for (unsigned i = 0; i < SLOTS; i++) {
         struct slot *slot = &s_slots[i];
@@ -204,6 +213,39 @@ static const char *do_realloc(struct slot *slot, size_t size) {
     if (!holds(slot, size < old_size ? size : old_size)) return "realloc lost the contents";
     fill(slot, old_size);
     return NULL;
+}
+
+const char *alloc_add_regions(uint32_t seed, uint8_t *memory, size_t size) {
+    const char *error = NULL;
+    s_random = seed * 2654435761u + 1;
+    libc_free(libc_malloc(0));
+    if (libc_heap_add((uint8_t *)top - 64, 64)) return "a region in the heap was added";
+    if (libc_heap_add(NULL, 0)) return "a region of no size was added";
+    if (libc_heap_add(memory + size - MIN_SIZE + 1, MIN_SIZE - 1)) return "a region too small for a block was added";
+    unsigned others = 0;
+    for (block *b = bottom; b != top; b = at(b, b->size)) others += is_allocated(b);
+    for (size_t i = 0; i < size; i++) memory[i] = (uint8_t)(i * 5);
+    uint8_t *end = memory + size;
+    // Enough for a block, both ends aligned, and the header of what is above.
+    const size_t smallest = 2 * MIN_SIZE + 2 * ALIGN_MASK;
+    while (!error && (end - memory > 2000)) {
+        // The block at the bottom of the heap is allocated or empty.
+        void *held = next_random() % 2 ? libc_malloc(next_random() % 200) : NULL;
+        uint8_t *region_end = end - (next_random() % 3 ? next_random() % 300 : 0);
+        uint8_t *region = region_end - smallest - next_random() % 1500;
+        if (!libc_heap_add(region, region_end - region)) return "a region was refused";
+        for (uint8_t *p = region_end; !error && (p < end); p++) {
+            if (*p != (uint8_t)((p - memory) * 5)) error = "what is above a region changed";
+        }
+        others += alloc_gap_above(region_end);
+        if (!error) error = check_heap(others + (held != NULL));
+        if (((uint8_t *)bottom < region) || ((uint8_t *)bottom > region + ALIGN_MASK))
+            error = "the heap starts elsewhere";
+        libc_free(held);
+        if (!error) error = check_heap(others);
+        end = region;
+    }
+    return error;
 }
 
 const char *alloc_fuzz(uint32_t seed, unsigned steps) {

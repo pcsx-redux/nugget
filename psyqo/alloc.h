@@ -38,6 +38,7 @@ extern "C" {
 static inline void *psyqo_malloc(size_t size) { return libc_malloc(size); }
 static inline void *psyqo_realloc(void *ptr, size_t size) { return libc_realloc(ptr, size); }
 static inline void psyqo_free(void *ptr) { libc_free(ptr); }
+static inline int psyqo_heap_add(void *start, size_t size) { return libc_heap_add(start, size); }
 static inline void *psyqo_heap_start() { return libc_heap_start(); }
 static inline void *psyqo_heap_end() { return libc_heap_end(); }
 

@@ -74,12 +74,28 @@ void *libc_realloc(void *ptr, size_t size);
 void libc_free(void *ptr);
 
 /**
+ * @brief Gives memory below the heap to it.
+ *
+ * @details For memory the program doesn't need any more, such as code and
+ * data that only run once at the start. The region has to lie below
+ * `libc_heap_start()`, so several regions are added from the highest to the
+ * lowest. What lies between it and the heap isn't touched. Up to 24 bytes of
+ * the region are used up. When the region is code, nothing in it may run or
+ * be referenced from then on.
+ *
+ * @param start The beginning of the region.
+ * @param size The size of the region in bytes.
+ * @return int 1, or 0 when the region is too small, or not below the heap.
+ */
+int libc_heap_add(void *start, size_t size);
+
+/**
  * @brief Returns the pointer to the beginning of the heap.
  *
  * @details This function will return the pointer to the beginning of the
  * heap. The heap works lazily, and this function may return a NULL
  * pointer, but once it returns a non-NULL pointer, it will always return
- * the same pointer.
+ * the same pointer, unless `libc_heap_add` makes the heap start lower.
  *
  * @return void* The beginning of the heap.
  */
