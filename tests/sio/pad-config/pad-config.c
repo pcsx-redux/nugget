@@ -49,7 +49,7 @@ SOFTWARE.
 #define CESTER_MAYBE_TEST CESTER_TEST
 #endif
 
-#include "../sio0-frame.h"
+#include "tests/sio/sio0-frame.h"
 
 #undef unix
 #define CESTER_NO_SIGNAL

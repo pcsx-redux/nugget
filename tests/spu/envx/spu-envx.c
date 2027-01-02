@@ -70,7 +70,7 @@ static uint8_t s_upload[128] __attribute__((aligned(4)));
 static uint16_t s_trace[TRACE_LEN];
 static uint16_t s_fine[FINE_LEN];
 
-#include "../spu-dma-write.h"
+#include "tests/spu/spu-dma-write.h"
 
 /* One tick, bounded on both halves. Returns 0 if SPUSTAT never moved, which
    would mean the SPU is not running and every tick count below is fiction. */

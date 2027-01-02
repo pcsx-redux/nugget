@@ -56,13 +56,13 @@ SOFTWARE.
 
 #include <stdint.h>
 
-#include "../common/gpu-readback.h"
-#include "../timing/prim.h"
-#include "../timing/prims.h"
 #include "common/hardware/counters.h"
 #include "common/hardware/dma.h"
 #include "common/hardware/irq.h"
 #include "common/syscalls/syscalls.h"
+#include "tests/gpu/common/gpu-readback.h"
+#include "tests/gpu/timing/prim.h"
+#include "tests/gpu/timing/prims.h"
 
 #undef unix
 #define CESTER_NO_SIGNAL

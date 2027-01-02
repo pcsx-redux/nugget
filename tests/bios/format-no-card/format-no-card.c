@@ -31,7 +31,7 @@ SOFTWARE.
 
 #include <stdint.h>
 
-#include "../memcard-files/card-util.h"
+#include "tests/bios/memcard-files/card-util.h"
 
 #undef unix
 #define CESTER_NO_SIGNAL

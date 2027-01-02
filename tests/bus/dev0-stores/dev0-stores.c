@@ -27,4 +27,4 @@ SOFTWARE.
 // The store-load-order test with one more case, for a console with nothing in
 // the expansion port.
 #define EMPTY_EXPANSION_PORT
-#include "../store-load-order/store-load-order.c"
+#include "tests/bus/store-load-order/store-load-order.c"

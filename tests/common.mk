@@ -18,6 +18,9 @@ CPPFLAGS = -I.
 CPPFLAGS += -I$(TESTS_DIR)/runtime/include
 CPPFLAGS += -I$(TESTS_DIR)/../third_party/libcester/include
 CPPFLAGS += -DCESTER_REPORT_STREAM=tests_reportStream
+# A file included from the root of the repository is named in a report from
+# there, without the path of this checkout.
+CPPFLAGS += -fmacro-prefix-map=$(ROOTDIR)=
 
 ifeq ($(PCSX_TESTS),true)
 CPPFLAGS += -DPCSX_TESTS=1

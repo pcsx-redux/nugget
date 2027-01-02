@@ -71,7 +71,7 @@ static void make_sample(void) {
     }
 }
 
-#include "../spu-dma-write.h"
+#include "tests/spu/spu-dma-write.h"
 
 /* Arm IRQA and enable IRQ9, leaving the transfer-mode bits alone. */
 static void irq_arm(uint32_t byteAddr) {

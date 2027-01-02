@@ -48,9 +48,9 @@ SOFTWARE.
 #define CESTER_NO_TIME
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
-#include "../spu-dma-write.h"
-#include "../spu-voice-model.h"
 #include "exotic/cester.h"
+#include "tests/spu/spu-dma-write.h"
+#include "tests/spu/spu-voice-model.h"
 
 #define UPLOAD_ADDR 0x1080u
 #define MOD_BLOCKS 24

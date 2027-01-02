@@ -1,3 +1,3 @@
 // The same test against the card in slot 2.
 #define CARD_PORT 1
-#include "../card-commands/card-commands.c"
+#include "tests/sio/card-commands/card-commands.c"

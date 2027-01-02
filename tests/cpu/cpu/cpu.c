@@ -47,7 +47,7 @@ SOFTWARE.
 
 // clang-format off
 
-#include "../cop0/cester-cop0.c"
+#include "tests/cpu/cop0/cester-cop0.c"
 
 CESTER_TEST(cpu_quiet, cpu_tests,
     for (unsigned i = 0; i < 200000; i++) __asm__ volatile("");

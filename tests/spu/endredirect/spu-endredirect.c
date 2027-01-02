@@ -70,7 +70,7 @@ static void make_oneshot(uint8_t endFlags) {
     }
 }
 
-#include "../spu-dma-write.h"
+#include "tests/spu/spu-dma-write.h"
 
 static int upload(uint32_t addr, const void *src, uint32_t bytes) {
     spu_dma_write(addr, src, bytes);

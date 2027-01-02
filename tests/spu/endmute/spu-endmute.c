@@ -42,7 +42,7 @@ static const uint8_t kSineBody[14] = {0x10, 0x43, 0x76, 0x77, 0x77, 0x46, 0x13,
 
 static uint8_t s_upload[2 * BLOCKS * 16] __attribute__((aligned(4)));
 
-#include "../spu-dma-write.h"
+#include "tests/spu/spu-dma-write.h"
 
 // Wait for the next edge of SPUSTAT bit 11, in either direction: 256 output samples.
 // Returns 0 if it never moves, in which case no count below means anything.

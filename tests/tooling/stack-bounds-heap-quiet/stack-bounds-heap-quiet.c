@@ -29,7 +29,7 @@ SOFTWARE.
 
 #include <stdlib.h>
 
-#include "../stack-bounds/stack-bounds.h"
+#include "tests/tooling/stack-bounds/stack-bounds.h"
 
 int main() {
     uint32_t sp = currentSP();

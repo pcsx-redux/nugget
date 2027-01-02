@@ -28,7 +28,7 @@ SOFTWARE.
 // switch, must keep working and stay quiet. Each iteration alternates between
 // two windows that both contain $sp and recurses inside the current one.
 
-#include "../stack-bounds/stack-bounds.h"
+#include "tests/tooling/stack-bounds/stack-bounds.h"
 
 int main() {
     uint32_t sp = currentSP();
