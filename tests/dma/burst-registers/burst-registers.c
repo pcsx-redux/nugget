@@ -24,7 +24,6 @@ SOFTWARE.
 
 */
 
-
 /*
  * What MADR and BCR hold after a sync mode 0 DMA (burst), and where a second one goes when only CHCR is written again.
  *
