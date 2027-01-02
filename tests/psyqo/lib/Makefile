@@ -31,6 +31,7 @@ test-kernel-dma.cpp \
 test-realloc.cpp \
 test-decoder.cpp \
 test-cxxglue.cpp \
+test-simplepad.cpp \
 test-task.cpp \
 test-cdrom-loader.cpp \
 test-archive-manager.cpp \
