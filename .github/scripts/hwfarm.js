@@ -330,6 +330,7 @@ const SKIPS = [
     'tooling/pcdrv-net-off/pcdrv-net-off|needs a pcdrv host, checks the emulator with -pcdrvnet off',
     'tooling/pcdrv-args/pcdrv-args|needs a pcdrv host serving args://',
     'psyqo/report-fixture/report-fixture|fails on purpose: fixture for the psyqo report, checked by the pcsx-redux gtests',
+    'bus/load-costs/load-costs|the same as load-timings on a console',
     'bus/dev0-stores/dev0-stores|stores to the expansion port, so it needs a console with nothing in it, and the pinned ones have a cartridge',
     'bus/delay-size-autoinc/delay-size-autoinc|probe: prints what Delay/Size bit 13 does to split accesses, no verdict',
     'cpu/bcc-narrow/bcc-narrow|probe: prints BCC narrow-read results, no verdict',

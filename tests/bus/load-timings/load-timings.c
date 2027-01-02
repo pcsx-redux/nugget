@@ -70,9 +70,13 @@ SOFTWARE.
  * 16-bit), via the COUNTERS macro. IRQs masked suite-wide; minimum taken over
  * several runs to reject stray stalls and ensure warmed icache.
  *
- * These are hardware-timing tests. The emulator does not model most of these
- * access costs: the CESTER_MAYBE_TEST checks are skipped under PCSX_TESTS, the
- * CESTER_TEST checks always run.
+ * These are hardware-timing tests. By default the emulator does not model most
+ * of these access costs: the CESTER_MAYBE_TEST checks are skipped under
+ * PCSX_TESTS, the CESTER_TEST checks always run. The COSTS_TEST checks pass with
+ * its -bustiming option, and ../load-costs is this file with them on. Three
+ * checks fail there too: the delay registers change nothing, an instruction in
+ * the load delay slot that reads the register does not wait for the load, and a
+ * byte load from the SPU takes one cycle too many.
  */
 
 #ifndef PCSX_TESTS
@@ -83,6 +87,12 @@ SOFTWARE.
 #define CESTER_MAYBE_TEST CESTER_SKIP_TEST
 #else
 #define CESTER_MAYBE_TEST CESTER_TEST
+#endif
+
+#ifdef MODELLED_LOADS
+#define COSTS_TEST CESTER_TEST
+#else
+#define COSTS_TEST CESTER_MAYBE_TEST
 #endif
 
 #include "common/hardware/counters.h"
@@ -717,7 +727,7 @@ CESTER_TEST(biuConfigIsTheMeasuredRegime, load_tests,
 
 /* Back-to-back load cost per target: scratchpad ~1, MMIO ~5, RAM ~7, BIOS tens
    (model-dependent). Only the ordering and the on-die value are asserted. */
-CESTER_MAYBE_TEST(loadCostByTarget, load_tests,
+COSTS_TEST(loadCostByTarget, load_tests,
     BENCH(base, timed_nop,  (volatile void *)ADDR_ISTAT);
     BENCH(scratch, timed_read, (volatile void *)ADDR_SCRATCH);
     BENCH(mmio, timed_read, (volatile void *)ADDR_ISTAT);
@@ -902,7 +912,7 @@ CESTER_TEST(onDieUniformity, load_tests,
 
 /* Load shadow: an uncached load partially overlaps following independent
    instructions - neither a full stall nor fully hidden. */
-CESTER_MAYBE_TEST(loadShadow, load_tests,
+COSTS_TEST(loadShadow, load_tests,
     volatile void *M = (volatile void *)ADDR_ISTAT;
     BENCH(s0, spaced0, M);
     BENCH(s1, spaced1, M);
@@ -927,7 +937,7 @@ CESTER_MAYBE_TEST(loadShadow, load_tests,
     cester_assert_uint_eq(324, s7);
 )
 
-CESTER_MAYBE_TEST(loadInterlocked, load_tests,
+COSTS_TEST(loadInterlocked, load_tests,
     volatile void *M = (volatile void *)ADDR_ISTAT;
     BENCH(s1, intlck1, M);
     BENCH(s2, intlck2, M);
