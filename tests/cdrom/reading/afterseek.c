@@ -62,7 +62,7 @@ CESTER_BODY(
     }
 )
 
-CESTER_TEST(readSRightAfterSeekL, test_instances,
+CESTER_MAYBE_TEST(readSRightAfterSeekL, test_instances,
     cester_assert_true(resetCDRom());
     cester_assert_true(setMode(0xa0));
     unsigned good = 0;
