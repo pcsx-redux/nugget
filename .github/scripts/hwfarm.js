@@ -150,6 +150,7 @@ const TESTS = [
     'icache;cpu/icache/icache',
     'io-map;cpu/io-map/io-map',
     'irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot',
+    'irq-loop;cpu/irq-loop/irq-loop',
     'isc-const;cpu/isc-const/isc-const',
     'load-delay;cpu/load-delay/load-delay',
     'store-ahead;cpu/store-ahead/store-ahead',

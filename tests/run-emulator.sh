@@ -149,6 +149,7 @@ TESTS=(
     "load-delay;cpu/load-delay/load-delay;interpreter dynarec;$CESTER;"
     "store-ahead;cpu/store-ahead/store-ahead;interpreter;$CESTER;"
     "irq-branch-slot;cpu/irq-branch-slot/irq-branch-slot;interpreter dynarec;$CESTER;"
+    "irq-loop;cpu/irq-loop/irq-loop;interpreter;$CESTER;"
     "libc;libc/libc/libc;interpreter dynarec;$CESTER;"
     "lwl-cases;cpu/lwl-cases/lwl-cases;interpreter dynarec;$CESTER;"
     "load-timings;bus/load-timings/load-timings;interpreter dynarec;$CESTER;"
