@@ -104,8 +104,8 @@ CESTER_TEST(cdlGetLocLafterSeekP, test_instances,
 )
 
 CESTER_BODY(
-    // Sends GetlocL. Returns how far the sector in the answer is from the given one, or 1000 if the
-    // answer is an error.
+    // Sends GetlocL. Returns how far the sector in the answer is from the given one, 1000 if the
+    // answer is error 80h, and 2000 for anything else, no answer included.
     static int getLocLFrom(uint8_t m, uint8_t s, uint8_t f, const char* when) {
         initializeTime();
         CDROM_REG0 = 0;
@@ -116,7 +116,8 @@ CESTER_BODY(
         uint8_t size = readResponse(response);
         ramsyscall_printf("GetlocL %s: cause %i, %i bytes, %02x:%02x:%02x mode %02x, in %ius\n", when, cause, size,
                           response[0], response[1], response[2], response[3], time);
-        if ((cause != 3) || (size != 8) || (response[3] != 2)) return 1000;
+        if ((cause == 5) && (size == 2) && (response[1] == 0x80)) return 1000;
+        if ((cause != 3) || (size != 8) || (response[3] != 2)) return 2000;
         return (int)MSF2LBA(btoi(response[0]), btoi(response[1]), btoi(response[2])) -
                (int)MSF2LBA(btoi(m), btoi(s), btoi(f));
     }
