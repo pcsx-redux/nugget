@@ -55,7 +55,7 @@ SOFTWARE.
 #define T2_MODE (*(volatile uint32_t *)0xbf801124)
 
 #define NSAMPLES 4
-#define TURN_RUN 50  // sectors before the jump of a TURN row, more than it goes back
+#define TURN_RUN 50         // sectors before the jump of a TURN row, more than it goes back
 #define TICKS_PER_MS 4234u  // sysclk/8
 #define ANSWER_TIMEOUT (100u * TICKS_PER_MS)
 #define SEEK_TIMEOUT (10000u * TICKS_PER_MS)
@@ -259,7 +259,7 @@ static Sample turn(uint32_t from, int distance) {
 static void turnArms(int speed) {
     static const uint32_t places[] = {900, 160000};
     static const int8_t distances[] = {-40, -20, -16, -12, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 0,
-                                       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 20, 40};
+                                       1,   2,   3,   4,   5,   6,  7,  8,  9,  10, 12, 16, 20, 40};
     for (unsigned p = 0; p < 2; p++) {
         for (unsigned d = 0; d < sizeof(distances); d++) {
             Sample s[NSAMPLES];
