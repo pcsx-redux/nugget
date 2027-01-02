@@ -33,4 +33,5 @@ SOFTWARE.
 #include "dmatiming.c"
 #include "answergap.c"
 #include "pickup.c"
+#include "afterseek.c"
 // clang-format on
