@@ -498,14 +498,15 @@ class GPU {
     /**
      * @brief Waits until the GPU is ready to receive a command.
      *
-     * @details Timers and callbacks run in the meantime, except in a DMA callback called from the interrupt handler.
+     * @details Timers run in the meantime, once per hblank, and so do queued callbacks, except in a DMA callback
+     * called from the interrupt handler.
      */
     void waitReady();
 
     /**
      * @brief Waits until the GPU's FIFO is ready to receive data.
      *
-     * @details Timers and callbacks run in the meantime, except in a DMA callback called from the interrupt handler.
+     * @details See `waitReady` for what runs in the meantime.
      */
     void waitFifo();
 
@@ -799,7 +800,7 @@ class GPU {
     void checkOTCAndTriggerCallback();
     void applyConfiguration(const Configuration &config);
     uintptr_t numberTimer();
-    void pumpWhileWaiting();
+    void waitForStatus(uint32_t bit);
     void prepareForTakeover();
 
     eastl::function<void(void)> m_dmaCallback = nullptr;
