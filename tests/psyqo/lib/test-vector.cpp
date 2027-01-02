@@ -228,3 +228,18 @@ TEST_CASE("Vector operator[] on a const vector") {
     REQUIRE(v[1].raw() == 2 * 4096);
     REQUIRE(v[2].raw() == 3 * 4096);
 }
+
+TEST_CASE("Vec3 scaled by one of its own components") {
+    Vec3 a;
+    a.x = 2.0;
+    a.y = 4.0;
+    a.z = 6.0;
+    a /= a.x;
+    REQUIRE(a.x.integer() == 1);
+    REQUIRE(a.y.integer() == 2);
+    REQUIRE(a.z.integer() == 3);
+    a *= a.y;
+    REQUIRE(a.x.integer() == 2);
+    REQUIRE(a.y.integer() == 4);
+    REQUIRE(a.z.integer() == 6);
+}

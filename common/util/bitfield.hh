@@ -109,7 +109,7 @@ struct BitFieldHelper {
     static constexpr unsigned lastByteOffset = (offset + width - 1) / 8;
     static constexpr unsigned bytesCount = lastByteOffset - firstByteOffset + 1;
     static constexpr unsigned shift = offset % 8;
-    static constexpr uint32_t mask = (1 << width) - 1;
+    static constexpr uint32_t mask = 0xffffffff >> (32 - width);
     static constexpr bool isAlignedAndSafe =
         ((firstByteOffset % sizeof(T)) == 0) && (firstByteOffset + sizeof(T)) <= storageSize;
     static constexpr bool fullBytes = ((width % 8) == 0) && ((offset % 8) == 0);
@@ -153,6 +153,7 @@ struct BitSpan {
  * of the elements. The maximum size of a single element is technically 32 bits, but this
  * actually varies depending on the alignment of the element. One element can only span a maximum
  * of 4 bytes. There is no limit on the number of elements that can be stored in the bit field.
+ * The bit field itself has to be at a multiple of 4, as an element can be accessed as a whole word.
  *
  * An element is found by its type, so each one that is accessed needs its own. Two BitSpan with the
  * same parameters are the same type, even through two typedefs, and `BitSpan<bool>` is
@@ -172,6 +173,9 @@ struct BitField {
     /**
      * @brief Returns the value of an element.
      *
+     * @details An element of a signed integer type has its sign in its top
+     * bit. One of an enum type is taken as positive, whatever the type under it.
+     *
      * @tparam Field The element, one of the types of the bit field.
      */
     template <typename Field>
@@ -179,6 +183,11 @@ struct BitField {
         constexpr unsigned offset = BitFieldInternal::ComputeOffset<Field, T...>::offset();
         auto ret = get<offset, Field::Width,
                        BitFieldInternal::SignedStorageType<(offset % 8) + Field::Width, typename Field::Underlying>>();
+        if constexpr (std::is_signed_v<typename Field::Type> && (Field::Width < 32)) {
+            // The top bit of the element is the sign.
+            constexpr unsigned extra = 32 - Field::Width;
+            return static_cast<Field::Type>(static_cast<int32_t>(static_cast<uint32_t>(ret) << extra) >> extra);
+        }
         return static_cast<Field::Type>(ret);
     }
 
