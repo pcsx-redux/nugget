@@ -39,5 +39,7 @@ _start:
     or    $a3, $a3, $s5
     or    $a3, $a3, $s6
     or    $a3, $a3, $s7
+    lui   $t0, %hi(g_header)
+    sw    $s0, %lo(g_header)($t0)
     j     main
     nop

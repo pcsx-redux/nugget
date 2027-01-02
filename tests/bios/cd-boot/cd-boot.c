@@ -30,6 +30,9 @@ SOFTWARE.
 // starts the second copy of itself with LoadExec, and that one prints.
 // s1-s7 are all bits set in any of these registers at the entry. Ayrton Senna
 // Kart Duel 2 (Europe) counts on nulls there.
+// s0 is the kernel's copy of the program's header, in KSEG1, and the first
+// sector of the file is right before it. A program packed by UPX with
+// --boot-only has its decompressor in that sector.
 
 #include "common/hardware/pcsxhw.h"
 #include "common/syscalls/syscalls.h"
@@ -37,6 +40,8 @@ SOFTWARE.
 uint32_t bioscall(uint32_t table, uint32_t index, ...);
 
 #define LOADEXEC_STACK 0x801fff00
+
+const uint32_t* g_header;
 
 static const char* const s_commandLine = (const char*)0x180;
 
@@ -48,6 +53,14 @@ static int isLoadExec(void) {
     return 1;
 }
 
+static int isHeaderGood(void) {
+    const uint32_t* sector = g_header - 512;
+    if ((((uint32_t)g_header) >> 16) != 0xa000) return 0;
+    if ((sector[0] != 0x582d5350) || (sector[1] != 0x45584520)) return 0;
+    // The entry point, and the address and the size of the program.
+    return (sector[4] == g_header[0]) && (sector[6] == g_header[2]) && (sector[7] == g_header[3]);
+}
+
 int main(int argc, char** argv, uint32_t sp, uint32_t saved) {
     if (isLoadExec() && (sp != LOADEXEC_STACK)) {
         bioscall(0xa0, 0x51, "cdrom:\\exe\\main.exe", LOADEXEC_STACK, 0, 0, 0);
@@ -55,14 +68,17 @@ int main(int argc, char** argv, uint32_t sp, uint32_t saved) {
     int events = -1;
     int threads = -1;
     void* stack = (void*)-1;
+    // Before any other kernel call, as the file system reads into that sector.
+    int headerGood = isHeaderGood();
     bioscall(0xa0, 0x9d, &events, &threads, &stack, 0, 0);
     // Interrupts save the registers in the thread table. Where the kernel has
     // no memory for it, they go over its heap.
     uint32_t threadTable = *(volatile uint32_t*)0x110 & 0x1fffffff;
     uint32_t block = bioscall(0xb0, 0x00, 0x40, 0, 0, 0, 0) & 0x1fffffff;
     int safe = block && (block < 0x10000) && ((block >= (threadTable + 0xc0)) || ((block + 0x40) <= threadTable));
-    ramsyscall_printf("cd-boot: events %x threads %x (%s) stack %08x sp %08x a0 %x a1 %x s1-s7 %x args [%s]\n", events,
-                      threads, safe ? "safe" : "no memory", stack, sp, argc, argv, saved, s_commandLine);
+    ramsyscall_printf(
+        "cd-boot: events %x threads %x (%s) stack %08x sp %08x a0 %x a1 %x s1-s7 %x header %s args [%s]\n", events,
+        threads, safe ? "safe" : "no memory", stack, sp, argc, argv, saved, headerGood ? "good" : "bad", s_commandLine);
     pcsx_exit(0);
     while (1);
 }

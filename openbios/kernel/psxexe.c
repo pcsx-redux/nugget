@@ -66,7 +66,6 @@ int loadExe(const char *filename, struct psxExeHeader *header) {
 }
 
 /* what in the world is going on here... */
-static struct psxExeHeader binaryHeader;
 static char *binaryPath;
 void loadAndExec(const char *filename, uint32_t stackStart, uint32_t stackSize) {
     char localFilename[28];
@@ -85,23 +84,23 @@ void loadAndExec(const char *filename, uint32_t stackStart, uint32_t stackSize) 
     if (c == 0) strcat(localFilename, ";1");
 
     static uint32_t savedStackStart;
-    savedStackStart = binaryHeader.stack_start;
+    savedStackStart = g_exeHeader->stack_start;
     static uint32_t savedStackSize;
-    savedStackSize = binaryHeader.stack_size;
+    savedStackSize = g_exeHeader->stack_size;
     leaveCriticalSection();
-    if (loadExe(localFilename, &binaryHeader)) {
-        binaryHeader.stack_start = stackStart;
-        binaryHeader.stack_size = stackSize;
-        exec(&binaryHeader, 1, NULL);
+    if (loadExe(localFilename, g_exeHeader)) {
+        g_exeHeader->stack_start = stackStart;
+        g_exeHeader->stack_size = stackSize;
+        exec(g_exeHeader, 1, NULL);
     } else {
         psxprintf("No EXE-file !\n");
     }
     psxprintf("Execute the boot file %s.\n", binaryPath);
     leaveCriticalSection();
-    if (loadExe(binaryPath, &binaryHeader)) {
-        binaryHeader.stack_start = savedStackStart;
-        binaryHeader.stack_size = savedStackSize;
-        exec(&binaryHeader, 1, NULL);
+    if (loadExe(binaryPath, g_exeHeader)) {
+        g_exeHeader->stack_start = savedStackStart;
+        g_exeHeader->stack_size = savedStackSize;
+        exec(g_exeHeader, 1, NULL);
     }
     psxprintf("No boot file !\n");
     while (1);
