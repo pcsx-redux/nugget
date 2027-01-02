@@ -452,29 +452,13 @@ void *libc_realloc(void *ptr_, size_t size_) {
     libc_free(ptr_);
     return new_ptr;
 }
-#endif
-
-void *__builtin_new(size_t size) { return libc_malloc(size); }
-void __builtin_delete(void *ptr) { libc_free(ptr); }
-// void * operator new(unsigned int);
-void *_Znwj(unsigned int size) { return libc_malloc(size); }
-// void * operator new[](unsigned int);
-void *_Znaj(unsigned int size) { return libc_malloc(size); }
-// void operator delete(void*);
-void _ZdlPv(void *ptr) { libc_free(ptr); }
-// void operator delete[](void*);
-void _ZdaPv(void *ptr) { libc_free(ptr); }
-// void operator delete(void*, unsigned int);
-void _ZdlPvj(void *ptr, unsigned int size) { libc_free(ptr); }
-// void operator delete[](void*, unsigned int);
-void _ZdaPvj(void *ptr, unsigned int size) { libc_free(ptr); }
 
 int libc_heap_add(void *start, size_t size) {
     if (head == NULL) initialize_heap();
     uintptr_t floor = (uintptr_t)bottom;
     uintptr_t begin = ALIGN_TO(start);
     uintptr_t end = ((uintptr_t)start + size) & ~(uintptr_t)ALIGN_MASK;
-    if ((size > floor) || (end > floor)) return 0;
+    if ((size > floor) || (end > floor) || (end < begin + MIN_SIZE)) return 0;
     // What is between the region and the heap becomes a block nobody frees. Its
     // header is the last of the region, or lower if that leaves it too small.
     if (end != floor) end = floor - end < MIN_SIZE - sizeof(block) ? floor - MIN_SIZE : end - sizeof(block);
@@ -500,6 +484,22 @@ int libc_heap_add(void *start, size_t size) {
     libc_free(region + 1);
     return 1;
 }
+#endif
+
+void *__builtin_new(size_t size) { return libc_malloc(size); }
+void __builtin_delete(void *ptr) { libc_free(ptr); }
+// void * operator new(unsigned int);
+void *_Znwj(unsigned int size) { return libc_malloc(size); }
+// void * operator new[](unsigned int);
+void *_Znaj(unsigned int size) { return libc_malloc(size); }
+// void operator delete(void*);
+void _ZdlPv(void *ptr) { libc_free(ptr); }
+// void operator delete[](void*);
+void _ZdaPv(void *ptr) { libc_free(ptr); }
+// void operator delete(void*, unsigned int);
+void _ZdlPvj(void *ptr, unsigned int size) { libc_free(ptr); }
+// void operator delete[](void*, unsigned int);
+void _ZdaPvj(void *ptr, unsigned int size) { libc_free(ptr); }
 
 void *libc_heap_start() { return bottom; }
 void *libc_heap_end() { return maximum_heap_end; }
